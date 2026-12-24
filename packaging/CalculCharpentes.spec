@@ -1,0 +1,22 @@
+# PyInstaller : application Windows autonome, sans console, sans composant réseau.
+from pathlib import Path
+
+racine = Path(SPECPATH).parent
+a = Analysis(
+    [str(racine / "packaging" / "lanceur.py")],
+    pathex=[str(racine / "src")],
+    datas=[(str(racine / "src" / "charpente" / "ressources"), "charpente/ressources")],
+    hiddenimports=["charpente.essai", "sqlalchemy.dialects.sqlite"],
+    excludes=["PySide6.QtNetwork", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore", "PySide6.QtOpenGL",
+              "PySide6.QtDBus", "tkinter", "matplotlib", "pytest", "IPython", "scipy", "pandas", "ifcopenshell", "shapely",
+              "ezdxf.addons.drawing", "setuptools", "pip"],
+    noarchive=False,
+)
+inutiles = ("qt6network", "qt6qml", "qt6quick", "qt6opengl", "qt6pdf", "qt6virtualkeyboard", "opengl32sw", "qtuiotouch", "qwebp", "qtiff",
+            "qicns", "qtga", "qwbmp", "qtlsbackend", "qopensslbackend", "qschannelbackend", "qcertonlybackend", "networkinformation")
+a.binaries = [b for b in a.binaries if not any(x in b[0].lower().replace("\\", "/") for x in inutiles)]
+a.datas = [d for d in a.datas if "translations" not in d[0] or d[0].lower().endswith(("qtbase_fr.qm", "qt_fr.qm"))]
+pyz = PYZ(a.pure)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="CalculCharpentes", console=False, upx=False,
+          icon=str(racine / "packaging" / "icone.ico"), version=str(racine / "packaging" / "version.txt"))
+coll = COLLECT(exe, a.binaries, a.datas, upx=False, name="CalculCharpentes")

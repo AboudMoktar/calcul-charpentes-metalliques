@@ -414,7 +414,8 @@ class ServiceProjets:
             self._trace(s, f"Projet créé par duplication de {src.reference}", p.id)
             nid = p.id
         if (self.dossier(pid) / "plans").exists():
-            shutil.copytree(self.dossier(pid) / "plans", self.dossier(nid) / "plans", dirs_exist_ok=True)
+            shutil.copytree(self.dossier(pid) / "plans", self.dossier(nid) / "plans", dirs_exist_ok=True,
+                            copy_function=shutil.copyfile)
         return self.obtenir(nid)
 
     # -- export / import complet

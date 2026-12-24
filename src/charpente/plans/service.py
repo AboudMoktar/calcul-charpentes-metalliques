@@ -31,7 +31,7 @@ class ServicePlans:
         rel = f"plans/{ident}{source.suffix.lower()}"
         cible = self.projets.dossier(pid) / rel
         cible.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, cible)
+        shutil.copyfile(source, cible)
         converti = None
         try:
             unite, notes = "", []

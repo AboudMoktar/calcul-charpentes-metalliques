@@ -250,3 +250,4 @@ cas.json
 /packaging/construction/
 /packaging/sortie/
 !packaging/*.spec
+/packaging/version.txt

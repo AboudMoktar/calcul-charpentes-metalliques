@@ -33,7 +33,7 @@ def convertir_en_dxf(source: Path, cible: Path, chemin_configure: str = "") -> P
         e, s = Path(td) / "entree", Path(td) / "sortie"
         e.mkdir()
         s.mkdir()
-        shutil.copy2(source, e / "plan.dwg")
+        shutil.copyfile(source, e / "plan.dwg")
         options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
         try:
             subprocess.run([str(exe), str(e), str(s), "ACAD2018", "DXF", "0", "1"], timeout=180, check=False,
@@ -43,5 +43,5 @@ def convertir_en_dxf(source: Path, cible: Path, chemin_configure: str = "") -> P
         r = next(s.glob("*.dxf"), None) or next(s.glob("*.DXF"), None)
         if r is None:
             raise DonneesInvalides("La conversion DWG n'a produit aucun fichier : le DWG est peut-être endommagé.")
-        shutil.copy2(r, cible)
+        shutil.copyfile(r, cible)
     return cible

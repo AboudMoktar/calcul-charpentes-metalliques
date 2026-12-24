@@ -61,4 +61,4 @@ class PageRapports(Page):
             src = self.n.rapports.chemin(self.r[self.t.cle()])
             f, _ = QFileDialog.getSaveFileName(self, "Enregistrer une copie", src.name)
             if f:
-                shutil.copy2(src, f)
+                shutil.copyfile(src, f)

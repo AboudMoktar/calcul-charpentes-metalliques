@@ -29,7 +29,8 @@ def test_aucun_module_reseau_dans_le_code():
     for f in (RACINE / "src").rglob("*.py"):
         for m in _imports(f):
             assert m.split(".")[0] not in RESEAU and "QtNetwork" not in m and "QtWebEngine" not in m, f"{f.name} importe {m}"
-            assert m != "socket" or f.name == "reseau.py"
+            # essai.py tente une connexion pour prouver que le verrou la refuse
+            assert m != "socket" or f.name in ("reseau.py", "essai.py")
 
 
 def test_verrou_reseau_actif():
