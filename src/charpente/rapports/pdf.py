@@ -1,0 +1,192 @@
+"""Rapport PDF : page de garde, hypothèses, éléments, résultats détaillés, réserves, conclusion."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (BaseDocTemplate, Frame, KeepTogether, NextPageTemplate, PageBreak, PageTemplate, Paragraph,
+                                Spacer, Table, TableStyle)
+
+from .. import NOM_APPLICATION, __version__
+from ..domaine.statuts import ModeCalcul, NiveauResultat
+from ..paths import ressource
+from .donnees import INEXPLOITABLES, REVUE, DonneesRapport, grandeur_fr, nombre_fr
+
+ENCRE, ACIER, FILET, FOND = (colors.HexColor(c) for c in ("#1D2A35", "#4C6070", "#C9D2D9", "#F3F6F8"))
+MINIUM, VERT, AMBRE = (colors.HexColor(c) for c in ("#B5421B", "#2B6E4F", "#8A5A00"))
+ETATS = {"satisfait": ("Satisfait", VERT), "non_satisfait": ("NON SATISFAIT", MINIUM), "non_evalue": ("Non évalué", AMBRE)}
+
+
+def _polices():
+    if "Corps" not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont("Corps", str(ressource("DejaVuSans.ttf"))))
+        pdfmetrics.registerFont(TTFont("Corps-Gras", str(ressource("DejaVuSans-Bold.ttf"))))
+        pdfmetrics.registerFontFamily("Corps", normal="Corps", bold="Corps-Gras", italic="Corps", boldItalic="Corps-Gras")
+
+
+def _styles():
+    b = ParagraphStyle("b", fontName="Corps", fontSize=9, leading=13, textColor=ENCRE, alignment=TA_LEFT)
+    return {
+        "b": b, "p": ParagraphStyle("p", parent=b, fontSize=8, leading=11),
+        "h1": ParagraphStyle("h1", parent=b, fontName="Corps-Gras", fontSize=14, leading=19, spaceBefore=14, spaceAfter=6, keepWithNext=1),
+        "h2": ParagraphStyle("h2", parent=b, fontName="Corps-Gras", fontSize=10.5, leading=14, spaceBefore=10, spaceAfter=4, keepWithNext=1),
+        "titre": ParagraphStyle("t", parent=b, fontName="Corps-Gras", fontSize=24, leading=31),
+        "alerte": ParagraphStyle("a", parent=b, textColor=MINIUM),
+        "tete": ParagraphStyle("te", parent=b, fontName="Corps-Gras", fontSize=8, leading=11, textColor=colors.white),
+    }
+
+
+def _tableau(entetes, lignes, largeurs, st, styles_supp=()):
+    P = lambda x, s: x if hasattr(x, "wrap") else Paragraph(escape(str(x)), s)  # noqa: E731
+    t = Table([[P(x, st["tete"]) for x in entetes]] + [[P(x, st["p"]) for x in li] for li in lignes],
+              colWidths=[x * mm for x in largeurs], repeatRows=1)
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), ACIER), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                           ("LINEBELOW", (0, 1), (-1, -1), 0.4, FILET), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, FOND]),
+                           ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5), *styles_supp]))
+    return t
+
+
+def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "") -> Path:
+    _polices()
+    st, p, date = _styles(), d.projet, datetime.now()
+
+    def pied(c, doc):
+        c.saveState()
+        c.setFont("Corps", 7.5)
+        c.setFillColor(ACIER)
+        c.setStrokeColor(FILET)
+        c.line(18 * mm, 15 * mm, A4[0] - 18 * mm, 15 * mm)
+        c.drawString(18 * mm, 10.5 * mm, f"{p.reference} — {date:%d/%m/%Y %H:%M} — {NOM_APPLICATION} {__version__}"[:95])
+        c.drawRightString(A4[0] - 18 * mm, 10.5 * mm, f"Page {doc.page}")
+        c.restoreState()
+
+    def garde(c, doc):
+        c.saveState()
+        c.setFillColor(ENCRE)
+        c.rect(0, A4[1] - 62 * mm, A4[0], 62 * mm, stroke=0, fill=1)
+        c.setFillColor(MINIUM)
+        c.rect(0, A4[1] - 64 * mm, A4[0], 2 * mm, stroke=0, fill=1)
+        c.setFillColor(colors.white)
+        c.setFont("Corps-Gras", 20)
+        c.drawString(18 * mm, A4[1] - 34 * mm, "Note de calcul")
+        c.setFont("Corps", 11)
+        c.drawString(18 * mm, A4[1] - 44 * mm, "Charpente métallique")
+        if societe:
+            c.drawRightString(A4[0] - 18 * mm, A4[1] - 34 * mm, societe[:60])
+        c.restoreState()
+        pied(c, doc)
+
+    cible = Path(cible)
+    cible.parent.mkdir(parents=True, exist_ok=True)
+    doc = BaseDocTemplate(str(cible), pagesize=A4, title=f"Note de calcul {p.reference}", author=auteur or NOM_APPLICATION,
+                          leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=20 * mm)
+    larg = A4[0] - 36 * mm
+    doc.addPageTemplates([
+        PageTemplate("garde", [Frame(18 * mm, 20 * mm, larg, A4[1] - 95 * mm, 0, 0, 0, 0)], onPage=garde),
+        PageTemplate("corps", [Frame(18 * mm, 20 * mm, larg, A4[1] - 38 * mm, 0, 0, 0, 0)], onPage=pied)])
+    P = lambda t, s="b": Paragraph(escape(str(t)), st[s])  # noqa: E731
+    f = [NextPageTemplate("corps"), P(p.designation, "titre"), Spacer(1, 8 * mm)]
+    ident = [("Référence", p.reference), ("Client", p.client), ("Localisation", p.localisation),
+             ("Responsable", p.responsable), ("Créé le", f"{p.cree_le:%d/%m/%Y}"), ("Structure", p.statique),
+             ("Rapport établi le", f"{date:%d/%m/%Y à %H:%M}" + (f" par {auteur}" if auteur else ""))]
+    t = Table([[P(a, "p"), P(b or "Non renseigné")] for a, b in ident], colWidths=[42 * mm, larg - 42 * mm])
+    t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.4, FILET), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
+    encadre = Table([[P(REVUE, "p")]], colWidths=[larg])
+    encadre.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.8, MINIUM), ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                                 ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]))
+    f += [t, Spacer(1, 8 * mm), encadre, PageBreak()]
+
+    f += [P("1. Synthèse", "h1")] + [P("• " + x, "alerte" if any(m in x for m in ("NON SATISF", "SANS", "ESSAI", "périmé")) else "b")
+                                     for x in d.conclusion]
+    if p.description:
+        f += [P("2. Description de la structure", "h1"), P(p.description)]
+    else:
+        f += [P("2. Description de la structure", "h1"), P("Aucune description renseignée.")]
+
+    f += [P("3. Normes et hypothèses", "h1")]
+    if p.normes:
+        f.append(_tableau(["Norme", "Intitulé", "Édition"], [(n.norme.code, n.norme.intitule, n.norme.edition) for n in p.normes],
+                          [28, 100, 46], st))
+    else:
+        f.append(P("Aucune norme retenue dans le projet.", "alerte"))
+    f += [P("Attention : " + a, "alerte") for a in d.alertes_normes] + [Spacer(1, 3 * mm)]
+    if p.hypotheses:
+        f.append(_tableau(["Hypothèse", "Valeur", "Norme", "Origine"],
+                          [(f"{h.libelle} ({h.code})", nombre_fr(h.valeur["v"]) + ("" if h.unite == "-" else f" {h.unite}"),
+                            h.norme_code or "—", h.origine) for h in p.hypotheses], [62, 32, 26, 54], st))
+    else:
+        f.append(P("Aucune hypothèse enregistrée."))
+
+    f += [P("4. Éléments étudiés", "h1")]
+    if d.elements:
+        f.append(_tableau(["Repère", "Nature", "Profilé", "Matériau", "Longueur", "Qté", "Données"],
+                          [(e.repere, e.nature or "—", e.profil.designation if e.profil else "—",
+                            e.materiau.designation if e.materiau else "—",
+                            "—" if e.longueur is None else f"{nombre_fr(e.longueur)} {e.longueur_unite}", e.quantite,
+                            f"Validées par {e.valide_par}" if e.valide else "NON VALIDÉES") for e in d.elements],
+                          [22, 28, 28, 24, 24, 12, 36], st))
+        f += [P("Métré", "h2"), _tableau(["Profilé", "Quantité", "Longueur totale (m)", "Masse (kg)"],
+                                         [(a, q, nombre_fr(lg), nombre_fr(m) if m is not None else "Masse linéique inconnue")
+                                          for a, q, lg, m in d.metres], [62, 28, 42, 42], st)]
+    else:
+        f.append(P("Aucun élément défini."))
+
+    f += [P("5. Résultats et vérifications", "h1")]
+    if not d.resultats:
+        f.append(P("Aucun calcul réalisé.", "alerte"))
+    for r in d.resultats:
+        f += _resultat(r, st, P)
+
+    sans = [e for e in d.elements if e.id not in {r.execution.element_id for r in d.resultats}]
+    f += [P("6. Vérifications non effectuées et réserves", "h1")]
+    res = [f"{e.repere} : aucun calcul." for e in sans]
+    res += [f"{e.repere} : {x}" for e in d.elements for x in d.problemes[e.id]]
+    nc = sorted({x for r in d.resultats for x in r.resultat.non_couvert})
+    res += [f"Non traité par les moteurs utilisés : {x}." for x in nc]
+    f += [P("• " + x) for x in res] or [P("Aucune réserve automatique. La revue indépendante reste nécessaire.")]
+    f += [P("7. Conclusion", "h1")] + [P("• " + x) for x in d.conclusion] + [Spacer(1, 3 * mm), P(REVUE)]
+    doc.build(f)
+    return cible
+
+
+def _resultat(r, st, P):
+    x, e = r.resultat, r.execution
+    titre = f"{e.element_repere} — {x.moteur_id} {x.moteur_nom}".strip()
+    f = [P(titre, "h2"), P(f"{r.niveau_affiche}. Calcul du {e.date:%d/%m/%Y %H:%M}, moteur v{x.moteur_version} "
+                          f"({x.moteur_statut.value}), empreinte {x.moteur_empreinte[:12] or '—'}.", "p")]
+    if r.a_jour is False:
+        f.append(P("RÉSULTAT PÉRIMÉ : les données ou le moteur ont changé depuis ce calcul.", "alerte"))
+    if x.mode == ModeCalcul.ESSAI:
+        f.append(P("ESSAI : moteur non validé, résultat inutilisable pour un dimensionnement.", "alerte"))
+    f.append(P(x.conclusion(), "alerte" if x.niveau in INEXPLOITABLES or any(c.etat == "non_satisfait" for c in x.controles) else "b"))
+    if r.validation:
+        f.append(P(f"Validé par {r.validation.par} le {r.validation.date:%d/%m/%Y} : {r.validation.commentaire}", "p"))
+    f = [KeepTogether(f), Spacer(1, 2 * mm)]
+    if x.entrees:
+        f += [_tableau(["Donnée d'entrée", "Valeur", "Origine"],
+                       [(x.libelles.get(k, k), grandeur_fr(g), g.origine) for k, g in x.entrees.items()], [66, 38, 70], st),
+              Spacer(1, 2 * mm)]
+    if x.niveau != NiveauResultat.CALCUL_IMPOSSIBLE and x.sorties:
+        f += [_tableau(["Résultat", "Valeur"], [(x.libelles.get(k, k), grandeur_fr(g)) for k, g in x.sorties.items()], [112, 62], st),
+              Spacer(1, 2 * mm)]
+    if x.controles:
+        coul = [("TEXTCOLOR", (1, i), (1, i), ETATS[c.etat][1]) for i, c in enumerate(x.controles, 1)]
+        lignes = [(c.libelle, Paragraph(f'<font color="{ETATS[c.etat][1].hexval().replace("0x", "#")}"><b>{ETATS[c.etat][0]}</b></font>', st["p"]),
+                   c.detail, f"{c.portee.capitalize()}" + (f" — {c.reference}" if c.reference else "")) for c in x.controles]
+        f += [_tableau(["Vérification", "État", "Détail", "Portée"], lignes, [66, 30, 34, 44], st, coul), Spacer(1, 2 * mm)]
+    f += [P("Avertissement : " + a, "p") for a in x.avertissements]
+    if x.domaine_validite:
+        f.append(P("Domaine de validité du moteur : " + x.domaine_validite, "p"))
+    if x.normes:
+        f.append(P("Normes appliquées par le moteur : " + ", ".join(x.normes), "p"))
+    return f

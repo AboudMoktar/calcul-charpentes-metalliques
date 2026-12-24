@@ -1,0 +1,61 @@
+"""Emplacements locaux, strictement séparés du code source.
+
+<Données>/
+  base/          base SQLite
+  projets/       plans importés et rapports, un dossier par projet
+  moteurs/       définitions des moteurs M01-M17 — CONFIDENTIEL, jamais exporté avec un projet
+  sauvegardes/   sauvegardes automatiques et manuelles
+  journaux/      journaux techniques (sans formule ni valeur confidentielle)
+"""
+
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import NOM_COURT
+
+
+@dataclass(frozen=True)
+class Emplacements:
+    racine: Path
+
+    @property
+    def base(self) -> Path:
+        return self.racine / "base" / "charpente.db"
+
+    @property
+    def projets(self) -> Path:
+        return self.racine / "projets"
+
+    @property
+    def moteurs(self) -> Path:
+        return self.racine / "moteurs"
+
+    @property
+    def sauvegardes(self) -> Path:
+        return self.racine / "sauvegardes"
+
+    @property
+    def journaux(self) -> Path:
+        return self.racine / "journaux"
+
+    def creer(self) -> "Emplacements":
+        for d in (self.base.parent, self.projets, self.moteurs, self.sauvegardes, self.journaux):
+            d.mkdir(parents=True, exist_ok=True)
+        return self
+
+
+def emplacements_par_defaut() -> Emplacements:
+    force = os.environ.get("CHARPENTECALC_HOME")
+    if force:
+        return Emplacements(Path(force))
+    if sys.platform == "win32":
+        # %LOCALAPPDATA% n'est ni itinérant ni synchronisé par OneDrive : les données restent sur ce poste.
+        return Emplacements(Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / NOM_COURT)
+    return Emplacements(Path.home() / ".local/share" / NOM_COURT)
+
+
+def ressource(nom: str) -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).parent.parent)) / "charpente" / "ressources"
+    return base / nom

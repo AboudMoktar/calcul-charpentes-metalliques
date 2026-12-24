@@ -1,0 +1,57 @@
+"""Génération, conservation et traçabilité des rapports."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from datetime import datetime
+from pathlib import Path
+
+from sqlalchemy import select
+
+from ..donnees.base import Journal, Rapport, nouvel_id
+from . import pdf, tableurs
+from .donnees import rassembler
+
+
+class ServiceRapports:
+    def __init__(self, sessions, projets, calculs, registre, parametre):
+        self._s, self.projets, self.calculs, self.registre, self._param = sessions, projets, calculs, registre, parametre
+
+    def generer(self, pid: str, genre: str) -> Path:
+        """genre : « pdf », « xlsx » ou « csv » (un fichier CSV par table)."""
+        d = rassembler(self.projets, self.calculs, pid)
+        base = re.sub(r"[^\w-]+", "_", d.projet.reference).strip("_") or "projet"
+        date = datetime.now()
+        dossier = self.projets.dossier(pid) / "rapports"
+        nom = dossier / f"{base}_{date:%Y%m%d_%H%M%S}_{date.microsecond // 1000:03d}.{genre}"
+        if genre == "pdf":
+            f = pdf.generer(d, nom, self._param("societe", ""), self._param("utilisateur", ""))
+        elif genre == "xlsx":
+            f = tableurs.excel(tableurs.tables(d), nom)
+        elif genre == "csv":
+            tete, lignes = tableurs.tables(d)["Résultats"]
+            f = tableurs.fichier_csv(tete, lignes, nom)
+        else:
+            raise ValueError(genre)
+        with self._s.begin() as s:
+            s.add(Rapport(id=nouvel_id(), projet_id=pid, type=genre.upper(), fichier=f"rapports/{f.name}",
+                          empreinte=hashlib.sha256(f.read_bytes()).hexdigest()))
+            s.add(Journal(auteur=self._param("utilisateur", ""), projet_id=pid, categorie="Rapports",
+                          action=f"Rapport {genre.upper()} généré"))
+        return f
+
+    def lister(self, pid: str) -> list[Rapport]:
+        with self._s() as s:
+            return list(s.scalars(select(Rapport).where(Rapport.projet_id == pid).order_by(Rapport.date.desc())))
+
+    def chemin(self, r: Rapport) -> Path:
+        return self.projets.dossier(r.projet_id) / r.fichier
+
+    @staticmethod
+    def exporter_comparaison(c, cible: Path) -> Path:
+        t = {"Variantes": (["Profilé", "Famille", "Masse totale (kg)", "Taux de travail maximal", "État", "Détail", "Profilé actuel"],
+                           [[v.designation, v.famille, v.masse_totale, v.taux_max, v.etat, v.detail, v.actuel] for v in c.variantes]),
+             "Réserves": (["Type", "Contenu"], [["Mode", c.mode.value]] + [["Alerte", a] for a in c.alertes]
+                          + [["Non traité", x] for x in c.non_couvert])}
+        return tableurs.excel(t, cible)

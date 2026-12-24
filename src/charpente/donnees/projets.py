@@ -1,0 +1,483 @@
+"""Service projets : informations, hypothèses, éléments, versions, corbeille, export complet."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import zipfile
+from datetime import datetime
+from pathlib import Path
+
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.orm import sessionmaker
+
+from .. import __version__
+from ..domaine.erreurs import DonneesInvalides, IntegriteCompromise
+from ..domaine.unites import compatibles, unite_valide
+from ..paths import Emplacements
+from .base import (Element, Execution, Hypothese, Journal, Materiau, Norme, Parametre, Plan, Profil, Projet, ProjetNorme,
+                   Rapport, ValidationResultat, VersionProjet, maintenant, nouvel_id)
+
+CHAMPS = ("reference", "designation", "client", "localisation", "responsable", "description", "statique")
+STATIQUES = ("Non précisé", "Isostatique", "Hyperstatique")
+CATEGORIES = ("Charges permanentes", "Charges d'exploitation", "Vent", "Neige", "Autres charges climatiques",
+              "Combinaisons de charges", "Coefficients de sécurité", "Conditions d'appui", "Conditions de liaison",
+              "Limites de flèche", "Caractéristiques mécaniques", "Paramètres de moteur", "Autre")
+
+# Références d'identification seulement : aucun coefficient n'est fourni ni appliqué par le logiciel.
+NORMES_INITIALES = [
+    ("EN 1990", "Eurocode 0 — Bases de calcul des structures", "À préciser", "Eurocodes"),
+    ("EN 1991-1-1", "Eurocode 1 — Poids volumiques, poids propres, charges d'exploitation", "À préciser", "Eurocodes"),
+    ("EN 1991-1-3", "Eurocode 1 — Charges de neige", "À préciser", "Eurocodes"),
+    ("EN 1991-1-4", "Eurocode 1 — Actions du vent", "À préciser", "Eurocodes"),
+    ("EN 1993-1-1", "Eurocode 3 — Structures en acier, règles générales", "À préciser", "Eurocodes"),
+    ("EN 1993-1-8", "Eurocode 3 — Calcul des assemblages", "À préciser", "Eurocodes"),
+    ("CM66", "Règles de calcul des constructions en acier CM66", "À préciser", "CM66 / NV65"),
+    ("NV65", "Règles neige et vent NV65", "À préciser", "CM66 / NV65"),
+]
+
+
+def _iso(v):
+    return v.isoformat() if isinstance(v, datetime) else v
+
+
+class ServiceProjets:
+    def __init__(self, sessions: sessionmaker, emp: Emplacements, auteur=lambda: ""):
+        self._s, self.emp, self._auteur = sessions, emp, auteur
+        with sessions.begin() as s:
+            for code, intitule, edition, famille in NORMES_INITIALES:
+                if s.get(Norme, code) is None and s.get(Parametre, "normes_initialisees") is None:
+                    s.add(Norme(code=code, intitule=intitule, edition=edition, famille=famille))
+            if s.get(Parametre, "normes_initialisees") is None:
+                s.add(Parametre(cle="normes_initialisees", valeur={"v": True}))
+
+    # -- journal
+
+    def _trace(self, s, action, projet_id=None, categorie="Projet", **detail):
+        s.add(Journal(auteur=self._auteur(), projet_id=projet_id, categorie=categorie, action=action, detail=detail))
+
+    def historique(self, projet_id: str | None = None, limite: int = 500) -> list[Journal]:
+        with self._s() as s:
+            q = select(Journal).order_by(Journal.id.desc()).limit(limite)
+            if projet_id:
+                q = q.where(Journal.projet_id == projet_id)
+            return list(s.scalars(q))
+
+    # -- projets
+
+    def lister(self, recherche: str = "", archives: bool = False, corbeille: bool = False) -> list[Projet]:
+        with self._s() as s:
+            q = select(Projet).order_by(Projet.modifie_le.desc())
+            q = q.where(Projet.supprime_le.is_not(None) if corbeille else Projet.supprime_le.is_(None))
+            if not corbeille and not archives:
+                q = q.where(Projet.archive.is_(False))
+            if recherche:
+                m = f"%{recherche}%"
+                q = q.where(or_(Projet.reference.like(m), Projet.designation.like(m), Projet.client.like(m),
+                                Projet.localisation.like(m)))
+            return list(s.scalars(q))
+
+    def obtenir(self, pid: str) -> Projet:
+        with self._s() as s:
+            p = s.get(Projet, pid)
+            if p is None:
+                raise DonneesInvalides("Projet introuvable.")
+            _ = p.normes, p.hypotheses, p.elements, p.plans
+            return p
+
+    def _controler(self, s, donnees, pid=None):
+        pb = []
+        if not donnees.get("reference", "").strip():
+            pb.append("La référence du projet est obligatoire.")
+        if not donnees.get("designation", "").strip():
+            pb.append("La désignation du projet est obligatoire.")
+        if donnees.get("statique", "Non précisé") not in STATIQUES:
+            pb.append("Type de structure inconnu.")
+        autre = s.scalar(select(Projet).where(func.lower(Projet.reference) == donnees.get("reference", "").strip().lower()))
+        if autre and autre.id != pid:
+            pb.append(f"La référence « {autre.reference} » existe déjà"
+                      + (" (projet dans la corbeille)." if autre.supprime_le else "."))
+        if pb:
+            raise DonneesInvalides(pb)
+
+    def creer(self, **donnees) -> Projet:
+        donnees = {k: str(v).strip() for k, v in donnees.items() if k in CHAMPS}
+        with self._s.begin() as s:
+            self._controler(s, donnees)
+            p = Projet(id=nouvel_id(), **donnees)
+            s.add(p)
+            self._trace(s, "Projet créé", p.id)
+        return self.obtenir(p.id)
+
+    def modifier(self, pid: str, **donnees) -> None:
+        with self._s.begin() as s:
+            p = s.get(Projet, pid)
+            avant = {k: getattr(p, k) for k in CHAMPS}
+            neuf = {**avant, **{k: str(v).strip() for k, v in donnees.items() if k in CHAMPS}}
+            self._controler(s, neuf, pid)
+            diff = {k: [avant[k], neuf[k]] for k in CHAMPS if avant[k] != neuf[k]}
+            if diff:
+                for k, (_, v) in diff.items():
+                    setattr(p, k, v)
+                self._trace(s, "Informations modifiées", pid, changements=diff)
+
+    def archiver(self, pid: str, oui: bool = True) -> None:
+        with self._s.begin() as s:
+            s.get(Projet, pid).archive = oui
+            self._trace(s, "Projet archivé" if oui else "Projet désarchivé", pid)
+
+    def mettre_corbeille(self, pid: str) -> None:
+        with self._s.begin() as s:
+            s.get(Projet, pid).supprime_le = maintenant()
+            self._trace(s, "Projet mis à la corbeille", pid)
+
+    def sortir_corbeille(self, pid: str) -> None:
+        with self._s.begin() as s:
+            s.get(Projet, pid).supprime_le = None
+            self._trace(s, "Projet sorti de la corbeille", pid)
+
+    def supprimer_definitivement(self, pid: str, reference_confirmee: str) -> None:
+        """Seulement depuis la corbeille, et en retapant la référence exacte."""
+        with self._s.begin() as s:
+            p = s.get(Projet, pid)
+            if p.supprime_le is None:
+                raise DonneesInvalides("Mettez d'abord le projet à la corbeille.")
+            if reference_confirmee.strip() != p.reference:
+                raise DonneesInvalides("La référence saisie ne correspond pas : suppression annulée.")
+            ref = p.reference
+            s.delete(p)
+            s.flush()
+            ids = select(Execution.id).where(Execution.projet_id == pid)
+            s.execute(delete(ValidationResultat).where(ValidationResultat.execution_id.in_(ids)))
+            s.execute(delete(Execution).where(Execution.projet_id == pid))
+            self._trace(s, f"Projet {ref} supprimé définitivement")
+        shutil.rmtree(self.dossier(pid), ignore_errors=True)
+
+    def dossier(self, pid: str) -> Path:
+        return self.emp.projets / pid
+
+    # -- normes
+
+    def normes(self) -> list[Norme]:
+        with self._s() as s:
+            return list(s.scalars(select(Norme).order_by(Norme.famille, Norme.code)))
+
+    def enregistrer_norme(self, code, intitule, edition, famille) -> None:
+        if not all(x.strip() for x in (code, intitule, edition, famille)):
+            raise DonneesInvalides("Code, intitulé, édition et famille de la norme sont obligatoires.")
+        with self._s.begin() as s:
+            s.merge(Norme(code=code.strip(), intitule=intitule.strip(), edition=edition.strip(), famille=famille.strip()))
+            self._trace(s, f"Norme {code} enregistrée (édition {edition})", categorie="Hypothèses")
+
+    def definir_normes(self, pid: str, codes: list[str]) -> list[str]:
+        """Renvoie un avertissement si des familles de règles différentes sont retenues ensemble."""
+        with self._s.begin() as s:
+            p = s.get(Projet, pid)
+            avant = sorted(n.norme_code for n in p.normes)
+            if avant != sorted(codes):
+                p.normes = [ProjetNorme(norme_code=c) for c in codes]
+                self._trace(s, "Normes du projet modifiées", pid, "Hypothèses", avant=avant, apres=sorted(codes))
+        return self.alertes_normes(pid)
+
+    def alertes_normes(self, pid: str) -> list[str]:
+        p = self.obtenir(pid)
+        familles = {n.norme.famille for n in p.normes}
+        a = []
+        if len(familles) > 1:
+            a.append("Le projet mélange plusieurs familles de règles (" + ", ".join(sorted(familles)) +
+                     "). Leurs paramètres ne doivent pas être combinés dans un même calcul.")
+        sans = [n.norme_code for n in p.normes if n.norme.edition == "À préciser"]
+        if sans:
+            a.append("Édition à préciser pour : " + ", ".join(sorted(sans)) + ".")
+        return a
+
+    # -- hypothèses
+
+    def enregistrer_hypothese(self, pid: str, *, categorie, code, libelle, valeur, unite="-", norme_code=None,
+                              origine="") -> None:
+        pb = []
+        code = code.strip()
+        if not code.replace("_", "a").isalnum() or code[:1].isdigit():
+            pb.append("Le code d'hypothèse ne contient que des lettres, chiffres et « _ », et commence par une lettre.")
+        if not libelle.strip():
+            pb.append("Le libellé est obligatoire.")
+        if valeur is None or valeur == "":
+            pb.append("La valeur est obligatoire.")
+        if not origine.strip():
+            pb.append("L'origine est obligatoire : article de norme, note de calcul, exigence du client…")
+        if not unite_valide(unite):
+            pb.append(f"Unité non reconnue : « {unite} ».")
+        if categorie not in CATEGORIES:
+            pb.append("Catégorie inconnue.")
+        with self._s.begin() as s:
+            p = s.get(Projet, pid)
+            if norme_code and norme_code not in {n.norme_code for n in p.normes}:
+                pb.append(f"La norme {norme_code} n'est pas retenue dans ce projet.")
+            if pb:
+                raise DonneesInvalides(pb)
+            h = s.scalar(select(Hypothese).where(Hypothese.projet_id == pid, Hypothese.code == code))
+            avant = None if h is None else {"valeur": h.valeur["v"], "unite": h.unite, "origine": h.origine}
+            if h is None:
+                h = Hypothese(projet_id=pid, code=code)
+                s.add(h)
+            h.categorie, h.libelle, h.valeur = categorie, libelle.strip(), {"v": valeur}
+            h.unite, h.norme_code, h.origine = unite or "-", norme_code or None, origine.strip()
+            p.modifie_le = maintenant()
+            self._trace(s, f"Hypothèse {code} " + ("modifiée" if avant else "ajoutée"), pid, "Hypothèses", avant=avant,
+                        apres={"valeur": valeur, "unite": unite, "origine": origine})
+
+    def supprimer_hypothese(self, pid: str, code: str) -> None:
+        with self._s.begin() as s:
+            h = s.scalar(select(Hypothese).where(Hypothese.projet_id == pid, Hypothese.code == code))
+            if h:
+                self._trace(s, f"Hypothèse {code} supprimée", pid, "Hypothèses",
+                            avant={"valeur": h.valeur["v"], "unite": h.unite, "origine": h.origine})
+                s.delete(h)
+
+    # -- éléments
+
+    MODIFIABLES = ("repere", "nature", "fonction", "configuration", "sollicitations", "quantite", "longueur",
+                   "longueur_unite", "geometrie", "appuis", "profil_id", "materiau_id", "parametres", "plan_id", "source")
+
+    def enregistrer_element(self, pid: str, eid: str | None = None, **d) -> str:
+        """Toute modification annule la validation de l'élément : elle doit être refaite."""
+        d = {k: v for k, v in d.items() if k in self.MODIFIABLES}
+        with self._s.begin() as s:
+            e = s.get(Element, eid) if eid else None
+            repere = str(d.get("repere", e.repere if e else "")).strip()
+            pb = []
+            if not repere:
+                pb.append("Le repère de l'élément est obligatoire.")
+            autre = s.scalar(select(Element).where(Element.projet_id == pid, Element.repere == repere))
+            if autre and autre.id != eid:
+                pb.append(f"Le repère « {repere} » existe déjà dans ce projet.")
+            lg = d.get("longueur", e.longueur if e else None)
+            if lg is not None and lg <= 0:
+                pb.append("La longueur doit être strictement positive.")
+            if d.get("quantite", 1) < 1:
+                pb.append("La quantité doit être d'au moins 1.")
+            if not compatibles(d.get("longueur_unite", "m"), "m"):
+                pb.append("L'unité de longueur n'est pas une longueur.")
+            if pb:
+                raise DonneesInvalides(pb)
+            d["repere"] = repere
+            if e is None:
+                e = Element(id=nouvel_id(), projet_id=pid, **d)
+                s.add(e)
+                self._trace(s, f"Élément {repere} ajouté", pid, "Éléments")
+                return e.id
+            diff = {k: [getattr(e, k), v] for k, v in d.items() if getattr(e, k) != v}
+            if diff:
+                for k, (_, v) in diff.items():
+                    setattr(e, k, v)
+                if e.valide:
+                    e.valide, e.valide_par, e.valide_le = False, "", None
+                    diff["validation"] = ["validé", "à revalider"]
+                self._trace(s, f"Élément {repere} modifié", pid, "Éléments", changements=diff)
+            return e.id
+
+    def problemes_element(self, e: Element, plans: dict[str, str]) -> list[str]:
+        pb = []
+        if not e.nature:
+            pb.append("nature de l'élément")
+        if e.longueur is None:
+            pb.append("longueur")
+        if e.profil_id is None:
+            pb.append("profilé")
+        if e.materiau_id is None:
+            pb.append("matériau")
+        r = ["Donnée manquante : " + ", ".join(pb) + "."] if pb else []
+        if e.plan_id and plans.get(e.plan_id) != "Validé":
+            r.append("Le plan d'origine n'est pas validé.")
+        return r
+
+    def valider_element(self, eid: str, par: str) -> None:
+        if not par.strip():
+            raise DonneesInvalides("Indiquez votre nom dans les Paramètres avant de valider des données.")
+        with self._s.begin() as s:
+            e = s.get(Element, eid)
+            plans = {p.id: p.statut for p in s.scalars(select(Plan).where(Plan.projet_id == e.projet_id))}
+            pb = self.problemes_element(e, plans)
+            if pb:
+                raise DonneesInvalides([f"Élément {e.repere} :", *pb])
+            e.valide, e.valide_par, e.valide_le = True, par.strip(), maintenant()
+            self._trace(s, f"Élément {e.repere} validé", e.projet_id, "Éléments")
+
+    def supprimer_element(self, eid: str) -> None:
+        with self._s.begin() as s:
+            e = s.get(Element, eid)
+            self._trace(s, f"Élément {e.repere} supprimé (résultats historiques conservés)", e.projet_id, "Éléments")
+            s.delete(e)
+
+    # -- instantané, versions, duplication
+
+    def _instantane(self, s, p: Projet) -> dict:
+        col = lambda o, sauf=(): {c.key: _iso(getattr(o, c.key)) for c in o.__table__.columns if c.key not in sauf}  # noqa: E731
+        return {
+            "projet": col(p),
+            "normes": [col(n.norme) for n in p.normes],
+            "hypotheses": [col(h, ("id", "projet_id")) for h in p.hypotheses],
+            "plans": [col(x) for x in p.plans],
+            "elements": [{**col(e, ("projet_id",)),
+                          "profil": col(e.profil, ("id",)) if e.profil else None,
+                          "materiau": col(e.materiau, ("id",)) if e.materiau else None} for e in p.elements],
+        }
+
+    def creer_version(self, pid: str, libelle: str) -> int:
+        with self._s.begin() as s:
+            p = s.get(Projet, pid)
+            n = (s.scalar(select(func.max(VersionProjet.numero)).where(VersionProjet.projet_id == pid)) or 0) + 1
+            s.add(VersionProjet(projet_id=pid, numero=n, libelle=libelle.strip(), auteur=self._auteur(),
+                                instantane=self._instantane(s, p)))
+            self._trace(s, f"Version {n} enregistrée", pid, libelle=libelle)
+            return n
+
+    def versions(self, pid: str) -> list[VersionProjet]:
+        with self._s() as s:
+            return list(s.scalars(select(VersionProjet).where(VersionProjet.projet_id == pid)
+                                  .order_by(VersionProjet.numero.desc())))
+
+    def restaurer_version(self, pid: str, numero: int) -> None:
+        """Revient à une version. L'état actuel est d'abord figé dans une nouvelle version : rien n'est perdu."""
+        self.creer_version(pid, f"Avant retour à la version {numero}")
+        with self._s.begin() as s:
+            v = s.scalar(select(VersionProjet).where(VersionProjet.projet_id == pid, VersionProjet.numero == numero))
+            p, d = s.get(Projet, pid), v.instantane
+            for k in CHAMPS:
+                setattr(p, k, d["projet"][k])
+            self._remplir(s, p, d, plans=False)
+            self._trace(s, f"Retour à la version {numero}", pid)
+
+    def _remplir(self, s, p: Projet, d: dict, plans: bool, garder_ids: bool = True) -> None:
+        for n in d["normes"]:
+            if s.get(Norme, n["code"]) is None:
+                s.add(Norme(**n))
+        p.normes, p.hypotheses, p.elements = [], [], []
+        s.flush()
+        p.normes = [ProjetNorme(norme_code=n["code"]) for n in d["normes"]]
+        p.hypotheses = [Hypothese(**h) for h in d["hypotheses"]]
+        idplans = {}
+        if plans:
+            p.plans = []
+            for x in d["plans"]:
+                neuf = x["id"] if garder_ids else nouvel_id()
+                idplans[x["id"]] = neuf
+                p.plans.append(Plan(**{**x, "id": neuf, "projet_id": p.id, "importe_le": datetime.fromisoformat(x["importe_le"]),
+                                       "valide_le": datetime.fromisoformat(x["valide_le"]) if x["valide_le"] else None}))
+            s.flush()
+        else:
+            idplans = {x.id: x.id for x in p.plans}
+        for e in d["elements"]:
+            e = dict(e)
+            prof, mat = e.pop("profil"), e.pop("materiau")
+            e["profil_id"] = self._retrouver(s, Profil, prof)
+            e["materiau_id"] = self._retrouver(s, Materiau, mat)
+            e["plan_id"] = idplans.get(e["plan_id"])
+            e["valide_le"] = datetime.fromisoformat(e["valide_le"]) if e["valide_le"] else None
+            if not garder_ids:
+                e["id"] = nouvel_id()
+            p.elements.append(Element(**e))
+
+    @staticmethod
+    def _retrouver(s, classe, d):
+        if d is None:
+            return None
+        x = s.scalar(select(classe).where(classe.cle == d["cle"]))
+        if x is None:
+            x = classe(**d)
+            s.add(x)
+            s.flush()
+        elif x.caracteristiques != d["caracteristiques"]:
+            # Même désignation, valeurs différentes : on garde les deux, sans choisir à la place de l'utilisateur.
+            emp = hashlib.sha256(json.dumps(d["caracteristiques"], sort_keys=True).encode()).hexdigest()[:6]
+            cle = f"{d['cle']}#{emp}"
+            y = s.scalar(select(classe).where(classe.cle == cle))
+            if y is None:
+                y = classe(**{**d, "cle": cle, "designation": f"{d['designation']} (importé {emp})"})
+                s.add(y)
+                s.flush()
+            x = y
+        return x.id
+
+    def dupliquer(self, pid: str, reference: str) -> Projet:
+        """Copie données et plans, jamais les résultats : la copie doit être recalculée."""
+        with self._s.begin() as s:
+            src = s.get(Projet, pid)
+            d = self._instantane(s, src)
+            champs = {k: getattr(src, k) for k in CHAMPS} | {"reference": reference.strip()}
+            self._controler(s, champs)
+            p = Projet(id=nouvel_id(), **champs)
+            s.add(p)
+            s.flush()
+            self._remplir(s, p, d, plans=True, garder_ids=False)
+            self._trace(s, f"Projet créé par duplication de {src.reference}", p.id)
+            nid = p.id
+        if (self.dossier(pid) / "plans").exists():
+            shutil.copytree(self.dossier(pid) / "plans", self.dossier(nid) / "plans", dirs_exist_ok=True)
+        return self.obtenir(nid)
+
+    # -- export / import complet
+
+    def exporter(self, pid: str, cible: Path) -> Path:
+        """Projet complet et ses fichiers. Aucune formule de moteur n'y figure."""
+        with self._s() as s:
+            p = s.get(Projet, pid)
+            col = lambda o: {c.key: _iso(getattr(o, c.key)) for c in o.__table__.columns}  # noqa: E731
+            ids = select(Execution.id).where(Execution.projet_id == pid)
+            d = {"format": 1, "logiciel": __version__, **self._instantane(s, p),
+                 "versions": [col(v) for v in s.scalars(select(VersionProjet).where(VersionProjet.projet_id == pid))],
+                 "executions": [col(x) for x in s.scalars(select(Execution).where(Execution.projet_id == pid))],
+                 "validations": [col(x) for x in s.scalars(
+                     select(ValidationResultat).where(ValidationResultat.execution_id.in_(ids)))],
+                 "rapports": [col(x) for x in s.scalars(select(Rapport).where(Rapport.projet_id == pid))]}
+        cible = Path(cible)
+        with zipfile.ZipFile(cible, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("projet.json", json.dumps(d, ensure_ascii=False, indent=1))
+            base = self.dossier(pid)
+            for f in sorted(base.rglob("*")) if base.exists() else []:
+                if f.is_file():
+                    z.write(f, "fichiers/" + f.relative_to(base).as_posix())
+        with self._s.begin() as s:
+            self._trace(s, "Projet exporté", pid)
+        return cible
+
+    def importer(self, source: Path) -> Projet:
+        def dates(d, *cles):
+            return {k: datetime.fromisoformat(v) if k in cles and v else v for k, v in d.items()}
+
+        try:
+            with zipfile.ZipFile(source) as z:
+                d = json.loads(z.read("projet.json"))
+                fichiers = {n: z.read(n) for n in z.namelist() if n.startswith("fichiers/") and not n.endswith("/")}
+        except (zipfile.BadZipFile, KeyError, ValueError, OSError) as e:
+            raise IntegriteCompromise("Ce fichier n'est pas un export de projet valide.") from e
+        with self._s.begin() as s:
+            pid = d["projet"]["id"]
+            if s.get(Projet, pid) is not None:
+                raise DonneesInvalides("Ce projet est déjà présent sur ce poste.")
+            champs = {k: d["projet"][k] for k in CHAMPS}
+            self._controler(s, champs)
+            p = Projet(id=pid, cree_le=datetime.fromisoformat(d["projet"]["cree_le"]), **champs)
+            s.add(p)
+            s.flush()
+            self._remplir(s, p, d, plans=True)
+            for v in d["versions"]:
+                v.pop("id")
+                s.add(VersionProjet(**dates(v, "date")))
+            for x in d["executions"]:
+                s.add(Execution(**dates(x, "date")))
+            s.flush()
+            for x in d["validations"]:
+                x.pop("id")
+                s.add(ValidationResultat(**dates(x, "date")))
+            for x in d["rapports"]:
+                s.add(Rapport(**dates(x, "date")))
+            self._trace(s, "Projet importé", pid)
+        base = self.dossier(pid).resolve()
+        for n, data in fichiers.items():
+            f = (base / n.removeprefix("fichiers/")).resolve()
+            if f.is_relative_to(base):
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(data)
+        return self.obtenir(pid)

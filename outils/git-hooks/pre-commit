@@ -1,0 +1,9 @@
+#!/bin/sh
+# Refuse tout classeur, base ou moteur intégré dans un commit, même ajouté avec « git add -f ».
+interdits=$(git diff --cached --name-only --diff-filter=ACR |
+  grep -iE '\.(xls|xlsx|xlsm|xlsb|xltx|xltm|ods|db|sqlite3?|ccproj|ccmoteurs)$|(^|/)(moteur|cas)\.json$')
+if [ -n "$interdits" ]; then
+  echo "Commit refusé : fichier confidentiel ou donnée locale détecté." >&2
+  echo "$interdits" >&2
+  exit 1
+fi
