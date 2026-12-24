@@ -178,6 +178,25 @@ class ParametresBarre(_M):
     origine_fleche: str = ""
 
 
+TYPES_ASSEMBLAGE = {"platine_articulee": "Platine articulée", "plat_ame": "Plat d'âme", "gousset": "Gousset boulonné", "encastrement": "Encastrement par platine",
+                    "continuite": "Joint de continuité par platines", "pied": "Pied de poteau"}
+
+
+class Assemblage(_M):
+    """Assemblage d'un bout de barre. Dimensions en mm dans `cotes` ; leur signification dépend du type (structure.assemblages.COTES)."""
+
+    id: str = Nom
+    type: Literal["platine_articulee", "plat_ame", "gousset", "encastrement", "continuite", "pied"]
+    barre: str
+    bout: Literal["i", "j"] = "i"
+    support: str = ""  # barre qui reçoit l'assemblage
+    face: Literal["aile", "ame"] = "aile"  # face du support
+    diametre: int = 20
+    classe: str = "8.8"
+    acier: str = ""  # matériau des platines ; vide : celui de la barre
+    cotes: dict[str, float] = Field(default_factory=dict)
+
+
 class ReglagesEC3(_M):
     gamma_m0: float = Field(1.0, gt=0)
     gamma_m1: float = Field(1.0, gt=0)
@@ -201,6 +220,7 @@ class ModeleStructure(_M):
     options: OptionsAnalyse = Field(default_factory=OptionsAnalyse)
     reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
     verifications: list[ParametresBarre] = Field(default_factory=list)
+    assemblages: list[Assemblage] = Field(default_factory=list)
 
     # -- accès
 
@@ -226,7 +246,7 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        return hashlib.sha256(json.dumps(self.model_dump(mode="json", exclude={"reglages", "verifications"}), sort_keys=True).encode()).hexdigest()
+        return hashlib.sha256(json.dumps(self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages"}), sort_keys=True).encode()).hexdigest()
 
     def parametres(self, barre: str) -> ParametresBarre:
         return next((v for v in self.verifications if v.barre == barre), None) or ParametresBarre(barre=barre)
@@ -244,6 +264,7 @@ class ModeleStructure(_M):
         self.barres = [b for b in self.barres if b.id != i]
         self.charges_barres = [c for c in self.charges_barres if c.barre != i]
         self.verifications = [v for v in self.verifications if v.barre != i]
+        self.assemblages = [a for a in self.assemblages if i not in (a.barre, a.support)]
 
     def supprimer_cas(self, i: str) -> None:
         self.cas = [c for c in self.cas if c.id != i]
@@ -272,9 +293,12 @@ class ModeleStructure(_M):
                 if x.point == ancien:
                     x.point = neuf
         elif genre == "barre":
-            for c in [*self.charges_barres, *self.verifications]:
+            for c in [*self.charges_barres, *self.verifications, *self.assemblages]:
                 if c.barre == ancien:
                     c.barre = neuf
+            for c in self.assemblages:
+                if c.support == ancien:
+                    c.support = neuf
         elif genre == "cas":
             for x in [*self.charges_points, *self.charges_barres]:
                 if x.cas == ancien:

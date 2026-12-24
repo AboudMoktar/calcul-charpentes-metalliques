@@ -55,6 +55,7 @@ class DonneesRapport:
     analyse_etat: str = "absente"
     verifications: dict | None = None  # Eurocode 3 : barre -> VerificationBarre
     verifications_motif: str = ""
+    assemblages: dict | None = None
 
     @property
     def conclusion(self) -> list[str]:
@@ -88,7 +89,11 @@ class DonneesRapport:
             from ..structure.verification import bilan
 
             c += ["Eurocode 3 : " + x for x in bilan(self.verifications)]
-        elif self.modele is not None:
+        if self.assemblages is not None:
+            from ..structure.assemblages import bilan as bilan_a
+
+            c += ["Assemblages : " + x for x in bilan_a(self.assemblages, self.modele)]
+        if not self.verifications and self.modele is not None:
             c.append("Vérification Eurocode 3 des barres NON RÉALISÉE" + (f" : {self.verifications_motif}" if self.verifications_motif else "."))
         nc = sorted({x for r in self.resultats for x in r.resultat.non_couvert})
         if nc:
@@ -126,9 +131,10 @@ def _structure(service, pid: str) -> dict:
     if not modele.barres:
         return {}
     d = service.derniere(pid)
-    verif, motif = None, ""
+    verif, motif, assem = None, "", None
     try:
         verif = service.verifications(pid)
+        assem = service.assemblages(pid)
     except ErreurCharpente as e:
         motif = str(e)
-    return {"verifications": verif, "verifications_motif": motif, "modele": modele, "analyse": d[1] if d else None, "analyse_info": d[0] if d else None, "analyse_etat": service.etat(pid)}
+    return {"verifications": verif, "assemblages": assem, "verifications_motif": motif, "modele": modele, "analyse": d[1] if d else None, "analyse_info": d[0] if d else None, "analyse_etat": service.etat(pid)}

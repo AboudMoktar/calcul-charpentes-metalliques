@@ -12,6 +12,7 @@ from ..domaine.erreurs import DonneesInvalides
 from ..domaine.unites import convertir
 from ..donnees.base import AnalyseEnregistree, Journal, Materiau, ModeleEnregistre, Profil, nouvel_id
 from .analytique import Constat, controler
+from .assemblages import verifier_assemblages
 from .modele import ModeleStructure
 from .resultats import INEXPLOITABLE, ResultatAnalyse, analyser
 from .solveur import NOM, VERSION
@@ -26,6 +27,7 @@ class ServiceStructure:
         self._cache: tuple[str, ResultatAnalyse] | None = None
         self._etat_connu: tuple = (None, "absente")
         self._verif: tuple | None = None
+        self._assem: tuple | None = None
 
     # -- modèle
 
@@ -164,6 +166,25 @@ class ServiceStructure:
         if self._verif is None or self._verif[0] != cle:
             self._verif = (cle, verifier_modele(m, d[1], *self.catalogues(m), progres=progres))
         return self._verif[1]
+
+    def assemblages(self, pid: str) -> dict:
+        """Contrôles EN 1993-1-8 des assemblages définis."""
+        self.verifier_pret(pid)
+        m, d = self.charger(pid), self.derniere(pid)
+        cle = (d[0].id, m.empreinte())
+        if self._assem is None or self._assem[0] != cle:
+            profils, materiaux = self.catalogues(m)
+            with self._s() as s:
+                materiaux |= {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({a.acier for a in m.assemblages if a.acier})))}
+            self._assem = (cle, verifier_assemblages(m, d[1], profils, materiaux))
+        return self._assem[1]
+
+    def assemblages_connus(self, pid: str) -> dict | None:
+        """Derniers contrôles, seulement s'ils correspondent au modèle et à l'analyse actuels."""
+        d = self.derniere(pid)
+        if d and self._assem and self.etat(pid) == "à jour" and self._assem[0] == (d[0].id, self.charger(pid).empreinte()):
+            return self._assem[1]
+        return None
 
     def verifier_pret(self, pid: str) -> None:
         if self.etat(pid) != "à jour":

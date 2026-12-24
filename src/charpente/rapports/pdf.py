@@ -109,7 +109,7 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
                                  ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]))
     f += [t, Spacer(1, 8 * mm), encadre, PageBreak()]
 
-    f += [titre("Synthèse")] + [P("• " + x, "alerte" if any(m in x for m in ("NON SATISF", "SANS", "ESSAI", "périmé", "NON RÉALISÉE", "INCOMPLÈTE", "IMPOSSIBLE", "EXCLUES", "NON TRAITÉ")) else "b")
+    f += [titre("Synthèse")] + [P("• " + x, "alerte" if any(m in x for m in ("NON SATISF", "SANS", "ESSAI", "périmé", "NON RÉALISÉE", "INCOMPLÈTE", "IMPOSSIBLE", "EXCLUES", "NON TRAITÉ", "PAS VÉRIFIÉS")) else "b")
                                      for x in d.conclusion]
     if p.description:
         f += [titre("Description de la structure"), P(p.description)]
@@ -132,6 +132,7 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
 
     f += _structure(d, st, P, titre)
     f += _eurocode(d, st, P, titre)
+    f += _assemblages(d, st, P, titre)
 
     f += [titre("Éléments étudiés")]
     if d.elements:
@@ -270,6 +271,37 @@ def _eurocode(d, st, P, titre):
         f += [P("• " + r, "p") for r in x.reserves]
     if len(detail) < sum(bool(x.controles) for x in ordre):
         f.append(P("Détail donné pour les barres représentatives de chaque profilé et de chaque contrôle dominant. Le détail de toutes les barres figure dans l'export Excel."))
+    return f
+
+
+def _assemblages(d, st, P, titre):
+    from ..normes import ec3_assemblages as ea
+    from ..structure.assemblages import COTES
+
+    if d.modele is None or (not d.assemblages and not d.modele.assemblages):
+        return []
+    f, n = [titre("Vérification des assemblages")], nombre_fr
+    if d.assemblages is None:
+        return [*f, P("Non réalisée. " + d.verifications_motif, "alerte")]
+    f += [P(f"{ea.NORME}. γM2 = {n(d.modele.reglages.gamma_m2)}."), P("Non traité : " + ", ".join(ea.NON_TRAITE) + ".", "alerte")]
+    par_id, coul = {a.id: a for a in d.modele.assemblages}, {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Impossible": MINIUM}
+    fini = lambda t: "—" if t is None else "∞" if t == float("inf") else n(t, 3)  # noqa: E731
+    f.append(_tableau(["Nom", "Type", "Barre", "Boulons", "Taux", "Contrôle dominant", "État"], [
+        (x.id, x.type, par_id[x.id].barre, f"M{par_id[x.id].diametre} {par_id[x.id].classe}", fini(x.taux), x.dominant.libelle if x.dominant else x.motif,
+         Paragraph(f'<font color="{coul.get(x.etat, ACIER).hexval().replace("0x", "#")}"><b>{escape(x.etat)}</b></font>', st["p"])) for x in d.assemblages.values()], [16, 34, 18, 20, 14, 46, 26], st))
+    vus = set()
+    for x in sorted(d.assemblages.values(), key=lambda z: -(z.taux or 0)):
+        a = par_id[x.id]
+        cle = (a.type, d.modele.barre(a.barre).profil, a.diametre, a.classe, tuple(sorted(a.cotes.items())))
+        if not x.controles or cle in vus or len(vus) >= 30:
+            continue
+        vus.add(cle)
+        f += [P(f"{x.id} — {x.type}, {a.barre}" + (f" sur {a.support}" if a.support else ""), "h2"),
+              P(" ; ".join(f"{COTES[a.type][k][0]} {n(v)} {COTES[a.type][k][1]}".strip() for k, v in a.cotes.items() if k in COTES[a.type] and v) + ".", "p"), Spacer(1, 1.5 * mm),
+              _tableau(["Contrôle", "Taux", "Calcul"], [
+                  (f"{c.libelle} ({c.article})", "Non traité" if c.taux is None else fini(c.taux),
+                   " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(v, 4)}{'' if u in ('-', '') else ' ' + u}" for k, (v, u) in c.valeurs.items()), c.source, c.motif) if z)) for c in x.controles], [52, 18, 104], st)]
+        f += [P("• " + r, "p") for r in x.reserves]
     return f
 
 

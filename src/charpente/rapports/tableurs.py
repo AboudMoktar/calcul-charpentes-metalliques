@@ -94,6 +94,11 @@ def _structure(d: DonneesRapport) -> dict:
                            [[x.barre, x.profil, x.etat, x.classe or None, c.libelle, c.article, c.taux, c.source, None if c.x is None else c.x / 1000, c.formule,
                              " ; ".join(f"{k} = {a:.6g} {u}" for k, (a, u) in c.valeurs.items()), c.motif] for x in v.values() for c in x.controles]
                            + [[x.barre, x.profil, x.etat, None, "", "", None, "", None, "", "", x.motif] for x in v.values() if not x.controles])
+    if d.assemblages:
+        t["Assemblages"] = (["Assemblage", "Type", "État", "Contrôle", "Article", "Taux", "Combinaison", "Formule", "Valeurs", "Motif"],
+                            [[x.id, x.type, x.etat, c.libelle, c.article, None if c.taux is None or c.taux == float("inf") else c.taux, c.source, c.formule,
+                              " ; ".join(f"{k} = {a:.6g} {u}" for k, (a, u) in c.valeurs.items()), c.motif] for x in d.assemblages.values() for c in x.controles]
+                            + [[x.id, x.type, x.etat, "", "", None, "", "", "", x.motif] for x in d.assemblages.values() if not x.controles])
     t["Réactions"] = (["Combinaison", "Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], reac)
     t["Analyse"] = (["Rubrique", "Contenu"], [["Solveur", r.solveur], ["Révision du modèle", d.analyse_info.revision], *([k, v] for k, v in r.qualite.items()),
                                               *(["Hypothèse", h] for h in r.hypotheses), *(["Non traité", x] for x in r.non_traite),
