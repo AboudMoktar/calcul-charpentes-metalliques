@@ -57,4 +57,4 @@ jobs:
             packaging/sortie/*-installation.exe
             packaging/sortie/*.txt
             packaging/sortie/*.png
-          retention-days: 14
+          retention-days: 90

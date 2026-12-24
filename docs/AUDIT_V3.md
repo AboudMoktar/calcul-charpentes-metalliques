@@ -39,7 +39,7 @@ ruban et espaces de travail, compilation sur un vrai Windows.
 |---|---|---|
 | **Nombre de moteurs figé à 17** : liste `IDENTIFIANTS`, contrôle du contrat, base, assistant, écrans, tests | Bloquant pour la V3 | Registre dynamique, migration des bases 0.1.0 |
 | Les éléments n'ont ni position ni liaison : la longueur est un simple nombre | Bloquant pour l'analyse | Modèle de structure |
-| L'analyse Windows repose sur Wine, pas sur un Windows réel | Élevée | GitHub Actions sur `windows-latest` |
+| Les essais Windows de la 0.1.0 ont été faits avec Wine, pas sur un Windows réel | Élevée | GitHub Actions sur `windows-latest` |
 | Statuts « Préparé » et « Obsolète » absents | Moyenne | Ajout, anciens libellés toujours lus |
 | Pas d'annulation des modifications à l'écran | Moyenne | Annuler et rétablir dans le modèle |
 

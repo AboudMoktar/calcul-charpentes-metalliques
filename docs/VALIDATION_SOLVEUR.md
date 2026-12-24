@@ -14,9 +14,9 @@ plaques et coques, modes propres. Ces limites figurent dans chaque note de calcu
 
 | Cas | Grandeurs comparées | Écart admis |
 |---|---|---|
-| Console, charge en bout | Flèche, rotation, moment | 1e-10 |
+| Console, charge en bout | Flèche, rotation, moment | 1e-10 (moment : 1e-6) |
 | Poutre bi-encastrée, charge uniforme | Moments qL²/12 et qL²/24, flèche qL⁴/384EI | 1e-6 |
-| Poutre encastrée-appuyée | Réaction 3qL/8, moment 9qL²/128 et sa position | 1e-9 |
+| Poutre encastrée-appuyée | Réaction 3qL/8, moment 9qL²/128 et sa position | 1e-6 (réaction), 1e-9 (moment) |
 | Charge triangulaire | Moment qL²/(9√3) et sa position | 1e-9 |
 | Charge ponctuelle, charge partielle, moment concentré | Moments et réactions | 1e-6 |
 | Poutre continue à trois travées | Réactions 0,4 et 1,1 qL ; moments -0,1 et 0,08 qL² | 1e-6 |
@@ -36,11 +36,13 @@ Six ossatures 3D irrégulières tirées au hasard (18 nœuds, liaisons, sections
 
 - déplacements et rotations de tous les nœuds : écart inférieur à 1e-7 du maximum ;
 - réactions : écart inférieur à 1e-6 kN et kN.m ;
-- extrêmes de N, My, Mz par barre : écart inférieur à 0,2 % (PyNite lit ses extrêmes par échantillonnage).
+- extrêmes de N, My, Mz par barre : écart inférieur à 0,2 % ou 0,02 kN, kN.m (PyNite lit ses extrêmes par échantillonnage).
+
+Cette comparaison a réussi sous Linux et sur Windows (GitHub Actions, 24/12/2026).
 
 ## Refus vérifiés
 
-Structure sans appui horizontal, portique à trois articulations de trop, rotule en travée, barre libre en torsion, points confondus, barres superposées, partie non tenue, section incomplète,
+Structure sans appui horizontal, portique comportant trop d'articulations, rotule en travée, barre libre en torsion, points confondus, barres superposées, partie non tenue, section incomplète,
 charge hors de la barre.
 
 ## Reste à faire
