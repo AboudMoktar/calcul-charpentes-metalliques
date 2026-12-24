@@ -1,0 +1,650 @@
+"""Vérification des barres en acier selon EN 1993-1-1:2005 (chapitres 5.5, 6.2, 6.3 et annexe B).
+
+Unités internes : N, mm, N/mm². N > 0 en traction. Chaque contrôle garde son article, sa formule et ses valeurs.
+Tout ce qui sort du domaine programmé est rendu « non traité », jamais « satisfait ».
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from ..domaine.erreurs import DonneesInvalides
+from ..sections.geometrie import FORMES, Caracteristiques, calculer
+from .deversement import Conditions, facteur_critique
+
+NORME = "EN 1993-1-1:2005"
+NON_TRAITE = ["effets du second ordre et imperfections (5.2 et 5.3), sauf analyse dédiée", "assemblages", "fatigue", "incendie", "rupture fragile et choix de la nuance",
+              "charges concentrées sur l'âme"]
+IMPERFECTION = {"a0": 0.13, "a": 0.21, "b": 0.34, "c": 0.49, "d": 0.76}  # tableau 6.1
+IMPERFECTION_LT = {"a": 0.21, "b": 0.34, "c": 0.49, "d": 0.76}  # tableau 6.3
+
+
+@dataclass
+class Acier:
+    nom: str
+    fy: float
+    fu: float
+    E: float = 210000.0
+    G: float = 210000.0 / 2.6
+
+
+@dataclass
+class Coefficients:
+    """Coefficients partiels et options relevant de l'annexe nationale. Valeurs recommandées de l'EN 1993-1-1, à confirmer dans le projet."""
+
+    gamma_m0: float = 1.0
+    gamma_m1: float = 1.0
+    gamma_m2: float = 1.25
+    origine: str = "Valeurs recommandées de l'EN 1993-1-1, 6.1(1). À confirmer avec l'annexe nationale applicable."
+    courbes_lt: str = "generale"  # generale (6.3.2.2) | laminee (6.3.2.3)
+    lambda_lt0: float = 0.4
+    beta: float = 0.75
+    facteur_f: bool = False  # 6.3.2.3(2), avec kc = 1/√C1
+
+
+@dataclass
+class Section:
+    nom: str
+    forme: str
+    d: dict[str, float]
+    c: Caracteristiques
+    fabrication: str = "lamine"  # lamine | soude | forme_a_froid
+
+    @classmethod
+    def creer(cls, nom: str, forme: str, d: dict[str, float], fabrication: str | None = None) -> Section:
+        return cls(nom, forme, d, calculer(forme, d), fabrication or ("soude" if forme == "PRS" else "lamine"))
+
+    @property
+    def t_max(self) -> float:
+        return max(self.d.get(k) or 0 for k in ("tf", "tw", "t", "tf2")) or min(self.d.get("h", 1e9), self.d.get("b", 1e9), self.d.get("d", 1e9))
+
+    @property
+    def ouverte(self) -> bool:
+        return self.forme in ("I", "IPN", "U", "UPN", "PRS", "L")
+
+    @property
+    def bisymetrique(self) -> bool:
+        return self.forme in ("I", "IPN", "RHS", "CHS", "ROND", "PLAT") or (
+            self.forme == "PRS" and (self.d.get("b2") or self.d["b"]) == self.d["b"] and (self.d.get("tf2") or self.d["tf"]) == self.d["tf"])
+
+
+@dataclass
+class Efforts:
+    """Efforts simultanés le long de la barre, pour une combinaison. x en mm, efforts en N et N.mm."""
+
+    source: str
+    x: np.ndarray
+    N: np.ndarray
+    Vy: np.ndarray
+    Vz: np.ndarray
+    Mt: np.ndarray
+    My: np.ndarray
+    Mz: np.ndarray
+
+
+@dataclass
+class Parametres:
+    """Données de stabilité de la barre. Longueurs en mm."""
+
+    L: float
+    Lcr_y: float
+    Lcr_z: float
+    Lcr_T: float | None = None
+    deplacable_y: bool = False  # nœuds déplaçables dans le plan de flexion y (mode à nœuds déplaçables : Cmy = 0,9)
+    deplacable_z: bool = False
+    deversement: Conditions | None = field(default_factory=Conditions)  # None : déversement empêché sur toute la longueur
+    zg: float = 0.0  # hauteur d'application des charges au-dessus du centre de cisaillement
+    aire_nette: float | None = None  # mm², au droit des trous les plus défavorables
+    flexion_negligee: str = ""  # justification, pour une barre de treillis
+
+
+@dataclass
+class Controle:
+    code: str
+    libelle: str
+    article: str
+    taux: float | None  # None : non traité
+    source: str = ""
+    x: float | None = None
+    formule: str = ""
+    valeurs: dict[str, tuple[float, str]] = field(default_factory=dict)
+    motif: str = ""
+
+    @property
+    def etat(self) -> str:
+        return "non_traite" if self.taux is None else "satisfait" if self.taux <= 1.0 else "non_satisfait"
+
+
+@dataclass
+class Resultat:
+    controles: list[Controle]
+    classe: int
+    reserves: list[str]
+
+    @property
+    def taux(self) -> float | None:
+        t = [c.taux for c in self.controles if c.taux is not None]
+        return max(t) if t else None
+
+    @property
+    def dominant(self) -> Controle | None:
+        t = [c for c in self.controles if c.taux is not None]
+        return max(t, key=lambda c: c.taux) if t else None
+
+    @property
+    def etat(self) -> str:
+        """« non satisfait » dès qu'un contrôle échoue ; « incomplet » si un contrôle n'est pas traité."""
+        e = {c.etat for c in self.controles}
+        return "Non satisfait" if "non_satisfait" in e else "Incomplet" if "non_traite" in e or not self.controles else "Contrôles satisfaits"
+
+
+# ------------------------------------------------------------------------------------------ classification (tableau 5.2)
+
+
+def _paroi_interne(ct: float, eps: float, alpha: float, psi: float) -> int:
+    """Paroi interne comprimée ou fléchie. alpha : part comprimée (plastique) ; psi : rapport des contraintes élastiques."""
+    if alpha <= 0:
+        return 1
+    l1, l2 = (396 * eps / (13 * alpha - 1), 456 * eps / (13 * alpha - 1)) if alpha > 0.5 else (36 * eps / alpha, 41.5 * eps / alpha)
+    l3 = 42 * eps / (0.67 + 0.33 * psi) if psi > -1 else 62 * eps * (1 - psi) * math.sqrt(-psi)
+    return 1 if ct <= l1 else 2 if ct <= l2 else 3 if ct <= l3 else 4
+
+
+def _console(ct: float, eps: float) -> int:
+    return 1 if ct <= 9 * eps else 2 if ct <= 10 * eps else 3 if ct <= 14 * eps else 4
+
+
+def classer(s: Section, a: Acier, N: float, My: float, Mz: float) -> tuple[int, dict[str, int]]:
+    """Classe de la section sous efforts simultanés (N < 0 : compression), et classe de chaque paroi."""
+    eps, d, c = math.sqrt(235 / a.fy), s.d, s.c
+    comp = -N / (c.A * a.fy)  # part de la compression dans la limite élastique
+    fy_, fz_ = abs(My) / (c.Wely * a.fy), abs(Mz) / (c.Welz * a.fy)
+    if comp <= 1e-3 and fy_ < 1e-6 and fz_ < 1e-6:
+        return 1, {"traction": 1}
+    r: dict[str, int] = {}
+    if s.forme in ("I", "IPN", "U", "UPN", "PRS"):
+        h, b, tw, tf, ry = d["h"], d["b"], d["tw"], d["tf"], d.get("r") or 0.0
+        cf = (b - tw - 2 * ry) / 2 if s.forme in ("I", "IPN", "PRS") else b - tw - ry
+        r["aile"] = _console(cf / tf, eps)
+        cw = h - 2 * (tf + ry)
+        if s.forme == "PRS":
+            tf2, b2 = d.get("tf2") or tf, d.get("b2") or b
+            cw = h - tf - tf2
+            r["aile inférieure"] = _console((b2 - tw) / 2 / tf2, eps)
+        if fy_ < 1e-3 and comp < 1e-3:
+            r["âme"] = 1  # flexion selon z seule : l'âme est sur l'axe neutre
+        else:
+            alpha = 1.0 if fy_ < 1e-3 else min(1.0, max(0.0, 0.5 * (1 - N / (cw * tw * a.fy))))
+            psi = 1.0 if fy_ < 1e-3 else max(-3.0, min(1.0, 2 * comp - 1))
+            if s.forme == "PRS" and not s.bisymetrique:
+                alpha, psi = 1.0, 1.0  # axe neutre décalé : on suppose l'âme entièrement comprimée, côté sûr
+            r["âme"] = _paroi_interne(cw / tw, eps, alpha, psi)
+    elif s.forme == "RHS":
+        t = d["t"]
+        for nom, c_, fl in (("parois de hauteur h", d["h"] - 3 * t, fy_), ("parois de largeur b", d["b"] - 3 * t, fz_)):
+            autre = fz_ if nom.endswith("h") else fy_
+            if autre > 1e-3 or fl < 1e-3:  # comprimée uniformément par l'autre flexion, ou par N seul
+                alpha, psi = (1.0, 1.0) if autre > 1e-3 or comp > 1e-3 else (0.0, 1.0)
+            else:
+                aw = 2 * c_ * t
+                alpha, psi = min(1.0, max(0.0, 0.5 * (1 - N / (aw * a.fy)))), max(-3.0, min(1.0, 2 * comp - 1))
+            r[nom] = _paroi_interne(c_ / t, eps, alpha, psi)
+    elif s.forme == "CHS":
+        x = d["d"] / d["t"]
+        r["tube"] = 1 if x <= 50 * eps**2 else 2 if x <= 70 * eps**2 else 3 if x <= 90 * eps**2 else 4
+    elif s.forme == "L":
+        h, b, t = max(d["h"], d["b"]), min(d["h"], d["b"]), d["t"]
+        r["ailes"] = 3 if h / t <= 15 * eps and (b + h) / (2 * t) <= 11.5 * eps else 4
+    else:  # section pleine
+        r["pleine"] = 1
+    return max(r.values()), r
+
+
+def aire_efficace(s: Section, a: Acier) -> float | None:
+    """Aire efficace en compression pure d'une section de classe 4 (EN 1993-1-5:2006, 4.4). None : non traité."""
+    eps, d, c = math.sqrt(235 / a.fy), s.d, s.c
+
+    def interne(b_, t):  # kσ = 4
+        lp = b_ / t / (28.4 * eps * 2)
+        return 1.0 if lp <= 0.673 else min(1.0, (lp - 0.22) / lp**2)
+
+    def console(b_, t):  # kσ = 0,43
+        lp = b_ / t / (28.4 * eps * math.sqrt(0.43))
+        return 1.0 if lp <= 0.748 else min(1.0, (lp - 0.188) / lp**2)
+
+    if s.forme in ("I", "IPN") or (s.forme == "PRS" and s.bisymetrique):
+        ry = d.get("r") or 0.0
+        cf, cw = (d["b"] - d["tw"] - 2 * ry) / 2, d["h"] - 2 * (d["tf"] + ry)
+        return c.A - 4 * (1 - console(cf, d["tf"])) * cf * d["tf"] - (1 - interne(cw, d["tw"])) * cw * d["tw"]
+    if s.forme == "RHS":
+        t = d["t"]
+        return c.A - sum(2 * (1 - interne(x, t)) * x * t for x in (d["h"] - 3 * t, d["b"] - 3 * t))
+    if s.forme == "L":
+        t = d["t"]
+        return c.A - sum((1 - console(max(d["h"], d["b"]) if d["h"] == d["b"] else x, t)) * (x - t) * t for x in (d["h"], d["b"]))
+    return None
+
+
+# ------------------------------------------------------------------------------------------ courbes de flambement
+
+
+def courbes(s: Section, a: Acier) -> tuple[str, str]:
+    """Courbes de flambement selon y et z (tableau 6.2)."""
+    haute = a.fy >= 460
+    if s.forme in ("I", "IPN"):
+        h, b, tf = s.d["h"], s.d["b"], s.d["tf"]
+        if h / b > 1.2:
+            return ("a0", "a0") if haute and tf <= 40 else ("a", "b") if tf <= 40 else ("a", "a") if haute and tf <= 100 else ("b", "c") if tf <= 100 else ("d", "d")
+        return (("a", "a") if haute else ("b", "c")) if tf <= 100 else (("c", "c") if haute else ("d", "d"))
+    if s.forme == "PRS":
+        return ("b", "c") if max(s.d["tf"], s.d.get("tf2") or 0) <= 40 else ("c", "d")
+    if s.forme in ("RHS", "CHS"):
+        return ("c", "c") if s.fabrication == "forme_a_froid" else ("a0", "a0") if haute else ("a", "a")
+    if s.forme == "L":
+        return "b", "b"
+    return "c", "c"
+
+
+def chi(lam: float, alpha: float, l0: float = 0.2, beta: float = 1.0) -> float:
+    """Coefficient de réduction (6.49) et (6.57)."""
+    if lam <= l0:
+        return 1.0
+    phi = 0.5 * (1 + alpha * (lam - l0) + beta * lam**2)
+    r = 1 / (phi + math.sqrt(phi**2 - beta * lam**2))
+    return min(1.0, r, 1 / lam**2)
+
+
+def courbe_lt(s: Section, methode: str) -> str:
+    if s.forme in ("I", "IPN", "PRS"):
+        elance = s.d["h"] / s.d["b"] > 2
+        if methode == "laminee":  # tableau 6.5
+            return ("d" if elance else "c") if s.forme == "PRS" else ("c" if elance else "b")
+        return ("d" if elance else "c") if s.forme == "PRS" else ("b" if elance else "a")  # tableau 6.4
+    return "d"
+
+
+def cm_diagramme(x: np.ndarray, M: np.ndarray) -> float:
+    """Facteur Cm du tableau B.3 à partir du diagramme. Entre charge répartie et charge concentrée, la plus grande valeur est retenue."""
+    m = float(np.abs(M).max(initial=0.0))
+    if m == 0:
+        return 1.0
+    a, b = float(M[0]), float(M[-1])
+    lin = a + (b - a) * (x - x[0]) / (x[-1] - x[0])
+    Mh, psi = (a, b / a if a else 0.0) if abs(a) >= abs(b) else (b, a / b)
+    if np.abs(M - lin).max() <= 0.02 * m:
+        return max(0.4, 0.6 + 0.4 * psi)
+    Ms = float(np.interp((x[0] + x[-1]) / 2, x, M))
+    if abs(Ms) < abs(Mh) and abs(np.abs(M).max() - abs(Mh)) > 0.05 * m:  # maximum ailleurs qu'aux bouts et qu'au milieu
+        return 1.0
+    if abs(Ms) <= abs(Mh):
+        al = Ms / Mh
+        if al >= 0:
+            v = (0.2 + 0.8 * al,) * 2
+        elif psi >= 0:
+            v = (0.1 - 0.8 * al, -0.8 * al)
+        else:
+            v = (0.1 * (1 - psi) - 0.8 * al, 0.2 * (-psi) - 0.8 * al)
+        return min(1.0, max(0.4, *v))
+    al = Mh / Ms
+    if al >= 0 or psi >= 0:
+        v = (0.95 + 0.05 * al, 0.90 + 0.10 * al)
+    else:
+        v = (0.95 + 0.05 * al * (1 + 2 * psi), 0.90 + 0.10 * al * (1 + 2 * psi))
+    return min(1.0, max(v))
+
+
+# ------------------------------------------------------------------------------------------ résistance des sections (6.2)
+
+
+class _Barre:
+    def __init__(self, s: Section, a: Acier, k: Coefficients, p: Parametres):
+        if s.forme not in FORMES:
+            raise DonneesInvalides(f"Forme de section non prise en charge : {s.forme}.")
+        for nom, v in (("Longueur", p.L), ("Longueur de flambement y", p.Lcr_y), ("Longueur de flambement z", p.Lcr_z), ("fy", a.fy), ("fu", a.fu), ("γM0", k.gamma_m0),
+                       ("γM1", k.gamma_m1), ("γM2", k.gamma_m2)):
+            if not v > 0 or not math.isfinite(v):
+                raise DonneesInvalides(f"{nom} : une valeur strictement positive est attendue.")
+        self.s, self.a, self.k, self.p, self.c = s, a, k, p, s.c
+        self.eps = math.sqrt(235 / a.fy)
+        self.Aeff = aire_efficace(s, a)
+        self.pures = tuple(classer(s, a, *e)[0] for e in ((-s.c.A * a.fy, 0, 0), (0, s.c.Wely * a.fy, 0), (0, 0, s.c.Welz * a.fy)))
+        self._mcr: dict = {}
+        self._comp: dict[int, dict] = {}
+
+    # -- modules selon la classe
+
+    def modules(self, classe: int) -> tuple[float, float, float] | None:
+        """(A, Wy, Wz) à utiliser. None : section efficace en flexion non traitée."""
+        c = self.c
+        if self.s.forme == "L":
+            return (c.A if classe <= 3 else self.Aeff, c.Wely, c.Welz)
+        if classe <= 2:
+            return c.A, c.Wply, c.Wplz
+        if classe == 3:
+            return c.A, c.Wely, c.Welz
+        if self.Aeff is None or self.pures[1] == 4 or self.pures[2] == 4:
+            return None
+        return self.Aeff, c.Wely, c.Welz
+
+    def Aw(self) -> float:
+        d = self.s.d
+        return (d["h"] - d["tf"] - (d.get("tf2") or d["tf"])) * d["tw"] if "tw" in d else 0.0
+
+    def section(self, src, x, N, Vy, Vz, Mt, My, Mz) -> tuple[list[Controle], int]:
+        """Contrôles de 6.2 en une abscisse."""
+        s, c, a, g0 = self.s, self.c, self.a, self.k.gamma_m0
+        classe, _ = classer(s, a, N, My, Mz)
+        r: list[Controle] = []
+        ct = lambda *z, **k: r.append(Controle(*z, source=src, x=x, **k))  # noqa: E731
+        fyd, tau = a.fy / g0, a.fy / math.sqrt(3) / g0
+        mod = self.modules(classe)
+        if mod is None:
+            ct("classe4", "Section de classe 4 en flexion", "6.2.2.5", None, motif="la section efficace en flexion n'est pas programmée")
+            return r, classe
+        A, Wy, Wz = mod
+        # traction, compression
+        if N > 0:
+            NplRd = c.A * fyd
+            ct("traction", "Traction", "6.2.3", N / NplRd, formule="NEd / (A·fy/γM0)", valeurs={"NEd": (N / 1e3, "kN"), "Npl,Rd": (NplRd / 1e3, "kN")})
+            if self.p.aire_nette:
+                Nu = 0.9 * self.p.aire_nette * a.fu / self.k.gamma_m2
+                ct("traction_nette", "Traction, section nette", "6.2.3(2)b", N / Nu, formule="NEd / (0,9·Anet·fu/γM2)", valeurs={"NEd": (N / 1e3, "kN"), "Nu,Rd": (Nu / 1e3, "kN")})
+        elif N < 0:
+            NcRd = A * fyd
+            ct("compression", "Compression", "6.2.4", -N / NcRd, formule="NEd / (A·fy/γM0)" if classe < 4 else "NEd / (Aeff·fy/γM0)",
+               valeurs={"NEd": (-N / 1e3, "kN"), "Nc,Rd": (NcRd / 1e3, "kN"), "A": (A / 100, "cm²")})
+        # torsion de Saint-Venant
+        tt, red_y, red_z = 0.0, 1.0, 1.0
+        if abs(Mt) > 0 and c.It:
+            d = s.d
+            if s.forme == "RHS":
+                tt = abs(Mt) / (2 * (d["h"] - d["t"]) * (d["b"] - d["t"]) * d["t"])
+            elif s.forme in ("CHS", "ROND"):
+                tt = abs(Mt) * d["d"] / 2 / c.It
+            else:
+                tt = abs(Mt) * s.t_max / c.It
+            if tt > 0.02 * tau:
+                ct("torsion", "Torsion", "6.2.7", tt / tau, formule="τt,Ed / (fy/√3/γM0)", valeurs={"τt,Ed": (tt, "MPa"), "TEd": (Mt / 1e6, "kN.m")})
+                if s.ouverte and tt > 0.05 * tau:
+                    ct("gauchissement", "Torsion avec gauchissement", "6.2.7(4)", None, motif="les contraintes de gauchissement d'une section ouverte ne sont pas programmées")
+                red_y = red_z = math.sqrt(max(0.0, 1 - tt / (1.25 * tau))) if s.ouverte else max(0.0, 1 - tt / tau)
+        # effort tranchant
+        rho = {}
+        for axe, V, Av, red in (("z", abs(Vz), c.Avz, red_z), ("y", abs(Vy), c.Avy, red_y)):
+            VRd = Av * tau * red
+            u = V / VRd if VRd > 0 else (math.inf if V else 0.0)
+            rho[axe] = max(0.0, min(1.0, (2 * u - 1) ** 2)) if u > 0.5 else 0.0
+            if V > 0:
+                ct(f"tranchant_{axe}", f"Effort tranchant V{axe}", "6.2.6", u, formule=f"V{axe},Ed / (Av·fy/√3/γM0)",
+                   valeurs={f"V{axe},Ed": (V / 1e3, "kN"), "Vpl,Rd": (VRd / 1e3, "kN"), "Av": (Av / 100, "cm²")})
+        # flexion et interactions
+        if s.forme == "L":
+            t = self._contrainte_corniere(N, My, Mz, A)
+            if My or Mz:
+                ct("elastique", "Contraintes normales (axes principaux)", "6.2.1(5)", t / fyd, formule="σx,Ed / (fy/γM0)", valeurs={"σx,Ed": (t, "MPa")})
+            return r, classe
+        My0, Mz0 = Wy * fyd, Wz * fyd
+        MyV = My0
+        if rho["z"]:
+            MyV = min(My0, (Wy - rho["z"] * self.Aw() ** 2 / (4 * s.d["tw"])) * fyd) if s.forme in ("I", "IPN", "PRS") and classe <= 2 else (1 - rho["z"]) * My0
+        MzV = (1 - rho["y"]) * Mz0
+        MyV, MzV = max(MyV, 1e-9), max(MzV, 1e-9)
+        note = {"ρz": (rho["z"], "-")} if rho["z"] else {}
+        if My:
+            ct("flexion_y", "Flexion My", "6.2.5" + (" et 6.2.8" if rho["z"] else ""), abs(My) / MyV, formule="My,Ed / My,V,Rd",
+               valeurs={"My,Ed": (My / 1e6, "kN.m"), "My,V,Rd": (MyV / 1e6, "kN.m"), "classe": (classe, "-"), **note})
+        if Mz:
+            ct("flexion_z", "Flexion Mz", "6.2.5" + (" et 6.2.8" if rho["y"] else ""), abs(Mz) / MzV, formule="Mz,Ed / Mz,V,Rd",
+               valeurs={"Mz,Ed": (Mz / 1e6, "kN.m"), "Mz,V,Rd": (MzV / 1e6, "kN.m"), "classe": (classe, "-")})
+        if (bool(N) + bool(My) + bool(Mz)) >= 2:
+            n = abs(N) / (A * fyd)
+            v = {"n": (n, "-"), "My,Ed": (My / 1e6, "kN.m"), "Mz,Ed": (Mz / 1e6, "kN.m")}
+            if classe >= 3 or s.forme in ("U", "UPN", "PLAT", "ROND") or (s.forme == "PRS" and not s.bisymetrique):
+                t = n + abs(My) / MyV + abs(Mz) / MzV
+                ct("interaction", "Flexion et effort normal", "6.2.1(7)" if classe < 3 else "6.2.9.2" if classe == 3 else "6.2.9.3", t, formule="n + My/My,Rd + Mz/Mz,Rd", valeurs=v)
+            elif n >= 1:
+                ct("interaction", "Flexion et effort normal", "6.2.9.1", n + abs(My) / MyV + abs(Mz) / MzV, formule="n + My/My,Rd + Mz/Mz,Rd", valeurs=v)
+            else:
+                MNy, MNz, al, be = self._plastique_n(n, MyV, MzV)
+                t = math.hypot(My / MNy, Mz / MNz) if s.forme == "CHS" else (abs(My) / MNy) ** al + (abs(Mz) / MNz) ** be if My and Mz else abs(My) / MNy + abs(Mz) / MNz
+                ct("interaction", "Flexion et effort normal", "6.2.9.1", max(t, n), formule="(My/MN,y,Rd)^α + (Mz/MN,z,Rd)^β",
+                   valeurs={**v, "MN,y,Rd": (MNy / 1e6, "kN.m"), "MN,z,Rd": (MNz / 1e6, "kN.m"), "α": (al, "-"), "β": (be, "-")})
+        return r, classe
+
+    def _plastique_n(self, n, My0, Mz0):
+        """Moments plastiques réduits par l'effort normal (6.2.9.1) et exposants de flexion déviée (6.41)."""
+        s, d, A = self.s, self.s.d, self.c.A
+        if s.forme == "CHS":
+            r = 1 - n**1.7
+            return My0 * r, Mz0 * r, 2.0, 2.0
+        if s.forme == "RHS":
+            aw, af = min(0.5, (A - 2 * d["b"] * d["t"]) / A), min(0.5, (A - 2 * d["h"] * d["t"]) / A)
+            e = min(6.0, 1.66 / (1 - 1.13 * n**2)) if 1.13 * n**2 < 1 else 6.0
+            return min(My0, My0 * (1 - n) / (1 - 0.5 * aw)), min(Mz0, Mz0 * (1 - n) / (1 - 0.5 * af)), e, e
+        x = min(0.5, (A - 2 * d["b"] * d["tf"]) / A)
+        MNz = Mz0 if n <= x else Mz0 * (1 - ((n - x) / (1 - x)) ** 2)
+        return min(My0, My0 * (1 - n) / (1 - 0.5 * x)), MNz, 2.0, max(1.0, 5 * n)
+
+    def _contrainte_corniere(self, N, My, Mz, A) -> float:
+        """Contrainte normale maximale aux sommets, flexion déviée comprise (Iyz)."""
+        c, d = self.c, self.s.d
+        D = c.Iy * c.Iz - c.Iyz**2
+        sig = 0.0
+        for y, z in ((0, 0), (d["b"], 0), (d["b"], d["t"]), (0, d["h"]), (d["t"], d["h"])):
+            y, z = y - c.ys, z - c.zs
+            # My > 0 tend la face z < 0, Mz > 0 tend la face y < 0
+            q = N / A - ((My * c.Iz - Mz * c.Iyz) * z + (Mz * c.Iy - My * c.Iyz) * y) / D
+            sig = max(sig, abs(q))
+        return sig
+
+    # -- stabilité (6.3)
+
+    def compression(self, efficace: bool) -> dict:
+        """Élancements et coefficients de réduction, avec l'aire entière ou l'aire efficace (classe 4)."""
+        s, c, a, p = self.s, self.c, self.a, self.p
+        A = self.Aeff if efficace else c.A
+        r = {"A": A}
+        if A is None:
+            return r
+        cy, cz = courbes(s, a)
+        Iy, Iz = (c.Iy, c.Iz) if s.forme != "L" else (c.Iu, c.Iv)
+        Ncry, Ncrz = (math.pi**2 * a.E * i / lo**2 for i, lo in ((Iy, p.Lcr_y), (Iz, p.Lcr_z)))
+        r |= {"Ncr,y": Ncry, "Ncr,z": Ncrz}
+        ly, lz = (math.sqrt(A * a.fy / x) for x in (Ncry, Ncrz))
+        r |= {"λy": ly, "λz": lz, "courbe y": cy, "courbe z": cz, "χy": chi(ly, IMPERFECTION[cy]), "χz": chi(lz, IMPERFECTION[cz])}
+        if s.forme in ("I", "IPN", "PRS", "U", "UPN"):
+            LT = p.Lcr_T or p.Lcr_z
+            y0 = (c.ys + c.e_cisaillement) if s.forme in ("U", "UPN") else 0.0
+            z0 = 0.0
+            if s.forme == "PRS" and not s.bisymetrique:
+                b1, t1, b2, t2 = s.d["b"], s.d["tf"], s.d.get("b2") or s.d["b"], s.d.get("tf2") or s.d["tf"]
+                i1, i2, hm = t1 * b1**3 / 12, t2 * b2**3 / 12, s.d["h"] - (t1 + t2) / 2
+                z0 = t2 / 2 + hm * i1 / (i1 + i2) - c.zs
+            i02 = (c.Iy + c.Iz) / c.A + y0**2 + z0**2
+            NcrT = (a.G * c.It + math.pi**2 * a.E * c.Iw / LT**2) / i02
+            Ncr = NcrT
+            for e0, Nf in ((y0, Ncry), (z0, Ncrz)):  # flambement par flexion et torsion, une seule excentricité
+                if e0:
+                    b_ = 1 - e0**2 / i02
+                    Ncr = ((Nf + NcrT) - math.sqrt((Nf + NcrT) ** 2 - 4 * b_ * Nf * NcrT)) / (2 * b_)
+            lt = math.sqrt(A * a.fy / Ncr)
+            r |= {"Ncr,T": Ncr, "λT": lt, "χT": chi(lt, IMPERFECTION[cz])}
+        return r
+
+    def deversement(self, ef: Efforts, Wy: float) -> dict | None:
+        """χLT de la combinaison. None : aucun déversement possible."""
+        s, c, a, k, p = self.s, self.c, self.a, self.k, self.p
+        M = float(np.abs(ef.My).max(initial=0.0))
+        if M == 0 or p.deversement is None or not s.ouverte or s.forme == "L" or c.Iz >= c.Iy:
+            return None
+        cle = (np.round(ef.My / M, 6).tobytes(), np.round(ef.Vz * p.L / M, 4).tobytes() if p.zg else b"", len(ef.x))
+        if cle not in self._mcr:
+            t = a.E * c.Iz, a.E * c.Iw, a.G * c.It
+            zg = p.zg
+            lam = facteur_critique(p.L, *t, ef.x, ef.My / M, ef.Vz / M, zg, p.deversement)
+            lam0 = facteur_critique(p.L, *t, ef.x, ef.My / M, ef.Vz / M, 0.0, p.deversement) if zg else lam
+            unif = facteur_critique(p.L, *t, np.array([0.0, p.L]), np.ones(2), np.zeros(2), 0.0, p.deversement) if k.facteur_f else 0.0
+            self._mcr[cle] = (lam, lam0, unif)
+        Mcr, Mcr0, unif = self._mcr[cle]
+        if not math.isfinite(Mcr):
+            return None
+        if Mcr <= 0:
+            return {"Mcr": 0.0, "λLT": math.inf, "χLT": 0.0}
+        lam = math.sqrt(Wy * a.fy / Mcr)
+        cb = courbe_lt(s, k.courbes_lt)
+        r = {"Mcr": Mcr, "λLT": lam, "courbe LT": cb}
+        if k.courbes_lt == "laminee":
+            x = chi(lam, IMPERFECTION_LT[cb], k.lambda_lt0, k.beta)
+            if k.facteur_f and lam > k.lambda_lt0:
+                kc = min(1.0, 1 / math.sqrt(max(1.0, Mcr0 / unif)))
+                f = min(1.0, 1 - 0.5 * (1 - kc) * (1 - 2 * (lam - 0.8) ** 2))
+                x = min(1.0, 1 / lam**2, x / f)
+                r |= {"kc": kc, "f": f}
+        else:
+            x = 1.0 if lam <= 0.2 else chi(lam, IMPERFECTION_LT[cb])
+        return r | {"χLT": x}
+
+    def section_determinante(self, ef: Efforts) -> int:
+        """Abscisse la plus sollicitée : c'est elle qui fixe la classe pour la stabilité. La section reste vérifiée partout, avec sa propre classe."""
+        c = self.c
+        u = np.maximum(-ef.N, 0) / c.A + np.abs(ef.My) / c.Wply + np.abs(ef.Mz) / c.Wplz
+        return int(np.argmax(u))
+
+    def stabilite(self, ef: Efforts) -> tuple[list[Controle], int]:
+        s, c, a, k, p = self.s, self.c, self.a, self.k, self.p
+        r: list[Controle] = []
+        ct = lambda *z, **kw: r.append(Controle(*z, source=ef.source, **kw))  # noqa: E731
+        N = max(0.0, -float(ef.N.min()))
+        My, Mz = float(np.abs(ef.My).max(initial=0.0)), float(np.abs(ef.Mz).max(initial=0.0))
+        i = self.section_determinante(ef)
+        classe = classer(s, a, float(ef.N[i]), float(ef.My[i]), float(ef.Mz[i]))[0]
+        if classe not in self._comp:
+            self._comp[classe] = self.compression(classe == 4)
+        comp = self._comp[classe]
+        neg = p.flexion_negligee and (My or Mz)
+        if neg:
+            My = Mz = 0.0
+        if N <= 1e-3 * c.A * a.fy / 1000 and My == 0 and Mz == 0:
+            return r, classe
+        mod = self.modules(classe)
+        if mod is None:
+            ct("classe4", "Section de classe 4 en flexion", "6.2.2.5", None, motif="la section efficace en flexion n'est pas programmée")
+            return r, classe
+        A, Wy, Wz = mod
+        g1 = k.gamma_m1
+        if N > 0:
+            if comp.get("A") is None:
+                ct("flambement", "Flambement", "6.3.1", None, motif="la section efficace de classe 4 de cette forme n'est pas programmée")
+                return r, classe
+            modes = [("y", "χy", "λy", "Ncr,y"), ("z", "χz", "λz", "Ncr,z")] + ([("T", "χT", "λT", "Ncr,T")] if "χT" in comp else [])
+            for m, x, lam, ncr in modes:
+                Nb = comp[x] * comp["A"] * a.fy / g1
+                nom = {"y": "Flambement selon y" if s.forme != "L" else "Flambement, axe fort u", "z": "Flambement selon z" if s.forme != "L" else "Flambement, axe faible v",
+                       "T": "Flambement par torsion" + (" et flexion" if s.forme in ("U", "UPN") else "")}[m]
+                ct(f"flambement_{m}", nom, "6.3.1" if m != "T" else "6.3.1.4", N / Nb, formule="NEd / (χ·A·fy/γM1)",
+                   valeurs={"NEd": (N / 1e3, "kN"), "Nb,Rd": (Nb / 1e3, "kN"), x: (comp[x], "-"), lam: (comp[lam], "-"), ncr: (comp[ncr] / 1e3, "kN")})
+        lt = self.deversement(ef, Wy) if My else None
+        xlt = lt["χLT"] if lt else 1.0
+        if lt:
+            Mb = xlt * Wy * a.fy / g1
+            ct("deversement", "Déversement", "6.3.2.2" if k.courbes_lt == "generale" else "6.3.2.3", My / Mb if Mb else math.inf, formule="My,Ed / (χLT·Wy·fy/γM1)",
+               valeurs={"My,Ed": (My / 1e6, "kN.m"), "Mb,Rd": (Mb / 1e6, "kN.m"), "Mcr": (lt["Mcr"] / 1e6, "kN.m"), "λLT": (lt["λLT"], "-"), "χLT": (xlt, "-"),
+                        **({"f": (lt["f"], "-")} if "f" in lt else {})})
+        if N > 0 and (My or Mz):
+            if not s.bisymetrique:
+                if My / (Wy * a.fy) > 0.01 or Mz / (Wz * a.fy) > 0.01:
+                    ct("interaction_stabilite", "Flambement avec flexion", "6.3.3", None, motif="l'article 6.3.3 ne couvre que les sections à deux axes de symétrie")
+                return r, classe
+            r.append(self._interaction(ef, comp, N, My, Mz, A, Wy, Wz, xlt, classe, sensible=lt is not None))
+        elif N == 0 and My and Mz and lt:
+            t = My / (xlt * Wy * a.fy / g1) + Mz / (Wz * a.fy / g1)
+            ct("deversement_deviee", "Déversement avec flexion Mz", "6.3.3, NEd = 0", t, formule="My/(χLT·My,Rk/γM1) + Mz/(Mz,Rk/γM1)",
+               valeurs={"My,Ed": (My / 1e6, "kN.m"), "Mz,Ed": (Mz / 1e6, "kN.m"), "χLT": (xlt, "-")})
+        return r, classe
+
+    def _interaction(self, ef, comp, N, My, Mz, A, Wy, Wz, xlt, classe, sensible) -> Controle:
+        """(6.61) et (6.62) avec les facteurs de l'annexe B (méthode 2)."""
+        a, g1, p = self.a, self.k.gamma_m1, self.p
+        NRk = A * a.fy
+        xz = min(comp["χz"], comp.get("χT", 1.0))
+        ny, nz = N / (comp["χy"] * NRk / g1), N / (xz * NRk / g1)
+        ly, lz = comp["λy"], comp["λz"]
+        Cmy = 0.9 if p.deplacable_y else cm_diagramme(ef.x, ef.My)
+        Cmz = 0.9 if p.deplacable_z else cm_diagramme(ef.x, ef.Mz)
+        CmLT = cm_diagramme(ef.x, ef.My) if not (p.deversement and p.deversement.maintiens) else self._cm_troncons(ef)
+        if classe <= 2:
+            kyy = Cmy * (1 + min(max(ly - 0.2, 0), 0.8) * ny)
+            kzz = Cmz * (1 + min(max(lz - 0.2, 0), 0.8) * nz) if self.s.forme in ("RHS", "CHS") else Cmz * (1 + min(max(2 * lz - 0.6, 0), 1.4) * nz)
+            kyz, kzy = 0.6 * kzz, 0.6 * kyy
+            if sensible:
+                den = max(CmLT - 0.25, 1e-9)
+                kzy = min(0.6 + lz, 1 - 0.1 * lz * nz / den) if lz < 0.4 else 1 - 0.1 * min(lz, 1.0) * nz / den
+        else:
+            kyy = Cmy * (1 + 0.6 * min(ly, 1.0) * ny)
+            kzz = Cmz * (1 + 0.6 * min(lz, 1.0) * nz)
+            kyz, kzy = kzz, 0.8 * kyy
+            if sensible:
+                kzy = 1 - 0.05 * min(lz, 1.0) * nz / max(CmLT - 0.25, 1e-9)
+        kzy = max(kzy, 0.0)
+        my, mz = My / (xlt * Wy * a.fy / g1) if xlt else math.inf, Mz / (Wz * a.fy / g1)
+        t1, t2 = ny + kyy * my + kyz * mz, nz + kzy * my + kzz * mz
+        return Controle("interaction_stabilite", "Flambement avec flexion", "6.3.3 (6.61)" if t1 >= t2 else "6.3.3 (6.62)", max(t1, t2), source=ef.source,
+                        formule="N/(χ·NRk/γM1) + ky·My/(χLT·My,Rk/γM1) + kz·Mz/(Mz,Rk/γM1), annexe B",
+                        valeurs={"(6.61)": (t1, "-"), "(6.62)": (t2, "-"), "kyy": (kyy, "-"), "kyz": (kyz, "-"), "kzy": (kzy, "-"), "kzz": (kzz, "-"),
+                                 "Cmy": (Cmy, "-"), "Cmz": (Cmz, "-"), "CmLT": (CmLT, "-"), "χLT": (xlt, "-")})
+
+    def _cm_troncons(self, ef) -> float:
+        """CmLT entre maintiens latéraux : la valeur du tronçon le plus défavorable."""
+        b = [0.0, *sorted(t.x for t in self.p.deversement.maintiens), self.p.L]
+        r = []
+        for x0, x1 in zip(b, b[1:], strict=False):
+            if x1 - x0 > 1e-6 * self.p.L:
+                x = np.concatenate([[x0], ef.x[(ef.x > x0) & (ef.x < x1)], [x1]])
+                r.append(cm_diagramme(x, np.interp(x, ef.x, ef.My)))
+        return max(r)
+
+
+def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list[Efforts]) -> Resultat:
+    """Tous les contrôles, toutes combinaisons et abscisses. Un seul contrôle par genre est gardé : le plus défavorable."""
+    b = _Barre(s, a, k, p)
+    pires: dict[str, Controle] = {}
+    classe_max = 1
+
+    def garder(c: Controle):
+        v = pires.get(c.code)
+        if v is None or (v.taux is not None and (c.taux is None or c.taux > v.taux)):
+            pires[c.code] = c
+
+    for ef in efforts:
+        for v in zip(ef.x, ef.N, ef.Vy, ef.Vz, ef.Mt, ef.My, ef.Mz, strict=True):
+            x, *e = map(float, v)
+            if not all(map(math.isfinite, e)):
+                raise DonneesInvalides("Efforts non finis : analyse inexploitable.")
+            cs, cl = b.section(ef.source, x, *e)
+            classe_max = max(classe_max, cl)
+            for c in cs:
+                garder(c)
+        cs, cl = b.stabilite(ef)
+        classe_max = max(classe_max, cl)
+        for c in cs:
+            garder(c)
+    if "tw" in s.d:  # voilement par cisaillement : EN 1993-1-1, 6.2.6(6)
+        hw, tw = b.Aw() / s.d["tw"], s.d["tw"]
+        if hw / tw > 72 * b.eps:
+            garder(Controle("voilement", "Voilement de l'âme par cisaillement", "6.2.6(6)", None, motif="hw/tw dépasse 72·ε : l'EN 1993-1-5 s'applique, non programmée"))
+    if s.t_max > 80:
+        garder(Controle("epaisseur", "Épaisseur supérieure à 80 mm", "tableau 3.1", None, motif="limite d'élasticité non définie au tableau 3.1"))
+    res = [f"Longueurs de flambement utilisées : Lcr,y = {p.Lcr_y / 1000:.2f} m, Lcr,z = {p.Lcr_z / 1000:.2f} m.".replace(".", ",", 2)]
+    if p.deversement is None:
+        res.append("Déversement supposé empêché sur toute la longueur.")
+    if p.flexion_negligee:
+        res.append("Flexion négligée dans les contrôles de stabilité : " + p.flexion_negligee)
+    if s.forme == "L" and any(e.N.min(initial=0) < 0 for e in efforts):
+        res.append("Cornière : flambement calculé centré, selon les axes principaux. L'excentricité de l'attache par une aile (annexe BB.1.2) reste à vérifier.")
+    if s.forme in ("I", "IPN", "RHS") and s.fabrication == "lamine" and s.forme == "RHS" and not s.d.get("ri"):
+        res.append("Tube supposé laminé à chaud.")
+    ordre = sorted(pires.values(), key=lambda c: (c.taux is not None, -(c.taux or 0)))
+    return Resultat(ordre, classe_max, res)
