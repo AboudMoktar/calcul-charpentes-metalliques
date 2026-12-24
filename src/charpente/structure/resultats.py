@@ -74,6 +74,8 @@ class ResultatAnalyse:
     non_traite: list[str]
     solveur: str = f"{NOM} {VERSION}"
     date: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
+    complements: dict = field(default_factory=dict)  # alpha_cr, modes, barres détendues
+    formes: dict = field(default_factory=dict)  # nom -> (n, 6), déformées sans échelle
 
     def __post_init__(self):
         self._t: dict[str, np.ndarray] = {}
@@ -84,22 +86,24 @@ class ResultatAnalyse:
     # -- stockage exact (aucun arrondi)
 
     def en_json(self) -> dict:
-        d = {k: v for k, v in self.__dict__.items() if k not in _TABLEAUX and not k.startswith("_")}
+        d = {k: v for k, v in self.__dict__.items() if k not in _TABLEAUX and k != "formes" and not k.startswith("_")}
+        d["formes"] = {k: _coder(v) for k, v in self.formes.items()}
         return {**d, "format": 1, "tableaux": {k: _coder(getattr(self, k)) for k in _TABLEAUX}}
 
     @classmethod
     def depuis_json(cls, d: dict) -> ResultatAnalyse:
         d = dict(d)
         d.pop("format")
+        d["formes"] = {k: _decoder(v) for k, v in d.get("formes", {}).items()}
         return cls(**{k: _decoder(v) for k, v in d.pop("tableaux").items()}, **d)
 
     # -- superposition
 
     def sources(self, type_: str | None = None) -> list[str]:
-        """Combinaisons (d'un type donné) ou, sans type, cas puis combinaisons."""
+        """Combinaisons (d'un type donné) ou, sans type, cas puis combinaisons. Les cas internes « =X » ne sont pas montrés."""
         if type_:
             return [c for c, d in self.combinaisons.items() if d["type"] == type_]
-        return [*self.cas, *self.combinaisons]
+        return [*(c for c in self.cas if not c.startswith("=")), *self.combinaisons]
 
     def facteurs(self, source: str) -> np.ndarray:
         if source in self.combinaisons:
@@ -288,19 +292,68 @@ def _evaluer(p: np.ndarray, x: np.ndarray) -> np.ndarray:
 
 
 def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAnalyse:
-    """Construit le modèle analytique, le résout et rend un résultat autonome."""
+    """Construit le modèle analytique, le résout et rend un résultat autonome.
+
+    Au second ordre ou avec des barres en traction seule, chaque combinaison devient un cas à part, nommé « =ELU1 », que la combinaison ELU1 reprend avec le
+    coefficient 1 : enveloppes, diagrammes, moteurs et rapports lisent les résultats de la même façon.
+    """
+    from . import nonlineaire as nl
     from .analytique import construire
 
-    a: Analytique = construire(m, sections, materiaux)
+    o = m.options
+    souples = {b.id for b in m.barres if b.traction_seule}
+    separe = o.second_ordre or bool(souples)
+    a: Analytique = construire(m, sections, materiaux, nl.DIVISIONS if o.second_ordre or o.charge_critique or o.modes else 1)
     s: Solution = resoudre(a)
     hyp = [*HYPOTHESES, "Structure plane : aucun mouvement hors du plan XZ" if m.type_analyse == "plan" else "Structure dans l'espace"]
+    non_traite = list(NON_TRAITE)
     if any(c.poids_propre for c in m.cas):
         hyp.append(f"Poids propre : masse linéique du catalogue × g = {m.gravite:g} m/s²".replace(".", ","))
+    combis = {c.id: {"type": c.type, "facteurs": c.facteurs, "nom": c.nom, "origine": c.origine} for c in m.combinaisons}
     r = ResultatAnalyse(
-        cas=a.cas, combinaisons={c.id: {"type": c.type, "facteurs": c.facteurs, "nom": c.nom, "origine": c.origine} for c in m.combinaisons},
-        points=a.points, barres=a.barre_du_troncon, noeuds=a.noeuds, connexion=a.connexion, debut=a.debut, longueur=a.longueur,
+        cas=a.cas, combinaisons=combis, points=a.points, barres=a.barre_du_troncon, noeuds=a.noeuds, connexion=a.connexion, debut=a.debut, longueur=a.longueur,
         rotation=a.rotation, proprietes=a.proprietes, q=a.q, deplacements=s.deplacements, reactions=s.reactions, extremites=s.extremites,
         qualite={"rcond": s.rcond, "residu": s.residu, "equilibre": s.equilibre, "noeuds": len(a.noeuds), "troncons": len(a.longueur)},
-        avertissements=s.avertissements, hypotheses=hyp, non_traite=list(NON_TRAITE))
+        avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
+    facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
+    if separe:
+        etats = {}
+        for i, f in facteurs.items():
+            try:
+                etats[i] = nl.combinaison(a, f, o.second_ordre, souples, o.defaut_aplomb if o.second_ordre else 0.0, o.direction_aplomb)
+            except DonneesInvalides as e:
+                raise type(e)(f"Combinaison {i} : {e}", *([e.noeuds] if hasattr(e, "noeuds") else [])) from None
+        for nom, attr in (("deplacements", "deplacements"), ("reactions", "reactions"), ("extremites", "extremites"), ("q", "q")):
+            setattr(r, nom, np.concatenate([getattr(r, nom), np.array([getattr(e, attr) for e in etats.values()])]))
+        r.cas = [*r.cas, *(f"={i}" for i in etats)]
+        r.combinaisons = {i: {**d, "facteurs": {f"={i}": 1.0}, "facteurs_origine": d["facteurs"]} for i, d in combis.items()}
+        r.qualite["equilibre"] = max(r.qualite["equilibre"], *(e.equilibre for e in etats.values()))
+        r.complements["detendues"] = {i: e.inactives for i, e in etats.items() if e.inactives}
+        if o.second_ordre:
+            r.hypotheses[0] = "Combinaisons : analyse élastique au second ordre (P-Δ et P-δ), petites rotations. Cas de charge isolés : premier ordre"
+            r.non_traite = [x for x in non_traite if x != "effets du second ordre"]
+            r.complements["second_ordre"] = True
+            if o.defaut_aplomb:
+                r.hypotheses.append(f"Défaut d'aplomb φ = {o.defaut_aplomb:.5f} rad selon {o.direction_aplomb}, par forces horizontales équivalentes. ".replace(".", ",", 1)
+                                    + (o.origine_aplomb or "Origine non renseignée"))
+        if souples:
+            r.hypotheses.append("Barres en traction seule : " + ", ".join(sorted(souples)[:30]) + ("…" if len(souples) > 30 else ""))
+            r.non_traite = [x for x in r.non_traite if x != "barres travaillant en traction seule"]
+    if o.charge_critique:
+        for i in facteurs:
+            e = np.tensordot(r.facteurs(i), r.extremites, 1)
+            lam, forme = nl.charge_critique(a, (e[:, 6] - e[:, 0]) / 2)
+            r.complements.setdefault("alpha_cr", {})[i] = float(lam[0]) if np.isfinite(lam[0]) else None
+            r.formes[f"Flambement {i}"] = forme[0]
+        fini = [v for i, v in r.complements.get("alpha_cr", {}).items() if v is not None and combis[i]["type"] == "ELU"]
+        if fini and min(fini) < 10 and not o.second_ordre:
+            r.avertissements.append(f"αcr = {min(fini):.2f}, inférieur à 10 : les effets du second ordre ne peuvent pas être négligés (EN 1993-1-1, 5.2.1).".replace(".", ",", 1))
+        if fini and min(fini) <= 1:
+            r.avertissements.insert(0, f"{INEXPLOITABLE} : la charge critique est dépassée (αcr = {min(fini):.2f}).".replace(".", ",", 1))
+    if o.modes:
+        freq, formes, part = nl.modes_propres(a, np.array([o.masses.get(c, 0.0) for c in a.cas]), o.modes, m.gravite)
+        r.complements["modes"] = [{"frequence": float(f), "masses": [float(x) for x in p]} for f, p in zip(freq, part, strict=True) if np.isfinite(f)]
+        for k in range(len(r.complements["modes"])):
+            r.formes[f"Mode {k + 1}"] = formes[k]
     r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
     return r

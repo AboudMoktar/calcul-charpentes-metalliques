@@ -44,6 +44,7 @@ class Matiere:
     nom: str
     E: float  # kN/m²
     G: float
+    alpha: float = math.nan  # 1/K
 
 
 @dataclass
@@ -62,6 +63,7 @@ class Analytique:
     cas: list[str]
     f_noeuds: np.ndarray  # (cas, n, 6)
     q: np.ndarray  # (cas, t, 3, 2) charge répartie locale au début et à la fin du tronçon
+    thermique: np.ndarray  # (cas, t) effort de blocage E·A·α·ΔT, kN
     troncons: dict[str, list[int]] = field(default_factory=dict)
 
 
@@ -108,7 +110,7 @@ def lire_matiere(nom: str, car: dict) -> Matiere:
     e, g, nu = v("E", "kN/m²"), v("G", "kN/m²"), v("nu", "-")
     if math.isnan(g) and not math.isnan(e) and not math.isnan(nu):
         g = e / (2 * (1 + nu))  # matériau isotrope
-    return Matiere(nom, e, g)
+    return Matiere(nom, e, g, v("alpha", "1/K"))
 
 
 def _manques(m: ModeleStructure, b: Barre, s: Section | None, mat: Matiere | None, poids: bool) -> list[str]:
@@ -229,6 +231,9 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
             o, b = ("barre", x.barre), par_id[x.barre]
             if x.a > lg + TOLERANCE or (x.b is not None and x.b > lg + TOLERANCE):
                 bloquer(f"Charge hors de la barre {x.barre}, longue de {lg:.3f} m.", o)
+            elif x.genre == "thermique":
+                if b.materiau in materiaux and not materiaux[b.materiau].get("alpha"):
+                    bloquer(f"{x.barre} : dilatation thermique α absente du matériau {b.materiau}.", o)
             elif x.genre == "repartie" and (lg if x.b is None else min(x.b, lg)) - x.a <= 2 * TOLERANCE:
                 bloquer(f"{x.barre} : charge répartie sur une longueur nulle, elle serait ignorée. Corrigez son début ou sa fin.", o)
             elif x.genre != "repartie" and _sur_about_libre(x, b, pts, lg):
@@ -245,6 +250,15 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
     for x in m.cas:
         if x.id not in charges:
             avertir(f"Le cas {x.id} ne contient aucune charge.")
+    if any(b.traction_seule for b in m.barres) and not m.combinaisons:
+        bloquer("Des barres travaillent en traction seule : définissez les combinaisons, car les cas de charge ne se superposent plus.")
+    if m.options.second_ordre and not m.combinaisons:
+        bloquer("Analyse au second ordre : définissez les combinaisons, chacune est calculée séparément.")
+    if m.options.defaut_aplomb and not m.options.second_ordre:
+        avertir("Le défaut d'aplomb n'est appliqué que dans l'analyse au second ordre.")
+    for v in m.verifications:
+        if v.barre in ids_sains and any(t.x > longueurs[v.barre] + TOLERANCE for t in v.maintiens):
+            avertir(f"{v.barre} : maintien latéral placé au-delà de la barre.", ("barre", v.barre))
     for x in m.combinaisons:
         inconnus = sorted(set(x.facteurs) - cas)
         if inconnus:
@@ -379,7 +393,7 @@ class _Nuage:
         return [(0.0, b.i), *milieu, (lg, b.j)]
 
 
-def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str, dict]) -> Analytique:
+def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str, dict], divisions: int = 1) -> Analytique:
     bloquants = [c.texte for c in controler(m, sections, materiaux) if c.gravite == "bloquant"]
     if bloquants:
         raise DonneesInvalides(bloquants)
@@ -399,6 +413,7 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
     icas = {c.id: k for k, c in enumerate(m.cas)}
     conn, nom_b, debut, lgs, rot, prop, rel = [], [], [], [], [], [], []
     q_troncons: list[dict[int, np.ndarray]] = []
+    chauffes: list[tuple[int, list[int], float]] = []
     f_sup: list[tuple[int, int, np.ndarray]] = []
     troncons: dict[str, list[int]] = {}
     nuage = _Nuage(pts)
@@ -410,10 +425,16 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
         coupes = {0.0: b.i, lg: b.j}
         coupes.update({t: p for t, p in sur})
         for ch in par_barre.get(b.id, []):
+            if ch.genre == "thermique":
+                continue
             for x in ([ch.a] if ch.genre != "repartie" else [ch.a, lg if ch.b is None else ch.b]):
                 x = min(x, lg)
                 if all(abs(x - t) > TOLERANCE for t in coupes):
                     coupes[x] = None
+        for i in range(1, divisions):  # découpage régulier demandé par les analyses au second ordre
+            x = lg * i / divisions
+            if all(abs(x - t) > lg / divisions / 4 for t in coupes):
+                coupes[x] = None
         abscisses = sorted(coupes)
         a, u = np.array(pts[b.i].xyz), (np.array(pts[b.j].xyz) - np.array(pts[b.i].xyz)) / lg
         R = axes_locaux(pts[b.i].xyz, pts[b.j].xyz, b.angle)
@@ -459,6 +480,9 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
                 for k in troncons[b.id]:
                     ajouter(icas[c.id], k, ql, ql)
         for ch in par_barre.get(b.id, []):
+            if ch.genre == "thermique":
+                chauffes.append((icas[ch.cas], troncons[b.id], mat.E * s.A * mat.alpha * ch.q1))
+                continue
             axe = "xyz".index(ch.direction)
             v = np.eye(3)[axe] if ch.repere == "local" else R @ np.eye(3)[axe]
             if ch.genre != "repartie":
@@ -497,5 +521,8 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
     for k, d in enumerate(q_troncons):
         for c, v in d.items():
             q[c, k] = v
+    th = np.zeros((nc, t))
+    for c, ks, v in chauffes:
+        th[c, ks] += v
     return Analytique(np.array(noeuds, float), de_point, noms, np.array(conn, int), nom_b, np.array(debut), np.array(lgs), np.array(rot),
-                      np.array(prop, float), np.array(rel), bloque, [c.id for c in m.cas], f, q, troncons)
+                      np.array(prop, float), np.array(rel), bloque, [c.id for c in m.cas], f, q, th, troncons)

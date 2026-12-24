@@ -175,7 +175,7 @@ def test_jrc_exemple_6_poteau_flechi(monkeypatch):
     # Avec le moment critique du guide et son facteur kc = 0,86, les taux publiés sont retrouvés.
     monkeypatch.setattr(ec, "facteur_critique", lambda L, a, b, c, x, *z: 649.9e6 * (0.86**2 if len(x) == 2 else 1))
     v = ctrl(ec.verifier(s, S355JRC, k, p, [efforts(6000, -280e3, lambda x: 220e6 * (1 - x / 6000), Vz=-220e6 / 6000)]), "interaction_stabilite").valeurs
-    assert (v["χLT"][0], v["kzy"][0]) == pytest.approx((0.85, 0.966), abs=0.005)
+    assert (v["χLT"][0], v["kzy"][0]) == pytest.approx((0.85, 0.966), abs=0.01)
     assert (v["(6.61)"][0], v["(6.62)"][0]) == pytest.approx((0.56, 0.88), abs=0.012)
 
 

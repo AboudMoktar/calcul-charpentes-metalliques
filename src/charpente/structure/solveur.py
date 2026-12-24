@@ -19,7 +19,7 @@ from ..domaine.erreurs import DonneesInvalides
 from .analytique import Analytique
 
 NOM = "Solveur linéaire interne"
-VERSION = "1.1"
+VERSION = "1.2"
 HYPOTHESES = [
     "Analyse élastique linéaire au premier ordre, petits déplacements",
     "Barres droites à section constante, déformation d'effort tranchant négligée (Euler-Bernoulli)",
@@ -27,7 +27,7 @@ HYPOTHESES = [
     "Torsion uniforme seule, sans gauchissement",
 ]
 NON_TRAITE = ["effets du second ordre", "flambement et déversement", "imperfections", "plasticité", "assemblages semi-rigides",
-              "barres travaillant en traction seule", "appuis pouvant se soulever ou se déplacer", "effets thermiques", "résistance des sections"]
+              "barres travaillant en traction seule", "appuis pouvant se soulever ou se déplacer", "résistance des sections"]
 
 # Un vrai mécanisme laisse un conditionnement réciproque entre 1e-17 et 1e-13 après mise à l'échelle ; une ossature saine reste au-dessus de 1e-9.
 RCOND_SINGULIER, RCOND_FRAGILE = 1e-12, 1e-9
@@ -88,7 +88,7 @@ def _encastrement(a: Analytique) -> np.ndarray:
     L = a.longueur
     f = np.zeros((*a.q.shape[:2], 12))
     q1, q2 = a.q[..., 0], a.q[..., 1]
-    f[..., 0], f[..., 6] = -L * (2 * q1[..., 0] + q2[..., 0]) / 6, -L * (q1[..., 0] + 2 * q2[..., 0]) / 6
+    f[..., 0], f[..., 6] = -L * (2 * q1[..., 0] + q2[..., 0]) / 6 + a.thermique, -L * (q1[..., 0] + 2 * q2[..., 0]) / 6 - a.thermique
     for d, r, s in ((1, 5, 1.0), (2, 4, -1.0)):
         a1, a2 = q1[..., d], q2[..., d]
         f[..., d], f[..., d + 6] = -L * (7 * a1 + 3 * a2) / 20, -L * (3 * a1 + 7 * a2) / 20
@@ -191,7 +191,7 @@ def _rotations_libres(a, K, F, libre, avert):
     return sp.csc_matrix((valeurs, (lignes, colonnes)), shape=K.shape)
 
 
-def _factoriser(a, Kff, Ff, libre):
+def _factoriser(a, Kff, Ff, libre, seuil=RCOND_SINGULIER):
     diag = Kff.diagonal()
     index = np.nonzero(libre)[0]
     if (diag <= 0).any():
@@ -202,13 +202,13 @@ def _factoriser(a, Kff, Ff, libre):
     try:
         lu = spl.splu(S, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
         piv = np.abs(lu.U.diagonal())
-        singulier = piv.min() < 1e-14 * piv.max()
+        singulier = piv.min() < min(1e-14, seuil) * piv.max()
     except RuntimeError:
         singulier = True
     if not singulier:
         inv = spl.LinearOperator(S.shape, matvec=lu.solve, rmatvec=lu.solve, dtype=float)
         rcond = 1.0 / (spl.norm(S, 1) * (spl.onenormest(inv) if S.shape[0] > 4 else np.linalg.norm(np.linalg.inv(S.toarray()), 1)))
-        singulier = not np.isfinite(rcond) or rcond < RCOND_SINGULIER
+        singulier = not np.isfinite(rcond) or rcond < seuil
     if singulier:
         _signaler(a, _mode_de_mecanisme(S, d, index))
     x = lu.solve(d[:, None] * Ff)

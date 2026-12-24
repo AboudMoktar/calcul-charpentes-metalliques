@@ -13,7 +13,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship,
 
 from ..domaine.erreurs import IntegriteCompromise
 
-VERSION_SCHEMA = 2
+VERSION_SCHEMA = 3
 
 
 def maintenant() -> datetime:
@@ -282,6 +282,7 @@ _DECLENCHEURS = [
 
 # Migrations : {version d'arrivée: [instructions SQL]}. Une sauvegarde est faite avant chaque migration.
 MIGRATIONS: dict[int, list[str]] = {
+    3: [],  # 0.3.0 : le modèle de structure porte de nouvelles données ; une version antérieure ne doit pas ouvrir cette base
     2: [  # 0.2.0 : nombre de moteurs illimité, nouveaux libellés de statut
         "ALTER TABLE moteurs ADD COLUMN nom VARCHAR(200) NOT NULL DEFAULT ''",
         "ALTER TABLE moteurs ADD COLUMN categorie VARCHAR(120) NOT NULL DEFAULT ''",

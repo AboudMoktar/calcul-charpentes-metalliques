@@ -70,7 +70,7 @@ class ServiceStructure:
 
     def _empreinte(self, m: ModeleStructure) -> str:
         """Modèle et valeurs de catalogue : si l'un change, l'analyse est périmée."""
-        return hashlib.sha256((m.empreinte() + json.dumps(self.catalogues(m), sort_keys=True)).encode()).hexdigest()
+        return hashlib.sha256((m.empreinte_analyse() + json.dumps(self.catalogues(m), sort_keys=True)).encode()).hexdigest()
 
     def analyser(self, pid: str) -> ResultatAnalyse:
         m = self.charger(pid)

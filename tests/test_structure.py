@@ -3,6 +3,7 @@
 Les sections sont fictives : seules les relations de résistance des matériaux sont vérifiées.
 """
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -298,6 +299,11 @@ GRAINES = range(20)
 REFERENCE = Path(__file__).parent / "reference_pynite.json"
 
 
+def _cle(m: ModeleStructure) -> str:
+    """Identifie le modèle de comparaison sans dépendre des champs ajoutés plus tard, laissés à leur valeur par défaut."""
+    return hashlib.sha256(json.dumps(m.model_dump(mode="json", exclude_defaults=True), sort_keys=True).encode()).hexdigest()
+
+
 def resultats_pynite(graine: int) -> dict:
     m = ossature_mixte(graine)
     f = _pynite(m)
@@ -306,7 +312,7 @@ def resultats_pynite(graine: int) -> dict:
     for b in m.barres:
         x = f.members[b.id]
         efforts[b.id] = {"N": [float(x.min_axial()), float(x.max_axial())], **{k: [float(x.min_moment(k)), float(x.max_moment(k))] for k in ("My", "Mz")}}
-    return {"modele": m.empreinte(), "deplacements": {p.id: lire(f.nodes[p.id], ("DX", "DY", "DZ", "RX", "RY", "RZ")) for p in m.points},
+    return {"modele": _cle(m), "deplacements": {p.id: lire(f.nodes[p.id], ("DX", "DY", "DZ", "RX", "RY", "RZ")) for p in m.points},
             "reactions": {a.point: lire(f.nodes[a.point], ("RxnFX", "RxnFY", "RxnFZ", "RxnMX", "RxnMY", "RxnMZ")) for a in m.appuis}, "efforts": efforts}
 
 
@@ -328,7 +334,7 @@ def _comparer_a(m, x):
 def test_ossatures_3d_contre_reference_pynite(graine):
     """Résultats de PyNite conservés dans le dépôt : la comparaison se fait partout, avec les bibliothèques exactes de l'installateur."""
     x, m = json.loads(REFERENCE.read_text("utf-8"))["cas"][graine], ossature_mixte(graine)
-    assert x["modele"] == m.empreinte(), "Le modèle tiré au hasard n'est plus celui de la référence : relancez outils/generer_reference_pynite.py"
+    assert x["modele"] == _cle(m), "Le modèle tiré au hasard n'est plus celui de la référence : relancez outils/generer_reference_pynite.py"
     _comparer_a(m, x)
 
 

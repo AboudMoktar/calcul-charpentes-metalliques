@@ -26,7 +26,7 @@ class _M(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_assignment=True, allow_inf_nan=False)
 
 
-Nom = Field(pattern=r"^[^\s;,]{1,40}$")
+Nom = Field(pattern=r"^[^\s;,=][^\s;,]{0,39}$")
 
 
 class Point(_M):
@@ -53,6 +53,7 @@ class Barre(_M):
     relache_j: list[str] = Field(default_factory=list)
     nature: str = ""
     groupe: str = ""
+    traction_seule: bool = False  # contreventement souple : exige l'analyse par combinaison
 
     @field_validator("relache_i", "relache_j")
     @classmethod
@@ -108,13 +109,13 @@ class ChargeBarre(_M):
     """Charge sur une barre.
 
     repartie   : de q1 (en a) à q2 (en b), kN/m. a et b en m depuis l'origine ; b vide = extrémité.
-    ponctuelle : q1 en a, kN.   moment : q1 en a, kN.m (vecteur moment).
+    ponctuelle : q1 en a, kN.   moment : q1 en a, kN.m (vecteur moment).   thermique : q1 = variation uniforme de température, °C.
     repere « projete » : charge globale rapportée à la longueur projetée, perpendiculairement à sa direction (neige).
     """
 
     cas: str
     barre: str
-    genre: Literal["repartie", "ponctuelle", "moment"] = "repartie"
+    genre: Literal["repartie", "ponctuelle", "moment", "thermique"] = "repartie"
     repere: Literal["global", "local", "projete"] = "global"
     direction: Literal["x", "y", "z"] = "z"
     q1: float
@@ -139,6 +140,52 @@ class Combinaison(_M):
     origine: str = Field(min_length=1, description="Article de norme, note de calcul… Le logiciel ne propose aucun coefficient.")
 
 
+class OptionsAnalyse(_M):
+    """Linéaire par défaut. Au second ordre ou avec des barres en traction seule, chaque combinaison est calculée séparément."""
+
+    second_ordre: bool = False
+    defaut_aplomb: float = Field(0.0, ge=0, le=0.05)  # φ, rad ; forces horizontales équivalentes φ × charges verticales
+    direction_aplomb: Literal["+X", "-X", "+Y", "-Y"] = "+X"
+    origine_aplomb: str = ""
+    charge_critique: bool = False
+    modes: int = Field(0, ge=0, le=50)
+    masses: dict[str, float] = Field(default_factory=dict)  # part de chaque cas prise comme masse, en plus de celle des barres
+
+
+class MaintienLateral(_M):
+    x: float = Field(ge=0)  # m depuis l'origine de la barre
+    position: Literal["superieure", "inferieure", "axe", "section"] = "superieure"  # semelle tenue, ou section entière
+
+
+class ParametresBarre(_M):
+    """Données de vérification d'une barre. Longueurs en m ; vide : longueur de la barre."""
+
+    barre: str
+    exclue: bool = False
+    Lcr_y: float | None = Field(None, gt=0)
+    Lcr_z: float | None = Field(None, gt=0)
+    Lcr_T: float | None = Field(None, gt=0)
+    deplacable_y: bool = False
+    deplacable_z: bool = False
+    deversement: Literal["fourches", "encastree", "debut_libre", "fin_libre", "empeche"] = "fourches"
+    maintiens: list[MaintienLateral] = Field(default_factory=list)
+    charge: Literal["haut", "centre", "bas"] = "haut"
+    aire_nette: float | None = Field(None, gt=0)  # cm²
+    flexion_negligee: str = ""
+    fleche_z: float | None = Field(None, gt=0)  # limite L/valeur
+    fleche_y: float | None = Field(None, gt=0)
+    origine_fleche: str = ""
+
+
+class ReglagesEC3(_M):
+    gamma_m0: float = Field(1.0, gt=0)
+    gamma_m1: float = Field(1.0, gt=0)
+    gamma_m2: float = Field(1.25, gt=0)
+    origine: str = "Valeurs recommandées de l'EN 1993-1-1, 6.1(1). À confirmer avec l'annexe nationale applicable."
+    courbes_lt: Literal["generale", "laminee"] = "generale"
+    facteur_f: bool = False
+
+
 class ModeleStructure(_M):
     format: int = FORMAT
     type_analyse: Literal["plan", "espace"] = "plan"  # plan : tout dans un plan vertical XZ
@@ -150,6 +197,9 @@ class ModeleStructure(_M):
     charges_points: list[ChargePoint] = Field(default_factory=list)
     charges_barres: list[ChargeBarre] = Field(default_factory=list)
     combinaisons: list[Combinaison] = Field(default_factory=list)
+    options: OptionsAnalyse = Field(default_factory=OptionsAnalyse)
+    reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
+    verifications: list[ParametresBarre] = Field(default_factory=list)
 
     # -- accès
 
@@ -173,6 +223,13 @@ class ModeleStructure(_M):
     def empreinte(self) -> str:
         return hashlib.sha256(json.dumps(self.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
 
+    def empreinte_analyse(self) -> str:
+        """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
+        return hashlib.sha256(json.dumps(self.model_dump(mode="json", exclude={"reglages", "verifications"}), sort_keys=True).encode()).hexdigest()
+
+    def parametres(self, barre: str) -> ParametresBarre:
+        return next((v for v in self.verifications if v.barre == barre), None) or ParametresBarre(barre=barre)
+
     # -- modifications cohérentes : une suppression ou un renommage suit toutes les références
 
     def supprimer_point(self, i: str) -> None:
@@ -185,11 +242,13 @@ class ModeleStructure(_M):
     def supprimer_barre(self, i: str) -> None:
         self.barres = [b for b in self.barres if b.id != i]
         self.charges_barres = [c for c in self.charges_barres if c.barre != i]
+        self.verifications = [v for v in self.verifications if v.barre != i]
 
     def supprimer_cas(self, i: str) -> None:
         self.cas = [c for c in self.cas if c.id != i]
         self.charges_points = [c for c in self.charges_points if c.cas != i]
         self.charges_barres = [c for c in self.charges_barres if c.cas != i]
+        self.options.masses = {k: v for k, v in self.options.masses.items() if k != i}
         gardees = []
         for c in self.combinaisons:
             f = {k: v for k, v in c.facteurs.items() if k != i}
@@ -212,13 +271,14 @@ class ModeleStructure(_M):
                 if x.point == ancien:
                     x.point = neuf
         elif genre == "barre":
-            for c in self.charges_barres:
+            for c in [*self.charges_barres, *self.verifications]:
                 if c.barre == ancien:
                     c.barre = neuf
         elif genre == "cas":
             for x in [*self.charges_points, *self.charges_barres]:
                 if x.cas == ancien:
                     x.cas = neuf
+            self.options.masses = {(neuf if k == ancien else k): v for k, v in self.options.masses.items()}
             for c in self.combinaisons:
                 c.facteurs = {(neuf if k == ancien else k): v for k, v in c.facteurs.items()}
 

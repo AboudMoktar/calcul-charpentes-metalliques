@@ -1,0 +1,261 @@
+"""Analyses combinaison par combinaison : second ordre géométrique, barres en traction seule, charge critique ; et modes propres.
+
+Second ordre : K + Kg(N), petites rotations, effort normal réactualisé jusqu'à convergence. Les barres sont découpées pour saisir l'effet P-δ.
+Kg : matrice géométrique cohérente d'une poutre d'Euler-Bernoulli (flexion dans les deux plans). Les modes de torsion ne sont pas couverts.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import scipy.sparse as sp
+import scipy.sparse.linalg as spl
+
+from ..domaine.erreurs import DonneesInvalides
+from . import solveur as sv
+from .analytique import Analytique
+
+DIVISIONS = 4
+ITERATIONS = 40
+PRECISION = 1e-6
+
+
+def _geometrique(a: Analytique, N: np.ndarray) -> np.ndarray:
+    """(t, 12, 12) pour N > 0 en traction."""
+    L, k = a.longueur, np.zeros((len(a.longueur), 12, 12))
+
+    def poser(i, j, v):
+        k[:, i, j] = v
+        k[:, j, i] = v
+
+    for t, r, s in ((1, 5, 1.0), (2, 4, -1.0)):
+        a1, a2, a3, a4 = 6 * N / (5 * L), s * N / 10, 2 * N * L / 15, -N * L / 30
+        poser(t, t, a1)
+        poser(t + 6, t + 6, a1)
+        poser(t, t + 6, -a1)
+        poser(t, r, a2)
+        poser(t, r + 6, a2)
+        poser(t + 6, r, -a2)
+        poser(t + 6, r + 6, -a2)
+        poser(r, r, a3)
+        poser(r + 6, r + 6, a3)
+        poser(r, r + 6, a4)
+    return k
+
+
+def _restreindre(a: Analytique, c: np.ndarray) -> Analytique:
+    """Une seule combinaison, vue comme un cas unique."""
+    return Analytique(a.noeuds, a.noeud_du_point, a.points, a.connexion, a.barre_du_troncon, a.debut, a.longueur, a.rotation, a.proprietes, a.relache, a.bloque,
+                      ["C"], np.tensordot(c, a.f_noeuds, 1)[None], np.tensordot(c, a.q, 1)[None], np.tensordot(c, a.thermique, 1)[None], a.troncons)
+
+
+@dataclass
+class Etat:
+    deplacements: np.ndarray  # (n, 6)
+    reactions: np.ndarray
+    extremites: np.ndarray  # (t, 12)
+    q: np.ndarray  # (t, 3, 2), défaut d'aplomb compris
+    iterations: int
+    inactives: list[str] = field(default_factory=list)
+    rcond: float = 1.0
+    equilibre: float = 0.0
+    avertissements: list[str] = field(default_factory=list)
+
+
+def _aplomb(a: Analytique, phi: float, direction: str) -> None:
+    """Ajoute φ fois chaque charge verticale, horizontalement (EN 1993-1-1, 5.3.2(7))."""
+    axe, signe = "XY".index(direction[1]), 1.0 if direction[0] == "+" else -1.0
+    a.f_noeuds[..., axe] += signe * phi * np.abs(a.f_noeuds[..., 2])
+    z, h = a.rotation[:, :, 2], a.rotation[:, :, axe]  # composantes locales des axes globaux Z et X ou Y
+    qz = np.einsum("ti,ctie->cte", z, a.q)  # part verticale de la charge
+    a.q = a.q + signe * phi * np.einsum("ti,cte->ctie", h, np.abs(qz))
+
+
+def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, traction: set[str], phi: float = 0.0, direction: str = "+X") -> Etat:
+    a = _restreindre(a0, facteurs)
+    if phi:
+        _aplomb(a, phi, direction)
+    n, nt = len(a.noeuds), len(a.longueur)
+    souples = np.array([b in traction for b in a.barre_du_troncon])
+    actives = np.ones(nt, bool)
+    N = np.zeros(nt)
+    ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
+    T = np.zeros((nt, 12, 12))
+    for i in range(4):
+        T[:, 3 * i:3 * i + 3, 3 * i:3 * i + 3] = a.rotation
+    libre = ~a.bloque.ravel()
+    avert: list[str] = []
+    vus = []
+    for tour in range(1, ITERATIONS + 1):
+        k = sv._rigidites(a)
+        if second_ordre:
+            k = k + _geometrique(a, N)
+        f = sv._encastrement(a)
+        k[~actives] *= 1e-9  # barre détendue : rigidité infime, pour garder ses nœuds dans le système
+        f[:, ~actives] = 0.0
+        sv._condenser(a, k, f)
+        kg = np.einsum("tji,tjk,tkl->til", T, k, T, optimize=True)
+        fg = np.einsum("tji,ctj->cti", T, f, optimize=True)[0]
+        K = sp.csc_matrix((kg.ravel(), (np.repeat(ddl, 12, axis=1).ravel(), np.tile(ddl, (1, 12)).ravel())), shape=(6 * n, 6 * n))
+        F = a.f_noeuds.reshape(1, 6 * n).copy()
+        np.subtract.at(F[0], ddl.ravel(), fg.ravel())
+        avert = []
+        r = sv._rotations_libres(a, K, F, libre, avert)
+        U = np.zeros(6 * n)
+        rcond = 1.0
+        if libre.any():
+            Kff = (K + r)[libre][:, libre].tocsc()
+            if second_ordre and tour > 1 and _negatif(Kff):
+                raise sv.Instabilite("La charge dépasse la charge critique de la structure : elle flambe sous cette combinaison.")
+            u, rcond = sv._factoriser(a, Kff, F[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER)
+            U[libre] = u[0]
+        ext = np.einsum("tij,tj->ti", k, np.einsum("tij,tj->ti", T, U[ddl])) + f[0]
+        neuf = (ext[:, 6] - ext[:, 0]) / 2
+        # barres en traction seule : l'allongement décide, une barre détendue redevient active si elle s'allonge
+        change = False
+        if souples.any():
+            d = np.einsum("tij,tj->ti", a.rotation, U[ddl[:, 6:9]] - U[ddl[:, 0:3]])[:, 0] - a.thermique[0] * a.longueur / a.proprietes[:, 0]
+            for b in {a.barre_du_troncon[t] for t in np.nonzero(souples)[0]}:
+                ts = np.array(a.troncons[b])
+                veut = d[ts].sum() > -1e-12
+                if actives[ts[0]] != veut:
+                    actives[ts] = veut
+                    change = True
+        stable = np.abs(neuf - N).max(initial=0) <= PRECISION * max(1e-9, np.abs(neuf).max(initial=0))
+        N = np.where(actives, neuf, 0.0)
+        if not change and (stable or not second_ordre):
+            break
+        cle = actives.tobytes()
+        if change and vus.count(cle) >= 3:
+            raise DonneesInvalides("Barres en traction seule : aucune répartition stable des barres tendues et détendues n'a été trouvée.")
+        vus.append(cle)
+    else:
+        raise sv.Instabilite("L'analyse au second ordre ne converge pas : la structure est proche de sa charge critique.")
+    R = (K @ U - F[0])
+    residu = np.abs(R[libre]).max(initial=0.0)
+    R[libre] = 0
+    # équilibre des forces ; au second ordre, celui des moments s'écrit sur la structure déformée
+    res = np.einsum("tji,tj->ti", a.rotation, (a.q[0, ..., 0] + a.q[0, ..., 1]) / 2 * a.longueur[:, None])[actives].sum(axis=0) + a.f_noeuds[0, :, :3].sum(axis=0)
+    ech = np.abs(R).sum() + np.abs(F).max() + 1e-30
+    eq = float(max(np.abs(res + R.reshape(n, 6)[:, :3].sum(axis=0)).max(), residu) / ech)
+    if not np.isfinite(U).all() or eq > sv.EQUILIBRE_MAX:
+        raise sv.Instabilite("L'équilibre n'est pas vérifié avec une précision suffisante : aucun résultat n'est rendu.")
+    ext[~actives] = 0.0
+    if second_ordre:  # effort tranchant normal à la corde déformée : le moment est alors continu d'un nœud à l'autre, effet P-Δ compris
+        L = a.longueur
+        for d, r, s in ((1, 5, -1.0), (2, 4, 1.0)):
+            q0, q1 = a.q[0, :, d, 0], a.q[0, :, d, 1]
+            v = (-s * ext[:, r + 6] - s * ext[:, r] - (2 * q0 + q1) * L**2 / 6) / L
+            ext[:, d], ext[:, d + 6] = v, -(v + (q0 + q1) / 2 * L)
+        ext[~actives] = 0.0
+    q = a.q[0].copy()
+    q[~actives] = 0.0
+    return Etat(U.reshape(n, 6), R.reshape(n, 6), ext, q, tour, sorted({a.barre_du_troncon[t] for t in np.nonzero(~actives)[0]}), rcond, eq, avert)
+
+
+def _negatif(K) -> bool:
+    """Vrai si K n'est plus définie positive (au moins un pivot négatif)."""
+    d = K.diagonal()
+    if (d <= 0).any():
+        return True
+    e = sp.diags(1 / np.sqrt(d))
+    lu = spl.splu((e @ K @ e).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    return bool((lu.U.diagonal() < 0).any())
+
+
+def _systeme(a: Analytique, k: np.ndarray):
+    n, nt = len(a.noeuds), len(a.longueur)
+    ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
+    T = np.zeros((nt, 12, 12))
+    for i in range(4):
+        T[:, 3 * i:3 * i + 3, 3 * i:3 * i + 3] = a.rotation
+    g = np.einsum("tji,tjk,tkl->til", T, k, T, optimize=True)
+    return sp.csc_matrix((g.ravel(), (np.repeat(ddl, 12, axis=1).ravel(), np.tile(ddl, (1, 12)).ravel())), shape=(6 * n, 6 * n))
+
+
+def _condenser_deux(a: Analytique, k: np.ndarray, kg: np.ndarray) -> None:
+    """Relâchements : la même transformation, tirée de k, s'applique à kg."""
+    for t in np.nonzero(a.relache.any(axis=1))[0]:
+        r, g = np.nonzero(a.relache[t])[0], np.nonzero(~a.relache[t])[0]
+        P = np.zeros((12, 12))
+        P[np.ix_(g, g)] = np.eye(len(g))
+        P[np.ix_(r, g)] = -np.linalg.solve(k[t][np.ix_(r, r)], k[t][np.ix_(r, g)])
+        k[t], kg[t] = P.T @ k[t] @ P, P.T @ kg[t] @ P
+
+
+def charge_critique(a: Analytique, N: np.ndarray, modes: int = 1) -> tuple[np.ndarray, np.ndarray]:
+    """αcr (EN 1993-1-1, 5.2.1) et formes : plus petits multiplicateurs positifs des efforts normaux N qui font flamber la structure."""
+    n = len(a.noeuds)
+    if (N >= 0).all():
+        return np.full(modes, np.inf), np.zeros((modes, n, 6))
+    k, kg = sv._rigidites(a), _geometrique(a, N)
+    _condenser_deux(a, k, kg)
+    libre = ~a.bloque.ravel()
+    K, G = _systeme(a, k), _systeme(a, kg)
+    K = K + sv._rotations_libres(a, K, np.zeros((1, 6 * n)), libre, [])
+    return _propres(a, K[libre][:, libre].tocsc(), -G[libre][:, libre].tocsc(), modes, libre)
+
+
+def _propres(a, K, B, modes, libre):
+    """Plus petits λ > 0 de K x = λ B x, K définie positive."""
+    n, m = len(a.noeuds), K.shape[0]
+    d = 1 / np.sqrt(K.diagonal())
+    D = sp.diags(d)
+    K, B = (D @ K @ D).tocsc(), (D @ B @ D).tocsc()
+    K, B = (K + K.T) / 2, (B + B.T) / 2
+    if m <= 60:
+        import scipy.linalg as la
+
+        mu, v = la.eigh(B.toarray(), K.toarray())
+        mu, v = mu[::-1][:modes], v[:, ::-1][:, :modes]
+    else:
+        lu = spl.splu(K.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+        inv = spl.LinearOperator(K.shape, matvec=lu.solve, dtype=float)
+        mu, v = spl.eigsh(B, k=min(modes, m - 2), M=K, Minv=inv, which="LA", v0=np.random.default_rng(0).standard_normal(m), tol=1e-9)
+        o = np.argsort(-mu)
+        mu, v = mu[o], v[:, o]
+    lam, forme = np.full(modes, np.inf), np.zeros((modes, 6 * n))
+    for i, x in enumerate(mu):
+        if x > 1e-12:
+            lam[i] = 1 / x
+            u = d * v[:, i]
+            forme[i, libre] = u
+            t = forme[i].reshape(n, 6)[:, :3]
+            forme[i] /= max(np.abs(t).max(), 1e-30)
+    return lam, forme.reshape(modes, n, 6)
+
+
+def modes_propres(a: Analytique, masses_cas: np.ndarray, modes: int, gravite: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fréquences (Hz), formes et masses modales effectives (part de la masse totale selon X, Y, Z).
+
+    Masses concentrées aux nœuds : barres, plus les charges verticales descendantes des cas choisis, divisées par g.
+    """
+    n = len(a.noeuds)
+    m = np.zeros(n)
+    demi = a.longueur * np.nan_to_num(a.proprietes[:, 5]) / 2 / 1000  # t
+    for e in (0, 1):
+        np.add.at(m, a.connexion[:, e], demi)
+    f = np.tensordot(masses_cas, a.f_noeuds, 1)[:, 2]
+    qz = np.einsum("ti,tie->te", a.rotation[:, :, 2], np.tensordot(masses_cas, a.q, 1))
+    m += np.maximum(-f, 0) / gravite
+    np.add.at(m, a.connexion[:, 0], np.maximum(-(2 * qz[:, 0] + qz[:, 1]) / 6 * a.longueur, 0) / gravite)
+    np.add.at(m, a.connexion[:, 1], np.maximum(-(qz[:, 0] + 2 * qz[:, 1]) / 6 * a.longueur, 0) / gravite)
+    if not m.any():
+        raise DonneesInvalides("Modes propres : aucune masse. Renseignez la masse linéique des profilés ou choisissez des cas de charge.")
+    k = sv._rigidites(a)
+    sv._condenser(a, k, np.zeros((1, len(a.longueur), 12)))
+    libre = ~a.bloque.ravel()
+    K = _systeme(a, k)
+    K = K + sv._rotations_libres(a, K, np.zeros((1, 6 * n)), libre, [])
+    M = np.zeros((n, 6))
+    M[:, :3] = m[:, None]
+    M = M.ravel()
+    w2, phi = _propres(a, K[libre][:, libre].tocsc(), sp.diags(M[libre]).tocsc(), modes, libre)
+    part = np.zeros((modes, 3))
+    for i in range(modes):
+        p = phi[i, :, :3]
+        g = (m[:, None] * p**2).sum()
+        if g > 0:
+            part[i] = (m[:, None] * p).sum(axis=0) ** 2 / g / m.sum()
+    return np.sqrt(w2) / (2 * np.pi), phi, part
