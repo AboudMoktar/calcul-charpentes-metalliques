@@ -10,6 +10,9 @@ from .erreurs import ErreurUnite
 ureg = pint.UnitRegistry(autoconvert_offset_to_baseunit=False)
 
 SANS_UNITE = "-"
+# Seules les unités du métier sont admises : sinon « A » serait lu comme des ampères et « B » comme des bels.
+_ADMISES = {"mm", "cm", "dm", "m", "ml", "km", "inch", "ft", "g", "kg", "t", "T", "N", "daN", "kN", "MN", "Nm", "daNm", "kNm", "MNm",
+            "Pa", "kPa", "MPa", "GPa", "bar", "rad", "mrad", "deg", "K", "s", "h"}
 _EXPOSANTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 
 UNITES_COURANTES = [
@@ -31,6 +34,8 @@ def _analyser(unite: str) -> pint.Unit:
         return ureg.degree
     if texte in ("°C", "degC"):
         return ureg.degC
+    if set(re.findall(r"[A-Za-zÀ-ÿ']+", texte)) - _ADMISES or not re.search(r"[A-Za-z]", texte):
+        raise ErreurUnite(f"Unité non reconnue : « {unite} ».")
     texte = re.sub(r"([⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)", lambda m: "**" + m.group(1).translate(_EXPOSANTS), texte)
     texte = texte.replace("^", "**").replace("·", "*").replace("×", "*").replace("⋅", "*")
     texte = re.sub(r"(?<=[A-Za-zµ])\.(?=[A-Za-zµ])", "*", texte)

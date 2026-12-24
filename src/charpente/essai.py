@@ -1,0 +1,163 @@
+"""Contrôle automatique d'une installation : « CalculCharpentes.exe --essai rapport.txt ».
+
+Vérifie sur le poste, dans un dossier temporaire et avec des données fictives, que l'application installée
+fonctionne : base, 17 emplacements, lecture d'un classeur, calcul, rapports, plans, écrans, verrou réseau.
+Aucune donnée de l'utilisateur n'est lue ni modifiée.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import time
+import traceback
+from pathlib import Path
+
+
+def executer(argv: list[str]) -> int:
+    i = argv.index("--essai")
+    cible = Path(argv[i + 1]) if len(argv) > i + 1 else None
+    lignes, ok = [], True
+
+    def etape(nom, fn):
+        nonlocal ok
+        t = time.perf_counter()
+        try:
+            r = fn()
+            lignes.append(f"OK     {nom}{' : ' + str(r) if r else ''} ({time.perf_counter() - t:.1f} s)")
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            lignes.append(f"ECHEC  {nom} : {type(e).__name__} {e}\n{traceback.format_exc()}")
+        if cible:
+            cible.write_text("\n".join(lignes), "utf-8")
+
+    from .securite.reseau import est_verrouille, verrouiller
+
+    verrouiller()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        _controles(Path(td), etape, est_verrouille)
+    lignes.append("RESULTAT : " + ("installation fonctionnelle" if ok else "installation défaillante"))
+    texte = "\n".join(lignes)
+    if cible:
+        cible.write_text(texte, "utf-8")
+    elif sys.stdout:
+        print(texte)
+    return 0 if ok else 1
+
+
+def _controles(td: Path, etape, est_verrouille):
+    from .paths import Emplacements
+
+    x = {}
+
+    def reseau():
+        import socket
+
+        try:
+            socket.create_connection(("127.0.0.1", 9))
+        except OSError as e:
+            assert "uniquement en local" in str(e)
+            return "bloqué"
+        raise AssertionError("connexion possible")
+
+    def base():
+        from .noyau import Noyau
+
+        n = x["n"] = Noyau(Emplacements(td / "donnees é"), sauvegarde_auto=False)
+        n.definir_parametre("utilisateur", "Essai")
+        s = {m.statut.value for m in n.registre.tous()}
+        assert s == {"En attente d'intégration"} and len(n.registre.tous()) == 17
+        return "17 emplacements en attente d'intégration"
+
+    def moteur():
+        import openpyxl
+
+        from .moteurs import classeur, concordance, paquet
+        from .moteurs.contrat import Metadonnees, SpecEntree, SpecSortie
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "F"
+        ws["A1"], ws["B1"], ws["B2"] = "Valeur fictive", 2, "=ROUND(B1*3,2)"
+        wb.save(td / "fictif.xlsx")
+        ct = classeur.lire(td / "fictif.xlsx")
+        p = paquet.construire(ct, Metadonnees(identifiant="M01", nom="Fictif", version="1"),
+                              [paquet.LiaisonEntree(spec=SpecEntree(code="a", libelle="A", unite="mm", source="element.longueur"), cellule="F!B1")],
+                              [paquet.LiaisonSortie(spec=SpecSortie(code="b", libelle="B", unite="mm"), cellule="F!B2")])
+        n = x["n"]
+        n.registre.integrer(p, [paquet.CasReference(nom=str(k), entrees={"a": float(k)}, sorties={"b": 3.0 * k}) for k in range(1, 4)])
+        assert n.registre.controler("M01").suffisant
+        n.registre.valider("M01", "Essai", "Données fictives")
+        assert concordance.TOLERANCE_RELATIVE == 1e-4
+
+    def calcul():
+        from .repartition.dispatcher import Regle
+
+        n = x["n"]
+        prof = n.catalogues.enregistrer("profil", "FICTIF 1", {"masse": {"valeur": 1, "unite": "kg/m"}}, "Fictif", "F")
+        mat = n.catalogues.enregistrer("materiau", "FICTIF", {}, "Fictif")
+        p = n.projets.creer(reference="ESSAI", designation="Essai d'installation")
+        e = n.projets.enregistrer_element(p.id, repere="E1", nature="Poutre", longueur=2.0, profil_id=prof, materiau_id=mat)
+        n.projets.valider_element(e, "Essai")
+        n.calculs.enregistrer_regle(Regle("M01"))
+        _, r = n.calculs.calculer(p.id, e)
+        assert abs(r[0].sorties["b"].valeur - 6000) < 1e-9, r[0].messages
+        x["p"] = p.id
+        return "2 m convertis, 6000 mm obtenus"
+
+    def rapports():
+        n = x["n"]
+        return ", ".join(f"{g} {n.rapports.generer(x['p'], g).stat().st_size} octets" for g in ("pdf", "xlsx", "csv"))
+
+    def plans():
+        import ezdxf
+
+        from .plans import pdf
+
+        d = ezdxf.new(units=4)
+        d.modelspace().add_line((0, 0), (1000, 0))
+        d.saveas(td / "p.dxf")
+        n = x["n"]
+        assert len(n.plans.dessin(n.plans.importer(x["p"], td / "p.dxf")).barres) == 1
+        f = n.rapports.chemin(next(r for r in n.rapports.lister(x["p"]) if r.type == "PDF"))
+        data, w, h = pdf.image(f, 1, 300)
+        assert len(data) == w * h * 3
+
+    def sauvegarde():
+        n = x["n"]
+        c = n.sauvegarder()
+        n.projets.creer(reference="APRES", designation="x")
+        n.restaurer(c)
+        assert [p.reference for p in n.projets.lister()] == ["ESSAI"]
+        return n.verifier_integrite()
+
+    def ecrans():
+        from PySide6.QtWidgets import QApplication
+
+        from .interface.fenetre import Fenetre
+        from .interface.style import feuille
+        from .paths import ressource
+
+        app = QApplication.instance() or QApplication(sys.argv[:1])
+        app.setStyle("Fusion")
+        app.setStyleSheet(feuille(ressource("")))
+        f = Fenetre(x["n"])
+        f.ouvrir_projet(x["p"], aller=False)
+        f.show()
+        for nom in f.boutons:
+            f.aller(nom)
+            app.processEvents()
+            assert not app.activeModalWidget(), nom
+        if (dossier := sys.argv[-1]) and dossier.startswith("captures="):
+            f.aller("Moteurs de calcul")
+            app.processEvents()
+            f.grab().save(dossier.removeprefix("captures="))
+        f.close()
+        return f"{len(f.boutons)} écrans"
+
+    for nom, fn in (("Verrou réseau", reseau), ("Base de données", base), ("Lecture de classeur et concordance", moteur),
+                    ("Calcul", calcul), ("Rapports", rapports), ("Plans", plans), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
+        etape(nom, fn)
+    assert est_verrouille()
+    if "n" in x:
+        x["n"].fermer()

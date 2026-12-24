@@ -123,6 +123,7 @@ class Registre:
         self._passer(ident, StatutMoteur.INTEGRE, f"version {p.metadonnees.version} intégrée localement",
                      version=p.metadonnees.version, empreinte=p.empreinte(), concordance={}, valide_par="",
                      valide_le=None, commentaire="")
+        self._brouillon(ident).unlink(missing_ok=True)
 
     def ajouter_cas(self, ident: str, nouveaux: list[pq.CasReference]) -> int:
         e, cas = self.etat(ident), self.cas(ident)
@@ -185,6 +186,27 @@ class Registre:
         """Remet l'emplacement en attente. Les versions restent sur le disque pour la traçabilité des résultats passés."""
         self._passer(ident, StatutMoteur.EN_ATTENTE, "moteur retiré, emplacement de nouveau en attente", version="",
                      empreinte="", concordance={}, valide_par="", valide_le=None, commentaire="")
+
+    # -- brouillon d'intégration (reste dans le dossier confidentiel)
+
+    def _brouillon(self, ident: str) -> Path:
+        return self.dossier / ident / "brouillon.json"
+
+    def enregistrer_brouillon(self, ident: str, contenu: dict) -> None:
+        pq.ecrire_atomique(self._brouillon(ident), json.dumps(contenu, ensure_ascii=False, indent=1))
+        if self.etat(ident).statut == StatutMoteur.EN_ATTENTE.value:
+            self._passer(ident, StatutMoteur.EN_PREPARATION, "intégration commencée")
+
+    def brouillon(self, ident: str) -> dict | None:
+        try:
+            return json.loads(self._brouillon(ident).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def abandonner_brouillon(self, ident: str) -> None:
+        self._brouillon(ident).unlink(missing_ok=True)
+        if self.etat(ident).statut == StatutMoteur.EN_PREPARATION.value:
+            self._passer(ident, StatutMoteur.EN_ATTENTE, "intégration abandonnée")
 
     # -- sauvegarde confidentielle séparée
 

@@ -32,6 +32,10 @@ def nombre_fr(v, chiffres: int = 6) -> str:
     return str(v)
 
 
+def ecart_fr(r: float) -> str:
+    return "0 %" if r == 0 else nombre_fr(r * 100, 2) + " %"
+
+
 def grandeur_fr(g: Grandeur) -> str:
     return nombre_fr(g.valeur) + (f" {g.unite}" if g.unite not in ("-", "") else "")
 

@@ -306,7 +306,7 @@ class Moteur(ABC):
                 taux.append(v / s.seuil if s.seuil else v)
                 controles.append(Controle(
                     libelle=s.libelle, etat="satisfait" if ok else "non_satisfait", portee=s.portee,
-                    reference=s.reference, detail=f"{formater(v, s.seuil)} {'≤' if ok else '>'} {s.seuil:g}"))
+                    reference=s.reference, detail=f"{formater(v, s.seuil)} {'≤' if ok else '>'} {s.seuil:g}".replace(".", ",")))
             elif s.nature == "verification":
                 t = _norme_texte(v)
                 if t in map(_norme_texte, s.valeurs_ok):
