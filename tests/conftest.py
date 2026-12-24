@@ -33,7 +33,7 @@ def recalculer(chemin: Path) -> Path:
         pytest.skip("LibreOffice absent : référence de calcul indépendante indisponible")
     sortie = chemin.parent / "calcule"
     sortie.mkdir(exist_ok=True)
-    subprocess.run(["soffice", "--headless", f"-env:UserInstallation=file://{chemin.parent}/lo", "--convert-to", "xlsx",
+    subprocess.run(["soffice", "--headless", f"-env:UserInstallation={(chemin.parent / 'lo').as_uri()}", "--convert-to", "xlsx",
                     "--outdir", str(sortie), str(chemin)], check=True, capture_output=True, timeout=180)
     return sortie / chemin.name
 

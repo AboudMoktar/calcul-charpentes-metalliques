@@ -9,8 +9,9 @@
 ```
 src/charpente/
   domaine/       statuts, unités (Pint), erreurs
-  moteurs/       contrat, registre M01-M17, interpréteur Excel, analyse, paquet, concordance, fiche
-  repartition/   dispatcher, dépendances, point d'accueil de l'analyse globale
+  structure/     modèle, contrôles, modèle analytique, solveur, résultats, générateurs
+  moteurs/       contrat, registre sans limite, interpréteur Excel, analyse, paquet, concordance, fiche
+  repartition/   dispatcher, dépendances
   calculs/       exécution, historique, comparaison de profilés
   donnees/       SQLite, projets, catalogues, sauvegardes, journal
   plans/         DXF, PDF, DWG (convertisseur externe), IFC (composant optionnel)
@@ -21,7 +22,7 @@ src/charpente/
 
 ## Moteurs
 
-Un paquet moteur (`moteurs/M05/1/moteur.json`) contient les cellules nécessaires aux sorties choisies, formules reprises telles quelles, et les
+Un paquet moteur (`moteurs/M0005/1/moteur.json`) contient les cellules nécessaires aux sorties choisies, formules reprises telles quelles, et les
 liaisons. `formules.py` les évalue sans Excel. Règles reproduites : priorité du moins unaire (`-2^2 = 4`), comparaison sur 15 chiffres,
 arrondis commerciaux, intersection implicite, formules matricielles, conversions de texte, écriture française ou anglaise des nombres dans les textes.
 
@@ -39,13 +40,21 @@ enregistrement. Un calcul est refusé s'il mêle des règles de familles différ
 Les résultats sont figés par des déclencheurs SQLite (`executions_figees`, `executions_conservees`). La validation humaine est une ligne séparée. L'état
 « à jour » se déduit en reconstituant la demande et en comparant son empreinte.
 
-**Analyse globale** : `repartition.dispatcher.AnalyseGlobale` définit l'interface. Aucune implémentation n'est fournie ; une structure hyperstatique
-est signalée dans le plan de calcul, le résultat et le rapport.
+## Structure
+
+`ModeleStructure` (Pydantic, unités fixes) est la pièce physique. `analytique.construire` en déduit nœuds et tronçons : une barre est découpée aux points qu'elle traverse et aux
+discontinuités de charge. `solveur.resoudre` ne reçoit que ce modèle analytique. `ResultatAnalyse` stocke les cas (déplacements, réactions, efforts d'extrémité) sans arrondi ; les
+combinaisons sont obtenues par superposition à la lecture.
+
+Refus plutôt que résultat douteux : `Instabilite` si la matrice est singulière (conditionnement réciproque < 1e-14) ou si l'équilibre global dépasse 1e-6. Voir
+[la validation](VALIDATION_SOLVEUR.md).
+
+L'interface abstraite `AnalyseGlobale` de la 0.1.0, vide, est remplacée par `ServiceStructure`. Une structure hyperstatique sans analyse à jour reste signalée.
 
 ## Données
 
 SQLite en mode WAL, `synchronous=FULL`, clés étrangères actives, schéma versionné (`PRAGMA user_version`). Pour une migration : augmenter
-`VERSION_SCHEMA`, ajouter les instructions dans `MIGRATIONS`. Une sauvegarde est faite avant.
+`VERSION_SCHEMA`, ajouter les instructions dans `MIGRATIONS`. Une sauvegarde est faite avant. La migration 1 → 2 est testée sur une base produite par la vraie version 0.1.0 (`tests/donnees_0_1_0`).
 
 Une sauvegarde contient un manifeste d'empreintes, vérifié à la création et avant restauration.
 
@@ -65,7 +74,8 @@ Le verrou agit au niveau de Python : il complète un pare-feu, il ne le remplace
 | Prévu | Retenu | Raison |
 |---|---|---|
 | PyMuPDF | pypdfium2 | PyMuPDF est sous licence AGPL, contraignante pour un logiciel non publié |
-| SciPy | Non inclus | Aucun besoin actuel, environ 100 Mo de plus |
+| SciPy | Inclus depuis 0.2.0 | Matrices creuses du solveur |
+| C++ et Qt 6 | Python et Qt 6 | Voir [l'architecture](ARCHITECTURE.md) |
 | Réécriture des formules en Python | Interpréteur local | Le développeur ne voit jamais les classeurs ; une réécriture serait invérifiable |
 | Dernière version de Qt | PySide6 6.8 (support long) | Compatibilité Windows 10 |
 | IfcOpenShell livré | Composant optionnel | Taille, et lecture encore partielle |
@@ -74,5 +84,8 @@ Le verrou agit au niveau de Python : il complète un pare-feu, il ne le remplace
 
 Sous Windows avec Python 3.13 et NSIS : `pip install -r packaging/requirements-windows.txt`, puis `python packaging/construire.py`. Le script lance les tests, crée
 l'exécutable, exécute son contrôle `--essai`, puis produit `packaging/sortie/CalculCharpentes-<version>-installation.exe`.
+
+GitHub Actions fait la même chose sur `windows-latest` à chaque envoi sur `main` ou `v3/**`, puis installe, contrôle, met à jour et désinstalle le logiciel
+(`packaging/essai_installation.py`). L'installateur est un artefact du workflow.
 
 Pour publier une version : modifier `__version__` dans `src/charpente/__init__.py`, compléter `docs/ETAT.md`, construire, essayer sur un poste.

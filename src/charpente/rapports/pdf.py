@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -94,6 +95,8 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
         PageTemplate("garde", [Frame(18 * mm, 20 * mm, larg, A4[1] - 95 * mm, 0, 0, 0, 0)], onPage=garde),
         PageTemplate("corps", [Frame(18 * mm, 20 * mm, larg, A4[1] - 38 * mm, 0, 0, 0, 0)], onPage=pied)])
     P = lambda t, s="b": Paragraph(escape(str(t)), st[s])  # noqa: E731
+    numeros = itertools.count(1)
+    titre = lambda t: P(f"{next(numeros)}. {t}", "h1")  # noqa: E731
     f = [NextPageTemplate("corps"), P(p.designation, "titre"), Spacer(1, 8 * mm)]
     ident = [("Référence", p.reference), ("Client", p.client), ("Localisation", p.localisation),
              ("Responsable", p.responsable), ("Créé le", f"{p.cree_le:%d/%m/%Y}"), ("Structure", p.statique),
@@ -106,14 +109,14 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
                                  ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]))
     f += [t, Spacer(1, 8 * mm), encadre, PageBreak()]
 
-    f += [P("1. Synthèse", "h1")] + [P("• " + x, "alerte" if any(m in x for m in ("NON SATISF", "SANS", "ESSAI", "périmé")) else "b")
+    f += [titre("Synthèse")] + [P("• " + x, "alerte" if any(m in x for m in ("NON SATISF", "SANS", "ESSAI", "périmé")) else "b")
                                      for x in d.conclusion]
     if p.description:
-        f += [P("2. Description de la structure", "h1"), P(p.description)]
+        f += [titre("Description de la structure"), P(p.description)]
     else:
-        f += [P("2. Description de la structure", "h1"), P("Aucune description renseignée.")]
+        f += [titre("Description de la structure"), P("Aucune description renseignée.")]
 
-    f += [P("3. Normes et hypothèses", "h1")]
+    f += [titre("Normes et hypothèses")]
     if p.normes:
         f.append(_tableau(["Norme", "Intitulé", "Édition"], [(n.norme.code, n.norme.intitule, n.norme.edition) for n in p.normes],
                           [28, 100, 46], st))
@@ -127,9 +130,9 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     else:
         f.append(P("Aucune hypothèse enregistrée."))
 
-    f += _structure(d, st, P)
+    f += _structure(d, st, P, titre)
 
-    f += [P("4. Éléments étudiés", "h1")]
+    f += [titre("Éléments étudiés")]
     if d.elements:
         f.append(_tableau(["Repère", "Nature", "Profilé", "Matériau", "Longueur", "Qté", "Données"],
                           [(e.repere, e.nature or "—", e.profil.designation if e.profil else "—",
@@ -143,30 +146,30 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     else:
         f.append(P("Aucun élément défini."))
 
-    f += [P("5. Résultats et vérifications", "h1")]
+    f += [titre("Résultats et vérifications")]
     if not d.resultats:
         f.append(P("Aucun calcul réalisé.", "alerte"))
     for r in d.resultats:
         f += _resultat(r, st, P)
 
     sans = [e for e in d.elements if e.id not in {r.execution.element_id for r in d.resultats}]
-    f += [P("6. Vérifications non effectuées et réserves", "h1")]
+    f += [titre("Vérifications non effectuées et réserves")]
     res = [f"{e.repere} : aucun calcul." for e in sans]
     res += [f"{e.repere} : {x}" for e in d.elements for x in d.problemes[e.id]]
     nc = sorted({x for r in d.resultats for x in r.resultat.non_couvert})
     res += [f"Non traité par les moteurs utilisés : {x}." for x in nc]
     f += [P("• " + x) for x in res] or [P("Aucune réserve automatique. La revue indépendante reste nécessaire.")]
-    f += [P("7. Conclusion", "h1")] + [P("• " + x) for x in d.conclusion] + [Spacer(1, 3 * mm), P(REVUE)]
+    f += [titre("Conclusion")] + [P("• " + x) for x in d.conclusion] + [Spacer(1, 3 * mm), P(REVUE)]
     doc.build(f)
     return cible
 
 
-def _structure(d, st, P):
+def _structure(d, st, P, titre):
     """Modèle, charges, combinaisons et analyse. Les efforts ne sont imprimés que s'ils correspondent au modèle actuel."""
     m, r = d.modele, d.analyse
     if m is None:
         return []
-    f = [P("Modèle de structure et charges", "h1"),
+    f = [titre("Modèle de structure et charges"),
          P(f"{len(m.points)} points, {len(m.barres)} barres, {len(m.appuis)} appuis. Analyse {'dans le plan XZ' if m.type_analyse == 'plan' else 'dans l’espace'}. "
            "Coordonnées en m, Z vers le haut.")]
     n = nombre_fr

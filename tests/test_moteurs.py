@@ -85,7 +85,11 @@ def test_moteur_cpp(noyau, bibliotheque_c):
     assert x.niveau == NiveauResultat.CALCUL_IMPOSSIBLE and "valeur negative" in x.messages[0]
     f = noyau.emp.moteurs / "M0001" / "1" / bibliotheque_c.name
     contenu = f.read_bytes()
-    f.unlink()  # un fichier chargé ne s'écrase pas sous Windows
+    if __import__("sys").platform == "win32":  # Windows verrouille une bibliothèque chargée : elle ne peut pas être altérée
+        with pytest.raises(PermissionError):
+            f.unlink()
+        return
+    f.unlink()
     f.write_bytes(contenu + b" ")
     r.recharger()
     assert r.moteur("M0001").statut == StatutMoteur.ERREUR

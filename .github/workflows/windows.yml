@@ -29,10 +29,20 @@ jobs:
           cache-dependency-path: packaging/requirements-windows.txt
       - name: Dépendances
         run: pip install -r packaging/requirements-windows.txt
+      - name: LibreOffice (référence de calcul indépendante pour les tests)
+        run: |
+          choco install libreoffice-fresh -y --no-progress
+          "C:\Program Files\LibreOffice\program" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - name: Tests
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q -rs
+      - name: Solveur comparé à PyNite
+        run: |
+          pip install --quiet --target reference PyNiteFEA "numpy>=2.4" scipy
+          $env:PYTHONPATH = "$PWD\reference"
+          python -m pytest -q -rs tests/test_structure.py
+          Remove-Item -Recurse -Force reference
       - name: Exécutable
         run: python packaging/construire.py --sans-tests --executable-seul
       - name: NSIS
