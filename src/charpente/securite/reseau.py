@@ -21,17 +21,13 @@ def verrouiller() -> None:
     global _installe
     if _installe:
         return
-    class SocketVerrouille(socket.socket):
-        connect = _refuser
-        connect_ex = _refuser
-        sendto = _refuser
-        sendmsg = _refuser
-        bind = _refuser
-        listen = _refuser
-
+    # Seulement ce qui existe sur cette plateforme : asyncio déduit ses capacités de la présence de « sendmsg », absente sous Windows.
+    coupees = {f: _refuser for f in ("connect", "connect_ex", "sendto", "sendmsg", "bind", "listen") if hasattr(socket.socket, f)}
+    SocketVerrouille = type("SocketVerrouille", (socket.socket,), {**coupees, "__slots__": ()})
     socket.socket = SocketVerrouille  # type: ignore[misc]
     for f in ("create_connection", "create_server", "getaddrinfo", "gethostbyname", "gethostbyname_ex", "gethostbyaddr", "getnameinfo"):
-        setattr(socket, f, _refuser)
+        if hasattr(socket, f):
+            setattr(socket, f, _refuser)
     _installe = True
 
 

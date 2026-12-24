@@ -301,6 +301,7 @@ def test_bibliotheque_sans_limite(noyau):
 
 
 def test_verrou_reseau_complet():
+    import _socket
     import socket
 
     from charpente.securite.reseau import ConnexionInterdite, verrouiller
@@ -310,7 +311,8 @@ def test_verrou_reseau_complet():
         with pytest.raises(ConnexionInterdite):
             getattr(socket, f)("exemple.invalid")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        for f in ("connect", "sendto", "sendmsg", "bind", "listen"):
+        assert hasattr(s, "sendmsg") == hasattr(_socket.socket, "sendmsg")  # en inventer un empêchait asyncio, donc le logiciel, de démarrer sous Windows
+        for f in ("connect", "sendto", "bind", "listen", *(["sendmsg"] if hasattr(s, "sendmsg") else [])):
             with pytest.raises(ConnexionInterdite):
                 getattr(s, f)()
 
