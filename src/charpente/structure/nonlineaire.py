@@ -17,7 +17,8 @@ from . import solveur as sv
 from .analytique import Analytique
 
 DIVISIONS = 4
-ITERATIONS = 40
+ITERATIONS = 80
+DETENDUE = 1e-7  # part de rigidité axiale laissée à une barre détendue
 PRECISION = 1e-6
 
 
@@ -86,14 +87,14 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
         T[:, 3 * i:3 * i + 3, 3 * i:3 * i + 3] = a.rotation
     libre = ~a.bloque.ravel()
     avert: list[str] = []
-    vus = []
+    relances = 0
     for tour in range(1, ITERATIONS + 1):
         k = sv._rigidites(a)
+        # Barre détendue : elle ne reprend plus d'effort normal, mais garde sa flexion et porte toujours son poids jusqu'à ses nœuds.
+        k[np.ix_(~actives, [0, 6], [0, 6])] *= DETENDUE
         if second_ordre:
             k = k + _geometrique(a, N)
         f = sv._encastrement(a)
-        k[~actives] *= 1e-9  # barre détendue : rigidité infime, pour garder ses nœuds dans le système
-        f[:, ~actives] = 0.0
         sv._condenser(a, k, f)
         kg = np.einsum("tji,tjk,tkl->til", T, k, T, optimize=True)
         fg = np.einsum("tji,ctj->cti", T, f, optimize=True)[0]
@@ -107,51 +108,86 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
         if libre.any():
             Kff = (K + r)[libre][:, libre].tocsc()
             if second_ordre and tour > 1 and _negatif(Kff):
-                raise sv.Instabilite("La charge dépasse la charge critique de la structure : elle flambe sous cette combinaison.")
+                # Les deux diagonales d'une croix peuvent se détendre ensemble (raccourcissement des poteaux) : la structure penche un peu et l'une se retend.
+                forme = _forme_instable(Kff, libre)
+                if (~actives).any() and relances < 10 and forme is not None and _retendre(a, forme, ddl, actives):
+                    relances += 1
+                    continue
+                raise _flambement(a, forme)
             u, rcond = sv._factoriser(a, Kff, F[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER)
             U[libre] = u[0]
         ext = np.einsum("tij,tj->ti", k, np.einsum("tij,tj->ti", T, U[ddl])) + f[0]
         neuf = (ext[:, 6] - ext[:, 0]) / 2
         # barres en traction seule : l'allongement décide, une barre détendue redevient active si elle s'allonge
-        change = False
+        change, ecarts = False, []
         if souples.any():
             d = np.einsum("tij,tj->ti", a.rotation, U[ddl[:, 6:9]] - U[ddl[:, 0:3]])[:, 0] - a.thermique[0] * a.longueur / a.proprietes[:, 0]
-            for b in {a.barre_du_troncon[t] for t in np.nonzero(souples)[0]}:
+            ref = 1e-7 * max(float(np.abs(neuf[actives]).max(initial=0)), 1e-6)
+            for b in dict.fromkeys(a.barre_du_troncon[t] for t in np.nonzero(souples)[0]):
                 ts = np.array(a.troncons[b])
-                veut = d[ts].sum() > -1e-12
+                essai = float(d[ts].sum() / a.longueur[ts].sum() * a.proprietes[ts[0], 0])  # effort normal qu'elle prendrait, kN
+                veut = essai > ref if not actives[ts[0]] else essai >= -ref  # à effort nul, elle garde son état
                 if actives[ts[0]] != veut:
-                    actives[ts] = veut
-                    change = True
+                    ecarts.append((abs(essai), b, veut))
+            ecarts.sort(reverse=True)
+            for _, b, veut in ecarts if tour <= 8 else ecarts[:1]:  # si les états oscillent, une seule barre change à la fois
+                actives[a.troncons[b]] = veut
+                change = True
         stable = np.abs(neuf - N).max(initial=0) <= PRECISION * max(1e-9, np.abs(neuf).max(initial=0))
-        N = np.where(actives, neuf, 0.0)
+        N = np.where(actives, np.where(souples, np.maximum(neuf, 0.0), neuf), 0.0)
         if not change and (stable or not second_ordre):
             break
-        cle = actives.tobytes()
-        if change and vus.count(cle) >= 3:
-            raise DonneesInvalides("Barres en traction seule : aucune répartition stable des barres tendues et détendues n'a été trouvée.")
-        vus.append(cle)
     else:
+        if change:
+            raise DonneesInvalides("Barres en traction seule : aucune répartition stable des barres tendues et détendues n'a été trouvée.")
         raise sv.Instabilite("L'analyse au second ordre ne converge pas : la structure est proche de sa charge critique.")
     R = (K @ U - F[0])
     residu = np.abs(R[libre]).max(initial=0.0)
     R[libre] = 0
     # équilibre des forces ; au second ordre, celui des moments s'écrit sur la structure déformée
-    res = np.einsum("tji,tj->ti", a.rotation, (a.q[0, ..., 0] + a.q[0, ..., 1]) / 2 * a.longueur[:, None])[actives].sum(axis=0) + a.f_noeuds[0, :, :3].sum(axis=0)
+    res = np.einsum("tji,tj->ti", a.rotation, (a.q[0, ..., 0] + a.q[0, ..., 1]) / 2 * a.longueur[:, None]).sum(axis=0) + a.f_noeuds[0, :, :3].sum(axis=0)
     ech = np.abs(R).sum() + np.abs(F).max() + 1e-30
     eq = float(max(np.abs(res + R.reshape(n, 6)[:, :3].sum(axis=0)).max(), residu) / ech)
     if not np.isfinite(U).all() or eq > sv.EQUILIBRE_MAX:
         raise sv.Instabilite("L'équilibre n'est pas vérifié avec une précision suffisante : aucun résultat n'est rendu.")
-    ext[~actives] = 0.0
     if second_ordre:  # effort tranchant normal à la corde déformée : le moment est alors continu d'un nœud à l'autre, effet P-Δ compris
         L = a.longueur
         for d, r, s in ((1, 5, -1.0), (2, 4, 1.0)):
             q0, q1 = a.q[0, :, d, 0], a.q[0, :, d, 1]
             v = (-s * ext[:, r + 6] - s * ext[:, r] - (2 * q0 + q1) * L**2 / 6) / L
             ext[:, d], ext[:, d + 6] = v, -(v + (q0 + q1) / 2 * L)
-        ext[~actives] = 0.0
-    q = a.q[0].copy()
-    q[~actives] = 0.0
-    return Etat(U.reshape(n, 6), R.reshape(n, 6), ext, q, tour, sorted({a.barre_du_troncon[t] for t in np.nonzero(~actives)[0]}), rcond, eq, avert)
+    return Etat(U.reshape(n, 6), R.reshape(n, 6), ext, a.q[0].copy(), tour, sorted({a.barre_du_troncon[t] for t in np.nonzero(~actives)[0]}), rcond, eq, avert)
+
+
+def _flambement(a: Analytique, forme) -> sv.Instabilite:
+    if forme is None:
+        return sv.Instabilite("La charge dépasse la charge critique de la structure : elle flambe sous cette combinaison.")
+    d = np.linalg.norm(forme.reshape(-1, 6)[:, :3], axis=1)
+    noeuds = [int(i) for i in np.argsort(-d)[:6] if d[i] > 0.5 * d.max()]
+    return sv.Instabilite("La charge critique est dépassée : flambement en " + ", ".join(a.points[i] for i in noeuds) + ". Renforcez ces barres ou maintenez-les.", noeuds)
+
+
+def _forme_instable(K, libre) -> np.ndarray | None:
+    e = sp.diags(1 / np.sqrt(np.abs(K.diagonal()) + 1e-30))
+    S = (e @ K @ e).tocsc()
+    try:
+        _, v = spl.eigsh((S + S.T) / 2, k=1, sigma=-1e-2, which="LM", v0=np.random.default_rng(0).standard_normal(S.shape[0]))
+    except (RuntimeError, spl.ArpackError):
+        return None
+    u = np.zeros(len(libre))
+    u[libre] = e @ v[:, 0]
+    return u
+
+
+def _retendre(a: Analytique, u: np.ndarray, ddl, actives) -> bool:
+    """Réactive les barres détendues que le mouvement instable allonge. Faux si aucune ne s'y oppose : l'instabilité est réelle."""
+    d = np.einsum("tij,tj->ti", a.rotation, u[ddl[:, 6:9]] - u[ddl[:, 0:3]])[:, 0]
+    barres = {b: float(d[ts].sum()) for b, ts in a.troncons.items() if not actives[ts[0]]}
+    maxi = max(map(abs, barres.values()), default=0.0)
+    choix = [b for b, x in barres.items() if x > 1e-3 * maxi] if maxi > 1e-9 * np.abs(u).max() else []
+    for b in choix:
+        actives[a.troncons[b]] = True
+    return bool(choix)
 
 
 def _negatif(K) -> bool:

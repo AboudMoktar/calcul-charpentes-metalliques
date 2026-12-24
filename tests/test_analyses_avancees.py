@@ -102,9 +102,26 @@ def test_croix_de_saint_andre():
     r = calc(m)
     assert r.complements["detendues"] == {"DROITE": ["X2"], "GAUCHE": ["X1"]}
     assert extremes(r, "X1", "DROITE")["N"] == pytest.approx((25, 25), rel=1e-6) and extremes(r, "X2", "GAUCHE")["N"] == pytest.approx((25, 25), rel=1e-6)
-    assert extremes(r, "X2", "DROITE")["N"] == (0, 0)
+    assert extremes(r, "X2", "DROITE")["N"] == pytest.approx((0, 0), abs=1e-5)
     m.combinaisons = []
     with pytest.raises(DonneesInvalides, match="traction seule"):
+        calc(m)
+
+
+def test_croix_detendue_par_le_raccourcissement_des_poteaux():
+    """Palée articulée très chargée, sans effort horizontal : au second ordre une diagonale se retend, la palée ne « flambe » pas."""
+    pts = {"A": (0, 0), "B": (4, 0), "C": (0, 3), "D": (4, 3)}
+    li = dict(relache_i=["My"], relache_j=["My"])
+    bs = [dict(id="P1", i="A", j="C", relache_j=["My"]), dict(id="P2", i="B", j="D", relache_j=["My"]), ("T", "C", "D"),
+          dict(id="X1", i="A", j="D", traction_seule=True, **li), dict(id="X2", i="B", j="C", traction_seule=True, **li)]
+    m = modele(pts, bs, {"A": ART, "B": ART}, noeuds=[dict(point="C", fz=-200), dict(point="D", fz=-200)], combis=[dict(id="E", facteurs={"G": 1})])
+    r = calc(m, second_ordre=True)
+    assert len(r.complements["detendues"]["E"]) == 1
+    tendue = ({"X1", "X2"} - set(r.complements["detendues"]["E"])).pop()
+    n = extremes(r, tendue, "E")["N"]
+    assert 0 < n[0] < 2 and abs(r.deplacement_noeuds("E")[r.points.index("C"), 0]) < 1e-3
+    m.barres = [b for b in m.barres if not b.traction_seule]
+    with pytest.raises(Instabilite):
         calc(m)
 
 

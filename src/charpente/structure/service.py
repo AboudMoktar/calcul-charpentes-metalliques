@@ -15,6 +15,7 @@ from .analytique import Constat, controler
 from .modele import ModeleStructure
 from .resultats import INEXPLOITABLE, ResultatAnalyse, analyser
 from .solveur import NOM, VERSION
+from .verification import verifier_modele
 
 NATURE_ELEMENT = "Barre"
 
@@ -24,6 +25,7 @@ class ServiceStructure:
         self._s, self.projets, self._auteur = sessions, projets, auteur
         self._cache: tuple[str, ResultatAnalyse] | None = None
         self._etat_connu: tuple = (None, "absente")
+        self._verif: tuple | None = None
 
     # -- modèle
 
@@ -152,6 +154,16 @@ class ServiceStructure:
         if e.longueur is None or abs(convertir(e.longueur, e.longueur_unite, "m") - m.longueur(b)) > 1e-6:
             d.append("longueur")
         return f"{', '.join(d)} différent(s) du modèle de structure" if d else ""
+
+    def verifications(self, pid: str, progres=None) -> dict:
+        """Contrôles Eurocode 3 de toutes les barres. Refusé si l'analyse n'est pas à jour ; gardé en mémoire tant que rien ne change."""
+        self.verifier_pret(pid)
+        m = self.charger(pid)
+        d = self.derniere(pid)
+        cle = (d[0].id, m.empreinte())
+        if self._verif is None or self._verif[0] != cle:
+            self._verif = (cle, verifier_modele(m, d[1], *self.catalogues(m), progres=progres))
+        return self._verif[1]
 
     def verifier_pret(self, pid: str) -> None:
         if self.etat(pid) != "à jour":

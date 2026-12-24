@@ -88,6 +88,7 @@ class CasCharge(_M):
     nature: Literal["Permanente", "Exploitation", "Neige", "Vent", "Thermique", "Accidentelle", "Autre"] = "Permanente"
     poids_propre: bool = False
     origine: str = ""
+    categorie: str = ""  # catégorie EN 1990, tableau A1.1, pour la génération des combinaisons
 
 
 class ChargePoint(_M):

@@ -431,7 +431,7 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
                 x = min(x, lg)
                 if all(abs(x - t) > TOLERANCE for t in coupes):
                     coupes[x] = None
-        for i in range(1, divisions):  # découpage régulier demandé par les analyses au second ordre
+        for i in range(1, 1 if b.traction_seule else divisions):  # découpage demandé par les analyses au second ordre ; un tirant n'en a pas besoin
             x = lg * i / divisions
             if all(abs(x - t) > lg / divisions / 4 for t in coupes):
                 coupes[x] = None

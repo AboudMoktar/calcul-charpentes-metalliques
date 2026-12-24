@@ -109,7 +109,7 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
                                  ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]))
     f += [t, Spacer(1, 8 * mm), encadre, PageBreak()]
 
-    f += [titre("Synthèse")] + [P("• " + x, "alerte" if any(m in x for m in ("NON SATISF", "SANS", "ESSAI", "périmé")) else "b")
+    f += [titre("Synthèse")] + [P("• " + x, "alerte" if any(m in x for m in ("NON SATISF", "SANS", "ESSAI", "périmé", "NON RÉALISÉE", "INCOMPLÈTE", "IMPOSSIBLE", "EXCLUES", "NON TRAITÉ")) else "b")
                                      for x in d.conclusion]
     if p.description:
         f += [titre("Description de la structure"), P(p.description)]
@@ -131,6 +131,7 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
         f.append(P("Aucune hypothèse enregistrée."))
 
     f += _structure(d, st, P, titre)
+    f += _eurocode(d, st, P, titre)
 
     f += [titre("Éléments étudiés")]
     if d.elements:
@@ -175,9 +176,9 @@ def _structure(d, st, P, titre):
     n = nombre_fr
     f += [P("Cas de charge", "h2"), _tableau(["Cas", "Nom", "Nature", "Poids propre", "Origine"],
                                              [(c.id, c.nom or "—", c.nature, "Oui" if c.poids_propre else "Non", c.origine or "Non renseignée") for c in m.cas], [20, 46, 28, 24, 56], st)]
-    lignes = [(c.cas, c.barre, {"repartie": "Répartie", "ponctuelle": "Ponctuelle", "moment": "Moment"}[c.genre],
+    lignes = [(c.cas, c.barre, {"repartie": "Répartie", "ponctuelle": "Ponctuelle", "moment": "Moment", "thermique": "Température"}[c.genre],
                f"{c.direction.upper()} {({'global': 'global', 'local': 'local', 'projete': 'projeté'})[c.repere]}",
-               n(c.q1) + (f" à {n(c.q2)}" if c.q2 is not None else "") + {"repartie": " kN/m", "ponctuelle": " kN", "moment": " kN.m"}[c.genre]
+               n(c.q1) + (f" à {n(c.q2)}" if c.q2 is not None else "") + {"repartie": " kN/m", "ponctuelle": " kN", "moment": " kN.m", "thermique": " °C"}[c.genre]
                + (f" (de {n(c.a)} m" + (f" à {n(c.b)} m)" if c.b is not None else ")") if c.a or c.b is not None else "")) for c in m.charges_barres]
     lignes += [(c.cas, c.point, "Sur un point", "global", " ; ".join(f"{k} {n(v)} {u}" for k, v, u in zip(
         ("Fx", "Fy", "Fz", "Mx", "My", "Mz"), c.vecteur, ["kN"] * 3 + ["kN.m"] * 3, strict=True) if v)) for c in m.charges_points]
@@ -195,9 +196,17 @@ def _structure(d, st, P, titre):
     f += [P(f"{r.solveur}, révision {d.analyse_info.revision} du modèle, {d.analyse_info.date:%d/%m/%Y %H:%M}. {q['noeuds']} nœuds, {q['troncons']} tronçons. "
             f"Écart d'équilibre {q['equilibre']:.0e} (admis 1e-06), conditionnement réciproque {q['rcond']:.0e}."),
           P("Hypothèses : " + " ; ".join(r.hypotheses) + ".", "p"), P("Non traité par l'analyse : " + ", ".join(r.non_traite) + ".", "alerte")]
-    f += [P("Avertissement : " + a, "p") for a in r.avertissements]
+    f += [P("Avertissement : " + a, "alerte" if a.startswith("αcr") else "p") for a in r.avertissements]
+    c = r.complements
+    if c.get("alpha_cr"):
+        f += [P("Multiplicateurs critiques", "h2"), _tableau(["Combinaison", "αcr"], [(k, "Aucun flambement (traction)" if v is None else n(v, 4)) for k, v in c["alpha_cr"].items()][:200], [60, 60], st)]
+    if c.get("modes"):
+        f += [P("Modes propres", "h2"), _tableau(["Mode", "Fréquence (Hz)", "Période (s)", "Masse X (%)", "Masse Y (%)", "Masse Z (%)"], [
+            (i, n(x["frequence"], 4), n(1 / x["frequence"], 4), *(n(round(100 * y, 1)) for y in x["masses"])) for i, x in enumerate(c["modes"], 1)], [20, 32, 30, 30, 30, 30], st)]
+    if c.get("detendues"):
+        f.append(P("Barres en traction seule détendues : " + " ; ".join(f"{k} : {', '.join(v)}" for k, v in c["detendues"].items()) + ".", "p"))
     elu, els = r.sources("ELU"), r.sources("ELS")
-    sources = elu or r.cas
+    sources = elu or r.cas_reels
     barres = list(r._t)[:300]
     lignes = []
     for b, e in r.enveloppes(sources, barres).items():
@@ -213,13 +222,54 @@ def _structure(d, st, P, titre):
         f.append(P("Tableau limité à 300 barres ; la suite figure dans l'export Excel."))
     lignes = []
     ap = {a.point for a in m.appuis}
-    for s in (elu + els) or r.cas:
+    for s in (elu + els) or r.cas_reels:
         R = r.reactions_noeuds(s)
         lignes += [(s, p, *(n(round(float(x), 3) + 0.0, 5) for x in R[k])) for k, p in enumerate(r.points) if p in ap]
     f += [P("Réactions d'appui", "h2"), _tableau(["Combinaison", "Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], lignes[:300],
                                                  [28, 20, 21, 21, 21, 21, 21, 21], st)]
     if len(lignes) > 300:
         f.append(P("Tableau limité à 300 lignes ; la suite figure dans l'export Excel."))
+    return f
+
+
+def _eurocode(d, st, P, titre):
+    """Contrôles Eurocode 3 : tableau de synthèse, puis détail des barres les plus sollicitées."""
+    from ..normes import ec3_barres as ec
+
+    v = d.verifications
+    if d.modele is None:
+        return []
+    f = [titre("Vérification des barres, Eurocode 3")]
+    if not v:
+        return [*f, P("Non réalisée. " + d.verifications_motif, "alerte")]
+    g, n = d.modele.reglages, nombre_fr
+    f += [P(f"{ec.NORME}. γM0 = {n(g.gamma_m0)}, γM1 = {n(g.gamma_m1)}, γM2 = {n(g.gamma_m2)}. Origine : {g.origine}"),
+          P("Déversement : " + ("cas général, 6.3.2.2" if g.courbes_lt == "generale" else "profilés laminés, 6.3.2.3" + (", facteur f" if g.facteur_f else ""))
+            + ". Moment critique calculé numériquement sur le diagramme de moment réel. Interactions : annexe B.", "p"),
+          P("Non traité : " + ", ".join(ec.NON_TRAITE) + ".", "alerte")]
+    coul = {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Impossible": MINIUM}
+    ordre = sorted(v.values(), key=lambda x: -(x.taux if x.taux is not None else 99))
+    etat = lambda x: Paragraph(f'<font color="{coul.get(x.etat, ACIER).hexval().replace("0x", "#")}"><b>{escape(x.etat)}</b></font>', st["p"])  # noqa: E731
+    f.append(_tableau(["Barre", "Profilé", "Taux", "Contrôle dominant", "Article", "Combinaison", "État"], [
+        (x.barre, x.profil, "—" if x.taux is None else n(x.taux, 3), x.dominant.libelle if x.dominant else x.motif, x.dominant.article if x.dominant else "",
+         x.dominant.source if x.dominant else "", etat(x)) for x in ordre[:400]], [18, 26, 15, 46, 25, 20, 24], st))
+    if len(ordre) > 400:
+        f.append(P("Tableau limité à 400 barres ; la suite figure dans l'export Excel."))
+    detail, vus = [], set()
+    for x in ordre:  # une barre par profilé et par contrôle dominant, puis toutes celles qui ne sont pas satisfaites
+        cle = (x.profil, x.dominant.code if x.dominant else x.motif)
+        if x.controles and (cle not in vus or x.etat != "Contrôles satisfaits") and len(detail) < 40:
+            vus.add(cle)
+            detail.append(x)
+    for x in detail:
+        f += [P(f"{x.barre} — {x.profil}, classe {x.classe}, taux {'—' if x.taux is None else n(x.taux, 3)}", "h2"),
+              _tableau(["Contrôle", "Taux", "Calcul"], [
+                  (f"{c.libelle} ({c.article})", "Non traité" if c.taux is None else n(c.taux, 3),
+                   " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(a, 4)}{'' if u == '-' else ' ' + u}" for k, (a, u) in c.valeurs.items()),
+                                          c.source + (f", x = {n(c.x / 1000, 3)} m" if c.x is not None else ""), c.motif) if z)) for c in x.controles], [48, 18, 108], st)]
+        f += [P("• " + r, "p") for r in x.reserves]
+    if len(detail) < sum(bool(x.controles) for x in ordre):
+        f.append(P("Détail donné pour les barres représentatives de chaque profilé et de chaque contrôle dominant. Le détail de toutes les barres figure dans l'export Excel."))
     return f
 
 

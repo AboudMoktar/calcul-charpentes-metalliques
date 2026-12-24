@@ -34,13 +34,6 @@ class Conditions:
     maintiens: list[Maintien] = field(default_factory=list)
 
 
-def _hermite(s, h):
-    """Fonctions d'Hermite, dérivées première et seconde, s dans [0, 1]."""
-    return (np.array([1 - 3 * s**2 + 2 * s**3, h * (s - 2 * s**2 + s**3), 3 * s**2 - 2 * s**3, h * (s**3 - s**2)]),
-            np.array([(-6 * s + 6 * s**2) / h, 1 - 4 * s + 3 * s**2, (6 * s - 6 * s**2) / h, 3 * s**2 - 2 * s]),
-            np.array([(-6 + 12 * s) / h**2, (-4 + 6 * s) / h, (6 - 12 * s) / h**2, (6 * s - 2) / h]))
-
-
 def facteur_critique(L: float, EIz: float, EIw: float, GIt: float, x: np.ndarray, My: np.ndarray, Vz: np.ndarray, zg: float = 0.0,
                      cond: Conditions | None = None, n: int = ELEMENTS) -> float:
     """λ tel que λ·My(x) provoque le déversement. Unités cohérentes (N, mm). `inf` si aucun moment ne déstabilise.
@@ -74,18 +67,17 @@ def facteur_critique(L: float, EIz: float, EIw: float, GIt: float, x: np.ndarray
         np.add.at(G, (v[:, :, None], f[:, None, :]), c)
         np.add.at(G, (f[:, None, :], v[:, :, None]), c)
     if zg:
-        for i in range(len(x) - 1):
-            dv = Vz[i + 1] - Vz[i]
-            if dv == 0:
-                continue
-            # charge répartie entre deux stations, ou ponctuelle si les stations sont confondues
-            pts = [(x[i], 1.0)] if x[i + 1] - x[i] < 1e-9 * L else [((x[i] + x[i + 1]) / 2 + g * (x[i + 1] - x[i]) / 2, wg / 2) for g, wg in zip(_GX, _GW, strict=True)]
-            for t, wg in pts:
-                e = min(int(np.searchsorted(noeuds, t, side="right")) - 1, ne - 1)
-                h = noeuds[e + 1] - noeuds[e]
-                f = [4 * e + 2, 4 * e + 3, 4 * e + 6, 4 * e + 7]
-                H = _hermite((t - noeuds[e]) / h, h)[0]
-                G[np.ix_(f, f)] += dv * zg * wg * np.outer(H, H)
+        dv, dx = np.diff(Vz), np.diff(x)
+        conc = dx < 1e-9 * L  # stations confondues : charge ponctuelle ; sinon charge répartie entre les deux stations
+        mil, demi = (x[1:] + x[:-1]) / 2, dx / 2
+        ou = np.concatenate([x[:-1][conc], *(mil[~conc] + g * demi[~conc] for g in _GX)])
+        poids = zg * np.concatenate([dv[conc], *(dv[~conc] * w / 2 for w in _GW)])
+        garde = poids != 0
+        ou, poids = ou[garde], poids[garde]
+        e = np.clip(np.searchsorted(noeuds, ou, side="right") - 1, 0, ne - 1)
+        s, he = (ou - noeuds[e]) / h[e], h[e]
+        H = np.stack([1 - 3 * s**2 + 2 * s**3, he * (s - 2 * s**2 + s**3), 3 * s**2 - 2 * s**3, he * (s**3 - s**2)], 1)
+        np.add.at(G, (f[e][:, :, None], f[e][:, None, :]), np.einsum("e,ei,ej->eij", poids, H, H))
     fixes = set()
     for quoi, k in ((cond.debut, 0), (cond.fin, len(noeuds) - 1)):
         if quoi != "libre":

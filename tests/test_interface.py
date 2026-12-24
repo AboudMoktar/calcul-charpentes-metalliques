@@ -46,7 +46,7 @@ def fenetre(app, noyau, messages):
 
 
 def test_tous_les_ecrans_sans_projet(app, fenetre, messages):
-    assert len(fenetre.boutons) == 13
+    assert len(fenetre.boutons) == 14
     for nom in fenetre.boutons:
         fenetre.aller(nom)
         app.processEvents()

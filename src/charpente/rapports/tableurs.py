@@ -69,7 +69,7 @@ def _structure(d: DonneesRapport) -> dict:
          "Barres": (["Barre", "Origine", "Extrémité", "Longueur (m)", "Profilé", "Matériau", "Nature", "Rotation (°)", "Libre à l'origine", "Libre à l'extrémité"],
                     [[b.id, b.i, b.j, m.longueur(b), b.profil, b.materiau, b.nature, b.angle, ", ".join(b.relache_i), ", ".join(b.relache_j)] for b in m.barres]),
          "Charges": (["Cas", "Sur", "Genre", "Repère", "Direction", "Valeur", "Valeur fin", "Début (m)", "Fin (m)", "Unité"],
-                     [[c.cas, c.barre, c.genre, c.repere, c.direction, c.q1, c.q2, c.a, c.b, {"repartie": "kN/m", "ponctuelle": "kN", "moment": "kN.m"}[c.genre]]
+                     [[c.cas, c.barre, c.genre, c.repere, c.direction, c.q1, c.q2, c.a, c.b, {"repartie": "kN/m", "ponctuelle": "kN", "moment": "kN.m", "thermique": "°C"}[c.genre]]
                       for c in m.charges_barres] + [[c.cas, c.point, "point", "global", k, v, None, None, None, "kN" if k[0] == "f" else "kN.m"]
                                                     for c in m.charges_points for k, v in zip(("fx", "fy", "fz", "mx", "my", "mz"), c.vecteur, strict=True) if v]),
          "Combinaisons": (["Combinaison", "Type", "Cas", "Coefficient", "Origine"], [[c.id, c.type, k, v, c.origine] for c in m.combinaisons for k, v in c.facteurs.items()])}
@@ -77,7 +77,7 @@ def _structure(d: DonneesRapport) -> dict:
         t["Analyse"] = (["État"], [[f"Analyse {d.analyse_etat} : aucun effort exporté."]])
         return t
     lignes, reac = [], []
-    for type_, sources in (("ELU", r.sources("ELU")), ("ELS", r.sources("ELS")), ("Cas", r.cas)):
+    for type_, sources in (("ELU", r.sources("ELU")), ("ELS", r.sources("ELS")), ("Cas", r.cas_reels)):
         for b, env in (r.enveloppes(sources) if sources else {}).items():
             for k, (lo, hi) in env.items():
                 lignes.append([b, type_, k, UNITE_EFFORT[k], lo.valeur, lo.source, lo.x, hi.valeur, hi.source, hi.x])
@@ -88,6 +88,12 @@ def _structure(d: DonneesRapport) -> dict:
         R = r.reactions_noeuds(s)
         reac += [[s, p, *(float(x) for x in R[k])] for k, p in enumerate(r.points) if p in ap]
     t["Efforts"] = (["Barre", "Enveloppe", "Effort", "Unité", "Minimum", "Combinaison min", "x min (m)", "Maximum", "Combinaison max", "x max (m)"], lignes)
+    v = d.verifications
+    if v:
+        t["Eurocode 3"] = (["Barre", "Profilé", "État", "Classe", "Contrôle", "Article", "Taux", "Combinaison", "x (m)", "Formule", "Valeurs", "Motif"],
+                           [[x.barre, x.profil, x.etat, x.classe or None, c.libelle, c.article, c.taux, c.source, None if c.x is None else c.x / 1000, c.formule,
+                             " ; ".join(f"{k} = {a:.6g} {u}" for k, (a, u) in c.valeurs.items()), c.motif] for x in v.values() for c in x.controles]
+                           + [[x.barre, x.profil, x.etat, None, "", "", None, "", None, "", "", x.motif] for x in v.values() if not x.controles])
     t["Réactions"] = (["Combinaison", "Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], reac)
     t["Analyse"] = (["Rubrique", "Contenu"], [["Solveur", r.solveur], ["Révision du modèle", d.analyse_info.revision], *([k, v] for k, v in r.qualite.items()),
                                               *(["Hypothèse", h] for h in r.hypotheses), *(["Non traité", x] for x in r.non_traite),

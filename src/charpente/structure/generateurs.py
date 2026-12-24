@@ -162,3 +162,49 @@ def repeter(m: ModeleStructure, ids: list[str], dx: float, dy: float, dz: float,
     n = a.terminer()
     n.charges_barres, n.charges_points = [*n.charges_barres, *cb], [*n.charges_points, *cp]
     return n
+
+
+def charge_surfacique(m: ModeleStructure, ids: list[str], q: float, cas: str, direction: str = "z", repere: str = "global") -> ModeleStructure:
+    """Répartit une charge de surface (kN/m²) sur des barres parallèles, chacune portant la moitié de l'écart qui la sépare de ses voisines.
+
+    Repère « projete » : charge rapportée à la surface horizontale (neige). « local » : pression perpendiculaire, selon l'axe z local de chaque barre.
+    """
+    import numpy as np
+
+    from .modele import ChargeBarre
+
+    if len(ids) < 2:
+        raise DonneesInvalides("Choisissez au moins deux barres parallèles.")
+    if not q:
+        raise DonneesInvalides("Indiquez une charge non nulle.")
+    bs = [m.barre(i) for i in ids]
+    A = np.array([m.point(b.i).xyz for b in bs])
+    D = np.array([m.point(b.j).xyz for b in bs]) - A
+    U = D / np.linalg.norm(D, axis=1)[:, None]
+    U *= np.sign(U @ U[0])[:, None]
+    if np.abs(np.linalg.norm(np.cross(U, U[0]), axis=1)).max() > 1e-3:
+        raise DonneesInvalides("Ces barres ne sont pas parallèles entre elles.")
+    P = A - (A @ U[0])[:, None] * U[0]  # trace de chaque barre dans le plan perpendiculaire
+    if repere == "projete":
+        P[:, 2] = 0.0
+        if abs(U[0][2]) > 1e-3:
+            raise DonneesInvalides("Charge projetée : les barres porteuses doivent être horizontales.")
+    lignes: list[list[int]] = []
+    for k in range(len(bs)):  # barres d'une même file, bout à bout
+        for li in lignes:
+            if np.linalg.norm(P[k] - P[li[0]]) < 1e-3:
+                li.append(k)
+                break
+        else:
+            lignes.append([k])
+    if len(lignes) < 2:
+        raise DonneesInvalides("Ces barres sont alignées : la largeur portée ne peut pas être déterminée.")
+    T = np.array([P[li[0]] for li in lignes])
+    axe = np.linalg.svd(T - T.mean(axis=0))[2][0]
+    ordre = np.argsort(T @ axe)
+    ecarts = np.linalg.norm(np.diff(T[ordre], axis=0), axis=1)
+    n = m.model_copy(deep=True)
+    for r, k in enumerate(ordre):
+        largeur = (ecarts[r - 1] / 2 if r else 0) + (ecarts[r] / 2 if r < len(ecarts) else 0)
+        n.charges_barres += [ChargeBarre(cas=cas, barre=bs[i].id, q1=round(float(q * largeur), 9), direction=direction, repere=repere) for i in lignes[k]]
+    return n

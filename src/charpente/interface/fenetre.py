@@ -23,10 +23,11 @@ from .pages.resultats import PageResultats
 from .pages.sauvegardes import PageSauvegardes
 from .pages.structure import PageStructure
 from .pages.tableau_bord import PageTableauBord
+from .pages.verifications import PageVerifications
 
 NAVIGATION = [
     ("", [("Tableau de bord", PageTableauBord), ("Projets", PageProjets)]),
-    ("Projet ouvert", [("Plans", PagePlans), ("Hypothèses", PageHypotheses), ("Structure", PageStructure), ("Éléments structurels", PageElements),
+    ("Projet ouvert", [("Plans", PagePlans), ("Hypothèses", PageHypotheses), ("Structure", PageStructure), ("Vérification EC3", PageVerifications), ("Éléments structurels", PageElements),
                        ("Résultats", PageResultats), ("Optimisation", PageOptimisation), ("Rapports", PageRapports)]),
     ("Bibliothèque", [("Matériaux et profilés", PageCatalogues), ("Moteurs de calcul", PageMoteurs)]),
     ("Application", [("Sauvegardes", PageSauvegardes), ("Paramètres", PageParametres)]),

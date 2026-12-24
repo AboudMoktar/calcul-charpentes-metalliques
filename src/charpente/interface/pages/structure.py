@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ...rapports.donnees import nombre_fr
 from ...structure import generateurs
+from ...structure.combinaisons import ORIGINE, PSI, Reglages, categorie_probable, defaut_aplomb, generer
 from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
                                  ChargeBarre, ChargePoint, Combinaison, ModeleStructure, Point)
 from ...structure.resultats import EFFORTS, UNITE_EFFORT
@@ -42,12 +43,13 @@ class PageStructure(Page):
     def construire(self):
         gen, menu = bouton("Générer     "), QMenu(self)
         for nom, a in (("Portiques", self.gen_portiques), ("Poutre continue", self.gen_poutre), ("Ferme à treillis", self.gen_ferme),
-                       ("Répéter la sélection", self.repeter)):
+                       ("Répéter la sélection", self.repeter), ("Charge de surface sur la sélection", self.surface)):
             menu.addAction(nom).triggered.connect(lambda _=False, a=a: a())
         gen.setMenu(menu)
         self.b_annuler = bouton("Annuler", self.annuler, aide="Ctrl+Z")
         self.b_refaire = bouton("Rétablir", self.refaire, aide="Ctrl+Y")
         for w in (self.b_annuler, self.b_refaire, gen, bouton("Contrôler", self.controler),
+                  bouton("Options", self.options, aide="Second ordre, défaut d'aplomb, charge critique, modes propres"),
                   bouton("Créer les éléments", self.elements, aide="Crée ou met à jour un élément du projet par barre"),
                   bouton("Analyser", self.analyser, "principal")):
             self.actions.addWidget(w)
@@ -127,7 +129,7 @@ class PageStructure(Page):
         b = {"points": [("Ajouter", self.ajouter_point), ("Modifier", self.modifier_point), ("Appui", self.appui), ("Charger", self.charger_points)],
              "barres": [("Ajouter", self.ajouter_barre), ("Modifier", self.modifier_barres), ("Charger", self.charger_barres)],
              "charges": [("Modifier", self.modifier_charge)], "cas": [("Ajouter", self.ajouter_cas), ("Modifier", self.modifier_cas)],
-             "combinaisons": [("Ajouter", self.ajouter_combinaison), ("Modifier", self.modifier_combinaison)], "resultats": []}[cle]
+             "combinaisons": [("Générer EN 1990", self.generer_en1990), ("Ajouter", self.ajouter_combinaison), ("Modifier", self.modifier_combinaison)], "resultats": []}[cle]
         w = [bouton(n, a) for n, a in b]
         if cle == "resultats":
             return ligne(bouton("Réactions d'appui", self.reactions), bouton("Hypothèses et qualité", self.qualite))
@@ -196,10 +198,10 @@ class PageStructure(Page):
                                          li(b.relache_i) + (f" – {li(b.relache_j)}" if b.relache_i != b.relache_j else "")]) for b in m.barres)
         lignes = []
         for k, c in enumerate(m.charges_barres):
-            v = nombre_fr(c.q1) + (f" à {nombre_fr(c.q2)}" if c.q2 is not None else "") + {"repartie": " kN/m", "ponctuelle": " kN", "moment": " kN.m"}[c.genre]
+            v = nombre_fr(c.q1) + (f" à {nombre_fr(c.q2)}" if c.q2 is not None else "") + {"repartie": " kN/m", "ponctuelle": " kN", "moment": " kN.m", "thermique": " °C"}[c.genre]
             ou = f", à {nombre_fr(c.a)} m" if c.genre != "repartie" else f", de {nombre_fr(c.a)} m à {nombre_fr(c.b) + ' m' if c.b is not None else 'la fin'}" \
                 if c.a or c.b is not None else ""
-            lignes.append((("b", k), [c.cas, c.barre, {"repartie": "Répartie", "ponctuelle": "Ponctuelle", "moment": "Moment"}[c.genre],
+            lignes.append((("b", k), [c.cas, c.barre, {"repartie": "Répartie", "ponctuelle": "Ponctuelle", "moment": "Moment", "thermique": "Température"}[c.genre],
                                       f"{c.direction.upper() if c.repere != 'local' else c.direction} {({'global': 'global', 'local': 'local', 'projete': 'projeté'})[c.repere]}",
                                       v + ou]))
         for k, c in enumerate(m.charges_points):
@@ -263,7 +265,7 @@ class PageStructure(Page):
         if r and len(self.vue.barres_sel) == 1:
             i = next(iter(self.vue.barres_sel))
             src = self.c_source.currentData()
-            if src and i in r._t:
+            if src and src not in r.formes and i in r._t:
                 e = r.enveloppe(i, [src])
                 t = [f"{i}, {src} : " + ", ".join(f"{k} de {nombre_fr(e[k][0].valeur, 4)} à {nombre_fr(e[k][1].valeur, 4)} {UNITE_EFFORT[k]}"
                                                   for k in EFFORTS if max(abs(e[k][0].valeur), abs(e[k][1].valeur)) > 1e-6)]
@@ -395,6 +397,7 @@ class PageStructure(Page):
             for x in bs:
                 y = m.barre(nom.text().strip() if seul else x.id)
                 y.profil, y.materiau, y.angle = profil.currentData(), mat.currentData(), _nb(angle, "Angle")
+                y.traction_seule = ts.isChecked()
                 y.relache_i, y.relache_j, y.nature = li.currentData(), lj.currentData(), nature.currentText().strip()
                 if seul:
                     y.i, y.j = i.currentData(), j.currentData()
@@ -413,6 +416,8 @@ class PageStructure(Page):
         nature = f.ajouter("Nature", liste(NATURES, b.nature, libre=True))
         angle = f.ajouter("Rotation de la section (°)", QLineEdit(ecrire_nombre(b.angle)))
         li, lj = self._angles(f, "Liaison à l'origine", b.relache_i), self._angles(f, "Liaison à l'extrémité", b.relache_j)
+        ts = f.ajouter("", QCheckBox("Travaille en traction seule (contreventement souple)"))
+        ts.setChecked(b.traction_seule)
         f.exec()
 
     def _mode_dessin(self, actif):
@@ -511,7 +516,7 @@ class PageStructure(Page):
 
         f = self._former("Charge sur " + ", ".join(ids[:5]) + ("…" if len(ids) > 5 else ""), ok, intro="Direction Z global : une charge vers le bas est négative.")
         kc = f.ajouter("Cas de charge", liste(cas, c.cas if c else cas[0][1]))
-        g = f.ajouter("Genre", liste([("Répartie (kN/m)", "repartie"), ("Ponctuelle (kN)", "ponctuelle"), ("Moment (kN.m)", "moment")], c.genre if c else "repartie"))
+        g = f.ajouter("Genre", liste([("Répartie (kN/m)", "repartie"), ("Ponctuelle (kN)", "ponctuelle"), ("Moment (kN.m)", "moment"), ("Température (°C)", "thermique")], c.genre if c else "repartie"))
         rep = f.ajouter("Repère", liste([("Global", "global"), ("Global, sur la longueur projetée (neige)", "projete"), ("Local de la barre (pression)", "local")],
                                         c.repere if c else "global"))
         di = f.ajouter("Direction", liste([("X", "x"), ("Y", "y"), ("Z", "z")], c.direction if c else "z"))
@@ -569,7 +574,7 @@ class PageStructure(Page):
         def ok():
             m = self.copie()
             ident = code.text().strip()
-            x = CasCharge(id=ident, nom=nom.text().strip(), nature=nature.currentData(), poids_propre=pp.isChecked(), origine=origine.text().strip())
+            x = CasCharge(id=ident, nom=nom.text().strip(), nature=nature.currentData(), poids_propre=pp.isChecked(), origine=origine.text().strip(), categorie=cat.currentData())
             if c:
                 m.renommer("cas", c.id, ident)
                 m.cas = [x if y.id == ident else y for y in m.cas]
@@ -584,6 +589,7 @@ class PageStructure(Page):
         code.setPlaceholderText("Court : G, Q, S, W1")
         nom = f.ajouter("Nom", QLineEdit(c.nom if c else ""))
         nature = f.ajouter("Nature", liste(NATURES_CAS, c.nature if c else "Permanente"))
+        cat = f.ajouter("Catégorie EN 1990", liste([("Non précisée", ""), *((k, k) for k in PSI)], c.categorie if c else ""))
         pp = f.ajouter("", QCheckBox("Ajouter le poids propre des barres"))
         pp.setChecked(bool(c and c.poids_propre))
         origine = f.ajouter("Origine des valeurs", QLineEdit(c.origine if c else ""))
@@ -711,6 +717,87 @@ class PageStructure(Page):
         n.setRange(1, 200)
         self._apres_generation(f)
 
+    @tenter
+    def surface(self):
+        ids, cas = self._barres(), self._exiger_cas()
+        f = self._generer("Charge de surface", lambda: generateurs.charge_surfacique(
+            self.m, ids, _nb(q, "Charge", None) or 0.0, kc.currentData(), *rep.currentData()),
+            f"Répartie sur les {len(ids)} barres parallèles choisies : chacune reçoit la moitié de l'écart avec ses voisines.")
+        kc = f.ajouter("Cas de charge", liste(cas, cas[0][1]))
+        q = f.ajouter("Charge (kN/m²) *", QLineEdit())
+        q.setPlaceholderText("Vers le bas : négative")
+        rep = f.ajouter("Direction", liste([("Verticale, par surface réelle", ("z", "global")), ("Verticale, par surface horizontale (neige)", ("z", "projete")),
+                                            ("Perpendiculaire à la surface (vent), axe z local", ("z", "local"))]))
+        f.exec()
+
+    @tenter
+    def options(self):
+        o = self.m.options
+
+        def ok():
+            m = self.copie()
+            n = m.options
+            n.second_ordre, n.charge_critique, n.modes = so.isChecked(), cc.isChecked(), mo.value()
+            n.defaut_aplomb, n.direction_aplomb, n.origine_aplomb = _nb(phi, "φ"), di.currentData(), org.text().strip()
+            n.masses = {k: v for k, w in ma.items() if (v := _nb(w, f"Masse de {k}"))}
+            if n.defaut_aplomb and not n.origine_aplomb:
+                raise DonneesInvalides("Indiquez l'origine du défaut d'aplomb.")
+            self.changer(m)
+
+        f = self._former("Options d'analyse", ok, largeur=600, intro="Au second ordre, chaque combinaison est calculée séparément sur la structure déformée.")
+        so, cc = f.ajouter("", QCheckBox("Second ordre (P-Δ et P-δ)")), f.ajouter("", QCheckBox("Multiplicateur critique αcr de chaque combinaison"))
+        so.setChecked(o.second_ordre)
+        cc.setChecked(o.charge_critique)
+        phi = f.ajouter("Défaut d'aplomb φ (rad)", QLineEdit(ecrire_nombre(o.defaut_aplomb)))
+        di = f.ajouter("Direction du défaut", liste(["+X", "-X", "+Y", "-Y"], o.direction_aplomb))
+        org = f.ajouter("Origine du défaut", QLineEdit(o.origine_aplomb))
+
+        def proposer():
+            h = max((p.z for p in self.m.points), default=0) - min((p.z for p in self.m.points), default=0)
+            v, t = defaut_aplomb(h, max(1, len(self.m.appuis)))
+            phi.setText(ecrire_nombre(round(v, 6)))
+            org.setText(t + f" ; h = {nombre_fr(h, 4)} m, m = {max(1, len(self.m.appuis))} poteaux, à ajuster")
+
+        f.ajouter("", bouton("Calculer φ selon EN 1993-1-1, 5.3.2", proposer))
+        mo = f.ajouter("Modes propres", QSpinBox())
+        mo.setRange(0, 50)
+        mo.setValue(o.modes)
+        ma = {c.id: f.ajouter(f"Part de {c.id} prise comme masse", QLineEdit(ecrire_nombre(o.masses.get(c.id)))) for c in self.m.cas}
+        f.exec()
+
+    @tenter
+    def generer_en1990(self):
+        self._exiger_cas()
+
+        def ok():
+            r = Reglages(_nb(gs, "γG,sup"), _nb(gi, "γG,inf"), _nb(gq, "γQ"), {k: tuple(_nb(w, k) for w in ws) for k, ws in ps.items()} | {k: v for k, v in PSI.items() if k not in ps},
+                         elu.isChecked(), car.isChecked(), fr.isChecked(), qp.isChecked(), origine.text().strip())
+            if not r.origine:
+                raise DonneesInvalides("L'origine des coefficients est obligatoire.")
+            m = self.copie()
+            c = generer(m, r)
+            m.combinaisons = c if remp.isChecked() else [*m.combinaisons, *(x for x in c if x.id not in {y.id for y in m.combinaisons})]
+            self.changer(m)
+
+        f = self._former("Combinaisons EN 1990", ok, action="Générer", largeur=620,
+                         intro="Coefficients recommandés par la norme : votre annexe nationale peut en fixer d'autres. Vérifiez-les avant de générer.")
+        gs, gi, gq = f.ajouter("γG défavorable", QLineEdit("1,35")), f.ajouter("γG favorable", QLineEdit("1")), f.ajouter("γQ", QLineEdit("1,5"))
+        ps = {}
+        for k in dict.fromkeys(categorie_probable(c) for c in self.m.cas if c.nature != "Permanente"):
+            if k in PSI:
+                ps[k] = [QLineEdit(ecrire_nombre(v)) for v in PSI[k]]
+                w = QWidget()
+                w.setLayout(ligne(*ps[k], etirer_fin=False))
+                f.ajouter(f"ψ0, ψ1, ψ2 — {k}", w)
+        elu, car = f.ajouter("", QCheckBox("ELU fondamentales (6.10)")), f.ajouter("", QCheckBox("ELS caractéristiques"))
+        fr, qp = f.ajouter("", QCheckBox("ELS fréquentes")), f.ajouter("", QCheckBox("ELS quasi permanentes"))
+        elu.setChecked(True)
+        car.setChecked(True)
+        remp = f.ajouter("", QCheckBox("Remplacer les combinaisons existantes"))
+        remp.setChecked(not self.m.combinaisons)
+        origine = f.ajouter("Origine *", QLineEdit(ORIGINE))
+        f.exec()
+
     # ------------------------------------------------------------------ contrôle et analyse
 
     @tenter
@@ -781,6 +868,8 @@ class PageStructure(Page):
         self.c_source.blockSignals(True)
         garde = self.c_source.currentData()
         self.c_source.clear()
+        for x in r.formes if r else []:
+            self.c_source.addItem(x, x)
         for x in r.sources() if r else []:
             self.c_source.addItem(x if x in r.cas else f"{x} ({r.combinaisons[x]['type']})", x)
         elu = r.sources("ELU") if r else []
@@ -790,7 +879,7 @@ class PageStructure(Page):
             w.setEnabled(r is not None)
         if r:
             els = r.sources("ELS")
-            sources = elu or r.cas
+            sources = elu or r.cas_reels
             if len(r._t) <= 400:
                 lignes = []
                 for b, e in r.enveloppes(sources).items():
@@ -815,7 +904,7 @@ class PageStructure(Page):
         r = self.resultat
         src = self.c_source.currentData() if r else None
         self.vue.cas_visible = src if r and src in r.cas else (self.t["cas"].cle() or "") if self.onglets.currentIndex() == 3 else ""
-        self.vue.montrer_resultat(r, self.c_source.currentData() if r else None, self.c_diag.currentData() if r and self.c_source.currentData() else None,
+        self.vue.montrer_resultat(r, self.c_source.currentData() if r else None, ("u" if self.c_source.currentData() in r.formes else self.c_diag.currentData()) if r and self.c_source.currentData() else None,
                                   self.c_amp.currentData() or 1.0)
         if r:
             self._detail()
@@ -829,6 +918,8 @@ class PageStructure(Page):
             raise DonneesInvalides("Lancez d'abord l'analyse.")
         d = _Dialogue(self, f"Réactions d'appui — {src}", 760, 420)
         t = Tableau(["Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], etirer=0)
+        if src in r.formes:
+            raise DonneesInvalides("Une forme propre n'a pas de réactions : choisissez un cas ou une combinaison.")
         R = r.reactions_noeuds(src)
         ap = {a.point for a in self.m.appuis}
         lignes = [(p, [p, *(round(float(v), 4) + 0.0 for v in R[k])]) for k, p in enumerate(r.points) if p in ap]

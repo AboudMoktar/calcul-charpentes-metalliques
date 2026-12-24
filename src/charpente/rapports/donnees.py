@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..domaine.erreurs import ErreurCharpente
 from ..domaine.statuts import ModeCalcul, NiveauResultat
 from ..domaine.unites import convertir
 from ..moteurs.contrat import Grandeur
@@ -52,6 +53,8 @@ class DonneesRapport:
     analyse: object = None  # ResultatAnalyse
     analyse_info: object = None  # enregistrement : révision, date, auteur
     analyse_etat: str = "absente"
+    verifications: dict | None = None  # Eurocode 3 : barre -> VerificationBarre
+    verifications_motif: str = ""
 
     @property
     def conclusion(self) -> list[str]:
@@ -81,6 +84,12 @@ class DonneesRapport:
             c.append(f"{len(essais)} résultat(s) d'ESSAI issus de moteurs non validés : inutilisables pour un dimensionnement.")
         if self.modele is not None and self.analyse_etat != "à jour":
             c.append(f"Analyse de structure {self.analyse_etat.upper()} : les efforts ne correspondent pas au modèle actuel.")
+        if self.verifications:
+            from ..structure.verification import bilan
+
+            c += ["Eurocode 3 : " + x for x in bilan(self.verifications)]
+        elif self.modele is not None:
+            c.append("Vérification Eurocode 3 des barres NON RÉALISÉE" + (f" : {self.verifications_motif}" if self.verifications_motif else "."))
         nc = sorted({x for r in self.resultats for x in r.resultat.non_couvert})
         if nc:
             c.append("Vérifications NON TRAITÉES par les moteurs utilisés : " + ", ".join(nc) + ".")
@@ -117,4 +126,9 @@ def _structure(service, pid: str) -> dict:
     if not modele.barres:
         return {}
     d = service.derniere(pid)
-    return {"modele": modele, "analyse": d[1] if d else None, "analyse_info": d[0] if d else None, "analyse_etat": service.etat(pid)}
+    verif, motif = None, ""
+    try:
+        verif = service.verifications(pid)
+    except ErreurCharpente as e:
+        motif = str(e)
+    return {"verifications": verif, "verifications_motif": motif, "modele": modele, "analyse": d[1] if d else None, "analyse_info": d[0] if d else None, "analyse_etat": service.etat(pid)}

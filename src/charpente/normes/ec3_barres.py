@@ -518,6 +518,8 @@ class _Barre:
         r: list[Controle] = []
         ct = lambda *z, **kw: r.append(Controle(*z, source=ef.source, **kw))  # noqa: E731
         N = max(0.0, -float(ef.N.min()))
+        if N < 1e-3 * self.c.A * self.a.fy:  # moins de 0,1 % de la résistance plastique : sans effet mesurable sur la stabilité
+            N = 0.0
         My, Mz = float(np.abs(ef.My).max(initial=0.0)), float(np.abs(ef.Mz).max(initial=0.0))
         i = self.section_determinante(ef)
         classe = classer(s, a, float(ef.N[i]), float(ef.My[i]), float(ef.Mz[i]))[0]
@@ -527,7 +529,7 @@ class _Barre:
         neg = p.flexion_negligee and (My or Mz)
         if neg:
             My = Mz = 0.0
-        if N <= 1e-3 * c.A * a.fy / 1000 and My == 0 and Mz == 0:
+        if N == 0 and My == 0 and Mz == 0:
             return r, classe
         mod = self.modules(classe)
         if mod is None:

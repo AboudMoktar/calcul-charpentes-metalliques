@@ -105,6 +105,10 @@ class ResultatAnalyse:
             return [c for c, d in self.combinaisons.items() if d["type"] == type_]
         return [*(c for c in self.cas if not c.startswith("=")), *self.combinaisons]
 
+    @property
+    def cas_reels(self) -> list[str]:
+        return [c for c in self.cas if not c.startswith("=")]
+
     def facteurs(self, source: str) -> np.ndarray:
         if source in self.combinaisons:
             f = self.combinaisons[source]["facteurs"]
@@ -189,6 +193,12 @@ class ResultatAnalyse:
         corde = locp[0] + (locp[-1] - locp[0]) * (s / s[-1])[:, None]
         base = self.noeuds[self.connexion[t[0], 0]] + s[:, None] * R[0, 0]
         return {"x": s, "position": base, "u": glob, "fleche_y": locp[:, 1] - corde[:, 1], "fleche_z": locp[:, 2] - corde[:, 2]}
+
+    def forme(self, nom: str, barre: str) -> dict[str, np.ndarray]:
+        """Forme de flambement ou mode propre, le long d'une barre (échelle arbitraire)."""
+        t = self._troncons(barre)
+        i = [*self.connexion[t, 0], self.connexion[t[-1], 1]]
+        return {"x": np.array([*self.debut[t], self.debut[t[-1]] + self.longueur[t[-1]]]), "position": self.noeuds[i], "u": self.formes[nom][i, :3]}
 
     # -- enveloppes
 

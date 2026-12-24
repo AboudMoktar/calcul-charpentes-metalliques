@@ -370,8 +370,11 @@ class Vue3D(QWidget):
         for c in m.charges_points:
             if (not self.cas_visible or c.cas == self.cas_visible) and c.point in ind:
                 cp.append(c)
-        if len(cb) + len(cp) > 600:
-            return
+        if len(cb) + len(cp) > 90:
+            self._legende(g, "Charges trop nombreuses : choisissez un cas de charge pour les voir" if not self.cas_visible or len(cb) + len(cp) > 600 else "")
+            if not self.cas_visible or len(cb) + len(cp) > 600:
+                return
+        ecrire = len(cb) + len(cp) <= 40
         maxi = max([abs(v) for c in cb if c.genre == "repartie" for v in (c.q1, c.q2 or 0)] or [1]) or 1
         g.setPen(QPen(QColor(BLEU), 1.3))
         g.setBrush(QColor(BLEU))
@@ -387,6 +390,10 @@ class Vue3D(QWidget):
                 continue
             u = (B - A) / lg
             axe = "xyz".index(c.direction)
+            if c.genre == "thermique":
+                k = self.ecran((A + B) / 2)[0]
+                g.drawText(QPointF(k[0] + 3, k[1] + 12), f"ΔT {nombre_fr(c.q1)} °C")
+                continue
             v = axes_locaux(A, B, b.angle)[axe] if c.repere == "local" else np.eye(3)[axe]
             if c.genre == "repartie":
                 q2, fin = c.q1 if c.q2 is None else c.q2, lg if c.b is None else c.b
@@ -399,7 +406,8 @@ class Vue3D(QWidget):
                 g.drawPolyline(QPolygonF([QPointF(*x) for x in pieds]))
                 t = nombre_fr(c.q1) + (f" à {nombre_fr(q2)}" if q2 != c.q1 else "") + " kN/m"
                 k = pieds[len(pieds) // 2]
-                g.drawText(QPointF(k[0] + 3, k[1] - 4), t)
+                if ecrire:
+                    g.drawText(QPointF(k[0] + 3, k[1] - 4), t)
             else:
                 p = A + u * min(c.a, lg)
                 p1, p0 = self.ecran(p)[0], self.ecran(p - v * math.copysign(44, c.q1) / self.echelle)[0]
@@ -420,7 +428,7 @@ class Vue3D(QWidget):
         n = 21 if len(connues) < 300 else 5
         g.setFont(self._police(11, True))
         if self.grandeur == "u":
-            d = {b.id: r.deformee(src, b.id, n) for b in connues}
+            d = {b.id: r.deformee(src, b.id, n) if src not in r.formes else r.forme(src, b.id) for b in connues}
             maxi = max((float(np.linalg.norm(x["u"], axis=1).max()) for x in d.values()), default=0)
             if maxi <= 0:
                 return
@@ -434,9 +442,15 @@ class Vue3D(QWidget):
                 i = int(np.argmax(nu))
                 if nu[i] == maxi:
                     pic = (e[i], nu[i])
-            if pic:
+            if pic and src not in r.formes:
                 self._valeur(g, pic[0], f"{nombre_fr(pic[1] * 1000, 4)} mm")
-            self._legende(g, f"Déformée amplifiée {nombre_fr(k, 3)} fois")
+            if src in r.formes:
+                i = src.removeprefix("Flambement ")
+                a, modes = r.complements.get("alpha_cr", {}).get(i), r.complements.get("modes", [])
+                self._legende(g, f"{src}, αcr = {nombre_fr(a, 4)}. Échelle arbitraire" if a else f"{src}, {nombre_fr(modes[int(src[5:]) - 1]['frequence'], 4)} Hz. Échelle arbitraire"
+                              if src.startswith("Mode ") else src)
+            else:
+                self._legende(g, f"Déformée amplifiée {nombre_fr(k, 3)} fois")
             return
         d = {b.id: r.efforts(src, b.id, n) for b in connues}
         maxi = max((float(np.abs(x[self.grandeur]).max()) for x in d.values()), default=0)
