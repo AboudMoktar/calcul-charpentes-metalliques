@@ -9,6 +9,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from ..structure.resultats import UNITE_EFFORT
 from .donnees import REVUE, DonneesRapport
 
 LIBELLE_ETAT = {"satisfait": "Satisfait", "non_satisfait": "NON SATISFAIT", "non_evalue": "Non évalué"}
@@ -26,7 +27,7 @@ def _sur(v):
 def tables(d: DonneesRapport) -> dict[str, tuple[list[str], list[list]]]:
     p = d.projet
     res = d.resultats
-    return {
+    t = {
         "Synthèse": (["Rubrique", "Contenu"],
                      [["Référence", p.reference], ["Désignation", p.designation], ["Client", p.client],
                       ["Localisation", p.localisation], ["Responsable", p.responsable], ["Structure", p.statique],
@@ -56,6 +57,42 @@ def tables(d: DonneesRapport) -> dict[str, tuple[list[str], list[list]]]:
         "Métré": (["Profilé", "Quantité", "Longueur totale (m)", "Masse (kg)"],
                   [[a, q, lg, m if m is not None else "Masse linéique inconnue"] for a, q, lg, m in d.metres]),
     }
+    return t | _structure(d)
+
+
+def _structure(d: DonneesRapport) -> dict:
+    m, r = d.modele, d.analyse
+    if m is None:
+        return {}
+    ap = {a.point: ", ".join(a.bloques) for a in m.appuis}
+    t = {"Points": (["Point", "X (m)", "Y (m)", "Z (m)", "Mouvements bloqués"], [[p.id, p.x, p.y, p.z, ap.get(p.id, "")] for p in m.points]),
+         "Barres": (["Barre", "Origine", "Extrémité", "Longueur (m)", "Profilé", "Matériau", "Nature", "Rotation (°)", "Libre à l'origine", "Libre à l'extrémité"],
+                    [[b.id, b.i, b.j, m.longueur(b), b.profil, b.materiau, b.nature, b.angle, ", ".join(b.relache_i), ", ".join(b.relache_j)] for b in m.barres]),
+         "Charges": (["Cas", "Sur", "Genre", "Repère", "Direction", "Valeur", "Valeur fin", "Début (m)", "Fin (m)", "Unité"],
+                     [[c.cas, c.barre, c.genre, c.repere, c.direction, c.q1, c.q2, c.a, c.b, {"repartie": "kN/m", "ponctuelle": "kN", "moment": "kN.m"}[c.genre]]
+                      for c in m.charges_barres] + [[c.cas, c.point, "point", "global", k, v, None, None, None, "kN" if k[0] == "f" else "kN.m"]
+                                                    for c in m.charges_points for k, v in zip(("fx", "fy", "fz", "mx", "my", "mz"), c.vecteur, strict=True) if v]),
+         "Combinaisons": (["Combinaison", "Type", "Cas", "Coefficient", "Origine"], [[c.id, c.type, k, v, c.origine] for c in m.combinaisons for k, v in c.facteurs.items()])}
+    if r is None or d.analyse_etat != "à jour":
+        t["Analyse"] = (["État"], [[f"Analyse {d.analyse_etat} : aucun effort exporté."]])
+        return t
+    lignes, reac = [], []
+    for type_, sources in (("ELU", r.sources("ELU")), ("ELS", r.sources("ELS")), ("Cas", r.cas)):
+        for b, env in (r.enveloppes(sources) if sources else {}).items():
+            for k, (lo, hi) in env.items():
+                lignes.append([b, type_, k, UNITE_EFFORT[k], lo.valeur, lo.source, lo.x, hi.valeur, hi.source, hi.x])
+            if type_ == "ELS":
+                for k, e in r.fleches(b, sources).items():
+                    lignes.append([b, type_, k, "mm", e.valeur * 1000, e.source, e.x, None, "", None])
+    for s in r.sources():
+        R = r.reactions_noeuds(s)
+        reac += [[s, p, *(float(x) for x in R[k])] for k, p in enumerate(r.points) if p in ap]
+    t["Efforts"] = (["Barre", "Enveloppe", "Effort", "Unité", "Minimum", "Combinaison min", "x min (m)", "Maximum", "Combinaison max", "x max (m)"], lignes)
+    t["Réactions"] = (["Combinaison", "Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], reac)
+    t["Analyse"] = (["Rubrique", "Contenu"], [["Solveur", r.solveur], ["Révision du modèle", d.analyse_info.revision], *([k, v] for k, v in r.qualite.items()),
+                                              *(["Hypothèse", h] for h in r.hypotheses), *(["Non traité", x] for x in r.non_traite),
+                                              *(["Avertissement", x] for x in r.avertissements)])
+    return t
 
 
 def excel(feuilles: dict, cible: Path) -> Path:

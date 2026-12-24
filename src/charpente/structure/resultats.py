@@ -190,16 +190,38 @@ class ResultatAnalyse:
 
     def enveloppe(self, barre: str, sources: list[str]) -> dict[str, tuple[Extremum, Extremum]]:
         """Minimum et maximum de chaque effort. Les valeurs peuvent venir de combinaisons différentes."""
-        r: dict[str, tuple[Extremum, Extremum]] = {}
-        for s in sources:
-            e = self.efforts(s, barre)
-            for k in EFFORTS:
-                i, j = int(np.argmin(e[k])), int(np.argmax(e[k]))
-                lo, hi = Extremum(float(e[k][i]), s, float(e["x"][i])), Extremum(float(e[k][j]), s, float(e["x"][j]))
-                if k in r:
-                    lo, hi = min(r[k][0], lo, key=lambda z: z.valeur), max(r[k][1], hi, key=lambda z: z.valeur)
-                r[k] = (lo, hi)
-        return r
+        self._troncons(barre)
+        return self.enveloppes(sources, [barre])[barre]
+
+    def enveloppes(self, sources: list[str], barres: list[str] | None = None) -> dict[str, dict[str, tuple[Extremum, Extremum]]]:
+        """Enveloppes de plusieurs barres (toutes par défaut), calculées ensemble."""
+        barres = list(self._t) if barres is None else barres
+        t = np.concatenate([self._t[b] for b in barres])
+        bornes = np.cumsum([0, *(len(self._t[b]) for b in barres)])
+        meilleur: list = [None, None]  # minimum, maximum : (valeur, abscisse, source) par effort et par barre
+        for rang, s in enumerate(sources):
+            p = self._polynomes(s, t)
+            x = self._abscisses(p, self.longueur[t], 11)
+            v, xs = _evaluer(p, x), x + self.debut[t][:, None]
+            for sens, (arg, red, mieux) in enumerate(((np.argmin, np.minimum, np.less), (np.argmax, np.maximum, np.greater))):
+                k = arg(v, axis=2)  # meilleure station de chaque tronçon
+                val = np.take_along_axis(v, k[..., None], 2)[..., 0]
+                ou = np.take_along_axis(np.broadcast_to(xs, v.shape), k[..., None], 2)[..., 0]
+                ext = red.reduceat(val, bornes[:-1], axis=1)
+                abscisse = np.empty_like(ext)
+                egal = val == np.repeat(ext, np.diff(bornes), axis=1)
+                for e in range(6):  # premier tronçon qui atteint l'extremum
+                    i = np.nonzero(egal[e])[0]
+                    b, premier = np.unique(np.searchsorted(bornes, i, side="right") - 1, return_index=True)
+                    abscisse[e, b] = ou[e, i[premier]]
+                if meilleur[sens] is None:
+                    meilleur[sens] = [ext, abscisse, np.full(ext.shape, rang)]
+                else:
+                    m = mieux(ext, meilleur[sens][0])
+                    for cible, neuf in zip(meilleur[sens], (ext, abscisse, rang), strict=True):
+                        np.copyto(cible, neuf, where=m)
+        ex = lambda q, e, b: Extremum(float(q[0][e, b]), sources[q[2][e, b]], float(q[1][e, b]))  # noqa: E731
+        return {nom: {k: (ex(meilleur[0], e, b), ex(meilleur[1], e, b)) for e, k in enumerate(EFFORTS)} for b, nom in enumerate(barres)}
 
     def fleches(self, barre: str, sources: list[str]) -> dict[str, Extremum]:
         r = {k: Extremum(0.0, "", 0.0) for k in ("fleche_y", "fleche_z", "deplacement")}

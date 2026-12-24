@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from ..domaine.statuts import ModeCalcul, NiveauResultat
 from ..domaine.unites import convertir

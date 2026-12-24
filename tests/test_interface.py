@@ -46,20 +46,23 @@ def fenetre(app, noyau, messages):
 
 
 def test_tous_les_ecrans_sans_projet(app, fenetre, messages):
-    assert len(fenetre.boutons) == 12
+    assert len(fenetre.boutons) == 13
     for nom in fenetre.boutons:
         fenetre.aller(nom)
         app.processEvents()
     assert messages == []
 
 
-def test_statut_en_attente_affiche(app, fenetre):
+def test_bibliotheque_vide_puis_en_attente(app, fenetre):
     fenetre.aller("Moteurs de calcul")
     p = fenetre.page("Moteurs de calcul")
-    statuts = [p.t.modele.item(r, 2).text() for r in range(p.t.modele.rowCount())]
-    assert statuts == ["En attente d'intégration"] * 17
+    assert p.t.modele.rowCount() == 0 and "Aucun moteur" in p.detail.toPlainText()
+    for k in range(25):
+        fenetre.noyau.registre.creer(f"Calcul {k}", "Fictif")
+    p.charger()
+    assert [p.t.modele.item(r, 3).text() for r in range(p.t.modele.rowCount())] == ["En attente d'intégration"] * 25
     assert "Aucune formule n'est présente" in p.detail.toPlainText()
-    assert not p.b["valider"].isEnabled() and not p.b["controler"].isEnabled()
+    assert not p.b["valider"].isEnabled() and not p.b["controler"].isEnabled() and p.b["supprimer"].isEnabled()
 
 
 def test_ecrans_avec_donnees_et_calcul(app, fenetre, projet, classeurs, messages, monkeypatch):
@@ -67,6 +70,7 @@ def test_ecrans_avec_donnees_et_calcul(app, fenetre, projet, classeurs, messages
     integrer(n, classeurs, sources=SOURCES)
     n.calculs.enregistrer_regle(Regle("M05"))
     fenetre.ouvrir_projet(p.id)
+    fenetre.aller("Éléments structurels")
     e = fenetre.page("Éléments structurels")
     e.t.selectionner(eid)
     assert "M05" in e.detail.text()
@@ -95,6 +99,7 @@ def test_ecrans_avec_donnees_et_calcul(app, fenetre, projet, classeurs, messages
 
 def test_assistant_complet(app, fenetre, classeurs, messages, tmp_path):
     n = fenetre.noyau
+    n.registre.creer("Moteur M04", identifiant="M04")
     a = Assistant(fenetre, n, "M04")
     a.lire(classeurs[0])
     attendre(app)
@@ -132,7 +137,7 @@ def test_assistant_complet(app, fenetre, classeurs, messages, tmp_path):
     a.suivant()
     assert "domaine de validité" in a.alerte.text()
     a.garder()
-    assert n.registre.etat("M04").statut == "En préparation"
+    assert n.registre.etat("M04").statut == "Préparé"
 
     b = Assistant(fenetre, n, "M04")  # reprise du brouillon
     b.lire(classeurs[0])
@@ -191,3 +196,62 @@ def test_tri_et_filtre(app):
     assert [t.filtre.index(r, 0).data() for r in range(3)] == ["y", "x", "z"]
     t.filtre.definir("Z")
     assert t.filtre.rowCount() == 1
+
+
+def test_ecran_structure(app, fenetre, projet, messages):
+    from charpente.structure import generateurs
+    from charpente.structure.modele import CasCharge, ChargeBarre, Combinaison
+
+    n, (p, _) = fenetre.noyau, projet
+    v = lambda a, u: {"valeur": a, "unite": u}  # noqa: E731
+    prof = n.catalogues.trouver("profil", "TEST 100")
+    n.catalogues.enregistrer("profil", "TEST 100", {**prof.caracteristiques, "A": v(50, "cm²"), "Iy": v(4000, "cm⁴")}, "Fictif", "TEST")
+    n.catalogues.enregistrer("materiau", "ACIER-TEST", {"E": v(210000, "MPa")}, "Fictif")
+    fenetre.ouvrir_projet(p.id)
+    s = fenetre.page("Structure")
+    assert fenetre.pages.currentWidget() is s
+    s.changer(generateurs.portiques(s.m, 12, 5, 6, "TEST100", "TEST100", "ACIERTEST"))
+    assert s.t["barres"].modele.rowCount() == 4 and len(s.m.appuis) == 2
+    s.annuler()
+    assert s.m.barres == [] and s.b_refaire.isEnabled()
+    s.refaire()
+    m = s.copie()
+    m.cas = [CasCharge(id="G", poids_propre=True)]
+    m.charges_barres = [ChargeBarre(cas="G", barre=b.id, q1=-5) for b in m.barres if b.nature == "Arbalétrier"]
+    m.combinaisons = [Combinaison(id="ELU1", facteurs={"G": 1.2}, origine="Fictif"), Combinaison(id="ELS1", type="ELS", facteurs={"G": 1}, origine="Fictif")]
+    s.changer(m)
+    s.analyser()
+    attendre(app)
+    assert messages == [] and s.resultat is not None and s.t["resultats"].modele.rowCount() == 4
+    for k in range(s.c_diag.count()):
+        s.c_diag.setCurrentIndex(k)
+        s.vue.grab()
+    for vue in ("3D", "Dessus XY", "Côté YZ", "Face XZ"):
+        s.vue.definir_vue(vue)
+        s.vue.grab()
+    s.vue.choisir([m.barres[0].id])
+    assert "ELU1" in s.info.text()
+    s.elements()
+    assert {e.repere for e in n.projets.obtenir(p.id).elements} == {"P1", *(b.id for b in m.barres)} and "créé" in messages.pop()
+    # dessin : du haut d'un poteau à un point nouveau sur la grille
+    s.k_dessin.setChecked(True)
+    s._dessiner(m.barres[0].j)
+    s._dessiner((-2.0, 0.0, 5.0))
+    assert len(s.m.barres) == 5 and s.resultat is None and "relancez" in s.etat_texte
+    fenetre.aller("Projets")  # quitter l'écran enregistre
+    assert len(n.structure.charger(p.id).barres) == 5 and n.structure.etat(p.id) == "périmée"
+    fenetre.aller("Structure")
+    s.vue.choisir()
+    s.supprimer_selection()  # rien de choisi : rien n'est supprimé
+    s.t["barres"].selectionner(s.m.barres[-1].id)
+    s.supprimer("barres")
+    s.analyser()
+    attendre(app)
+    assert "point" in s.etat_texte and messages == []
+    m = s.copie()
+    m.appuis = m.appuis[:1]
+    m.appuis[0].bloques = ["dz"]
+    s.changer(m)
+    s.analyser()
+    attendre(app)
+    assert "instable" in messages.pop() and s.resultat is None

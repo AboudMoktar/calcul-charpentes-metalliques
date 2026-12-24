@@ -142,13 +142,16 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
         cases.setdefault(k, []).append(p.id)
     # -- barres
     saines, vues = [], {}
+    longueurs: dict[str, float] = {}
+    manques: dict[tuple, list[str]] = {}
     poids = any(x.poids_propre for x in m.cas)
     for b in m.barres:
         o = ("barre", b.id)
         if b.i not in pts or b.j not in pts:
             bloquer(f"{b.id} : point d'extrémité inexistant.", o)
             continue
-        if b.i == b.j or m.longueur(b) < TOLERANCE:
+        longueurs[b.id] = math.dist(pts[b.i].xyz, pts[b.j].xyz)
+        if b.i == b.j or longueurs[b.id] < TOLERANCE:
             bloquer(f"{b.id} : longueur nulle.", o)
             continue
         k = frozenset((b.i, b.j))
@@ -156,12 +159,15 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
             bloquer(f"{b.id} et {vues[k]} sont superposées.", o)
         vues[k] = b.id
         saines.append(b)
-        try:
-            s = lire_section(b.profil, sections[b.profil]) if b.profil in sections else None
-            mat = lire_matiere(b.materiau, materiaux[b.materiau]) if b.materiau in materiaux else None
-            man = _manques(m, b, s, mat, poids)
-        except ErreurUnite as e:
-            man = [str(e)]
+        cle = (b.profil, b.materiau, round(b.angle) % 180)
+        if cle not in manques:
+            try:
+                s = lire_section(b.profil, sections[b.profil]) if b.profil in sections else None
+                mat = lire_matiere(b.materiau, materiaux[b.materiau]) if b.materiau in materiaux else None
+                manques[cle] = _manques(m, b, s, mat, poids)
+            except ErreurUnite as e:
+                manques[cle] = [str(e)]
+        man = manques[cle]
         if man:
             bloquer(f"{b.id} : donnée manquante : {', '.join(man)}.", o)
         if m.type_analyse == "plan" and round(b.angle) % 90 != 0:
@@ -180,15 +186,15 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
         bloquer("Un point porte deux appuis.")
     _continuite(m, saines, pts, bloquer, avertir)
     # -- charges
-    cas, noms_b = {x.id for x in m.cas}, {b.id: b for b in m.barres}
+    cas, noms_b, ids_sains = {x.id for x in m.cas}, {b.id for b in m.barres}, {b.id for b in saines}
     for x in m.charges_points:
         if x.cas not in cas or x.point not in pts:
             bloquer(f"Charge sur un point ou un cas inexistant ({x.point}, {x.cas}).")
     for x in m.charges_barres:
         if x.cas not in cas or x.barre not in noms_b:
             bloquer(f"Charge sur une barre ou un cas inexistant ({x.barre}, {x.cas}).")
-        elif noms_b[x.barre] in saines:
-            lg = m.longueur(noms_b[x.barre])
+        elif x.barre in ids_sains:
+            lg = longueurs[x.barre]
             if x.a > lg + TOLERANCE or (x.b is not None and x.b > lg + TOLERANCE):
                 bloquer(f"Charge hors de la barre {x.barre}, longue de {lg:.3f} m.", ("barre", x.barre))
     if not m.cas:
@@ -219,10 +225,11 @@ def _raccords(m, barres, pts, avertir):
         lg = np.linalg.norm(d)
         u = d / lg
         t = (P - a) @ u
-        ecart = np.linalg.norm(P - a - t[:, None] * u, axis=1)
-        for k in np.nonzero((ecart >= TOLERANCE) & (ecart < PRESQUE) & (t > -PRESQUE) & (t < lg + PRESQUE))[0]:
-            if noms[k] not in (b.i, b.j):
-                avertir(f"{noms[k]} passe à {ecart[k] * 1000:.0f} mm de {b.id} sans y être relié.", ("point", noms[k]))
+        proches = np.nonzero((t > -PRESQUE) & (t < lg + PRESQUE))[0]
+        ecarts = np.linalg.norm(P[proches] - a - t[proches, None] * u, axis=1)
+        for k, ecart in zip(proches, ecarts, strict=True):
+            if TOLERANCE <= ecart < PRESQUE and noms[k] not in (b.i, b.j):
+                avertir(f"{noms[k]} passe à {ecart * 1000:.0f} mm de {b.id} sans y être relié.", ("point", noms[k]))
 
 
 def _continuite(m, barres, pts, bloquer, avertir):
@@ -235,9 +242,9 @@ def _continuite(m, barres, pts, bloquer, avertir):
             x = parent[x]
         return x
 
-    utiles = set()
+    utiles, nuage = set(), _Nuage(pts)
     for b in barres:
-        chemin = [p for _, p in points_sur(m, b, pts)]
+        chemin = [p for _, p in nuage.sur(b)]
         utiles.update(chemin)
         for a, z in zip(chemin, chemin[1:], strict=False):
             parent[racine(a)] = racine(z)
@@ -257,26 +264,25 @@ def _continuite(m, barres, pts, bloquer, avertir):
         bloquer("Partie sans aucun appui : " + ", ".join(ids[:8]) + ("…" if len(ids) > 8 else "") + ".", ("barre", ids[0]))
 
 
-def points_sur(m, b: Barre, pts) -> list[tuple[float, str]]:
-    """Points du modèle posés sur la barre, extrémités comprises, triés par abscisse."""
-    a = np.array(pts[b.i].xyz)
-    d = np.array(pts[b.j].xyz) - a
-    lg = float(np.linalg.norm(d))
-    P, noms = _nuage(pts)
-    t = (P - a) @ (d / lg)
-    ok = (np.linalg.norm(P - a - t[:, None] * (d / lg), axis=1) < TOLERANCE) & (t > TOLERANCE) & (t < lg - TOLERANCE)
-    milieu = sorted((float(t[k]), noms[k]) for k in np.nonzero(ok)[0] if noms[k] not in (b.i, b.j))
-    return [(0.0, b.i), *milieu, (lg, b.j)]
+class _Nuage:
+    """Points du modèle, préparés une fois pour toutes les barres."""
 
+    def __init__(self, pts: dict):
+        self.pts, self.noms = pts, list(pts)
+        self.P = np.array([p.xyz for p in pts.values()], float).reshape(-1, 3)
 
-_cache_nuage: list = [None, None]
-
-
-def _nuage(pts):
-    cle = tuple(p.xyz for p in pts.values()), tuple(pts)
-    if _cache_nuage[0] != cle:
-        _cache_nuage[:] = [cle, (np.array(cle[0]), list(cle[1]))]
-    return _cache_nuage[1]
+    def sur(self, b: Barre) -> list[tuple[float, str]]:
+        """Points posés sur la barre, extrémités comprises, triés par abscisse."""
+        a = np.array(self.pts[b.i].xyz)
+        d = np.array(self.pts[b.j].xyz) - a
+        lg = float(np.linalg.norm(d))
+        u = d / lg
+        r = self.P - a
+        t = r @ u
+        k = np.nonzero((t > TOLERANCE) & (t < lg - TOLERANCE))[0]
+        k = k[np.linalg.norm(r[k] - t[k, None] * u, axis=1) < TOLERANCE]
+        milieu = sorted((float(t[i]), self.noms[i]) for i in k if self.noms[i] not in (b.i, b.j))
+        return [(0.0, b.i), *milieu, (lg, b.j)]
 
 
 def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str, dict]) -> Analytique:
@@ -301,10 +307,11 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
     q_troncons: list[dict[int, np.ndarray]] = []
     f_sup: list[tuple[int, int, np.ndarray]] = []
     troncons: dict[str, list[int]] = {}
+    nuage = _Nuage(pts)
     lu_s = {k: lire_section(k, v) for k, v in sections.items() if any(b.profil == k for b in m.barres)}
     lu_m = {k: lire_matiere(k, v) for k, v in materiaux.items() if any(b.materiau == k for b in m.barres)}
     for b in m.barres:
-        sur = points_sur(m, b, pts)
+        sur = nuage.sur(b)
         lg = sur[-1][0]
         coupes = {0.0: b.i, lg: b.j}
         coupes.update({t: p for t, p in sur})

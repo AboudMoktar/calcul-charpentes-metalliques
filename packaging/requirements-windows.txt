@@ -12,5 +12,6 @@ pypdfium2==5.16.0
 PySide6-Essentials==6.8.3
 pytest==9.2.0
 reportlab==5.2.0
+scipy==1.16.3
 shiboken6==6.8.3
 sqlalchemy==2.1.10

@@ -1,0 +1,51 @@
+# Tests et installateur sur un vrai Windows. Aucun classeur, aucune donnée : le dépôt n'en contient pas.
+name: Windows
+
+on:
+  push:
+    branches: [main, "v3/**"]
+    paths: ["src/**", "tests/**", "packaging/**", "pyproject.toml", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: packaging/requirements-windows.txt
+      - name: Dépendances
+        run: pip install -r packaging/requirements-windows.txt
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q -rs
+      - name: Exécutable
+        run: python packaging/construire.py --sans-tests --executable-seul
+      - name: NSIS
+        run: if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - name: Installateur
+        run: python packaging/construire.py --installateur-seul
+      - name: Installation, contrôle, mise à jour, désinstallation
+        run: python packaging/essai_installation.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CalculCharpentes-installation
+          path: |
+            packaging/sortie/*-installation.exe
+            packaging/sortie/*.txt
+            packaging/sortie/*.png
+          retention-days: 14

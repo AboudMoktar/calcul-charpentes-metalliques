@@ -21,6 +21,7 @@ class ServiceStructure:
     def __init__(self, sessions: sessionmaker, projets, auteur=lambda: ""):
         self._s, self.projets, self._auteur = sessions, projets, auteur
         self._cache: tuple[str, ResultatAnalyse] | None = None
+        self._etat_connu: tuple = (None, "absente")
 
     # -- modèle
 
@@ -91,11 +92,17 @@ class ServiceStructure:
         return x, self._cache[1]
 
     def etat(self, pid: str) -> str:
-        """« absente », « à jour » ou « périmée »."""
-        d = self.derniere(pid)
-        if d is None:
-            return "absente"
-        return "à jour" if d[0].empreinte == self._empreinte(self.charger(pid)) else "périmée"
+        """« absente », « à jour » ou « périmée ».
+
+        Toute modification de modèle ou de catalogue écrit une ligne au journal : son dernier numéro sert de clé de cache.
+        """
+        with self._s() as s:
+            cle = (pid, s.scalar(select(func.max(Journal.id))))
+        if self._etat_connu[0] != cle:
+            d = self.derniere(pid)
+            e = "absente" if d is None else "à jour" if d[0].empreinte == self._empreinte(self.charger(pid)) else "périmée"
+            self._etat_connu = (cle, e)
+        return self._etat_connu[1]
 
     # -- lien avec les éléments du projet
 

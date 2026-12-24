@@ -21,11 +21,12 @@ from .pages.projets import PageProjets
 from .pages.rapports import PageRapports
 from .pages.resultats import PageResultats
 from .pages.sauvegardes import PageSauvegardes
+from .pages.structure import PageStructure
 from .pages.tableau_bord import PageTableauBord
 
 NAVIGATION = [
     ("", [("Tableau de bord", PageTableauBord), ("Projets", PageProjets)]),
-    ("Projet ouvert", [("Plans", PagePlans), ("Hypothèses", PageHypotheses), ("Éléments structurels", PageElements),
+    ("Projet ouvert", [("Plans", PagePlans), ("Hypothèses", PageHypotheses), ("Structure", PageStructure), ("Éléments structurels", PageElements),
                        ("Résultats", PageResultats), ("Optimisation", PageOptimisation), ("Rapports", PageRapports)]),
     ("Bibliothèque", [("Matériaux et profilés", PageCatalogues), ("Moteurs de calcul", PageMoteurs)]),
     ("Application", [("Sauvegardes", PageSauvegardes), ("Paramètres", PageParametres)]),
@@ -113,7 +114,17 @@ class Fenetre(QMainWindow):
     def page(self, nom):
         return self.boutons[nom][1]
 
+    def _quitter_page(self) -> None:
+        """Laisse l'écran affiché enregistrer son travail en cours."""
+        q = getattr(self.pages.currentWidget(), "quitter", None)
+        if q:
+            try:
+                q()
+            except Exception as e:  # noqa: BLE001
+                erreur(self, e, "Enregistrement impossible")
+
     def aller(self, nom: str) -> None:
+        self._quitter_page()
         b, p = self.boutons[nom]
         b.setChecked(True)
         self.pages.setCurrentWidget(p)
@@ -123,13 +134,14 @@ class Fenetre(QMainWindow):
             erreur(self, e, "Affichage impossible")
 
     def ouvrir_projet(self, pid: str | None, aller=True) -> None:
+        self._quitter_page()
         self.projet_id = pid
         if pid:
             p = self.noyau.projets.obtenir(pid)
             self.lib_projet.setText(f"{p.reference} — {p.designation}"[:110])
             self.noyau.definir_parametre("dernier_projet", pid)
             if aller:
-                self.aller("Éléments structurels")
+                self.aller("Structure")
         else:
             self.lib_projet.setText("Aucun projet ouvert")
 
@@ -169,5 +181,6 @@ class Fenetre(QMainWindow):
             information(self, "\n\n".join(self.noyau.messages_demarrage), "À vérifier au démarrage")
 
     def closeEvent(self, e):
+        self._quitter_page()
         self.noyau.fermer()
         super().closeEvent(e)

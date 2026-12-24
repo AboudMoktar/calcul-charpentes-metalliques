@@ -8,7 +8,8 @@ a = Analysis(
     datas=[(str(racine / "src" / "charpente" / "ressources"), "charpente/ressources")],
     hiddenimports=["charpente.essai", "sqlalchemy.dialects.sqlite"],
     excludes=["PySide6.QtNetwork", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore", "PySide6.QtOpenGL",
-              "PySide6.QtDBus", "tkinter", "matplotlib", "pytest", "IPython", "scipy", "pandas", "ifcopenshell", "shapely",
+              "PySide6.QtDBus", "tkinter", "matplotlib", "pytest", "IPython", "pandas", "Pynite", "scipy.stats", "scipy.signal", "scipy.integrate", "scipy.optimize", "scipy.ndimage",
+              "scipy.interpolate", "scipy.io", "scipy.fft", "scipy.spatial", "ifcopenshell", "shapely",
               "ezdxf.addons.drawing", "setuptools", "pip"],
     noarchive=False,
 )

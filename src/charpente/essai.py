@@ -1,7 +1,7 @@
 """Contrôle automatique d'une installation : « CalculCharpentes.exe --essai rapport.txt ».
 
 Vérifie sur le poste, dans un dossier temporaire et avec des données fictives, que l'application installée
-fonctionne : base, 17 emplacements, lecture d'un classeur, calcul, rapports, plans, écrans, verrou réseau.
+fonctionne : base, bibliothèque de moteurs, analyse de structure, lecture d'un classeur, calcul, rapports, plans, écrans, verrou réseau.
 Aucune donnée de l'utilisateur n'est lue ni modifiée.
 """
 
@@ -65,9 +65,24 @@ def _controles(td: Path, etape, est_verrouille):
 
         n = x["n"] = Noyau(Emplacements(td / "donnees é"), sauvegarde_auto=False)
         n.definir_parametre("utilisateur", "Essai")
-        s = {m.statut.value for m in n.registre.tous()}
-        assert s == {"En attente d'intégration"} and len(n.registre.tous()) == 17
-        return "17 emplacements en attente d'intégration"
+        assert n.registre.tous() == [] and n.registre.creer("Fictif") == "M0001"
+        assert n.registre.moteur("M0001").statut.value == "En attente d'intégration"
+        return "bibliothèque vide, M0001 créé en attente d'intégration"
+
+    def structure():
+        from .structure.modele import APPUIS_USUELS, Appui, Barre, CasCharge, ChargeBarre, Combinaison, ModeleStructure, Point
+
+        n = x["n"]
+        v = lambda a, u: {"valeur": a, "unite": u}  # noqa: E731
+        n.catalogues.enregistrer("profil", "ESSAI S", {"A": v(50, "cm²"), "Iy": v(4000, "cm⁴")}, "Fictif", "F")
+        n.catalogues.enregistrer("materiau", "ESSAI M", {"E": v(210000, "MPa")}, "Fictif")
+        m = ModeleStructure(points=[Point(id="A", x=0), Point(id="B", x=6)], barres=[Barre(id="P", i="A", j="B", profil="ESSAIS", materiau="ESSAIM")],
+                            appuis=[Appui(point="A", bloques=APPUIS_USUELS["Articulation"]), Appui(point="B", bloques=["dz"])], cas=[CasCharge(id="G")],
+                            charges_barres=[ChargeBarre(cas="G", barre="P", q1=-10)], combinaisons=[Combinaison(id="C", facteurs={"G": 1}, origine="Essai")])
+        n.structure.enregistrer(x["p"], m)
+        r = n.structure.analyser(x["p"])
+        assert abs(r.grandeur("My_max", "P")[0] - 45) < 1e-9 and n.structure.etat(x["p"]) == "à jour"
+        return "moment de 45 kN.m retrouvé (q L² / 8)"
 
     def moteur():
         import openpyxl
@@ -81,13 +96,13 @@ def _controles(td: Path, etape, est_verrouille):
         ws["A1"], ws["B1"], ws["B2"] = "Valeur fictive", 2, "=ROUND(B1*3,2)"
         wb.save(td / "fictif.xlsx")
         ct = classeur.lire(td / "fictif.xlsx")
-        p = paquet.construire(ct, Metadonnees(identifiant="M01", nom="Fictif", version="1"),
+        p = paquet.construire(ct, Metadonnees(identifiant="M0001", nom="Fictif", version="1"),
                               [paquet.LiaisonEntree(spec=SpecEntree(code="a", libelle="A", unite="mm", source="element.longueur"), cellule="F!B1")],
                               [paquet.LiaisonSortie(spec=SpecSortie(code="b", libelle="B", unite="mm"), cellule="F!B2")])
         n = x["n"]
         n.registre.integrer(p, [paquet.CasReference(nom=str(k), entrees={"a": float(k)}, sorties={"b": 3.0 * k}) for k in range(1, 4)])
-        assert n.registre.controler("M01").suffisant
-        n.registre.valider("M01", "Essai", "Données fictives")
+        assert n.registre.controler("M0001").suffisant
+        n.registre.valider("M0001", "Essai", "Données fictives")
         assert concordance.TOLERANCE_RELATIVE == 1e-4
 
     def calcul():
@@ -99,7 +114,7 @@ def _controles(td: Path, etape, est_verrouille):
         p = n.projets.creer(reference="ESSAI", designation="Essai d'installation")
         e = n.projets.enregistrer_element(p.id, repere="E1", nature="Poutre", longueur=2.0, profil_id=prof, materiau_id=mat)
         n.projets.valider_element(e, "Essai")
-        n.calculs.enregistrer_regle(Regle("M01"))
+        n.calculs.enregistrer_regle(Regle("M0001"))
         _, r = n.calculs.calculer(p.id, e)
         assert abs(r[0].sorties["b"].valeur - 6000) < 1e-9, r[0].messages
         x["p"] = p.id
@@ -149,14 +164,14 @@ def _controles(td: Path, etape, est_verrouille):
             app.processEvents()
             assert not app.activeModalWidget(), nom
         if (dossier := sys.argv[-1]) and dossier.startswith("captures="):
-            f.aller("Moteurs de calcul")
+            f.aller("Structure")
             app.processEvents()
             f.grab().save(dossier.removeprefix("captures="))
         f.close()
         return f"{len(f.boutons)} écrans"
 
     for nom, fn in (("Verrou réseau", reseau), ("Base de données", base), ("Lecture de classeur et concordance", moteur),
-                    ("Calcul", calcul), ("Rapports", rapports), ("Plans", plans), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
+                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
         etape(nom, fn)
     assert est_verrouille()
     if "n" in x:

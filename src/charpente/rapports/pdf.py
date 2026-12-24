@@ -127,6 +127,8 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     else:
         f.append(P("Aucune hypothèse enregistrée."))
 
+    f += _structure(d, st, P)
+
     f += [P("4. Éléments étudiés", "h1")]
     if d.elements:
         f.append(_tableau(["Repère", "Nature", "Profilé", "Matériau", "Longueur", "Qté", "Données"],
@@ -157,6 +159,65 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     f += [P("7. Conclusion", "h1")] + [P("• " + x) for x in d.conclusion] + [Spacer(1, 3 * mm), P(REVUE)]
     doc.build(f)
     return cible
+
+
+def _structure(d, st, P):
+    """Modèle, charges, combinaisons et analyse. Les efforts ne sont imprimés que s'ils correspondent au modèle actuel."""
+    m, r = d.modele, d.analyse
+    if m is None:
+        return []
+    f = [P("Modèle de structure et charges", "h1"),
+         P(f"{len(m.points)} points, {len(m.barres)} barres, {len(m.appuis)} appuis. Analyse {'dans le plan XZ' if m.type_analyse == 'plan' else 'dans l’espace'}. "
+           "Coordonnées en m, Z vers le haut.")]
+    n = nombre_fr
+    f += [P("Cas de charge", "h2"), _tableau(["Cas", "Nom", "Nature", "Poids propre", "Origine"],
+                                             [(c.id, c.nom or "—", c.nature, "Oui" if c.poids_propre else "Non", c.origine or "Non renseignée") for c in m.cas], [20, 46, 28, 24, 56], st)]
+    lignes = [(c.cas, c.barre, {"repartie": "Répartie", "ponctuelle": "Ponctuelle", "moment": "Moment"}[c.genre],
+               f"{c.direction.upper()} {({'global': 'global', 'local': 'local', 'projete': 'projeté'})[c.repere]}",
+               n(c.q1) + (f" à {n(c.q2)}" if c.q2 is not None else "") + {"repartie": " kN/m", "ponctuelle": " kN", "moment": " kN.m"}[c.genre]
+               + (f" (de {n(c.a)} m" + (f" à {n(c.b)} m)" if c.b is not None else ")") if c.a or c.b is not None else "")) for c in m.charges_barres]
+    lignes += [(c.cas, c.point, "Sur un point", "global", " ; ".join(f"{k} {n(v)} {u}" for k, v, u in zip(
+        ("Fx", "Fy", "Fz", "Mx", "My", "Mz"), c.vecteur, ["kN"] * 3 + ["kN.m"] * 3, strict=True) if v)) for c in m.charges_points]
+    if lignes:
+        f += [P("Charges", "h2"), _tableau(["Cas", "Sur", "Genre", "Direction", "Valeur"], lignes[:400], [20, 26, 30, 32, 66], st)]
+        if len(lignes) > 400:
+            f.append(P(f"{len(lignes) - 400} autres charges figurent dans l'export Excel."))
+    if m.combinaisons:
+        f += [P("Combinaisons", "h2"), _tableau(["Nom", "Type", "Coefficients", "Origine"], [
+            (c.id, c.type, " + ".join(f"{n(v)} {k}" for k, v in c.facteurs.items()), c.origine) for c in m.combinaisons], [22, 16, 72, 64], st)]
+    f.append(P("Analyse de structure", "h2"))
+    if r is None or d.analyse_etat != "à jour":
+        return [*f, P(f"Analyse {d.analyse_etat} : aucun effort n'est imprimé.", "alerte")]
+    q = r.qualite
+    f += [P(f"{r.solveur}, révision {d.analyse_info.revision} du modèle, {d.analyse_info.date:%d/%m/%Y %H:%M}. {q['noeuds']} nœuds, {q['troncons']} tronçons. "
+            f"Écart d'équilibre {q['equilibre']:.0e} (admis 1e-06), conditionnement réciproque {q['rcond']:.0e}."),
+          P("Hypothèses : " + " ; ".join(r.hypotheses) + ".", "p"), P("Non traité par l'analyse : " + ", ".join(r.non_traite) + ".", "alerte")]
+    f += [P("Avertissement : " + a, "p") for a in r.avertissements]
+    elu, els = r.sources("ELU"), r.sources("ELS")
+    sources = elu or r.cas
+    barres = list(r._t)[:300]
+    lignes = []
+    for b, e in r.enveloppes(sources, barres).items():
+        fl = r.fleches(b, els)["fleche_z"] if els else None
+        v = lambda x: n(round(x.valeur, 3) + 0.0, 5)  # noqa: E731
+        ab = lambda k, e=e: max(e[k], key=lambda z: abs(z.valeur))  # noqa: E731
+        lignes.append((b, v(e["N"][0]), v(e["N"][1]), n(abs(round(ab("Vz").valeur, 3)), 5), v(e["My"][0]), v(e["My"][1]), n(abs(round(ab("Mz").valeur, 3)), 5),
+                       "—" if fl is None else n(abs(fl.valeur) * 1000, 4)))
+    f += [P("Enveloppe " + ("des combinaisons ELU" if elu else "des cas de charge, aucune combinaison ELU définie") + (", flèche des combinaisons ELS" if els else ""), "h2"),
+          _tableau(["Barre", "N min (kN)", "N max (kN)", "|Vz| (kN)", "My min (kN.m)", "My max (kN.m)", "|Mz| (kN.m)", "Flèche z (mm)"], lignes, [22, 21, 21, 20, 23, 23, 22, 22], st),
+          P("Traction positive. My positif : face inférieure tendue. Les extrêmes d'une ligne peuvent provenir de combinaisons différentes.", "p")]
+    if len(r._t) > 300:
+        f.append(P("Tableau limité à 300 barres ; la suite figure dans l'export Excel."))
+    lignes = []
+    ap = {a.point for a in m.appuis}
+    for s in (elu + els) or r.cas:
+        R = r.reactions_noeuds(s)
+        lignes += [(s, p, *(n(round(float(x), 3) + 0.0, 5) for x in R[k])) for k, p in enumerate(r.points) if p in ap]
+    f += [P("Réactions d'appui", "h2"), _tableau(["Combinaison", "Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], lignes[:300],
+                                                 [28, 20, 21, 21, 21, 21, 21, 21], st)]
+    if len(lignes) > 300:
+        f.append(P("Tableau limité à 300 lignes ; la suite figure dans l'export Excel."))
+    return f
 
 
 def _resultat(r, st, P):

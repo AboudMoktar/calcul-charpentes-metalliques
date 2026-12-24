@@ -356,3 +356,19 @@ def test_renommage_et_suppression_suivent_les_references():
     assert not m.barres and not m.charges_barres and not m.charges_points and len(m.appuis) == 1
     m.supprimer_cas("G1")
     assert m.combinaisons == []
+
+
+def test_enveloppes_groupees_identiques_au_calcul_barre_par_barre():
+    m = _ossature(np.random.default_rng(11))
+    m.cas = [CasCharge(id="G"), CasCharge(id="Q")]
+    m.charges_barres = [c.model_copy(update={"cas": "GQ"[k % 2]}) for k, c in enumerate(m.charges_barres)]
+    m.combinaisons = [Combinaison(id=f"C{k}", facteurs={"G": 1.0, "Q": k - 1.5}, origine="Test") for k in range(4)]
+    r = calc(m)
+    s = r.sources("ELU")
+    for b, env in r.enveloppes(s).items():
+        for k, (lo, hi) in env.items():
+            v = {c: r.efforts(c, b)[k] for c in s}
+            assert lo.valeur == pytest.approx(min(x.min() for x in v.values()), abs=1e-12) and hi.valeur == pytest.approx(max(x.max() for x in v.values()), abs=1e-12)
+            for e in (lo, hi):  # la provenance annoncée redonne bien la valeur
+                f = r.efforts(e.source, b)
+                assert np.abs(f[k][np.abs(f["x"] - e.x) < 1e-9] - e.valeur).min() < 1e-9

@@ -23,6 +23,7 @@ COULEURS_STATUT = {
 def feuille(ressources: Path) -> str:
     coche = (ressources / "coche.svg").as_posix()
     fleche = (ressources / "fleche.svg").as_posix()
+    haut = (ressources / "fleche_haut.svg").as_posix()
     return f"""
 * {{ font-family: "Segoe UI", "DejaVu Sans"; font-size: 13px; color: {ENCRE}; }}
 QMainWindow, QDialog, QStackedWidget#pages, QWidget#page {{ background: {FOND}; }}
@@ -72,6 +73,10 @@ QMenu::item {{ padding: 6px 18px; }}
 QMenu::item:selected {{ background: {SURVOL}; }}
 QMenu::item:disabled {{ color: #9AA7B0; }}
 QPushButton::menu-indicator {{ image: url("{fleche}"); width: 9px; right: 7px; subcontrol-position: right center; }}
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ border: none; background: transparent; width: 18px; }}
+QAbstractSpinBox::up-arrow {{ image: url("{haut}"); width: 9px; height: 9px; }}
+QAbstractSpinBox::down-arrow {{ image: url("{fleche}"); width: 9px; height: 9px; }}
+QTabWidget#serre QTabBar::tab {{ padding: 7px 9px; }}
 QCheckBox {{ spacing: 7px; background: transparent; }}
 QCheckBox::indicator, QTableView::indicator {{ width: 15px; height: 15px; border: 1px solid {ACIER_CLAIR}; border-radius: 3px; background: white; }}
 QCheckBox::indicator:checked, QTableView::indicator:checked {{ background: {ACIER}; border-color: {ACIER}; image: url("{coche}"); }}
