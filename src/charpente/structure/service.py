@@ -9,10 +9,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
 from ..domaine.erreurs import DonneesInvalides
+from ..domaine.unites import convertir
 from ..donnees.base import AnalyseEnregistree, Journal, Materiau, ModeleEnregistre, Profil, nouvel_id
 from .analytique import Constat, controler
 from .modele import ModeleStructure
-from .resultats import ResultatAnalyse, analyser
+from .resultats import INEXPLOITABLE, ResultatAnalyse, analyser
+from .solveur import NOM, VERSION
 
 NATURE_ELEMENT = "Barre"
 
@@ -92,7 +94,7 @@ class ServiceStructure:
         return x, self._cache[1]
 
     def etat(self, pid: str) -> str:
-        """« absente », « à jour » ou « périmée ».
+        """« absente », « à jour », « périmée » ou « inexploitable ». Seule une analyse « à jour » alimente calculs et rapports.
 
         Toute modification de modèle ou de catalogue écrit une ligne au journal : son dernier numéro sert de clé de cache.
         """
@@ -100,7 +102,9 @@ class ServiceStructure:
             cle = (pid, s.scalar(select(func.max(Journal.id))))
         if self._etat_connu[0] != cle:
             d = self.derniere(pid)
-            e = "absente" if d is None else "à jour" if d[0].empreinte == self._empreinte(self.charger(pid)) else "périmée"
+            e = "absente" if d is None else "à jour" if d[0].solveur == f"{NOM} {VERSION}" and d[0].empreinte == self._empreinte(self.charger(pid)) else "périmée"
+            if e == "à jour" and any(a.startswith(INEXPLOITABLE) for a in d[1].avertissements):
+                e = "inexploitable"
             self._etat_connu = (cle, e)
         return self._etat_connu[1]
 
@@ -132,6 +136,23 @@ class ServiceStructure:
         bilan["orphelins"] = [e.repere for e in p.elements if (e.geometrie or {}).get("barre") not in (None, *barres)]
         return bilan
 
+    def ecart_element(self, m: ModeleStructure, e) -> str:
+        """Un élément tiré d'une barre doit lui rester identique, sinon les efforts et la section calculée ne correspondent plus."""
+        barre = (e.geometrie or {}).get("barre")
+        if not isinstance(barre, str):
+            return ""
+        b = next((x for x in m.barres if x.id == barre), None)
+        if b is None:
+            return f"la barre {barre} n'existe plus dans le modèle de structure"
+        d = []
+        if (e.profil.cle if e.profil else "") != b.profil:
+            d.append("profilé")
+        if (e.materiau.cle if e.materiau else "") != b.materiau:
+            d.append("matériau")
+        if e.longueur is None or abs(convertir(e.longueur, e.longueur_unite, "m") - m.longueur(b)) > 1e-6:
+            d.append("longueur")
+        return f"{', '.join(d)} différent(s) du modèle de structure" if d else ""
+
     def verifier_pret(self, pid: str) -> None:
         if self.etat(pid) != "à jour":
-            raise DonneesInvalides("L'analyse de structure est absente ou périmée : relancez-la.")
+            raise DonneesInvalides(f"L'analyse de structure est {self.etat(pid)}.")

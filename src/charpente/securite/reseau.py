@@ -25,12 +25,13 @@ def verrouiller() -> None:
         connect = _refuser
         connect_ex = _refuser
         sendto = _refuser
+        sendmsg = _refuser
         bind = _refuser
+        listen = _refuser
 
     socket.socket = SocketVerrouille  # type: ignore[misc]
-    socket.create_connection = _refuser
-    socket.getaddrinfo = _refuser
-    socket.gethostbyname = _refuser
+    for f in ("create_connection", "create_server", "getaddrinfo", "gethostbyname", "gethostbyname_ex", "gethostbyaddr", "getnameinfo"):
+        setattr(socket, f, _refuser)
     _installe = True
 
 

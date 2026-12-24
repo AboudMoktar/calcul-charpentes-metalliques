@@ -29,8 +29,20 @@ class PageParametres(Page):
         self.corps_l.addWidget(bloc("Confidentialité et composants", self.etat)[0])
         self.lieu = libelle("")
         self.corps_l.addWidget(bloc("Emplacement des données", self.lieu, ligne(
-            bouton("Ouvrir le dossier", self.dossier), bouton("Ouvrir le journal", self.journal), bouton("Historique complet", self.historique)))[0])
+            bouton("Ouvrir le dossier", self.dossier), bouton("Ouvrir le journal", self.journal), bouton("Historique complet", self.historique), bouton("Licences des composants", self.licences)))[0])
         self.corps_l.addStretch(1)
+
+    @tenter
+    def licences(self):
+        import sys
+
+        d = Path(getattr(sys, "_MEIPASS", "")) / "licences"
+        if not getattr(sys, "_MEIPASS", "") or not d.is_dir():
+            information(self, "Les textes de licence sont livrés avec l'installateur Windows, dans le dossier « licences ».")
+            return
+        from .rapports import ouvrir
+
+        ouvrir(d)
 
     def charger(self):
         self.nom.setText(self.n.utilisateur())

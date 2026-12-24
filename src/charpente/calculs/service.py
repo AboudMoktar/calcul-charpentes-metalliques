@@ -158,19 +158,22 @@ class ServiceCalculs:
     def _preconditions(self, p: Projet, e: Element) -> list[str]:
         pb = [] if e.valide else [f"Élément {e.repere} : données non validées. Vérifiez-les puis validez l'élément."]
         plans = {x.id: x.statut for x in p.plans}
+        if isinstance((e.geometrie or {}).get("barre"), str):
+            ecart = self.structure.ecart_element(self.structure.charger(p.id), e)
+            if ecart:
+                pb.append(f"Élément {e.repere} : {ecart}. Écran Structure, bouton « Créer les éléments », puis validez-le de nouveau.")
         return pb + self.projets.problemes_element(e, plans)
 
     def _analyse_manquante(self, p: Projet, e: Element, d: DemandeCalcul) -> str:
-        """Explique pourquoi une liaison « analyse.… » obligatoire n'a pas de valeur."""
-        vides = [s for s in self.registre.moteur(d.moteur_id).entrees
-                 if s.source.startswith("analyse.") and s.obligatoire and s.code not in d.entrees]
+        """Explique pourquoi une liaison « analyse.… » n'a pas de valeur. Un effort facultatif compte aussi : l'ignorer fausserait le calcul."""
+        vides = [s for s in self.registre.moteur(d.moteur_id).entrees if s.source.startswith("analyse.") and s.code not in d.entrees]
         if not vides:
             return ""
         etat = self.structure.etat(p.id)
         if etat != "à jour":
-            return f"L'analyse de structure est {etat} : lancez-la dans l'écran Structure."
+            return f"L'analyse de structure est {etat} : voyez l'écran Structure."
         if (e.geometrie or {}).get("barre") is None:
-            return f"{e.repere} n'est relié à aucune barre du modèle de structure."
+            return f"{e.repere} n'est relié à aucune barre du modèle de structure. Saisissez ses efforts sur l'élément."
         types = sorted({GRANDEURS_ANALYSE[s.source.split(".")[1]][2] for s in vides if s.source.split(".")[1] in GRANDEURS_ANALYSE})
         return f"Le modèle de structure ne définit aucune combinaison {' ni '.join(types)}." if types else "Grandeur d'analyse inconnue."
 

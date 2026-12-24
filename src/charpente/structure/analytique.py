@@ -16,6 +16,7 @@ from ..domaine.unites import convertir
 from .modele import DDL, RELACHEMENTS, Barre, ModeleStructure
 
 TOLERANCE = 1e-3  # m : en dessous, un point est considéré comme posé sur la barre
+VERTICALE = 1e-3  # pente horizontale en dessous de laquelle une barre est orientée comme un poteau (1 mm par mètre)
 PRESQUE = 0.05  # m : entre les deux, un raccord manqué est probable et signalé
 
 
@@ -72,7 +73,7 @@ def axes_locaux(a, b, angle: float) -> np.ndarray:
     x = np.asarray(b, float) - np.asarray(a, float)
     x /= np.linalg.norm(x)
     haut = np.array([0.0, 0.0, 1.0])
-    if abs(x[2]) > 1 - 1e-9:
+    if math.hypot(x[0], x[1]) < VERTICALE:  # un aplomb imparfait ne doit pas faire pivoter la section d'un quart de tour
         haut = np.array([-1.0, 0.0, 0.0]) * np.sign(x[2])
     y = np.cross(haut, x)
     y /= np.linalg.norm(y)
@@ -81,6 +82,14 @@ def axes_locaux(a, b, angle: float) -> np.ndarray:
         c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
         y, z = c * y + s * z, -s * y + c * z
     return np.array([x, y, z])
+
+
+def section_droite(angle: float) -> bool | None:
+    """True : section posée à plat (90°, 270°). False : âme verticale (0°, 180°). None : section inclinée."""
+    r = angle % 180
+    if min(r, 180 - r) < 1e-9:
+        return False
+    return True if abs(r - 90) < 1e-9 else None
 
 
 def lire_section(nom: str, car: dict) -> Section:
@@ -108,13 +117,24 @@ def _manques(m: ModeleStructure, b: Barre, s: Section | None, mat: Matiere | Non
     besoin = {"A": s.A, "E": mat.E}
     if m.type_analyse == "espace":
         besoin |= {"Iy": s.Iy, "Iz": s.Iz, "It": s.It, "G (ou nu)": mat.G}
-    elif round(b.angle) % 180 == 90:
+    elif section_droite(b.angle):
         besoin["Iz"] = s.Iz
     else:
         besoin["Iy"] = s.Iy
     if poids:
         besoin["masse"] = s.masse
     return [f"{k} de {s.nom if k not in ('E', 'G (ou nu)') else mat.nom}" for k, v in besoin.items() if not v > 0]
+
+
+def _invraisemblances(s: Section, mat: Matiere) -> list[str]:
+    """Erreurs d'unité au catalogue : seules des bornes physiques très larges sont utilisées."""
+    r = []
+    for nom, i in (("Iy", s.Iy), ("Iz", s.Iz)):
+        if s.A > 0 and i > 0 and not 0.002 <= (g := math.sqrt(i / s.A)) <= 2:
+            r.append(f"{s.nom} : {nom} et A donnent un rayon de giration de {g * 1000:.3g} mm. Vérifiez leurs unités au catalogue.".replace(".", ",", 1))
+    if mat.E > 0 and not 1e6 <= mat.E <= 1e9:
+        r.append(f"{mat.nom} : module E de {mat.E / 1e6:.3g} GPa. Vérifiez son unité au catalogue.".replace(".", ",", 1))
+    return r
 
 
 def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str, dict]) -> list[Constat]:
@@ -142,6 +162,7 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
         cases.setdefault(k, []).append(p.id)
     # -- barres
     saines, vues = [], {}
+    vus_v: set = set()
     longueurs: dict[str, float] = {}
     manques: dict[tuple, list[str]] = {}
     poids = any(x.poids_propre for x in m.cas)
@@ -159,18 +180,26 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
             bloquer(f"{b.id} et {vues[k]} sont superposées.", o)
         vues[k] = b.id
         saines.append(b)
-        cle = (b.profil, b.materiau, round(b.angle) % 180)
+        pente = [(pts[b.j].xyz[k] - pts[b.i].xyz[k]) / longueurs[b.id] for k in (0, 1)]
+        if m.type_analyse == "espace" and VERTICALE <= math.hypot(*pente) < 0.05 and abs(pente[1]) > 0.05 * abs(pente[0]):
+            avertir(f"{b.id} est presque vertical ({math.hypot(*pente) * 1000:.0f} mm par mètre) : sa section est orientée comme celle d'une poutre. "
+                    "Contrôlez l'inertie sollicitée, ou redressez-le.", o)
+        cle = (b.profil, b.materiau, section_droite(b.angle))
         if cle not in manques:
             try:
                 s = lire_section(b.profil, sections[b.profil]) if b.profil in sections else None
                 mat = lire_matiere(b.materiau, materiaux[b.materiau]) if b.materiau in materiaux else None
                 manques[cle] = _manques(m, b, s, mat, poids)
+                if s and mat and (b.profil, b.materiau) not in vus_v:
+                    vus_v.add((b.profil, b.materiau))
+                    for t in _invraisemblances(s, mat):
+                        avertir(t, o)
             except ErreurUnite as e:
                 manques[cle] = [str(e)]
         man = manques[cle]
         if man:
             bloquer(f"{b.id} : donnée manquante : {', '.join(man)}.", o)
-        if m.type_analyse == "plan" and round(b.angle) % 90 != 0:
+        if m.type_analyse == "plan" and section_droite(b.angle) is None:
             bloquer(f"{b.id} : une section inclinée sort du plan, choisissez l'analyse dans l'espace.", o)
     if m.type_analyse == "plan" and len({round(p.y, 6) for p in m.points}) > 1:
         bloquer("Analyse plane : tous les points doivent avoir la même coordonnée Y. Choisissez l'analyse dans l'espace.")
@@ -178,6 +207,7 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
             (x.repere != "local" and x.direction == "y") if x.genre != "moment" else x.direction != "y" for x in m.charges_barres)):
         bloquer("Analyse plane : une charge agit hors du plan XZ.")
     _raccords(m, saines, pts, avertir)
+    _croisements(saines, pts, avertir)
     # -- appuis
     for a in m.appuis:
         if a.point not in pts:
@@ -186,6 +216,7 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
         bloquer("Un point porte deux appuis.")
     _continuite(m, saines, pts, bloquer, avertir)
     # -- charges
+    par_id = {b.id: b for b in m.barres}
     cas, noms_b, ids_sains = {x.id for x in m.cas}, {b.id for b in m.barres}, {b.id for b in saines}
     for x in m.charges_points:
         if x.cas not in cas or x.point not in pts:
@@ -195,10 +226,21 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
             bloquer(f"Charge sur une barre ou un cas inexistant ({x.barre}, {x.cas}).")
         elif x.barre in ids_sains:
             lg = longueurs[x.barre]
+            o, b = ("barre", x.barre), par_id[x.barre]
             if x.a > lg + TOLERANCE or (x.b is not None and x.b > lg + TOLERANCE):
-                bloquer(f"Charge hors de la barre {x.barre}, longue de {lg:.3f} m.", ("barre", x.barre))
+                bloquer(f"Charge hors de la barre {x.barre}, longue de {lg:.3f} m.", o)
+            elif x.genre == "repartie" and (lg if x.b is None else min(x.b, lg)) - x.a <= 2 * TOLERANCE:
+                bloquer(f"{x.barre} : charge répartie sur une longueur nulle, elle serait ignorée. Corrigez son début ou sa fin.", o)
+            elif x.genre != "repartie" and _sur_about_libre(x, b, pts, lg):
+                bloquer(f"{x.barre} : charge posée sur un about dont la liaison est libre dans cette direction. Écartez-la de plus de 1 mm, ou "
+                        "appliquez-la au point.", o)
+            elif x.repere == "projete" and math.dist(pts[b.i].xyz, pts[b.j].xyz) - abs(
+                    pts[b.j].xyz["xyz".index(x.direction)] - pts[b.i].xyz["xyz".index(x.direction)]) < TOLERANCE:
+                avertir(f"{x.barre} est parallèle à sa charge projetée : cette charge est nulle.", o)
     if not m.cas:
         bloquer("Aucun cas de charge.")
+    for i in sorted(cas & {x.id for x in m.combinaisons}):
+        bloquer(f"« {i} » désigne à la fois un cas de charge et une combinaison : renommez l'un des deux.")
     charges = {x.cas for x in m.charges_points} | {x.cas for x in m.charges_barres} | {x.id for x in m.cas if x.poids_propre}
     for x in m.cas:
         if x.id not in charges:
@@ -207,6 +249,13 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
         inconnus = sorted(set(x.facteurs) - cas)
         if inconnus:
             bloquer(f"La combinaison {x.id} cite des cas inexistants : {', '.join(inconnus)}.")
+        if not any(x.facteurs.values()):
+            bloquer(f"La combinaison {x.id} n'a aucun coefficient non nul : elle donnerait des efforts nuls.")
+    if m.combinaisons:
+        cites = {k for x in m.combinaisons for k, v in x.facteurs.items() if v}
+        oublies = [x.id for x in m.cas if x.id in charges and x.id not in cites]
+        if oublies:
+            avertir("Cas chargé absent de toutes les combinaisons : " + ", ".join(oublies) + ". Ses effets n'entrent dans aucune enveloppe.")
     if not m.combinaisons:
         avertir("Aucune combinaison : seuls les cas de charge seront disponibles, sans enveloppe ELU ni ELS.")
     return c
@@ -232,6 +281,47 @@ def _raccords(m, barres, pts, avertir):
                 avertir(f"{noms[k]} passe à {ecart * 1000:.0f} mm de {b.id} sans y être relié.", ("point", noms[k]))
 
 
+def _sur_about_libre(x, b: Barre, pts, lg: float) -> bool:
+    """Une force ou un moment posé au droit d'une articulation n'appartient à aucun des deux côtés de façon certaine."""
+    libres = b.relache_i if x.a <= TOLERANCE else b.relache_j if x.a >= lg - TOLERANCE else []
+    noms = ("N", "Vy", "Vz") if x.genre == "ponctuelle" else ("Mt", "My", "Mz")
+    if not set(libres) & set(noms):
+        return False
+    axe = np.eye(3)["xyz".index(x.direction)]
+    v = axe if x.repere == "local" else axes_locaux(pts[b.i].xyz, pts[b.j].xyz, b.angle) @ axe
+    return any(n in libres and abs(c) > 1e-9 for n, c in zip(noms, v, strict=True))
+
+
+def _croisements(barres, pts, avertir):
+    """Barres qui se touchent sans point commun : elles ne sont pas reliées dans le calcul."""
+    if len(barres) > 3000:
+        avertir("Structure trop grande pour rechercher les barres qui se croisent sans être reliées : contrôlez-les à l'écran.")
+        return
+    if len(barres) < 2:
+        return
+    A = np.array([pts[b.i].xyz for b in barres])
+    D = np.array([pts[b.j].xyz for b in barres]) - A
+    dd = np.einsum("ij,ij->i", D, D)
+    trouves = []
+    for k in range(len(barres) - 1):
+        r, d2, e = A[k + 1:] - A[k], D[k + 1:], dd[k + 1:]
+        m = d2 @ D[k]
+        det = dd[k] * e - m * m
+        with np.errstate(divide="ignore", invalid="ignore"):
+            f, h = r @ D[k], np.einsum("ij,ij->i", r, d2)
+            s, t = (f * e - h * m) / det, (f * m - h * dd[k]) / det
+            ecart = np.linalg.norm(A[k] + s[:, None] * D[k] - A[k + 1:] - t[:, None] * d2, axis=1)
+        ls, lt = math.sqrt(dd[k]), np.sqrt(e)
+        ok = (det > 1e-9 * dd[k] * e) & (ecart < TOLERANCE) & (s * ls > TOLERANCE) & ((1 - s) * ls > TOLERANCE) & (t * lt > TOLERANCE) & ((1 - t) * lt > TOLERANCE)
+        for j in np.nonzero(ok)[0]:
+            c = A[k] + s[j] * D[k]
+            if not any(math.dist(c, p.xyz) < 2 * TOLERANCE for p in pts.values()):
+                trouves.append(f"{barres[k].id} et {barres[k + 1 + j].id}")
+    if trouves:
+        avertir(f"{len(trouves)} croisement(s) de barres non reliées : " + ", ".join(trouves[:8]) + ("…" if len(trouves) > 8 else "") +
+                ". Si elles sont assemblées, créez un point au croisement.")
+
+
 def _continuite(m, barres, pts, bloquer, avertir):
     """Parties séparées et sans appui, points isolés."""
     parent = {p: p for p in pts}
@@ -242,9 +332,13 @@ def _continuite(m, barres, pts, bloquer, avertir):
             x = parent[x]
         return x
 
-    utiles, nuage = set(), _Nuage(pts)
+    utiles, nuage, segments = set(), _Nuage(pts), {}
     for b in barres:
         chemin = [p for _, p in nuage.sur(b)]
+        for a, z in zip(chemin, chemin[1:], strict=False):
+            autre = segments.setdefault(frozenset((a, z)), b)
+            if autre is not b and {autre.i, autre.j} != {b.i, b.j}:  # mêmes extrémités : déjà signalé
+                bloquer(f"{b.id} et {autre.id} se recouvrent entre {a} et {z} : leurs rigidités s'ajouteraient.", ("barre", b.id))
         utiles.update(chemin)
         for a, z in zip(chemin, chemin[1:], strict=False):
             parent[racine(a)] = racine(z)
@@ -333,7 +427,7 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
                 noms.append(f"{b.id} à {t:.3f} m".replace(".", ","))
         s, mat = lu_s[b.profil], lu_m[b.materiau]
         if m.type_analyse == "plan":  # hors du plan tout est bloqué : ces valeurs n'interviennent pas
-            iy, iz = (1.0, s.Iz) if round(b.angle) % 180 == 90 else (s.Iy, 1.0)
+            iy, iz = (1.0, s.Iz) if section_droite(b.angle) else (s.Iy, 1.0)
             it, g = 1.0, 1.0
         else:
             iy, iz, it, g = s.Iy, s.Iz, s.It, mat.G

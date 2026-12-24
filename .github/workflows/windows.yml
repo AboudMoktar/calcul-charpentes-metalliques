@@ -22,6 +22,8 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # la version 0.1.0 est reconstruite pour essayer une vraie mise à jour
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -38,18 +40,22 @@ jobs:
         run: python -m pytest -q -rs
       - name: Solveur comparé à PyNite
         run: |
-          pip install --quiet --target reference PyNiteFEA "numpy>=2.4" scipy
-          $env:PYTHONPATH = "$PWD\reference"
-          python -m pytest -q -rs tests/test_structure.py
-          Remove-Item -Recurse -Force reference
+          python -m venv ..\pynite
+          ..\pynite\Scripts\pip install --quiet -r tests/requirements-pynite.txt
+          ..\pynite\Scripts\python -m pytest -q -rs tests/test_structure.py --noconftest -p no:cacheprovider
       - name: Exécutable
         run: python packaging/construire.py --sans-tests --executable-seul
       - name: NSIS
         run: if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
       - name: Installateur
         run: python packaging/construire.py --installateur-seul
-      - name: Installation, contrôle, mise à jour, désinstallation
-        run: python packaging/essai_installation.py
+      - name: Installateur de la version 0.1.0
+        run: |
+          git worktree add ..\ancien bb8be88
+          Set-Location ..\ancien
+          python packaging/construire.py --sans-tests
+      - name: Installation, contrôle, mise à jour depuis 0.1.0, désinstallation
+        run: python packaging/essai_installation.py (Get-ChildItem ..\ancien\packaging\sortie\*-installation.exe).FullName
       - uses: actions/upload-artifact@v4
         with:
           name: CalculCharpentes-installation

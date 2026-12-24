@@ -320,6 +320,7 @@ def ouvrir(chemin: Path, avant_migration=None) -> tuple[Engine, sessionmaker]:
     if 0 < version < VERSION_SCHEMA and avant_migration:
         avant_migration()
     with moteur.begin() as cx:
+        cx.exec_driver_sql("BEGIN IMMEDIATE")  # sans cela, SQLite valide chaque ALTER TABLE aussitôt : une panne laisserait la base à moitié migrée
         for v in range(version + 1, VERSION_SCHEMA + 1):
             if version > 0:
                 for sql in MIGRATIONS.get(v, []):

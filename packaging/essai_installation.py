@@ -4,6 +4,7 @@
 """
 
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -15,6 +16,7 @@ LOCAL = Path(os.environ["LOCALAPPDATA"])
 APP, DONNEES = LOCAL / "Programs" / "CalculCharpentes", LOCAL / "CalculCharpentes"
 CLE = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CalculCharpentes"
 installateur = next(SORTIE.glob("*-installation.exe"))
+ancien = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 
 
 def lancer(*a, attendu=0):
@@ -31,9 +33,22 @@ def verifier(ok, quoi):
 
 v = sys.getwindowsversion()
 print(f"Windows {v.major}.{v.minor}.{v.build}")
+if ancien:  # poste où l'ancienne version a déjà servi
+    lancer(ancien, "/S")
+    p = subprocess.Popen([str(APP / "CalculCharpentes.exe")])
+    time.sleep(20)
+    verifier(p.poll() is None and (DONNEES / "base" / "charpente.db").exists(), f"ancienne version installée et lancée ({ancien.name})")
+    subprocess.run(["taskkill", "/PID", str(p.pid), "/F", "/T"], check=False, capture_output=True)
+    time.sleep(3)
+    cx = sqlite3.connect(DONNEES / "base" / "charpente.db")
+    avant = cx.execute("PRAGMA user_version").fetchone()[0]
+    cx.execute("INSERT INTO parametres (cle, valeur) VALUES ('temoin', '{\"v\": \"conservé\"}')")
+    cx.commit()
+    cx.close()
 lancer(installateur, "/S")
 exe = APP / "CalculCharpentes.exe"
 verifier(exe.exists(), "installation silencieuse")
+verifier((APP / "_internal" / "licences" / "LGPL-3.0.txt").exists() and len(list((APP / "_internal" / "licences").iterdir())) > 15, "textes de licence installés")
 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CLE) as k:
     verifier(winreg.QueryValueEx(k, "DisplayVersion")[0] in installateur.name, "inscription dans les programmes installés")
 lancer(exe, "--essai", SORTIE / "essai_windows.txt", f"captures={SORTIE / 'ecran_windows.png'}")
@@ -41,6 +56,12 @@ print((SORTIE / "essai_windows.txt").read_text("utf-8"))
 p = subprocess.Popen([str(exe)])
 time.sleep(20)
 verifier(p.poll() is None and (DONNEES / "base" / "charpente.db").exists(), "lancement normal, base créée")
+if ancien:
+    cx = sqlite3.connect(DONNEES / "base" / "charpente.db")
+    apres, temoin = cx.execute("PRAGMA user_version").fetchone()[0], cx.execute("SELECT valeur FROM parametres WHERE cle = 'temoin'").fetchone()
+    cx.close()
+    verifier(apres > avant and temoin and "conserv" in temoin[0] and list((DONNEES / "sauvegardes").glob("*avant-migration.zip")),
+             f"mise à jour depuis {ancien.name} : base migrée ({avant} vers {apres}), données conservées, sauvegarde faite avant")
 lancer(installateur, "/S", attendu=2)
 verifier(p.poll() is None, "installation refusée tant que le logiciel est ouvert")
 subprocess.run(["taskkill", "/PID", str(p.pid), "/F", "/T"], check=False, capture_output=True)

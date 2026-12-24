@@ -19,7 +19,7 @@ from ..domaine.erreurs import DonneesInvalides
 from .analytique import Analytique
 
 NOM = "Solveur linéaire interne"
-VERSION = "1.0"
+VERSION = "1.1"
 HYPOTHESES = [
     "Analyse élastique linéaire au premier ordre, petits déplacements",
     "Barres droites à section constante, déformation d'effort tranchant négligée (Euler-Bernoulli)",
@@ -27,9 +27,10 @@ HYPOTHESES = [
     "Torsion uniforme seule, sans gauchissement",
 ]
 NON_TRAITE = ["effets du second ordre", "flambement et déversement", "imperfections", "plasticité", "assemblages semi-rigides",
-              "résistance des sections"]
+              "barres travaillant en traction seule", "appuis pouvant se soulever ou se déplacer", "effets thermiques", "résistance des sections"]
 
-RCOND_SINGULIER, RCOND_FRAGILE = 1e-14, 1e-11
+# Un vrai mécanisme laisse un conditionnement réciproque entre 1e-17 et 1e-13 après mise à l'échelle ; une ossature saine reste au-dessus de 1e-9.
+RCOND_SINGULIER, RCOND_FRAGILE = 1e-12, 1e-9
 EQUILIBRE_MAX = 1e-6
 
 
@@ -178,7 +179,7 @@ def _rotations_libres(a, K, F, libre, avert):
                 continue
             m = np.abs(F[:, [6 * i + j for j in d]] @ vec)
             if m.max(initial=0) > 1e-9 * (1 + np.abs(F).max()):
-                raise Instabilite(f"{a.points[i]} : un moment est appliqué alors que toutes les barres y sont articulées.", [i])
+                raise Instabilite(f"{a.points[i]} : un moment y agit alors qu'aucune barre ni aucun appui ne peut le reprendre.", [i])
             fixes += 1
             for p, x in zip(d, vec, strict=True):
                 for q, y in zip(d, vec, strict=True):

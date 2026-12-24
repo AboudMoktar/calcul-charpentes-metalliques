@@ -705,7 +705,7 @@ class PageStructure(Page):
     def repeter(self):
         ids = self._barres()
         f = self._generer("Répéter la sélection", lambda: generateurs.repeter(self.m, ids, *(_nb(w, k) for k, w in d.items()), n.value()),
-                          "Copie les barres choisies avec leurs appuis et leurs charges.")
+                          "Copie les barres choisies avec leurs appuis et leurs charges. Aux points communs à deux copies, les charges sur points s'ajoutent : contrôlez-les.")
         d = {k: f.ajouter(f"Décalage {k} (m)", QLineEdit("0")) for k in "XYZ"}
         n = f.ajouter("Nombre de copies", QSpinBox())
         n.setRange(1, 200)
@@ -769,12 +769,14 @@ class PageStructure(Page):
         d = s.derniere(self.pid) if self.pid else None
         etat = "absente"
         if d:
-            etat = "à jour" if not self.sale and s.etat(self.pid) == "à jour" else "périmée" if not self.sale else \
-                ("à jour" if s._empreinte(self.m) == d[0].empreinte else "périmée")
+            etat = s.etat(self.pid)
+            if self.sale:
+                etat = etat if s._empreinte(self.m) == d[0].empreinte else "périmée"
         self.resultat = d[1] if d and etat == "à jour" else None  # un résultat périmé n'est jamais dessiné sur le modèle actuel
         m = self.m
         self.etat_texte = f"{len(m.points)} point(s), {len(m.barres)} barre(s), analyse {'plane' if m.type_analyse == 'plan' else 'dans l’espace'}. " + {
-            "absente": "Pas encore analysé.", "périmée": "Le modèle a changé : relancez l'analyse.", "à jour": "Analyse à jour."}[etat]
+            "absente": "Pas encore analysé.", "périmée": "Le modèle a changé : relancez l'analyse.", "à jour": "Analyse à jour.",
+            "inexploitable": next(iter(d[1].avertissements), "") if d else ""}[etat]
         r = self.resultat
         self.c_source.blockSignals(True)
         garde = self.c_source.currentData()
@@ -798,11 +800,11 @@ class PageStructure(Page):
                                        None if fl is None else round(fl, 2)]))
                 self.t["resultats"].remplir(lignes)
                 t = ("Enveloppe des combinaisons ELU" if elu else "Enveloppe des cas de charge (aucune combinaison ELU)") + ", en kN et kN.m. Traction positive. " \
-                    "Les extrêmes d'une ligne peuvent venir de combinaisons différentes." + (" f : flèche z des combinaisons ELS." if els else "")
+                    "Les extrêmes d'une ligne peuvent venir de combinaisons différentes." + (" f : flèche z par rapport à la corde de la barre, combinaisons ELS." if els else "")
             else:
                 self.t["resultats"].remplir([])
                 t = "Structure de plus de 400 barres : choisissez une barre dans la vue pour lire ses efforts, ou générez le rapport Excel."
-            self.note_resultats.setText(t)
+            self.note_resultats.setText(t + ("\nÀ lire : " + " ".join(r.avertissements) if r.avertissements else ""))
         else:
             self.t["resultats"].remplir([])
             self.note_resultats.setText(self.etat_texte)

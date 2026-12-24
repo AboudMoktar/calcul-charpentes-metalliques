@@ -2,7 +2,7 @@
 
 Logiciel de bureau Windows pour le calcul de charpentes métalliques. Il fonctionne entièrement sur le poste, sans Internet.
 
-> **État : version 0.2.0.** Modélisation et analyse linéaire de structures 2D et 3D, bibliothèque de moteurs métier sans limite de nombre, vide à
+> **État : version 0.2.1.** Modélisation et analyse linéaire de structures 2D et 3D, bibliothèque de moteurs métier sans limite de nombre, vide à
 > l'installation. Aucune vérification réglementaire n'est encore fournie. Voir [l'état des fonctionnalités](docs/ETAT.md).
 
 ## Confidentialité

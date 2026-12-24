@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import __version__
-from ..domaine.erreurs import IntegriteCompromise
+from ..domaine.erreurs import DonneesInvalides, IntegriteCompromise
 from ..paths import Emplacements
 from .base import VERSION_SCHEMA, controler_integrite
 
@@ -48,6 +48,7 @@ def creer(emp: Emplacements, genre: str = "manuelle", cible: Path | None = None)
         # API de sauvegarde SQLite : copie cohérente même si l'application écrit en même temps.
         with closing(sqlite3.connect(emp.base)) as src, closing(sqlite3.connect(copie)) as dst:
             src.backup(dst)
+            schema = dst.execute("PRAGMA user_version").fetchone()[0]  # celui de la base copiée, pas celui du logiciel
         controler_integrite(copie)
         empreintes = {}
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
@@ -60,7 +61,7 @@ def creer(emp: Emplacements, genre: str = "manuelle", cible: Path | None = None)
                 if f.is_file():
                     ajouter("projets/" + f.relative_to(emp.projets).as_posix(), f.read_bytes())
             z.writestr("manifeste.json", json.dumps(
-                {"date": date.isoformat(), "genre": genre, "logiciel": __version__, "schema": VERSION_SCHEMA,
+                {"date": date.isoformat(), "genre": genre, "logiciel": __version__, "schema": schema,
                  "empreintes": empreintes, "moteurs_inclus": False}, ensure_ascii=False, indent=1))
     verifier(tmp)
     os.replace(tmp, cible)
@@ -110,17 +111,27 @@ def restaurer(emp: Emplacements, chemin: Path) -> Path:
             cible.parent.mkdir(parents=True, exist_ok=True)
             cible.write_bytes(z.read(nom))
     controler_integrite(neuf / "base" / "charpente.db")
-    for ext in ("-wal", "-shm"):
-        Path(str(emp.base) + ext).unlink(missing_ok=True)
-    os.replace(neuf / "base" / "charpente.db", emp.base)
-    anciens = emp.racine / "projets.ancien"
-    shutil.rmtree(anciens, ignore_errors=True)
-    if emp.projets.exists():
-        os.replace(emp.projets, anciens)
     (neuf / "projets").mkdir(exist_ok=True)
-    os.replace(neuf / "projets", emp.projets)
+    anciens, base_ancienne = emp.racine / "projets.ancien", emp.base.with_suffix(".ancienne")
+    shutil.rmtree(anciens, ignore_errors=True)
+    # Tout ou rien : si un fichier est ouvert ailleurs, chaque remplacement déjà fait est défait.
+    defaire: list[tuple[Path, Path]] = []
+    try:
+        for de, vers in ((emp.projets, anciens), (neuf / "projets", emp.projets), (emp.base, base_ancienne), (neuf / "base" / "charpente.db", emp.base)):
+            if de.exists():
+                os.replace(de, vers)
+                defaire.append((vers, de))
+        for ext in ("-wal", "-shm"):
+            Path(str(emp.base) + ext).unlink(missing_ok=True)
+    except OSError as e:
+        for de, vers in reversed(defaire):
+            os.replace(de, vers)
+        shutil.rmtree(neuf, ignore_errors=True)
+        raise DonneesInvalides("Restauration impossible : un fichier du dossier de données est ouvert dans un autre programme. Fermez-le puis recommencez. "
+                               "Rien n'a été modifié.") from e
     shutil.rmtree(anciens, ignore_errors=True)
     shutil.rmtree(neuf, ignore_errors=True)
+    base_ancienne.unlink(missing_ok=True)
     return securite
 
 

@@ -6,6 +6,7 @@ Ajouter ou mettre à jour un moteur ne touche qu'au dossier local `moteurs/` et 
 from __future__ import annotations
 
 import json
+import os
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -33,7 +34,8 @@ class Registre:
     def _numero_suivant(self, s) -> int:
         """Un numéro n'est jamais réutilisé, même si son moteur a été supprimé : les anciens résultats y renvoient."""
         vus = [*s.scalars(select(EtatMoteur.identifiant)), *s.scalars(select(Execution.moteur_id).distinct()),
-               *(d.name for d in (self.dossier.iterdir() if self.dossier.is_dir() else []))]
+               *(d.name for d in (self.dossier.iterdir() if self.dossier.is_dir() else [])),
+               *(a.split(" ", 1)[0] for a in s.scalars(select(Journal.action).where(Journal.categorie == "Moteurs", Journal.action.like("% — emplacement supprimé"))))]
         return max((int(i[1:]) for i in vus if identifiant_valide(i)), default=0) + 1
 
     def creer(self, nom: str, categorie: str = "", description: str = "", identifiant: str | None = None) -> str:
@@ -269,12 +271,15 @@ class Registre:
     # -- sauvegarde confidentielle séparée
 
     def exporter_confidentiel(self, cible: Path) -> Path:
-        with zipfile.ZipFile(cible, "w", zipfile.ZIP_DEFLATED) as z:
+        cible = Path(cible)
+        partiel = cible.with_name(cible.name + ".partiel")
+        with zipfile.ZipFile(partiel, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("etats.json", json.dumps(
                 {e.identifiant: {"version": e.version, "empreinte": e.empreinte, "statut": e.statut}
                  for e in self.etats()}, ensure_ascii=False, indent=1))
             for f in sorted(x for x in self.dossier.rglob("*") if x.is_file() and x.suffix not in (".html", ".tmp")):
                 z.write(f, "moteurs/" + f.relative_to(self.dossier).as_posix())
+        os.replace(partiel, cible)
         self._journal("Sauvegarde confidentielle des moteurs créée")
         return cible
 
@@ -286,21 +291,23 @@ class Registre:
                 etats = json.loads(z.read("etats.json"))
             except (KeyError, ValueError) as e:
                 raise DonneesInvalides("Ce fichier n'est pas une sauvegarde de moteurs.") from e
-            for ident, e in etats.items():
+            connus, lus = {x.identifiant: x for x in self.etats()}, []
+            for ident, e in etats.items():  # tout est contrôlé avant d'écrire quoi que ce soit
                 if not identifiant_valide(ident) or not e.get("version"):
                     continue
                 base = f"moteurs/{ident}/{e['version']}/"
                 p = pq.Paquet.model_validate_json(z.read(base + "moteur.json"))
                 cas = ([pq.CasReference.model_validate(c) for c in json.loads(z.read(base + "cas.json"))]
                        if base + "cas.json" in z.namelist() else [])
-                if p.empreinte() != e["empreinte"]:
+                if p.empreinte() != e["empreinte"] or p.metadonnees.identifiant != ident:
                     raise IntegriteCompromise(f"Moteur {ident} : contenu de la sauvegarde altéré.")
-                connus = {x.identifiant: x for x in self.etats()}
-                if ident not in connus:
-                    self.creer(p.metadonnees.nom or ident, p.metadonnees.categorie, p.metadonnees.description, ident)
-                elif connus[ident].version and connus[ident].nom != p.metadonnees.nom:
+                if ident in connus and connus[ident].version and connus[ident].nom != p.metadonnees.nom:
                     raise DonneesInvalides(f"{ident} désigne déjà un autre moteur sur ce poste (« {connus[ident].nom} »). "
                                            "Aucun moteur n'a été remplacé.")
+                lus.append((ident, base, p, cas))
+            for ident, base, p, cas in lus:
+                if ident not in connus:
+                    self.creer(p.metadonnees.nom or ident, p.metadonnees.categorie, p.metadonnees.description, ident)
                 if self.etat(ident).empreinte == p.empreinte():
                     continue
                 p = p.model_copy(update={"metadonnees": p.metadonnees.model_copy(

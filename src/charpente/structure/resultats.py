@@ -261,6 +261,28 @@ def _sommet(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     return float(y[i]), float(x[i])
 
 
+INEXPLOITABLE = "Résultat inexploitable"
+GRAND_DEPLACEMENT = 0.05  # part de la dimension de la structure au-delà de laquelle l'hypothèse des petits déplacements ne tient plus
+
+
+def _deplacements_excessifs(r: ResultatAnalyse) -> list[str]:
+    taille = float(np.ptp(r.noeuds, axis=0).max())
+    pire, tous = (0.0, "", ""), np.arange(len(r.longueur))
+    for s in r.sources():
+        d = np.linalg.norm(r.deplacement_noeuds(s)[:, :3], axis=1)
+        pire = max(pire, (float(d.max()), s, r.points[int(d.argmax())]))
+        p = r._polynomes(s, tous)  # fléchissement propre de chaque tronçon entre ses deux nœuds
+        for mom, ei in ((5, r.proprietes[:, 2]), (4, r.proprietes[:, 1])):
+            c = p[mom] / np.array([2, 6, 12, 20]) / ei[:, None]
+            v = np.abs(sum(c[:, k] * r.longueur ** (k + 2) * (0.5 ** (k + 2) - 0.5) for k in range(4)))
+            pire = max(pire, (float(v.max()), s, r.barres[int(v.argmax())]))
+    if pire[0] <= GRAND_DEPLACEMENT * taille:
+        return []
+    u, t = (f"{v:.3g}".replace(".", ",") for v in (pire[0], taille))
+    return [f"{INEXPLOITABLE} : {pire[2]} se déplace de {u} m sous {pire[1]}, pour une structure de {t} m. "
+            "Elle est presque instable, beaucoup trop souple, ou une unité est fausse."]
+
+
 def _evaluer(p: np.ndarray, x: np.ndarray) -> np.ndarray:
     return ((p[..., 3:4] * x + p[..., 2:3]) * x + p[..., 1:2]) * x + p[..., 0:1]
 
@@ -274,9 +296,11 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
     hyp = [*HYPOTHESES, "Structure plane : aucun mouvement hors du plan XZ" if m.type_analyse == "plan" else "Structure dans l'espace"]
     if any(c.poids_propre for c in m.cas):
         hyp.append(f"Poids propre : masse linéique du catalogue × g = {m.gravite:g} m/s²".replace(".", ","))
-    return ResultatAnalyse(
+    r = ResultatAnalyse(
         cas=a.cas, combinaisons={c.id: {"type": c.type, "facteurs": c.facteurs, "nom": c.nom, "origine": c.origine} for c in m.combinaisons},
         points=a.points, barres=a.barre_du_troncon, noeuds=a.noeuds, connexion=a.connexion, debut=a.debut, longueur=a.longueur,
         rotation=a.rotation, proprietes=a.proprietes, q=a.q, deplacements=s.deplacements, reactions=s.reactions, extremites=s.extremites,
         qualite={"rcond": s.rcond, "residu": s.residu, "equilibre": s.equilibre, "noeuds": len(a.noeuds), "troncons": len(a.longueur)},
         avertissements=s.avertissements, hypotheses=hyp, non_traite=list(NON_TRAITE))
+    r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
+    return r

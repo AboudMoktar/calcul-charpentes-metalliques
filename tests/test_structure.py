@@ -3,7 +3,9 @@
 Les sections sont fictives : seules les relations de résistance des matériaux sont vérifiées.
 """
 
+import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -230,6 +232,25 @@ def test_deformee_continue_aux_noeuds():
 # ---------------------------------------------------------------- solveur indépendant
 
 
+def ossature_mixte(graine: int) -> ModeleStructure:
+    """Graines paires : ossature 3D. Impaires : même tracé, charges partielles et trapézoïdales, neige projetée, moments de barre."""
+    rng = np.random.default_rng(graine)
+    m = _ossature(rng)
+    if graine % 2:
+        for b in m.barres:
+            lg, tir = m.longueur(b), rng.random()
+            if tir < .35:
+                x0, x1 = sorted(float(v) for v in rng.uniform(.05, lg - .05, 2))
+                if x1 - x0 > .1:
+                    m.charges_barres.append(ChargeBarre(cas="G", barre=b.id, q1=float(rng.uniform(-9, 9)), q2=float(rng.uniform(-9, 9)), a=x0, b=x1,
+                                                        repere=["global", "local"][rng.integers(2)], direction="xyz"[rng.integers(3)]))
+            elif tir < .55 and b.i[-1] == b.j[-1]:
+                m.charges_barres.append(ChargeBarre(cas="G", barre=b.id, q1=-4.0, repere="projete"))
+            elif tir < .75:
+                m.charges_barres.append(ChargeBarre(cas="G", barre=b.id, genre="moment", q1=float(rng.uniform(-9, 9)), a=lg / 3, repere="local", direction="xyz"[rng.integers(3)]))
+    return m
+
+
 def _pynite(m: ModeleStructure):
     from Pynite import FEModel3D
 
@@ -256,11 +277,16 @@ def _pynite(m: ModeleStructure):
         r = [x in b.relache_i for x in ("N", "Vy", "Vz", "Mt", "My", "Mz")] + [x in b.relache_j for x in ("N", "Vy", "Vz", "Mt", "My", "Mz")]
         f.def_releases(b.id, *r)
     for c in m.charges_barres:
-        d = c.direction.upper() if c.repere == "global" else c.direction
+        b, k = m.barre(c.barre), 1.0
+        d = c.direction.upper() if c.repere != "local" else c.direction
+        if c.repere == "projete":  # longueur horizontale rapportée à la longueur réelle, calculée ici à part
+            p, q = m.point(b.i), m.point(b.j)
+            k = math.hypot(q.x - p.x, q.y - p.y) / m.longueur(b)
         if c.genre == "repartie":
-            f.add_member_dist_load(c.barre, "F" + d, c.q1, c.q1 if c.q2 is None else c.q2)
+            q2 = c.q1 if c.q2 is None else c.q2
+            f.add_member_dist_load(c.barre, "F" + d, k * c.q1, k * q2, c.a, m.longueur(b) if c.b is None else c.b)
         else:
-            f.add_member_pt_load(c.barre, "F" + d, c.q1, c.a)
+            f.add_member_pt_load(c.barre, ("F" if c.genre == "ponctuelle" else "M") + d, c.q1, c.a)
     for c in m.charges_points:
         for d, v in zip(("FX", "FY", "FZ", "MX", "MY", "MZ"), c.vecteur, strict=True):
             f.add_node_load(c.point, d, v)
@@ -268,26 +294,53 @@ def _pynite(m: ModeleStructure):
     return f
 
 
-@pytest.mark.parametrize("graine", range(6))
-def test_ossatures_3d_contre_pynite(graine):
-    pytest.importorskip("Pynite")
-    m = _ossature(np.random.default_rng(graine))
-    r, f = calc(m), _pynite(m)
-    u = r.deplacement_noeuds("G")
-    ref = np.array([[getattr(f.nodes[p.id], d)["Combo 1"] for d in ("DX", "DY", "DZ", "RX", "RY", "RZ")] for p in m.points])
+GRAINES = range(20)
+REFERENCE = Path(__file__).parent / "reference_pynite.json"
+
+
+def resultats_pynite(graine: int) -> dict:
+    m = ossature_mixte(graine)
+    f = _pynite(m)
+    lire = lambda o, noms: [float(getattr(o, n)["Combo 1"]) for n in noms]  # noqa: E731
+    efforts = {}
+    for b in m.barres:
+        x = f.members[b.id]
+        efforts[b.id] = {"N": [float(x.min_axial()), float(x.max_axial())], **{k: [float(x.min_moment(k)), float(x.max_moment(k))] for k in ("My", "Mz")}}
+    return {"modele": m.empreinte(), "deplacements": {p.id: lire(f.nodes[p.id], ("DX", "DY", "DZ", "RX", "RY", "RZ")) for p in m.points},
+            "reactions": {a.point: lire(f.nodes[a.point], ("RxnFX", "RxnFY", "RxnFZ", "RxnMX", "RxnMY", "RxnMZ")) for a in m.appuis}, "efforts": efforts}
+
+
+def _comparer_a(m, x):
+    r = calc(m)
+    u, R = r.deplacement_noeuds("G"), r.reactions_noeuds("G")
+    ref = np.array([x["deplacements"][p.id] for p in m.points])
     nous = np.array([u[r.points.index(p.id)] for p in m.points])
     assert np.abs(nous - ref).max() < 1e-7 * np.abs(ref).max()
-    R = r.reactions_noeuds("G")
     for a in m.appuis:
-        n = f.nodes[a.point]
-        att = [getattr(n, d)["Combo 1"] for d in ("RxnFX", "RxnFY", "RxnFZ", "RxnMX", "RxnMY", "RxnMZ")]
-        assert R[r.points.index(a.point)] == pytest.approx(att, abs=1e-6)
+        assert R[r.points.index(a.point)] == pytest.approx(x["reactions"][a.point], abs=1e-6)
     for b in m.barres:
-        e, x = extremes(r, b.id), f.members[b.id]
-        for effort, (mini, maxi) in {"My": (x.min_moment("My"), x.max_moment("My")), "Mz": (x.min_moment("Mz"), x.max_moment("Mz")),
-                                     "N": (x.min_axial(), x.max_axial())}.items():
-            att = max(abs(float(mini)), abs(float(maxi)))  # conventions de signe différentes : on compare les amplitudes
-            assert max(map(abs, e[effort])) == pytest.approx(att, rel=2e-3, abs=2e-2), (b.id, effort)
+        e = extremes(r, b.id)
+        for effort, v in x["efforts"][b.id].items():  # conventions de signe différentes : on compare les amplitudes ; PyNite échantillonne ses extrêmes
+            assert max(map(abs, e[effort])) == pytest.approx(max(map(abs, v)), rel=5e-3, abs=2e-2), (b.id, effort)
+
+
+@pytest.mark.parametrize("graine", GRAINES)
+def test_ossatures_3d_contre_reference_pynite(graine):
+    """Résultats de PyNite conservés dans le dépôt : la comparaison se fait partout, avec les bibliothèques exactes de l'installateur."""
+    x, m = json.loads(REFERENCE.read_text("utf-8"))["cas"][graine], ossature_mixte(graine)
+    assert x["modele"] == m.empreinte(), "Le modèle tiré au hasard n'est plus celui de la référence : relancez outils/generer_reference_pynite.py"
+    _comparer_a(m, x)
+
+
+@pytest.mark.parametrize("graine", GRAINES)
+def test_reference_pynite_reproductible(graine):
+    """PyNite recalculé sur place redonne la référence conservée, et la même comparaison."""
+    pytest.importorskip("Pynite")
+    x, neuf = json.loads(REFERENCE.read_text("utf-8"))["cas"][graine], resultats_pynite(graine)
+    for quoi in ("deplacements", "reactions"):
+        a, b = (np.array(list(d[quoi].values())) for d in (x, neuf))
+        assert np.abs(a - b).max() < 1e-9 * np.abs(a).max()
+    _comparer_a(ossature_mixte(graine), neuf)
 
 
 # ---------------------------------------------------------------- refus

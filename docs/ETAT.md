@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.2.0 (24/12/2026)
+# État des fonctionnalités — version 0.2.1 (25/12/2026)
 
 ## Opérationnel
 

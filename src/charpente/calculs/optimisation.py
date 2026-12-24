@@ -55,6 +55,10 @@ class Optimisation:
             alertes += [a for a in plan.alertes if a not in alertes]
             faits, res = {}, []
             for etape in plan.etapes:
+                if prof.id != e.profil_id and any(s.source.startswith("analyse.") for s in c.registre.moteur(etape.moteur_id).entrees):
+                    a = (f"Les efforts viennent de l'analyse faite avec {e.profil.designation} : changer de profilé peut les modifier (raideur, poids propre). "
+                         "Reportez le profilé retenu dans le modèle et relancez l'analyse.")
+                    alertes += [a] if a not in alertes else []
                 r = c._une_etape(p, e, c.preparer(p, e, etape.moteur_id, mode, faits, prof), etape, faits)
                 if r.niveau not in (NiveauResultat.CALCUL_IMPOSSIBLE, NiveauResultat.NON_CONCLUANT):
                     faits[etape.moteur_id] = r

@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import licences
+
 ICI = Path(__file__).parent
 RACINE = ICI.parent
 VERSION = re.search(r'__version__ = "([\d.]+)"', (RACINE / "src/charpente/__init__.py").read_text("utf-8")).group(1)
@@ -29,6 +31,7 @@ def fichier_version() -> None:
 
 def executable() -> None:
     fichier_version()
+    licences.rassembler()
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(ICI / "sortie"),
                     "--workpath", str(ICI / "construction"), str(ICI / "CalculCharpentes.spec")], check=True, cwd=RACINE)
 
