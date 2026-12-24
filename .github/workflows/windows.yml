@@ -30,12 +30,11 @@ jobs:
       - name: Dépendances
         run: pip install -r packaging/requirements-windows.txt
       - name: LibreOffice (référence de calcul indépendante pour les tests)
-        run: |
-          choco install libreoffice-fresh -y --no-progress
-          "C:\Program Files\LibreOffice\program" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+        run: choco install libreoffice-fresh -y --no-progress
       - name: Tests
         env:
           QT_QPA_PLATFORM: offscreen
+          SOFFICE: C:\Program Files\LibreOffice\program\soffice.com  # pas dans le PATH : LibreOffice y apporterait son propre python
         run: python -m pytest -q -rs
       - name: Solveur comparé à PyNite
         run: |
