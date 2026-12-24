@@ -6,7 +6,8 @@ a = Analysis(
     [str(racine / "packaging" / "lanceur.py")],
     pathex=[str(racine / "src")],
     datas=[(str(racine / "src" / "charpente" / "ressources"), "charpente/ressources")],
-    hiddenimports=["charpente.essai", "sqlalchemy.dialects.sqlite"],
+    # scipy._cyutility : importé par le code compilé de SciPy 1.16, PyInstaller ne l'ajoute de lui-même qu'à partir de la 1.17
+    hiddenimports=["charpente.essai", "sqlalchemy.dialects.sqlite", "scipy._cyutility"],
     excludes=["PySide6.QtNetwork", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore", "PySide6.QtOpenGL",
               "PySide6.QtDBus", "tkinter", "matplotlib", "pytest", "IPython", "pandas", "Pynite", "scipy.stats", "scipy.signal", "scipy.integrate", "scipy.optimize", "scipy.ndimage",
               "scipy.interpolate", "scipy.io", "scipy.fft", "scipy.spatial", "ifcopenshell", "shapely",
