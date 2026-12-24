@@ -1,14 +1,17 @@
 """Paquet moteur : ce que l'intégration locale écrit sur le poste de l'utilisateur.
 
-moteurs/M05/1/moteur.json   définition (formules reprises telles quelles, liaisons, unités) — CONFIDENTIEL
-moteurs/M05/1/cas.json      cas de référence et valeurs Excel — CONFIDENTIEL
+moteurs/M0005/1/moteur.json   définition (formules reprises telles quelles, liaisons, unités) — CONFIDENTIEL
+moteurs/M0005/1/cas.json      cas de référence et valeurs Excel — CONFIDENTIEL
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
+import shutil
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -17,7 +20,7 @@ from pydantic import Field
 
 from ..domaine.erreurs import DonneesInvalides, FormuleNonPriseEnCharge, IntegriteCompromise
 from . import formules as fx
-from .classeur import Contenu, adresse, cle_depuis_adresse, fermeture
+from .classeur import Contenu, adresse, cle_depuis_adresse, empreinte_fichier, fermeture
 from .contrat import Metadonnees, Moteur, SpecEntree, SpecSortie, _Modele, verifier_specifications
 
 FORMAT = 1
@@ -44,7 +47,7 @@ class CasReference(_Modele):
 
 class Paquet(_Modele):
     format: int = FORMAT
-    genre: Literal["classeur", "python"] = "classeur"
+    genre: Literal["classeur", "python", "cpp", "externe"] = "classeur"
     metadonnees: Metadonnees
     entrees: list[LiaisonEntree]
     sorties: list[LiaisonSortie]
@@ -55,11 +58,15 @@ class Paquet(_Modele):
     langue: Literal["fr", "en"] = "fr"
     source_empreinte: str = ""
     code_python: str = ""
+    module_fichier: str = Field("", pattern=r"^$|^module\.(dll|so|dylib|exe|bin)$")
+    module_empreinte: str = ""
     cree_le: datetime = Field(default_factory=lambda: datetime.now().astimezone())
     integre_par: str = ""
 
     def empreinte(self) -> str:
         d = self.model_dump(mode="json", exclude={"cree_le", "integre_par"})
+        if not self.module_fichier:  # les empreintes calculées par la version 0.1.0 restent valables
+            d.pop("module_fichier"), d.pop("module_empreinte")
         return hashlib.sha256(json.dumps(d, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -185,7 +192,82 @@ class MoteurPython(Moteur):
         return {k: float(v) if isinstance(v, int) and not isinstance(v, bool) else v for k, v in r.items()}
 
 
-def instancier(p: Paquet) -> Moteur:
+class _MoteurModule(Moteur):
+    """Base des moteurs livrés sous forme de fichier compilé, conservé à côté de la définition."""
+
+    def __init__(self, paquet: Paquet, dossier: Path | None):
+        self.paquet, self.metadonnees = paquet, paquet.metadonnees
+        self.entrees = [e.spec for e in paquet.entrees]
+        self.sorties = [s.spec for s in paquet.sorties]
+        self._emp = paquet.empreinte()
+        self.fichier = (dossier or Path()) / paquet.module_fichier
+        if dossier is None or not self.fichier.is_file():
+            raise IntegriteCompromise(f"Moteur {self.identifiant} : fichier du module absent.")
+        if empreinte_fichier(self.fichier) != paquet.module_empreinte:
+            raise IntegriteCompromise(f"Moteur {self.identifiant} : le module a été modifié depuis son intégration.")
+
+    def empreinte(self) -> str:
+        return self._emp
+
+
+class MoteurCpp(_MoteurModule):
+    """Bibliothèque C ou C++ locale. Interface binaire décrite dans docs/moteur_local.h."""
+
+    def __init__(self, paquet: Paquet, dossier: Path | None):
+        super().__init__(paquet, dossier)
+        import ctypes
+
+        if any(s.type == "texte" for s in self.entrees) or any(s.nature == "verification" for s in self.sorties):
+            raise DonneesInvalides("Une bibliothèque C++ n'échange que des nombres et des oui/non : pas de texte ni de vérification textuelle.")
+        try:
+            self._fn = ctypes.CDLL(str(self.fichier.resolve())).calculer
+        except (OSError, AttributeError) as e:
+            raise DonneesInvalides("Bibliothèque illisible sur ce poste, ou fonction « calculer » absente (64 bits, extern \"C\").") from e
+        d = ctypes.POINTER(ctypes.c_double)
+        self._fn.argtypes, self._fn.restype = [d, ctypes.c_int, d, ctypes.c_int, ctypes.c_char_p, ctypes.c_int], ctypes.c_int
+
+    def _executer(self, valeurs):
+        import ctypes
+
+        absentes = [s.libelle for s in self.entrees if s.code not in valeurs]
+        if absentes:
+            raise DonneesInvalides("Une bibliothèque C++ a besoin de toutes ses entrées : " + ", ".join(absentes) + ".")
+        e = (ctypes.c_double * len(self.entrees))(*(float(valeurs[s.code]) for s in self.entrees))
+        s = (ctypes.c_double * len(self.sorties))(*([math.nan] * len(self.sorties)))
+        message = ctypes.create_string_buffer(512)
+        code = self._fn(e, len(e), s, len(s), message, len(message))
+        if code != 0:
+            texte = message.value.decode("utf-8", "replace").strip()
+            raise DonneesInvalides(f"Le module a signalé une erreur (code {code})" + (f" : {texte}" if texte else "."))
+        return {x.code: float(v) for x, v in zip(self.sorties, s, strict=True)}
+
+
+class MoteurExterne(_MoteurModule):
+    """Programme local : reçoit {"entrees": {...}} en JSON sur son entrée standard, répond {"sorties": {...}}."""
+
+    DELAI = 120
+
+    def _executer(self, valeurs):
+        options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+        try:
+            r = subprocess.run([str(self.fichier.resolve())], input=json.dumps({"entrees": valeurs}), capture_output=True, text=True,
+                               encoding="utf-8", timeout=self.DELAI, check=False, **options)
+        except subprocess.TimeoutExpired:
+            raise DonneesInvalides(f"Le programme n'a pas répondu en {self.DELAI} secondes.") from None
+        except OSError as e:
+            raise DonneesInvalides("Le programme ne peut pas être lancé sur ce poste.") from e
+        try:
+            sorties = json.loads(r.stdout)["sorties"]
+        except (ValueError, KeyError, TypeError):
+            sorties = None
+        if r.returncode != 0 or not isinstance(sorties, dict):
+            raise DonneesInvalides(f"Le programme s'est terminé sans résultat exploitable (code {r.returncode}).")
+        return {k: float(v) if isinstance(v, int) and not isinstance(v, bool) else v for k, v in sorties.items()}
+
+
+def instancier(p: Paquet, dossier: Path | None = None) -> Moteur:
+    if p.genre in ("cpp", "externe"):
+        return (MoteurCpp if p.genre == "cpp" else MoteurExterne)(p, dossier)
     return MoteurPython(p) if p.genre == "python" else MoteurClasseur(p)
 
 
@@ -207,10 +289,16 @@ def dossier(racine: Path, ident: str, version: str) -> Path:
     return racine / ident / version
 
 
-def enregistrer(racine: Path, p: Paquet, cas: list[CasReference] | None = None) -> Path:
+def enregistrer(racine: Path, p: Paquet, cas: list[CasReference] | None = None, module: Path | None = None) -> Path:
     d = dossier(racine, p.metadonnees.identifiant, p.metadonnees.version)
     if (d / "moteur.json").exists():
         raise DonneesInvalides(f"La version {p.metadonnees.version} existe déjà : une version intégrée n'est jamais écrasée.")
+    if module is not None:
+        d.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(module, d / p.module_fichier)
+        if os.name != "nt":
+            os.chmod(d / p.module_fichier, 0o700)
+        instancier(p, d)
     if cas is not None:
         enregistrer_cas(racine, p.metadonnees.identifiant, p.metadonnees.version, cas)
     ecrire_atomique(d / "moteur.json", p.model_dump_json(indent=1))

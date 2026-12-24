@@ -16,7 +16,7 @@ from .. import __version__
 from ..domaine.erreurs import DonneesInvalides, IntegriteCompromise
 from ..domaine.unites import compatibles, unite_valide
 from ..paths import Emplacements
-from .base import (Element, Execution, Hypothese, Journal, Materiau, Norme, Parametre, Plan, Profil, Projet, ProjetNorme,
+from .base import (AnalyseEnregistree, Element, Execution, Hypothese, Journal, Materiau, ModeleEnregistre, Norme, Parametre, Plan, Profil, Projet, ProjetNorme,
                    Rapport, ValidationResultat, VersionProjet, maintenant, nouvel_id)
 
 CHAMPS = ("reference", "designation", "client", "localisation", "responsable", "description", "statique")
@@ -151,6 +151,7 @@ class ServiceProjets:
             ids = select(Execution.id).where(Execution.projet_id == pid)
             s.execute(delete(ValidationResultat).where(ValidationResultat.execution_id.in_(ids)))
             s.execute(delete(Execution).where(Execution.projet_id == pid))
+            s.execute(delete(AnalyseEnregistree).where(AnalyseEnregistree.projet_id == pid))
             self._trace(s, f"Projet {ref} supprimé définitivement")
         shutil.rmtree(self.dossier(pid), ignore_errors=True)
 
@@ -316,6 +317,7 @@ class ServiceProjets:
         col = lambda o, sauf=(): {c.key: _iso(getattr(o, c.key)) for c in o.__table__.columns if c.key not in sauf}  # noqa: E731
         return {
             "projet": col(p),
+            "structure": self._structure(s, p.id),
             "normes": [col(n.norme) for n in p.normes],
             "hypotheses": [col(h, ("id", "projet_id")) for h in p.hypotheses],
             "plans": [col(x) for x in p.plans],
@@ -323,6 +325,19 @@ class ServiceProjets:
                           "profil": col(e.profil, ("id",)) if e.profil else None,
                           "materiau": col(e.materiau, ("id",)) if e.materiau else None} for e in p.elements],
         }
+
+    @staticmethod
+    def _structure(s, pid: str) -> dict | None:
+        x = s.scalar(select(ModeleEnregistre).where(ModeleEnregistre.projet_id == pid).order_by(ModeleEnregistre.revision.desc()).limit(1))
+        return {"contenu": x.contenu, "empreinte": x.empreinte} if x else None
+
+    def _poser_structure(self, s, pid: str, d: dict | None) -> None:
+        """Repose un modèle comme nouvelle révision ; les révisions existantes restent."""
+        actuel = self._structure(s, pid)
+        if d is None or (actuel and actuel["empreinte"] == d["empreinte"]):
+            return
+        n = s.scalar(select(func.max(ModeleEnregistre.revision)).where(ModeleEnregistre.projet_id == pid)) or 0
+        s.add(ModeleEnregistre(projet_id=pid, revision=n + 1, contenu=d["contenu"], empreinte=d["empreinte"], auteur=self._auteur()))
 
     def creer_version(self, pid: str, libelle: str) -> int:
         with self._s.begin() as s:
@@ -347,6 +362,7 @@ class ServiceProjets:
             for k in CHAMPS:
                 setattr(p, k, d["projet"][k])
             self._remplir(s, p, d, plans=False)
+            self._poser_structure(s, pid, d.get("structure"))
             self._trace(s, f"Retour à la version {numero}", pid)
 
     def _remplir(self, s, p: Projet, d: dict, plans: bool, garder_ids: bool = True) -> None:
@@ -411,6 +427,7 @@ class ServiceProjets:
             s.add(p)
             s.flush()
             self._remplir(s, p, d, plans=True, garder_ids=False)
+            self._poser_structure(s, p.id, d.get("structure"))
             self._trace(s, f"Projet créé par duplication de {src.reference}", p.id)
             nid = p.id
         if (self.dossier(pid) / "plans").exists():
@@ -431,6 +448,8 @@ class ServiceProjets:
                  "executions": [col(x) for x in s.scalars(select(Execution).where(Execution.projet_id == pid))],
                  "validations": [col(x) for x in s.scalars(
                      select(ValidationResultat).where(ValidationResultat.execution_id.in_(ids)))],
+                 "modeles": [col(x) for x in s.scalars(select(ModeleEnregistre).where(ModeleEnregistre.projet_id == pid))],
+                 "analyses": [col(x) for x in s.scalars(select(AnalyseEnregistree).where(AnalyseEnregistree.projet_id == pid))],
                  "rapports": [col(x) for x in s.scalars(select(Rapport).where(Rapport.projet_id == pid))]}
         cible = Path(cible)
         with zipfile.ZipFile(cible, "w", zipfile.ZIP_DEFLATED) as z:
@@ -472,6 +491,11 @@ class ServiceProjets:
             for x in d["validations"]:
                 x.pop("id")
                 s.add(ValidationResultat(**dates(x, "date")))
+            for x in d.get("modeles", []):
+                x.pop("id")
+                s.add(ModeleEnregistre(**dates(x, "date")))
+            for x in d.get("analyses", []):
+                s.add(AnalyseEnregistree(**dates(x, "date")))
             for x in d["rapports"]:
                 s.add(Rapport(**dates(x, "date")))
             self._trace(s, "Projet importé", pid)

@@ -1,4 +1,4 @@
-"""Contrat commun aux 17 moteurs : entrées, sorties, contrôles et niveau de résultat.
+"""Contrat commun à tous les moteurs, sans limite de nombre : entrées, sorties, contrôles et niveau de résultat.
 
 Le reste du logiciel ne connaît que ce contrat. Il ignore comment un moteur calcule.
 """
@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Any, Literal
@@ -18,7 +19,14 @@ from ..domaine.erreurs import DonneesInvalides, ErreurCharpente, ErreurUnite, Mo
 from ..domaine.statuts import ModeCalcul, NiveauResultat, StatutMoteur
 from ..domaine.unites import SANS_UNITE, compatibles, convertir, unite_valide
 
-IDENTIFIANTS = [f"M{i:02d}" for i in range(1, 18)]
+# M0001, M0002… sans maximum. Les identifiants à deux chiffres de la version 0.1.0 restent lus.
+FORME_IDENTIFIANT = re.compile(r"M\d{2,}")
+
+
+def identifiant_valide(v: str) -> bool:
+    return bool(FORME_IDENTIFIANT.fullmatch(v))
+
+
 Valeur = float | bool | str | None
 
 
@@ -48,7 +56,8 @@ class SpecEntree(_Modele):
     maximum: float | None = None
     choix: list[str] = Field(default_factory=list)
     source: str = Field("", description="Liaison automatique : profil.Iy, materiau.fy, element.longueur, "
-                                        "hypothese.CODE, charge.CODE, moteur.M03.sortie.X. Vide : saisie.")
+                                        "hypothese.CODE, charge.CODE, analyse.N_max, "
+                                        "moteur.M0003.sortie.X. Vide : saisie.")
     description: str = ""
 
     @field_validator("unite")
@@ -114,8 +123,8 @@ class Metadonnees(_Modele):
     @field_validator("identifiant")
     @classmethod
     def _ident(cls, v):
-        if v not in IDENTIFIANTS:
-            raise ValueError("identifiant attendu : M01 à M17")
+        if not identifiant_valide(v):
+            raise ValueError("identifiant attendu sous la forme M0001")
         return v
 
 
@@ -358,8 +367,8 @@ def formater(v: float, seuil: float | None = None, chiffres: int = 5) -> str:
 class MoteurEnAttente(Moteur):
     """Emplacement réservé : aucune formule, aucun résultat."""
 
-    def __init__(self, identifiant: str):
-        self.metadonnees = Metadonnees(identifiant=identifiant)
+    def __init__(self, identifiant: str, nom: str = "", categorie: str = "", description: str = ""):
+        self.metadonnees = Metadonnees(identifiant=identifiant, nom=nom, categorie=categorie, description=description)
         self.entrees, self.sorties = [], []
         self.statut = StatutMoteur.EN_ATTENTE
 
@@ -389,5 +398,5 @@ def verifier_specifications(entrees: list[SpecEntree], sorties: list[SpecSortie]
         raise DonneesInvalides(pb)
 
 
-__all__ = ["compatibles", "IDENTIFIANTS", "Grandeur", "SpecEntree", "SpecSortie", "Metadonnees", "DemandeCalcul",
+__all__ = ["compatibles", "identifiant_valide", "Grandeur", "SpecEntree", "SpecSortie", "Metadonnees", "DemandeCalcul",
            "Controle", "ResultatCalcul", "Moteur", "MoteurEnAttente", "verifier_specifications", "formater"]

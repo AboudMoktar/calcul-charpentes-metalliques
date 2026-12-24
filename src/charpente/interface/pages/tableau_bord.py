@@ -10,7 +10,7 @@ class PageTableauBord(Page):
         self.corps_l.addWidget(self.alertes)
         self.chiffres = {}
         h = ligne(etirer_fin=False)
-        for cle, nom in (("projets", "Projets actifs"), ("valides", "Moteurs validés sur 17"),
+        for cle, nom in (("projets", "Projets actifs"), ("valides", "Moteurs validés"),
                          ("attente", "Moteurs en attente d'intégration"), ("sauvegarde", "Dernière sauvegarde")):
             c = libelle("—", "chiffre", False)
             f, _ = bloc("", c, libelle(nom, "note"))
@@ -42,7 +42,7 @@ class PageTableauBord(Page):
         if not n.utilisateur():
             a.append("Votre nom n'est pas renseigné : il est nécessaire pour valider des données (écran Paramètres).")
         if StatutMoteur.VALIDE not in statuts:
-            a.append("Aucun moteur validé : le logiciel ne peut encore produire aucun calcul de production.")
+            a.append("Aucun moteur métier validé : le logiciel ne peut encore produire aucun calcul de production.")
         self.alertes.setText("\n".join(a))
         self.alertes.setVisible(bool(a))
         self.recents.remplir((p.id, [p.reference, p.designation, p.client, p.modifie_le]) for p in projets[:12])

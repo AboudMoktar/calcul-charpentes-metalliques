@@ -17,6 +17,7 @@ from .moteurs.registre import Registre
 from .paths import Emplacements, emplacements_par_defaut
 from .plans.service import ServicePlans
 from .rapports.service import ServiceRapports
+from .structure.service import ServiceStructure
 
 
 class Noyau:
@@ -35,10 +36,11 @@ class Noyau:
         self.projets = ServiceProjets(self.sessions, self.emp, self.utilisateur)
         self.catalogues = Catalogues(self.sessions, self.utilisateur)
         self.registre = Registre(self.sessions, self.emp.moteurs, self.utilisateur)
-        self.calculs = ServiceCalculs(self.sessions, self.registre, self.projets, self.utilisateur)
+        self.structure = ServiceStructure(self.sessions, self.projets, self.utilisateur)
+        self.calculs = ServiceCalculs(self.sessions, self.registre, self.projets, self.structure, self.utilisateur)
         self.optimisation = Optimisation(self.calculs, self.catalogues)
         self.plans = ServicePlans(self.sessions, self.projets, self.catalogues, self.parametre, self.utilisateur)
-        self.rapports = ServiceRapports(self.sessions, self.projets, self.calculs, self.registre, self.parametre)
+        self.rapports = ServiceRapports(self.sessions, self.projets, self.calculs, self.registre, self.structure, self.parametre)
         self.messages_demarrage = list(self.registre.incidents)
 
     # -- paramètres

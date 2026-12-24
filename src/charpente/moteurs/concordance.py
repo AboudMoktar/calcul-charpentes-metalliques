@@ -8,6 +8,7 @@ strictement identiques. Réussir ce contrôle ne prouve PAS la conformité régl
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from ..domaine.erreurs import DonneesInvalides
 from . import formules as fx
@@ -91,7 +92,7 @@ def comparer_valeurs(excel, logiciel, absolu: float = ABSOLU_PAR_DEFAUT) -> tupl
 def cas_depuis_contenu(p: Paquet, contenu: Contenu, nom: str) -> CasReference:
     """Extrait un cas de référence d'une copie du classeur, après avoir vérifié que ses formules sont identiques."""
     if p.genre != "classeur":
-        raise DonneesInvalides("Pour un moteur Python, les cas de référence se saisissent à la main.")
+        raise DonneesInvalides("Pour un module local, les cas de référence se saisissent à la main.")
     differentes = []
     for a, v in p.cellules.items():
         k = cle_depuis_adresse(a)
@@ -121,8 +122,8 @@ def cas_depuis_contenu(p: Paquet, contenu: Contenu, nom: str) -> CasReference:
                         origine=f"Valeurs calculées par Excel (empreinte {contenu.empreinte[:12]})")
 
 
-def controler(p: Paquet, cas: list[CasReference]) -> RapportConcordance:
-    m = instancier(p)
+def controler(p: Paquet, cas: list[CasReference], dossier: Path | None = None) -> RapportConcordance:
+    m = instancier(p, dossier)
     r = RapportConcordance(nb_cas=len(cas),
                            nb_cas_distincts=len({repr(sorted(c.entrees.items())) for c in cas}))
     for c in cas:

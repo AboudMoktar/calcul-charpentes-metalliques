@@ -55,7 +55,7 @@ class Optimisation:
             alertes += [a for a in plan.alertes if a not in alertes]
             faits, res = {}, []
             for etape in plan.etapes:
-                r = c._une_etape(p, c.preparer(p, e, etape.moteur_id, mode, faits, prof), etape, faits)
+                r = c._une_etape(p, e, c.preparer(p, e, etape.moteur_id, mode, faits, prof), etape, faits)
                 if r.niveau not in (NiveauResultat.CALCUL_IMPOSSIBLE, NiveauResultat.NON_CONCLUANT):
                     faits[etape.moteur_id] = r
                 res.append(r)

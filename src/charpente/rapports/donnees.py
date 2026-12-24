@@ -48,7 +48,10 @@ class DonneesRapport:
     problemes: dict[str, list[str]]
     resultats: list  # derniers résultats (ResultatEnregistre)
     metres: list[tuple[str, int, float, float | None]]  # profilé, quantité, longueur m, masse kg
-    historique: list = field(default_factory=list)
+    modele: object = None  # ModeleStructure, s'il contient des barres
+    analyse: object = None  # ResultatAnalyse
+    analyse_info: object = None  # enregistrement : révision, date, auteur
+    analyse_etat: str = "absente"
 
     @property
     def conclusion(self) -> list[str]:
@@ -76,6 +79,8 @@ class DonneesRapport:
             c.append(f"{len(perimes)} résultat(s) périmé(s) : les données ou le moteur ont changé depuis, à recalculer.")
         if essais:
             c.append(f"{len(essais)} résultat(s) d'ESSAI issus de moteurs non validés : inutilisables pour un dimensionnement.")
+        if self.modele is not None and self.analyse_etat != "à jour":
+            c.append(f"Analyse de structure {self.analyse_etat.upper()} : les efforts ne correspondent pas au modèle actuel.")
         nc = sorted({x for r in self.resultats for x in r.resultat.non_couvert})
         if nc:
             c.append("Vérifications NON TRAITÉES par les moteurs utilisés : " + ", ".join(nc) + ".")
@@ -84,7 +89,7 @@ class DonneesRapport:
         return c
 
 
-def rassembler(projets, calculs, pid: str) -> DonneesRapport:
+def rassembler(projets, calculs, structure, pid: str) -> DonneesRapport:
     p = projets.obtenir(pid)
     plans = {x.id: x.statut for x in p.plans}
     m: dict[str, list] = {}
@@ -104,4 +109,12 @@ def rassembler(projets, calculs, pid: str) -> DonneesRapport:
                            for e in p.elements},
                           sorted(calculs.resultats(pid, derniers=True),
                                  key=lambda r: (r.execution.element_repere, r.execution.moteur_id)),
-                          [(k, *v) for k, v in sorted(m.items())])
+                          [(k, *v) for k, v in sorted(m.items())], **_structure(structure, pid))
+
+
+def _structure(service, pid: str) -> dict:
+    modele = service.charger(pid)
+    if not modele.barres:
+        return {}
+    d = service.derniere(pid)
+    return {"modele": modele, "analyse": d[1] if d else None, "analyse_info": d[0] if d else None, "analyse_etat": service.etat(pid)}

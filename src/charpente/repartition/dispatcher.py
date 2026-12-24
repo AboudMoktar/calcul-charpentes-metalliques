@@ -6,7 +6,6 @@ n'invente aucune correspondance entre un élément et un moteur.
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 from ..domaine.erreurs import CycleDependances
@@ -54,19 +53,6 @@ class PlanCalcul:
         return bool(self.etapes) and all(e.executable for e in self.etapes)
 
 
-class AnalyseGlobale(ABC):
-    """Point d'accueil d'un futur module d'analyse globale (structures hyperstatiques, effets du second ordre…).
-
-    Une implémentation reçoit le modèle du projet et renvoie les sollicitations par élément.
-    Aucune n'est fournie : tant que c'est le cas, le logiciel signale les structures concernées.
-    """
-
-    nom: str
-
-    @abstractmethod
-    def analyser(self, projet_id: str) -> dict[str, dict]: ...
-
-
 def _n(t: str) -> str:
     return " ".join(str(t).split()).casefold()
 
@@ -84,7 +70,7 @@ def correspond(regle: Regle, element: dict[str, object]) -> bool:
 
 
 def dependances_declarees(registre: Registre, moteur_id: str) -> list[str]:
-    """Dépendances déduites des liaisons d'entrée « moteur.Mxx.sortie.CODE »."""
+    """Dépendances déduites des liaisons d'entrée « moteur.M0003.sortie.CODE »."""
     d = []
     for s in registre.moteur(moteur_id).entrees:
         p = s.source.split(".")
@@ -94,16 +80,16 @@ def dependances_declarees(registre: Registre, moteur_id: str) -> list[str]:
 
 
 class Dispatcher:
-    def __init__(self, registre: Registre, analyse_globale: AnalyseGlobale | None = None):
-        self.registre, self.analyse_globale = registre, analyse_globale
+    def __init__(self, registre: Registre):
+        self.registre = registre
 
     def planifier(self, element: dict[str, object], regles: list[Regle], mode: ModeCalcul,
                   moteurs: list[str] | None = None) -> PlanCalcul:
         alertes: list[str] = []
-        if element.get("statique") == "Hyperstatique" and self.analyse_globale is None:
-            alertes.append("Structure hyperstatique : une analyse globale est nécessaire et n'est pas disponible. "
-                           "Les sollicitations doivent venir d'une étude externe ; une descente de charges "
-                           "élément par élément serait trompeuse.")
+        if element.get("statique") == "Hyperstatique" and element.get("analyse") != "à jour":
+            alertes.append(f"Structure hyperstatique : l'analyse globale est {element.get('analyse') or 'absente'}. Lancez-la dans l'écran "
+                           "Structure, ou saisissez des sollicitations issues d'une étude externe ; une descente de charges élément par "
+                           "élément serait trompeuse.")
         elif element.get("statique") in (None, "", "Non précisé"):
             alertes.append("Le caractère isostatique ou hyperstatique de la structure n'est pas précisé dans le projet.")
         actives = sorted((r for r in regles if r.active), key=lambda r: (r.ordre, r.moteur_id))

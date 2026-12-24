@@ -15,6 +15,7 @@ from ..donnees.base import (Element, EtatMoteur, Execution, Journal, Materiau, P
                             ValidationResultat, maintenant, nouvel_id)
 from ..moteurs.contrat import DemandeCalcul, Grandeur, ResultatCalcul, SpecEntree
 from ..moteurs.registre import Registre
+from ..structure.resultats import GRANDEURS_ANALYSE
 from ..repartition.dispatcher import CRITERES, Dispatcher, PlanCalcul, Regle
 
 
@@ -31,9 +32,9 @@ class ResultatEnregistre:
 
 
 class ServiceCalculs:
-    def __init__(self, sessions: sessionmaker, registre: Registre, projets, auteur=lambda: "", analyse_globale=None):
-        self._s, self.registre, self.projets, self._auteur = sessions, registre, projets, auteur
-        self.dispatcher = Dispatcher(registre, analyse_globale)
+    def __init__(self, sessions: sessionmaker, registre: Registre, projets, structure, auteur=lambda: ""):
+        self._s, self.registre, self.projets, self.structure, self._auteur = sessions, registre, projets, structure, auteur
+        self.dispatcher = Dispatcher(registre)
 
     # -- routage
 
@@ -70,12 +71,11 @@ class ServiceCalculs:
                           detail={"conditions": x.conditions}))
             s.delete(x)
 
-    @staticmethod
-    def descriptif(p: Projet, e: Element, profil: Profil | None = None) -> dict[str, Any]:
+    def descriptif(self, p: Projet, e: Element, profil: Profil | None = None) -> dict[str, Any]:
         profil = profil or e.profil
         return {"nature": e.nature, "fonction": e.fonction, "configuration": e.configuration,
                 "sollicitation": e.sollicitations, "famille": profil.famille if profil else "",
-                "norme": [n.norme_code for n in p.normes], "statique": p.statique}
+                "norme": [n.norme_code for n in p.normes], "statique": p.statique, "analyse": self.structure.etat(p.id)}
 
     def planifier(self, pid: str, eid: str, mode=ModeCalcul.PRODUCTION, moteurs=None) -> PlanCalcul:
         p, e = self._charger(pid, eid)
@@ -122,6 +122,16 @@ class ServiceCalculs:
                 return None
             ref = f" ({h.norme_code})" if h.norme_code else ""
             return Grandeur(valeur=h.valeur["v"], unite=h.unite, origine=f"{h.libelle}{ref} — {h.origine}")
+        if g == "analyse" and len(src) == 2:
+            barre = (e.geometrie or {}).get("barre")
+            if barre is None or self.structure.etat(p.id) != "à jour":
+                return None
+            x, r = self.structure.derniere(p.id)
+            v = r.grandeur(src[1], barre)
+            if v is None:
+                return None
+            ou = f", {v[2].source} à x = {v[2].x:.3f} m".replace(".", ",") if v[2].source else ""
+            return Grandeur(valeur=v[0], unite=v[1], origine=f"Analyse de structure, révision {x.revision}{ou} (enveloppe {GRANDEURS_ANALYSE[src[1]][2]})")
         if g == "moteur" and len(src) == 4:
             r = amont.get(src[1])
             v = r.sorties.get(src[3]) if r else None
@@ -150,6 +160,20 @@ class ServiceCalculs:
         plans = {x.id: x.statut for x in p.plans}
         return pb + self.projets.problemes_element(e, plans)
 
+    def _analyse_manquante(self, p: Projet, e: Element, d: DemandeCalcul) -> str:
+        """Explique pourquoi une liaison « analyse.… » obligatoire n'a pas de valeur."""
+        vides = [s for s in self.registre.moteur(d.moteur_id).entrees
+                 if s.source.startswith("analyse.") and s.obligatoire and s.code not in d.entrees]
+        if not vides:
+            return ""
+        etat = self.structure.etat(p.id)
+        if etat != "à jour":
+            return f"L'analyse de structure est {etat} : lancez-la dans l'écran Structure."
+        if (e.geometrie or {}).get("barre") is None:
+            return f"{e.repere} n'est relié à aucune barre du modèle de structure."
+        types = sorted({GRANDEURS_ANALYSE[s.source.split(".")[1]][2] for s in vides if s.source.split(".")[1] in GRANDEURS_ANALYSE})
+        return f"Le modèle de structure ne définit aucune combinaison {' ni '.join(types)}." if types else "Grandeur d'analyse inconnue."
+
     def _familles_melangees(self, p: Projet, d: DemandeCalcul, normes_moteur: list[str]) -> str:
         fam = {n.norme_code: n.norme.famille for n in p.normes}
         codes = {h["norme"] for h in d.hypotheses if h["norme"]} | set(normes_moteur)
@@ -171,7 +195,7 @@ class ServiceCalculs:
         with self._s.begin() as s:
             for i, etape in enumerate(plan.etapes, 1):
                 d = self.preparer(p, e, etape.moteur_id, mode, faits)
-                r = self._une_etape(p, d, etape, faits)
+                r = self._une_etape(p, e, d, etape, faits)
                 if r.niveau not in (NiveauResultat.CALCUL_IMPOSSIBLE, NiveauResultat.NON_CONCLUANT):
                     faits[etape.moteur_id] = r
                 if plan.alertes:
@@ -188,13 +212,13 @@ class ServiceCalculs:
                               detail={"lot": lot, "ordre": [x.moteur_id for x in resultats]}))
         return plan, resultats
 
-    def _une_etape(self, p, d: DemandeCalcul, etape, faits) -> ResultatCalcul:
+    def _une_etape(self, p, e, d: DemandeCalcul, etape, faits) -> ResultatCalcul:
         m = self.registre.moteur(d.moteur_id)
         raison = etape.raison if not etape.executable else ""
         if not raison:
             amont = [x for x in etape.depend_de if x not in faits]
             raison = f"Le résultat de {', '.join(amont)} est nécessaire et n'est pas exploitable." if amont else ""
-        raison = raison or self._familles_melangees(p, d, m.metadonnees.normes)
+        raison = raison or self._familles_melangees(p, d, m.metadonnees.normes) or self._analyse_manquante(p, e, d)
         if raison:
             return ResultatCalcul(moteur_id=m.identifiant, moteur_nom=m.metadonnees.nom, moteur_version=m.metadonnees.version,
                                   moteur_statut=m.statut, mode=d.mode, niveau=NiveauResultat.CALCUL_IMPOSSIBLE,
@@ -247,6 +271,8 @@ class ServiceCalculs:
         """Le résultat correspond-il encore aux données et au moteur actuels ?"""
         if e is None:
             return None
+        if x.moteur_id not in self.registre.identifiants():
+            return False  # résultat importé, calculé par un moteur absent de ce poste
         etat = self.registre.etat(x.moteur_id)
         if etat.empreinte != x.moteur_empreinte and x.moteur_empreinte:
             return False

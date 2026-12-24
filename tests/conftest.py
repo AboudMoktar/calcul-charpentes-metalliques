@@ -91,6 +91,8 @@ def classeurs(tmp_path_factory):
 
 
 def integrer(noyau, classeurs, ident="M05", sources=None, bornes=None, valider=True, normes=()):
+    if ident not in noyau.registre.identifiants():
+        noyau.registre.creer("Moteur fictif de test", identifiant=ident)
     ct = cl.lire(classeurs[0])
     e, s = specs(sources, bornes)
     meta = Metadonnees(identifiant=ident, nom="Moteur fictif de test", version=noyau.registre.prochaine_version(ident),

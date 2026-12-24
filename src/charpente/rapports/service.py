@@ -15,12 +15,13 @@ from .donnees import rassembler
 
 
 class ServiceRapports:
-    def __init__(self, sessions, projets, calculs, registre, parametre):
+    def __init__(self, sessions, projets, calculs, registre, structure, parametre):
         self._s, self.projets, self.calculs, self.registre, self._param = sessions, projets, calculs, registre, parametre
+        self.structure = structure
 
     def generer(self, pid: str, genre: str) -> Path:
         """genre : « pdf », « xlsx » ou « csv » (un fichier CSV par table)."""
-        d = rassembler(self.projets, self.calculs, pid)
+        d = rassembler(self.projets, self.calculs, self.structure, pid)
         base = re.sub(r"[^\w-]+", "_", d.projet.reference).strip("_") or "projet"
         date = datetime.now()
         dossier = self.projets.dossier(pid) / "rapports"

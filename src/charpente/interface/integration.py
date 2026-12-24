@@ -16,8 +16,9 @@ from ..donnees.catalogues import CARACTERISTIQUES_MATERIAU, CARACTERISTIQUES_PRO
 from ..moteurs import classeur as cl
 from ..moteurs import paquet as pq
 from ..moteurs.concordance import cas_depuis_contenu
-from ..moteurs.contrat import IDENTIFIANTS, Metadonnees, SpecEntree, SpecSortie
+from ..moteurs.contrat import Metadonnees, SpecEntree, SpecSortie
 from ..rapports.donnees import nombre_fr
+from ..structure.resultats import GRANDEURS_ANALYSE
 from .composants import (Tache, bloc, bouton, confirmer, defilant, ecrire_nombre, erreur, libelle, ligne, lire_nombre, liste, liste_unites,
                          zone_texte)
 
@@ -63,8 +64,9 @@ def _en_haut(w: QWidget) -> QWidget:
 class Editeur(QWidget):
     """Liste de cellules à cocher à gauche, réglages de la cellule choisie à droite."""
 
-    def __init__(self, sorties: bool):
+    def __init__(self, sorties: bool, moteurs: tuple[str, ...] = ()):
         super().__init__()
+        self.moteurs = moteurs
         self.sorties, self.fiches, self.courant, self._bloque = sorties, [], None, False
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
@@ -131,10 +133,11 @@ class Editeur(QWidget):
             c("role", "Rôle", liste(ROLES))
             sources = ["", "element.longueur", "element.nature", "element.fonction", "element.appuis", "profil.designation"]
             sources += [f"profil.{k}" for k in CARACTERISTIQUES_PROFIL] + ["materiau.designation"] + [f"materiau.{k}" for k in CARACTERISTIQUES_MATERIAU]
-            sources += ["hypothese.", "charge."] + [f"moteur.{i}.sortie." for i in IDENTIFIANTS]
+            sources += ["hypothese.", "charge."] + [f"analyse.{k}" for k in GRANDEURS_ANALYSE] + [f"moteur.{i}.sortie." for i in self.moteurs]
             c("source", "Liaison", liste(sources, "", libre=True))
             self.w["source"].setToolTip("Où le logiciel trouve la valeur. Vide : elle est saisie sur l'élément.\n"
-                                        "hypothese.CODE : hypothèse du projet. moteur.M03.sortie.CODE : résultat d'un autre moteur.")
+                                        "hypothese.CODE : hypothèse du projet. moteur.M0003.sortie.CODE : résultat d'un autre moteur.\n"
+                                        "analyse.… : effort ou flèche enveloppe de l'analyse de structure.")
             c("obligatoire", "", QCheckBox("Donnée obligatoire"))
             c("minimum", "Minimum admis", QLineEdit())
             c("maximum", "Maximum admis", QLineEdit())
@@ -257,7 +260,7 @@ class Editeur(QWidget):
                 else:
                     nb, src = d["type"] == "nombre", d["source"]
                     if src.endswith(".") or (src and not re.fullmatch(
-                            r"(element|profil|materiau|hypothese|charge)\.\w+|moteur\.M(0[1-9]|1[0-7])\.sortie\.\w+", src)):
+                            r"(element|profil|materiau|hypothese|charge|analyse)\.\w+|moteur\.M\d{2,}\.sortie\.\w+", src)):
                         raise DonneesInvalides(f"liaison incomplète « {src} »")
                     s = SpecEntree(code=d["code"], libelle=d["libelle"], type=d["type"], unite=(d["unite"] or "-") if nb else "-", role=d["role"],
                                    source=src, obligatoire=d["obligatoire"], description=d["description"],
@@ -299,10 +302,14 @@ class Assistant(QDialog):
         self.b_suiv = bouton("Suivant", self.suivant, "principal")
         v.addLayout(ligne(bouton("Annuler", self.reject), self.b_brouillon, None, self.b_prec, self.b_suiv, etirer_fin=False))
         self._page_classeur()
-        self.e, self.s = Editeur(False), Editeur(True)
+        self.e, self.s = Editeur(False, tuple(i for i in noyau.registre.identifiants() if i != ident)), Editeur(True)
         self.pile.addWidget(self.e)
         self.pile.addWidget(self.s)
         self._page_identite()
+        e = noyau.registre.etat(ident)
+        self.i["nom"].setText(e.nom)
+        self.i["categorie"].setText(e.categorie)
+        self.i["description"].setPlainText(e.description)
         self.anciens = self._reprise()
         self.aller(0)
 

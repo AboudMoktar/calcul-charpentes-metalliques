@@ -1,4 +1,4 @@
-"""Registre central M01–M17 : états, versions, cycle de validation.
+"""Registre central des moteurs, sans limite de nombre : états, versions, cycle de validation.
 
 Ajouter ou mettre à jour un moteur ne touche qu'au dossier local `moteurs/` et à sa ligne d'état.
 """
@@ -10,14 +10,15 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente, IntegriteCompromise, MoteurIndisponible
 from ..domaine.statuts import TRANSITIONS_MOTEUR, StatutMoteur
-from ..donnees.base import EtatMoteur, Journal
+from ..donnees.base import EtatMoteur, Execution, Journal, RegleRoutage
 from . import paquet as pq
 from .concordance import RapportConcordance, controler
-from .contrat import IDENTIFIANTS, Moteur, MoteurEnAttente
+from .contrat import Moteur, MoteurEnAttente, identifiant_valide
 
 
 class Registre:
@@ -25,11 +26,54 @@ class Registre:
         self._sessions, self.dossier, self._auteur = sessions, dossier, auteur
         self._cache: dict[str, Moteur] = {}
         self.incidents: list[str] = []
-        with sessions.begin() as s:
-            for i in IDENTIFIANTS:
-                if s.get(EtatMoteur, i) is None:
-                    s.add(EtatMoteur(identifiant=i, statut=StatutMoteur.EN_ATTENTE.value))
         self.recharger()
+
+    # -- emplacements
+
+    def _numero_suivant(self, s) -> int:
+        """Un numéro n'est jamais réutilisé, même si son moteur a été supprimé : les anciens résultats y renvoient."""
+        vus = [*s.scalars(select(EtatMoteur.identifiant)), *s.scalars(select(Execution.moteur_id).distinct()),
+               *(d.name for d in (self.dossier.iterdir() if self.dossier.is_dir() else []))]
+        return max((int(i[1:]) for i in vus if identifiant_valide(i)), default=0) + 1
+
+    def creer(self, nom: str, categorie: str = "", description: str = "", identifiant: str | None = None) -> str:
+        """Nouvel emplacement « En attente d'intégration ». L'identifiant est attribué automatiquement."""
+        if not nom.strip():
+            raise DonneesInvalides("Le nom du moteur est obligatoire.")
+        with self._sessions.begin() as s:
+            i = identifiant or f"M{self._numero_suivant(s):04d}"
+            if not identifiant_valide(i) or s.get(EtatMoteur, i) is not None:
+                raise DonneesInvalides(f"Identifiant de moteur non disponible : {i}.")
+            s.add(EtatMoteur(identifiant=i, statut=StatutMoteur.EN_ATTENTE.value, nom=nom.strip(), categorie=categorie.strip(),
+                             description=description.strip()))
+            s.add(Journal(auteur=self._auteur(), categorie="Moteurs", action=f"{i} — emplacement créé", detail={"nom": nom.strip()}))
+        self._cache[i] = self._charger(self.etat(i))
+        return i
+
+    def decrire(self, ident: str, nom: str, categorie: str, description: str) -> None:
+        """Avant intégration seulement : ensuite, l'identité fait partie de la définition contrôlée par empreinte."""
+        if self.etat(ident).version:
+            raise DonneesInvalides("Ce moteur est intégré : modifiez son identité par une nouvelle version.")
+        if not nom.strip():
+            raise DonneesInvalides("Le nom du moteur est obligatoire.")
+        self._ecrire(ident, "description modifiée", nom=nom.strip(), categorie=categorie.strip(), description=description.strip())
+        self._cache[ident] = self._charger(self.etat(ident))
+
+    def supprimer(self, ident: str) -> None:
+        """Seulement un emplacement qui n'a jamais servi."""
+        e = self.etat(ident)
+        with self._sessions.begin() as s:
+            servi = e.version or pq.versions(self.dossier, ident) or s.scalar(
+                select(Execution.id).where(Execution.moteur_id == ident).limit(1))
+            regles = [r for r in s.scalars(select(RegleRoutage)) if ident == r.moteur_id or ident in (r.depend_de or [])]
+            if servi:
+                raise DonneesInvalides(f"{ident} a déjà servi : retirez-le ou déclarez-le obsolète, il reste nécessaire à la traçabilité.")
+            if regles:
+                raise DonneesInvalides(f"{ident} est cité dans la matrice de routage : supprimez d'abord ses règles.")
+            s.delete(s.get(EtatMoteur, ident))
+            s.add(Journal(auteur=self._auteur(), categorie="Moteurs", action=f"{ident} — emplacement supprimé"))
+        self._brouillon(ident).unlink(missing_ok=True)
+        self._cache.pop(ident, None)
 
     # -- lecture
 
@@ -42,7 +86,7 @@ class Registre:
     def _charger(self, e: EtatMoteur) -> Moteur:
         statut = StatutMoteur(e.statut)
         if not e.version:
-            m = MoteurEnAttente(e.identifiant)
+            m = MoteurEnAttente(e.identifiant, e.nom, e.categorie, e.description)
             m.statut = statut
             return m
         try:
@@ -50,13 +94,13 @@ class Registre:
             if p.empreinte() != e.empreinte:
                 raise IntegriteCompromise(
                     f"Moteur {e.identifiant} : la définition enregistrée sur le disque a été modifiée depuis son intégration.")
-            m = pq.instancier(p)
+            m = pq.instancier(p, pq.dossier(self.dossier, e.identifiant, e.version))
         except Exception as exc:  # noqa: BLE001 — un moteur défaillant n'empêche pas les autres de fonctionner
             msg = str(exc) if isinstance(exc, ErreurCharpente) else f"Moteur {e.identifiant} : chargement impossible."
             self.incidents.append(msg)
             if statut != StatutMoteur.ERREUR:
                 self._ecrire(e.identifiant, "Moteur placé en erreur", statut=StatutMoteur.ERREUR.value, commentaire=msg)
-            m = MoteurEnAttente(e.identifiant)
+            m = MoteurEnAttente(e.identifiant, e.nom, e.categorie, e.description)
             m.statut = StatutMoteur.ERREUR
             return m
         m.statut = statut
@@ -64,7 +108,7 @@ class Registre:
 
     def etats(self) -> list[EtatMoteur]:
         with self._sessions() as s:
-            return [s.get(EtatMoteur, i) for i in IDENTIFIANTS]
+            return sorted(s.scalars(select(EtatMoteur)), key=lambda e: (int(e.identifiant[1:]), e.identifiant))
 
     def etat(self, ident: str) -> EtatMoteur:
         with self._sessions() as s:
@@ -79,7 +123,10 @@ class Registre:
         return self._cache[ident]
 
     def tous(self) -> list[Moteur]:
-        return [self._cache[i] for i in IDENTIFIANTS]
+        return [self._cache[e.identifiant] for e in self.etats()]
+
+    def identifiants(self) -> list[str]:
+        return [e.identifiant for e in self.etats()]
 
     def paquet(self, ident: str) -> pq.Paquet:
         e = self.etat(ident)
@@ -113,16 +160,18 @@ class Registre:
         v = [int(x) for x in pq.versions(self.dossier, ident) if x.isdigit()]
         return str(max(v, default=0) + 1)
 
-    def integrer(self, p: pq.Paquet, cas: list[pq.CasReference]) -> None:
+    def integrer(self, p: pq.Paquet, cas: list[pq.CasReference], module: Path | None = None) -> None:
         """Nouvelle version : repart toujours de « Intégré », jamais de « Validé »."""
         ident = p.metadonnees.identifiant
         if StatutMoteur.INTEGRE not in TRANSITIONS_MOTEUR[StatutMoteur(self.etat(ident).statut)]:
             raise DonneesInvalides(f"Moteur {ident} : intégration impossible dans son statut actuel.")
-        pq.instancier(p)
-        pq.enregistrer(self.dossier, p, cas)
+        if module is None:
+            pq.instancier(p)  # échoue avant d'écrire quoi que ce soit
+        pq.enregistrer(self.dossier, p, cas, module)
         self._passer(ident, StatutMoteur.INTEGRE, f"version {p.metadonnees.version} intégrée localement",
                      version=p.metadonnees.version, empreinte=p.empreinte(), concordance={}, valide_par="",
-                     valide_le=None, commentaire="")
+                     valide_le=None, commentaire="", nom=p.metadonnees.nom or self.etat(ident).nom,
+                     categorie=p.metadonnees.categorie, description=p.metadonnees.description)
         self._brouillon(ident).unlink(missing_ok=True)
 
     def ajouter_cas(self, ident: str, nouveaux: list[pq.CasReference]) -> int:
@@ -138,9 +187,13 @@ class Registre:
         self._ecrire(ident, f"{len(nouveaux)} cas de référence ajouté(s)")
         return len(cas)
 
+    def comparer(self, ident: str) -> RapportConcordance:
+        """Concordance, sans effet sur le statut."""
+        return controler(self.paquet(ident), self.cas(ident), pq.dossier(self.dossier, ident, self.etat(ident).version))
+
     def controler(self, ident: str) -> RapportConcordance:
         """Relance la concordance. Un moteur validé qui n'y satisfait plus perd immédiatement sa validation."""
-        r = controler(self.paquet(ident), self.cas(ident))
+        r = self.comparer(ident)
         bilan = {"date": datetime.now().isoformat(timespec="seconds"), "cas": r.nb_cas, "distincts": r.nb_cas_distincts,
                  "comparaisons": r.nb_comparaisons, "refus": len(r.refus), "ecart_max": r.ecart_max,
                  "suffisant": r.suffisant, "empreinte": self.etat(ident).empreinte}
@@ -160,7 +213,7 @@ class Registre:
             raise DonneesInvalides("Le nom de la personne qui valide est obligatoire.")
         if not commentaire.strip():
             raise DonneesInvalides("Indiquez sur quoi repose la validation (contrôles réalisés, limites).")
-        r, e = controler(self.paquet(ident), self.cas(ident)), self.etat(ident)
+        r, e = self.comparer(ident), self.etat(ident)
         if not r.suffisant:
             raise DonneesInvalides(["Validation impossible :", *r.manques()])
         if e.concordance.get("empreinte") != e.empreinte:
@@ -176,6 +229,11 @@ class Registre:
     def reprendre(self, ident: str) -> None:
         self._passer(ident, StatutMoteur.EN_VALIDATION, "suspension levée, à revalider", valide_par="", valide_le=None,
                      commentaire="")
+
+    def declarer_obsolete(self, ident: str, motif: str) -> None:
+        if not motif.strip():
+            raise DonneesInvalides("Indiquez pourquoi le moteur est obsolète et, s'il existe, celui qui le remplace.")
+        self._passer(ident, StatutMoteur.OBSOLETE, "moteur déclaré obsolète", commentaire=motif.strip())
 
     def activer_version(self, ident: str, version: str) -> None:
         p = pq.charger(self.dossier, ident, version)
@@ -215,7 +273,7 @@ class Registre:
             z.writestr("etats.json", json.dumps(
                 {e.identifiant: {"version": e.version, "empreinte": e.empreinte, "statut": e.statut}
                  for e in self.etats()}, ensure_ascii=False, indent=1))
-            for f in sorted(self.dossier.rglob("*.json")):
+            for f in sorted(x for x in self.dossier.rglob("*") if x.is_file() and x.suffix not in (".html", ".tmp")):
                 z.write(f, "moteurs/" + f.relative_to(self.dossier).as_posix())
         self._journal("Sauvegarde confidentielle des moteurs créée")
         return cible
@@ -229,7 +287,7 @@ class Registre:
             except (KeyError, ValueError) as e:
                 raise DonneesInvalides("Ce fichier n'est pas une sauvegarde de moteurs.") from e
             for ident, e in etats.items():
-                if ident not in IDENTIFIANTS or not e.get("version"):
+                if not identifiant_valide(ident) or not e.get("version"):
                     continue
                 base = f"moteurs/{ident}/{e['version']}/"
                 p = pq.Paquet.model_validate_json(z.read(base + "moteur.json"))
@@ -237,11 +295,26 @@ class Registre:
                        if base + "cas.json" in z.namelist() else [])
                 if p.empreinte() != e["empreinte"]:
                     raise IntegriteCompromise(f"Moteur {ident} : contenu de la sauvegarde altéré.")
+                connus = {x.identifiant: x for x in self.etats()}
+                if ident not in connus:
+                    self.creer(p.metadonnees.nom or ident, p.metadonnees.categorie, p.metadonnees.description, ident)
+                elif connus[ident].version and connus[ident].nom != p.metadonnees.nom:
+                    raise DonneesInvalides(f"{ident} désigne déjà un autre moteur sur ce poste (« {connus[ident].nom} »). "
+                                           "Aucun moteur n'a été remplacé.")
                 if self.etat(ident).empreinte == p.empreinte():
                     continue
                 p = p.model_copy(update={"metadonnees": p.metadonnees.model_copy(
                     update={"version": self.prochaine_version(ident)})})
-                self.integrer(p, cas)
+                module = None
+                if p.module_fichier:
+                    module = self.dossier / ("." + p.module_fichier)
+                    self.dossier.mkdir(parents=True, exist_ok=True)
+                    module.write_bytes(z.read(base + p.module_fichier))
+                try:
+                    self.integrer(p, cas, module)
+                finally:
+                    if module:
+                        module.unlink(missing_ok=True)
                 faits.append(ident)
         return faits
 

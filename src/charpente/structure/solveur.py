@@ -1,0 +1,252 @@
+"""Solveur linéaire statique d'ossatures planes et spatiales (méthode des déplacements).
+
+Élément : barre droite d'Euler-Bernoulli à 12 degrés de liberté, section constante, relâchements par condensation statique.
+Références des matrices : théorie classique des ossatures (par exemple McGuire, Gallagher, Ziemian, Matrix Structural Analysis).
+
+Le solveur refuse de rendre un résultat douteux : mécanisme, matrice trop mal conditionnée ou équilibre non vérifié.
+Il ne connaît ni la base, ni les projets, ni les normes.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import scipy.sparse as sp
+import scipy.sparse.linalg as spl
+
+from ..domaine.erreurs import DonneesInvalides
+from .analytique import Analytique
+
+NOM = "Solveur linéaire interne"
+VERSION = "1.0"
+HYPOTHESES = [
+    "Analyse élastique linéaire au premier ordre, petits déplacements",
+    "Barres droites à section constante, déformation d'effort tranchant négligée (Euler-Bernoulli)",
+    "Charges appliquées sur l'axe des barres, assemblages sans excentricité",
+    "Torsion uniforme seule, sans gauchissement",
+]
+NON_TRAITE = ["effets du second ordre", "flambement et déversement", "imperfections", "plasticité", "assemblages semi-rigides",
+              "résistance des sections"]
+
+RCOND_SINGULIER, RCOND_FRAGILE = 1e-14, 1e-11
+EQUILIBRE_MAX = 1e-6
+
+
+class Instabilite(DonneesInvalides):
+    """Mécanisme : la structure peut bouger sans se déformer."""
+
+    def __init__(self, texte: str, noeuds: list[int] | None = None):
+        super().__init__(texte)
+        self.noeuds = noeuds or []
+
+
+@dataclass
+class Solution:
+    deplacements: np.ndarray  # (cas, n, 6) repère global : m, rad
+    reactions: np.ndarray  # (cas, n, 6) : kN, kN.m
+    extremites: np.ndarray  # (cas, t, 12) efforts aux extrémités des tronçons, repère local
+    rcond: float
+    residu: float
+    equilibre: float
+    avertissements: list[str]
+
+
+def _rigidites(a: Analytique) -> np.ndarray:
+    """(t, 12, 12) en repère local. Ordre : u, v, w, θx, θy, θz à l'origine puis à l'extrémité."""
+    L, p = a.longueur, a.proprietes
+    k = np.zeros((len(L), 12, 12))
+
+    def poser(i, j, v):
+        k[:, i, j] = v
+        k[:, j, i] = v
+
+    ea, ga = p[:, 0] / L, p[:, 3] / L
+    for d, v in ((0, ea), (3, ga)):
+        poser(d, d, v)
+        poser(d + 6, d + 6, v)
+        poser(d, d + 6, -v)
+    # Flexion dans le plan x-y (EIz) : v, θz ; dans le plan x-z (EIy) : w, θy avec w' = -θy.
+    for t, r, ei, s in ((1, 5, p[:, 2], 1.0), (2, 4, p[:, 1], -1.0)):
+        a12, a6, a4, a2 = 12 * ei / L**3, s * 6 * ei / L**2, 4 * ei / L, 2 * ei / L
+        poser(t, t, a12)
+        poser(t + 6, t + 6, a12)
+        poser(t, t + 6, -a12)
+        poser(t, r, a6)
+        poser(t, r + 6, a6)
+        poser(t + 6, r, -a6)
+        poser(t + 6, r + 6, -a6)
+        poser(r, r, a4)
+        poser(r + 6, r + 6, a4)
+        poser(r, r + 6, a2)
+    return k
+
+
+def _encastrement(a: Analytique) -> np.ndarray:
+    """(cas, t, 12) réactions d'encastrement parfait dues aux charges réparties linéaires."""
+    L = a.longueur
+    f = np.zeros((*a.q.shape[:2], 12))
+    q1, q2 = a.q[..., 0], a.q[..., 1]
+    f[..., 0], f[..., 6] = -L * (2 * q1[..., 0] + q2[..., 0]) / 6, -L * (q1[..., 0] + 2 * q2[..., 0]) / 6
+    for d, r, s in ((1, 5, 1.0), (2, 4, -1.0)):
+        a1, a2 = q1[..., d], q2[..., d]
+        f[..., d], f[..., d + 6] = -L * (7 * a1 + 3 * a2) / 20, -L * (3 * a1 + 7 * a2) / 20
+        f[..., r], f[..., r + 6] = -s * L**2 * (3 * a1 + 2 * a2) / 60, s * L**2 * (2 * a1 + 3 * a2) / 60
+    return f
+
+
+def _condenser(a: Analytique, k: np.ndarray, f: np.ndarray) -> None:
+    for t in np.nonzero(a.relache.any(axis=1))[0]:
+        r, g = np.nonzero(a.relache[t])[0], np.nonzero(~a.relache[t])[0]
+        krr = k[t][np.ix_(r, r)]
+        d = np.sqrt(np.diag(krr))
+        if np.linalg.cond(krr / np.outer(d, d)) > 1e12:
+            raise Instabilite(f"{a.barre_du_troncon[t]} : ses liaisons d'extrémité la laissent tourner ou glisser librement sur elle-même.",
+                              list(a.connexion[t]))
+        x = np.linalg.solve(krr, np.hstack([k[t][np.ix_(r, g)], f[:, t, r].T]))
+        kgr = k[t][np.ix_(g, r)]
+        neuf = np.zeros((12, 12))
+        neuf[np.ix_(g, g)] = k[t][np.ix_(g, g)] - kgr @ x[:, : len(g)]
+        f[:, t, g] -= (kgr @ x[:, len(g):]).T
+        f[:, t, r] = 0.0
+        k[t] = (neuf + neuf.T) / 2
+
+
+def resoudre(a: Analytique) -> Solution:
+    n, nt, nc = len(a.noeuds), len(a.longueur), len(a.cas)
+    avert: list[str] = []
+    k, fe = _rigidites(a), _encastrement(a)
+    _condenser(a, k, fe)
+    T = np.zeros((nt, 12, 12))
+    for i in range(4):
+        T[:, 3 * i:3 * i + 3, 3 * i:3 * i + 3] = a.rotation
+    kg = np.einsum("tji,tjk,tkl->til", T, k, T, optimize=True)
+    fg = np.einsum("tji,ctj->cti", T, fe, optimize=True)
+    ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
+    K = sp.csc_matrix((kg.ravel(), (np.repeat(ddl, 12, axis=1).ravel(), np.tile(ddl, (1, 12)).ravel())), shape=(6 * n, 6 * n))
+    F = a.f_noeuds.reshape(nc, 6 * n).copy()
+    for c in range(nc):
+        np.subtract.at(F[c], ddl.ravel(), fg[c].ravel())
+    libre = ~a.bloque.ravel()
+    ressorts = _rotations_libres(a, K, F, libre, avert)
+    if not libre.any():
+        U = np.zeros((nc, 6 * n))
+        rcond = 1.0
+    else:
+        Kff = (K + ressorts)[libre][:, libre].tocsc()
+        U = np.zeros((nc, 6 * n))
+        U[:, libre], rcond = _factoriser(a, Kff, F[:, libre].T, libre)
+        if rcond < RCOND_FRAGILE:
+            avert.append("Matrice de rigidité mal conditionnée : contrôlez les barres très raides ou très souples et les longueurs très courtes.")
+    # -- contrôles : le résultat n'est rendu que s'il satisfait l'équilibre
+    R = (K @ U.T).T - F
+    echelle = np.maximum(np.abs(F).max(axis=1), np.abs(fg).max(axis=(1, 2)) if nt else 0) + 1e-30
+    residu = float((np.abs(R[:, libre]).max(axis=1) / echelle).max()) if libre.any() else 0.0
+    R[:, libre] = 0.0
+    equilibre = _equilibre(a, R.reshape(nc, n, 6))
+    if not np.isfinite(U).all() or residu > EQUILIBRE_MAX or equilibre > EQUILIBRE_MAX:
+        raise Instabilite("L'équilibre n'est pas vérifié avec une précision suffisante : aucun résultat n'est rendu. "
+                          "Cherchez une partie presque instable ou des rigidités très différentes.")
+    ul = np.einsum("tij,ctj->cti", T, U[:, ddl], optimize=True)
+    ext = np.einsum("tij,ctj->cti", k, ul, optimize=True) + fe
+    return Solution(U.reshape(nc, n, 6), R.reshape(nc, n, 6), ext, rcond, residu, equilibre, avert)
+
+
+def _rotations_libres(a, K, F, libre, avert):
+    """Un nœud dont toutes les barres sont articulées tourne sans rien solliciter : on fixe cette rotation, sans effet sur le reste.
+
+    K est semi-définie positive : une direction sans rigidité dans le bloc du nœud n'est couplée à rien. L'opération est donc exacte,
+    sauf si un moment extérieur agit dans cette direction, ce qui est une erreur du modèle.
+    """
+    n = len(a.noeuds)
+    lignes, colonnes, valeurs, fixes = [], [], [], 0
+    coo = K.tocoo()
+    meme = (coo.row // 6 == coo.col // 6) & (coo.row % 6 >= 3) & (coo.col % 6 >= 3)
+    blocs = np.zeros((n, 3, 3))
+    np.add.at(blocs, (coo.row[meme] // 6, coo.row[meme] % 6 - 3, coo.col[meme] % 6 - 3), coo.data[meme])
+    ref = np.zeros(n)
+    for e in (0, 1):  # rigidité de flexion usuelle au nœud, pour juger ce qui est nul
+        np.maximum.at(ref, a.connexion[:, e], a.proprietes[:, 1:4].max(axis=1) / a.longueur)
+    for i in range(n):
+        d = [3 + j for j in range(3) if libre[6 * i + 3 + j]]
+        if not d:
+            continue
+        loc = [j - 3 for j in d]
+        w, v = np.linalg.eigh(blocs[i][np.ix_(loc, loc)])
+        for val, vec in zip(w, v.T, strict=True):
+            if val > 1e-9 * ref[i]:
+                continue
+            m = np.abs(F[:, [6 * i + j for j in d]] @ vec)
+            if m.max(initial=0) > 1e-9 * (1 + np.abs(F).max()):
+                raise Instabilite(f"{a.points[i]} : un moment est appliqué alors que toutes les barres y sont articulées.", [i])
+            fixes += 1
+            for p, x in zip(d, vec, strict=True):
+                for q, y in zip(d, vec, strict=True):
+                    lignes.append(6 * i + p)
+                    colonnes.append(6 * i + q)
+                    valeurs.append(ref[i] * x * y)
+    if fixes:
+        avert.append(f"{fixes} rotation(s) de nœud entièrement articulé fixée(s) : sans influence sur les efforts.")
+    return sp.csc_matrix((valeurs, (lignes, colonnes)), shape=K.shape)
+
+
+def _factoriser(a, Kff, Ff, libre):
+    diag = Kff.diagonal()
+    index = np.nonzero(libre)[0]
+    if (diag <= 0).any():
+        _signaler(a, index[np.nonzero(diag <= 0)[0]] // 6)
+    d = 1 / np.sqrt(diag)
+    S = sp.diags(d) @ Kff @ sp.diags(d)
+    S = ((S + S.T) / 2).tocsc()
+    try:
+        lu = spl.splu(S, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+        piv = np.abs(lu.U.diagonal())
+        singulier = piv.min() < 1e-14 * piv.max()
+    except RuntimeError:
+        singulier = True
+    if not singulier:
+        inv = spl.LinearOperator(S.shape, matvec=lu.solve, rmatvec=lu.solve, dtype=float)
+        rcond = 1.0 / (spl.norm(S, 1) * (spl.onenormest(inv) if S.shape[0] > 4 else np.linalg.norm(np.linalg.inv(S.toarray()), 1)))
+        singulier = not np.isfinite(rcond) or rcond < RCOND_SINGULIER
+    if singulier:
+        _signaler(a, _mode_de_mecanisme(S, d, index))
+    x = lu.solve(d[:, None] * Ff)
+    x += lu.solve(d[:, None] * Ff - S @ x)  # un raffinement itératif
+    return (d[:, None] * x).T, float(rcond)
+
+
+def _mode_de_mecanisme(S, d, index) -> np.ndarray:
+    """Forme du mécanisme par itération inverse sur la matrice légèrement décalée : désigne les nœuds qui bougent."""
+    lu = spl.splu((S + 1e-10 * sp.identity(S.shape[0])).tocsc())
+    v = np.random.default_rng(0).standard_normal(S.shape[0])
+    for _ in range(4):
+        v = lu.solve(v)
+        v /= np.linalg.norm(v)
+    u = np.abs(d * v)
+    trans = index % 6 < 3
+    cible = u if not trans.any() or u[trans].max() < 1e-9 * u.max() else np.where(trans, u, 0)
+    return index[cible > 0.5 * cible.max()] // 6
+
+
+def _signaler(a, noeuds):
+    noeuds = sorted(set(int(i) for i in noeuds))
+    noms = [a.points[i] for i in noeuds]
+    raise Instabilite("Structure instable (mécanisme) : elle peut bouger librement en " + ", ".join(noms[:6]) + ("…" if len(noms) > 6 else "") +
+                      ". Ajoutez un appui, un contreventement ou encastrez une liaison.", noeuds)
+
+
+def _equilibre(a: Analytique, R: np.ndarray) -> float:
+    """Écart relatif entre la somme des réactions et la somme des charges, forces et moments par rapport à l'origine."""
+    L, q = a.longueur, a.q
+    x0, ux = a.noeuds[a.connexion[:, 0]], a.rotation[:, 0]
+    res = np.einsum("tji,ctj->cti", a.rotation, (q[..., 0] + q[..., 1]) / 2 * L[None, :, None])
+    # moment d'une charge linéaire : ∫ (x0 + s u) × q(s) ds
+    m1 = np.einsum("tji,ctj->cti", a.rotation, (q[..., 0] + 2 * q[..., 1]) / 6 * L[None, :, None] ** 2)
+    forces = res.sum(axis=1) + a.f_noeuds[..., :3].sum(axis=1)
+    moments = (np.cross(x0[None], res) + np.cross(ux[None], m1)).sum(axis=1) + a.f_noeuds[..., 3:].sum(axis=1) \
+        + np.cross(a.noeuds[None], a.f_noeuds[..., :3]).sum(axis=1)
+    rf, rm = R[..., :3].sum(axis=1), (R[..., 3:] + np.cross(a.noeuds[None], R[..., :3])).sum(axis=1)
+    taille = max(float(np.ptp(a.noeuds, axis=0).max()), 1e-3) + float(np.abs(a.noeuds).max())
+    ref = np.abs(res).sum(axis=(1, 2)) + np.abs(a.f_noeuds[..., :3]).sum(axis=(1, 2)) + np.abs(a.f_noeuds[..., 3:]).sum(axis=(1, 2)) / taille
+    ref = np.where(ref > 0, ref, 1.0)
+    return float(max((np.abs(forces + rf).max(axis=1) / ref).max(), (np.abs(moments + rm).max(axis=1) / (ref * taille)).max()))

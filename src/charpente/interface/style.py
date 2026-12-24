@@ -8,8 +8,8 @@ MINIUM, MINIUM_FONCE = "#B5421B", "#943514"
 VERT, AMBRE, ROUGE, BLEU = "#2B6E4F", "#8A5A00", "#A8261C", "#2C5F8A"
 
 COULEURS_STATUT = {
-    "En attente d'intégration": ACIER, "En préparation": BLEU, "Intégré": BLEU, "En cours de validation": AMBRE,
-    "Validé": VERT, "Suspendu": AMBRE, "Erreur": ROUGE,
+    "En attente d'intégration": ACIER, "Préparé": BLEU, "Intégré": BLEU, "En validation": AMBRE,
+    "Validé": VERT, "Suspendu": AMBRE, "En erreur": ROUGE, "Obsolète": ACIER,
     "Calcul impossible": ROUGE, "Résultat non concluant": AMBRE, "Calcul numérique effectué": BLEU,
     "Vérification structurelle effectuée": BLEU, "Vérification réglementaire effectuée": BLEU, "Résultat validé": VERT,
     "Satisfait": VERT, "NON SATISFAIT": ROUGE, "Non évalué": AMBRE,

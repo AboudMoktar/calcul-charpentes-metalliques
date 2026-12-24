@@ -8,17 +8,96 @@ from charpente.domaine.statuts import ModeCalcul, NiveauResultat, StatutMoteur
 from charpente.moteurs import classeur as cl
 from charpente.moteurs import paquet as pq
 from charpente.moteurs.concordance import CAS_MINIMUM, comparer_valeurs
-from charpente.moteurs.contrat import (IDENTIFIANTS, DemandeCalcul, Grandeur, Metadonnees, SpecEntree, SpecSortie, formater)
+from charpente.moteurs.contrat import (DemandeCalcul, Grandeur, Metadonnees, SpecEntree, SpecSortie, formater)
 
 
-def test_17_emplacements_en_attente(noyau):
-    assert [m.identifiant for m in noyau.registre.tous()] == [f"M{i:02d}" for i in range(1, 18)] == IDENTIFIANTS
-    for m in noyau.registre.tous():
-        assert m.statut.value == "En attente d'intégration"
-        assert m.metadonnees.nom == "" and m.entrees == [] and m.sorties == []
-        r = m.calculer(DemandeCalcul(projet_id="p", moteur_id=m.identifiant))
-        assert r.niveau == NiveauResultat.CALCUL_IMPOSSIBLE and r.sorties == {}
-        assert "En attente d'intégration" in r.messages[0]
+def test_bibliotheque_vide_puis_sans_limite(noyau):
+    r = noyau.registre
+    assert r.tous() == []  # aucun nombre de moteurs n'est présupposé
+    ids = [r.creer(f"Moteur {k}") for k in range(120)]
+    assert ids[0] == "M0001" and ids[-1] == "M0120" and [m.identifiant for m in r.tous()] == ids
+    for m in r.tous()[:3]:
+        assert m.statut.value == "En attente d'intégration" and m.entrees == [] and m.sorties == []
+        x = m.calculer(DemandeCalcul(projet_id="p", moteur_id=m.identifiant))
+        assert x.niveau == NiveauResultat.CALCUL_IMPOSSIBLE and x.sorties == {}
+        assert "En attente d'intégration" in x.messages[0]
+    r.creer("Grand", identifiant="M9999")
+    assert r.creer("Suivant") == "M10000"
+
+
+def test_numero_jamais_reutilise(noyau, classeurs):
+    r = noyau.registre
+    integrer(noyau, classeurs, "M0004", valider=False)
+    with pytest.raises(DonneesInvalides, match="déjà servi"):
+        r.supprimer("M0004")
+    assert r.creer("Vide") == "M0005"
+    r.supprimer("M0005")
+    assert r.identifiants() == ["M0004"]
+    with pytest.raises(DonneesInvalides):
+        r.creer("")
+
+
+def test_moteur_obsolete(noyau, classeurs):
+    integrer(noyau, classeurs)
+    noyau.registre.declarer_obsolete("M05", "Remplacé par M0006")
+    assert noyau.registre.moteur("M05").statut == StatutMoteur.OBSOLETE
+    assert StatutMoteur("En cours de validation") == StatutMoteur.EN_VALIDATION  # libellé de la version 0.1.0
+
+
+@pytest.fixture(scope="module")
+def bibliotheque_c(tmp_path_factory):
+    import shutil
+    import subprocess
+    import sys
+
+    cc = shutil.which("gcc") or shutil.which("cc")
+    if not cc:
+        pytest.skip("aucun compilateur C")
+    d = tmp_path_factory.mktemp("c")
+    (d / "m.c").write_text("""#include <string.h>
+#ifdef _WIN32
+__declspec(dllexport)
+#endif
+int calculer(const double *e, int n, double *s, int m, char *msg, int t) {
+  if (e[0] < 0) { strncpy(msg, "valeur negative", t - 1); return 3; }
+  s[0] = 2 * e[0] + e[1]; return 0; }""")
+    f = d / ("module.dll" if sys.platform == "win32" else "module.so")
+    subprocess.run([cc, "-shared", "-fPIC", "-o", str(f), str(d / "m.c")], check=True)
+    return f
+
+
+def _module(genre, fichier, version="1"):
+    return pq.Paquet(genre=genre, metadonnees=Metadonnees(identifiant="M0001", version=version, nom="Fictif"), module_fichier=fichier.name,
+                     module_empreinte=cl.empreinte_fichier(fichier), entrees=[pq.LiaisonEntree(spec=SpecEntree(code=c, libelle=c)) for c in "ab"],
+                     sorties=[pq.LiaisonSortie(spec=SpecSortie(code="r", libelle="R"))])
+
+
+CAS_MODULE = [pq.CasReference(nom=str(i), entrees={"a": float(i), "b": 1.0}, sorties={"r": 2.0 * i + 1}) for i in range(3)]
+
+
+def test_moteur_cpp(noyau, bibliotheque_c):
+    r = noyau.registre
+    r.creer("Fictif")
+    r.integrer(_module("cpp", bibliotheque_c), CAS_MODULE, bibliotheque_c)
+    assert r.controler("M0001").suffisant
+    m = r.moteur("M0001")
+    x = m.calculer(DemandeCalcul(projet_id="p", moteur_id="M0001", entrees={"a": Grandeur(valeur=-1.0), "b": Grandeur(valeur=0.0)}))
+    assert x.niveau == NiveauResultat.CALCUL_IMPOSSIBLE and "valeur negative" in x.messages[0]
+    f = noyau.emp.moteurs / "M0001" / "1" / bibliotheque_c.name
+    contenu = f.read_bytes()
+    f.unlink()  # un fichier chargé ne s'écrase pas sous Windows
+    f.write_bytes(contenu + b" ")
+    r.recharger()
+    assert r.moteur("M0001").statut == StatutMoteur.ERREUR
+
+
+@pytest.mark.skipif(__import__("sys").platform == "win32", reason="script de test Unix")
+def test_programme_externe(noyau, tmp_path):
+    f = tmp_path / "module.bin"
+    f.write_text("#!/usr/bin/env python3\nimport json,sys\ne=json.load(sys.stdin)['entrees']\nprint(json.dumps({'sorties':{'r':2*e['a']+e['b']}}))\n")
+    noyau.registre.creer("Fictif")
+    noyau.registre.integrer(_module("externe", f), CAS_MODULE, f)
+    assert noyau.registre.controler("M0001").suffisant
 
 
 def test_analyse_locale(classeurs):
@@ -75,6 +154,7 @@ def test_ecart_detecte_et_validation_retiree(noyau, classeurs):
 
 
 def test_definition_modifiee_sur_disque(noyau, classeurs):
+    noyau.registre.creer("Autre", identifiant="M01")
     integrer(noyau, classeurs)
     f = noyau.emp.moteurs / "M05" / "1" / "moteur.json"
     d = json.loads(f.read_text("utf-8"))
@@ -170,6 +250,7 @@ def test_moteur_python_local(noyau):
                   entrees=[pq.LiaisonEntree(spec=SpecEntree(code="a", libelle="A"))],
                   sorties=[pq.LiaisonSortie(spec=SpecSortie(code="b", libelle="B"))],
                   code_python="def calculer(e):\n    return {'b': e['a'] * 2}\n")
+    noyau.registre.creer("Fictif", identifiant="M09")
     noyau.registre.integrer(p, [pq.CasReference(nom=str(i), entrees={"a": float(i)}, sorties={"b": 2.0 * i}) for i in range(3)])
     assert noyau.registre.controler("M09").suffisant
 
