@@ -1,6 +1,7 @@
 # Registre des corrections
 
-Défauts relevés dans la version 0.10.0. Un défaut est dit **corrigé** quand un essai qui échouait passe, et reste rejoué à chaque envoi. « Corrigé » ne veut pas dire « validé » : aucun ingénieur structure n'a relu
+Défauts relevés dans la version 0.10.0. Un défaut est dit **corrigé** quand un essai qui lui est propre passe et reste rejoué à chaque envoi. D1, D9, D11 et D13 ont été reproduits sur l'ancien code ;
+D2 à D8 étaient des contrôles ou des mécanismes absents, constatés à la lecture. « Corrigé » ne veut pas dire « validé » : aucun ingénieur structure n'a relu
 ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Branche `v4/fiabilite`, version 0.11.0.
 
 | N° | Défaut | État | Fichiers | Commits |

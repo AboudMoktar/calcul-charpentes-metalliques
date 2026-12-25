@@ -1,4 +1,4 @@
-"""Non-régression des défauts D1 à D10 relevés dans la version 0.10.0. Chaque essai échoue sur le code de cette version. Suivi : docs/REGISTRE_CORRECTIONS.md."""
+"""Non-régression des défauts D1 à D10 relevés dans la version 0.10.0. Suivi : docs/REGISTRE_CORRECTIONS.md."""
 
 import copy
 import math
