@@ -199,6 +199,25 @@ class ServiceStructure:
             return self._assem[1]
         return None
 
+    def reprendre_rigidites(self, pid: str) -> dict:
+        """Rigidité calculée de chaque assemblage, inscrite dans le modèle, jusqu'à accord avec l'analyse. Enregistre une nouvelle révision et son analyse."""
+        from . import rigidites as rg
+
+        self.verifier_pret(pid)
+        m = self.charger(pid)
+        profils, materiaux = self.catalogues(m)
+
+        def calcul(x):
+            if selection.perimee(x):
+                selection.regenerer(x, profils, materiaux)
+            return analyser(x, profils, materiaux)
+
+        _, rig, refus = rg.reprendre(m, profils, materiaux, calcul)
+        n = sum(x.classe != "rigide" for x in rig.values())
+        self.enregistrer(pid, m, f"Rigidités des assemblages reprises dans l'analyse : {n} semi-rigide(s) sur {len(rig)}")
+        self.analyser(pid)
+        return {"rigidites": rig, "refus": refus}
+
     def bilan(self, pid: str) -> Bilan:
         """Qualification du projet, d'après les seuls résultats à jour."""
         d = self.derniere(pid)

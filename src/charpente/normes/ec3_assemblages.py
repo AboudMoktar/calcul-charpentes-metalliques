@@ -15,7 +15,7 @@ from .ec3_barres import Acier, Coefficients, Section
 from .platine_contact import traction_elastique
 
 NORME = "EN 1993-1-8:2005"
-NON_TRAITE = ["fatigue et séisme", "incendie", "rigidité en rotation des assemblages", "robustesse et efforts accidentels", "soudabilité et choix de la nuance",
+NON_TRAITE = ["fatigue et séisme", "incendie", "rigidité en rotation des éclissages et des nœuds de tubes", "robustesse et efforts accidentels", "soudabilité et choix de la nuance",
               "armatures d'ancrage et béton armé de la fondation (EN 1992-1-1)", "gousset comprimé : voilement"]
 CLASSES = {"4.6": (240, 400), "4.8": (320, 400), "5.6": (300, 500), "5.8": (400, 500), "6.8": (480, 600), "8.8": (640, 800), "10.9": (900, 1000)}  # tableau 3.1
 # d : (section résistante As, surplat de l'écrou) ; ISO 898-1 et ISO 4032
@@ -668,11 +668,16 @@ def _kwc(sigma: float | None, fy: float) -> Controle:
                     valeurs={"σcom,Ed": (max(0.0, sigma), "MPa"), "kwc": (kwc(sigma, fy), "-")})
 
 
+def retourner(p: PlatineEncastrement, poutre: Section, M: float) -> PlatineEncastrement:
+    """Platine lue depuis la semelle tendue : elle-même si M > 0, à l'envers sinon."""
+    if M >= 0:
+        return p
+    return PlatineEncastrement(p.bp, p.hp, p.tp, p.hp - p.u_haut - poutre.d["h"], [p.hp - y for y in p.rangees], p.w, p.boulon, p.a_f, p.a_w, p.acier, p.raidisseur_comprime, p.t_raidisseur)
+
+
 def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Poteau | None, k: Coefficients, M: float, V: float, N: float) -> list[Controle]:
     """M > 0 : semelle supérieure tendue. Pour M < 0, la platine est lue à l'envers."""
-    q = p
-    if M < 0:
-        q = PlatineEncastrement(p.bp, p.hp, p.tp, p.hp - p.u_haut - poutre.d["h"], [p.hp - y for y in p.rangees], p.w, p.boulon, p.a_f, p.a_w, p.acier, p.raidisseur_comprime, p.t_raidisseur)
+    q = retourner(p, poutre, M)
     r = encastrement(q, poutre, ap, poteau, k)
     M, V, b = abs(M), abs(V), p.boulon
     Npl = poutre.c.A * ap.fy / k.gamma_m0

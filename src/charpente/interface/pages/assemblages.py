@@ -8,7 +8,7 @@ from ...normes.ec3_assemblages import BOULONS, CLASSES, NORME
 from ...structure.assemblages import COTES, bilan, normaliser, proposer
 from ...structure.modele import TYPES_ASSEMBLAGE, Assemblage
 from ...structure.verification import section_du_catalogue
-from ..composants import Formulaire, Page, Tableau, bouton, confirmer, ecrire_nombre, libelle, ligne, lire_nombre, liste, recherche, tenter
+from ..composants import Formulaire, Page, Tableau, bouton, confirmer, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, recherche, tenter
 from .verifications import html_verification
 
 
@@ -28,6 +28,7 @@ class PageAssemblages(Page):
 
     def construire(self):
         self.actions.addWidget(bouton("Ajouter", self.ajouter))
+        self.actions.addWidget(bouton("Reprendre les rigidités", self.rigidites, aide="Calcule la rigidité en rotation de chaque assemblage et la reprend dans l'analyse (EN 1993-1-8, 6.3 et 5.1)"))
         self.actions.addWidget(bouton("Vérifier", self.verifier, "principal"))
         self.t = Tableau(["Nom", "Taux max.", "État", "Barre", "Type", "Contrôle dominant", "Bout", "Support", "Boulons"], multiple=True, etirer=5)
         self.t.choisi.connect(self._montrer)
@@ -74,6 +75,23 @@ class PageAssemblages(Page):
         n, pid = self.n, self.pid
         n.structure.verifier_pret(pid)
         self.f.lancer("Vérification des assemblages", lambda _: n.structure.assemblages(pid), lambda v: (setattr(self, "v", v), self._remplir()))
+
+    @tenter
+    def rigidites(self):
+        n, pid = self.n, self.pid
+        n.structure.verifier_pret(pid)
+
+        def fini(x):
+            v = x["rigidites"].values()
+            mous = [f"{z.assemblage} : {z.classe}, {z.kN_m:,.0f} kN.m/rad".replace(",", " ") for z in v if z.classe != "rigide"]
+            p = self.f.page("Structure")
+            if p._pid == pid:
+                p._pid = None
+            self.charger()
+            information(self, f"{len(v)} assemblage(s) étudié(s). " + (f"{len(mous)} semi-rigide(s), repris dans l'analyse :\n• " + "\n• ".join(mous[:20]) if mous else "Tous sont rigides : l'analyse ne change pas.")
+                        + ("\n\nNon calculables :\n• " + "\n• ".join(f"{i} : {t}" for i, t in list(x["refus"].items())[:10]) if x["refus"] else "") + "\n\nRelancez les vérifications des barres et des assemblages.")
+
+        self.f.lancer("Rigidité des assemblages", lambda _: n.structure.reprendre_rigidites(pid), fini)
 
     def _enregistrer(self, action):
         self.n.structure.enregistrer(self.pid, self.m, action)

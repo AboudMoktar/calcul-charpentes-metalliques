@@ -78,6 +78,7 @@ CHAMPS = {
         ("Déplacement en tête, H /", "deplacement_tete", "nombre", "", ""),
         ("Origine de ces limites", "origine_fleches", "texte", "", ""),
         ("Analyse", "ordre", "liste", [("Premier ordre, αcr ≥ 10 imposé", "premier"), ("Second ordre, αcr ≥ 4 imposé", "second")], "Le second ordre est plus long à calculer."),
+        ("Reprendre la rigidité calculée des assemblages", "rigidites", "case", "", "Plus long, plus juste : la plupart des encastrements par platine sont semi-rigides."),
         ("Prix de l'acier, par kg", "prix.acier", "nombre", "", "Facultatif, dans votre monnaie."),
         ("Prix du montage, par kg", "prix.montage", "nombre", "", ""),
         ("Prix d'un assemblage", "prix.assemblage", "nombre", "", ""),

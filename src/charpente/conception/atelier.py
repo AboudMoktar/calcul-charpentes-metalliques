@@ -9,11 +9,12 @@ from datetime import datetime
 from .. import __version__
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..structure.verification import section_du_catalogue
+from ..structure import rigidites as rg
 from . import attaches as att
 from .dimensionnement import AVERTISSEMENT, SATISFAIT, Conception, dimensionner
 from .programme import Programme
 
-REPRISES = 5
+REPRISES = 9
 
 
 def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, float]]:
@@ -44,13 +45,23 @@ def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, floa
     return r
 
 
+def _raideurs(c: Conception, profils: dict, materiaux: dict, reduits: set[str]) -> tuple[dict[tuple[str, str], float], set[str]]:
+    """Raideurs des assemblages semi-rigides de la solution. reduits : ceux qui ont déjà pris Sj,ini/η et le gardent."""
+    rig, _ = rg.calculer(c.modele, c.resultat, profils, materiaux)
+    reduits = reduits | {i for i, x in rig.items() if x.classe != "rigide" and abs(x.M) > 2 / 3 * x.courbe.MRd}
+    return {(x.barre, x.bout): float(f"{(x.courbe.Sini / x.courbe.eta if i in reduits else x.courbe.Sini) / 1e6:.4g}") for i, x in rig.items() if x.classe != "rigide"}, reduits
+
+
 def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), assemblages: bool = True) -> Conception:
     """Tout le chemin. Le résultat est toujours cohérent : modèle, efforts, barres et assemblages sortent du même calcul."""
     t0, minimums, historique = time.monotonic(), {}, []
     q, c, arret = p, None, ""
+    raideurs: dict[tuple[str, str], float] = {}
+    reduits: set[str] = set()
+    accord = True
     for tour in range(REPRISES):
         try:
-            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums, reprise=tour > 0, stabilisation=c.stabilisation if c else None)
+            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums, reprise=tour > 0, stabilisation=c.stabilisation if c else None, raideurs=raideurs)
         except DonneesInvalides:
             if c is None:
                 raise
@@ -66,7 +77,16 @@ def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None,
             break
         besoin = {r: m for r, m in _retour(c, a, profils).items() if r not in imposes}
         if not besoin:
-            break
+            if not p.rigidites:
+                break
+            neuves, reduits = _raideurs(c, profils, materiaux, reduits)
+            accord = neuves.keys() == raideurs.keys() and all(abs(neuves[k] / raideurs[k] - 1) <= rg.ECART for k in neuves)
+            if accord or tour + 1 == REPRISES:
+                break
+            raideurs = neuves
+            historique[-1].note += f" ; repris avec la rigidité calculée de {len(neuves)} assemblage(s) semi-rigide(s)"
+            q = p.model_copy(update={"profils": c.programme.profils})
+            continue
         for r, m in besoin.items():
             for k, v in m.items():
                 minimums.setdefault(r, {})[k] = max(v, minimums.get(r, {}).get(k, 0))
@@ -78,6 +98,10 @@ def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None,
         e.numero = i
     if c.attaches:
         c.notes += c.attaches.notes
+        if raideurs and accord:
+            c.notes.append(f"Rigidité des assemblages calculée par la méthode des composants (EN 1993-1-8, 6.3) : {len(raideurs)} bouts de barre semi-rigides, pris comme tels dans l'analyse finale.")
+        elif not accord:
+            c.notes.insert(0, "La rigidité des assemblages et l'analyse ne s'accordent pas après plusieurs reprises : reprenez-les depuis l'écran « Assemblages ».")
         ko = [g for g in c.attaches.groupes if g[3].startswith(("Non satisfait", "Impossible"))]
         if ko:
             c.notes.insert(0, "Assemblages non justifiés : " + " ; ".join(g[0] for g in ko) + (f" ({arret})" if arret else "") + ". Prévoyez un jarret, un renfort, une autre famille ou une autre trame.")

@@ -461,6 +461,8 @@ class Dimensionneur:
     def _charger_modele(self, complet: bool) -> None:
         self.m, self.notes = charges.charger(self.ouvrage, complet)
         self.barres = {b.id: b for b in self.m.barres}
+        for (i, bout), k in self.raideurs.items():
+            setattr(self.barres[i], f"raideur_{bout}", {"My": k})
 
     def dimensionner(self, reprise: bool = False) -> Conception:
         """reprise : les profilés de départ conviennent déjà, à un renfort près ; le contrôle complet commence tout de suite."""
@@ -606,14 +608,18 @@ class Dimensionneur:
         if d and len(d["poses"]) == len(self.stab.lignes):
             self.stab.poses, self.stab.fleche = list(d["poses"]), d["fleche"]
 
+    raideurs: dict[tuple[str, str], float] = {}  # (barre, bout) → rigidité calculée de son assemblage, kN.m/rad
+
     fixes: set[str] = frozenset()  # rôles dont le profilé du programme est imposé
 
 
-def dimensionner(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), minimums=None, reprise: bool = False, stabilisation: dict | None = None) -> Conception:
+def dimensionner(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), minimums=None, reprise: bool = False, stabilisation: dict | None = None,
+                 raideurs: dict[tuple[str, str], float] | None = None) -> Conception:
     """imposes : rôles dont le profilé donné par le programme ne doit pas changer. minimums : caractéristique à dépasser, par rôle."""
     d = Dimensionneur(p, profils, materiaux, familles_catalogue, avance, minimums)
     d.fixes = set(imposes)
     d.reprendre_stabilisation(stabilisation)
+    d.raideurs = raideurs or {}
     c = d.dimensionner(reprise)
     c.stabilisation = {"poses": d.stab.poses, "fleche": d.stab.fleche} if d.stab.poses else None
     c.resultat, c.verification = d.resultat, d.verification

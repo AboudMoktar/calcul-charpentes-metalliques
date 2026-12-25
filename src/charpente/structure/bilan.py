@@ -57,6 +57,11 @@ def bilan_projet(m: ModeleStructure, etat_analyse: str, r: ResultatAnalyse | Non
         manques.append("Assemblages : aucun n'est défini")
     elif {x.id for x in m.assemblages} - set(assem):
         manques.append(f"Assemblages : {len({x.id for x in m.assemblages} - set(assem))} sur {len(m.assemblages)} sans vérification à jour")
+    from .rigidites import negligees
+
+    mous = negligees(m, {x.id: x.rigidite for x in assem.values() if getattr(x, "rigidite", None)})
+    if mous:
+        manques.append(f"Rigidité des assemblages : {len(mous)} semi-rigide(s) que l'analyse traite comme rigides ({', '.join(mous[:6])}{'…' if len(mous) > 6 else ''}) (EN 1993-1-8, 5.1)")
     if m.assemblages:
         faits = {(x.barre, x.bout) for x in m.assemblages}
         appuyes = {a.point for a in m.appuis}
