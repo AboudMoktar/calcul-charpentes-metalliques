@@ -3,6 +3,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QFileDialog
 
 from ...donnees import sauvegardes
+from ...moteurs.registre import CodeNonAutorise
 from ..composants import Page, Tableau, bloc, bouton, confirmer, information, libelle, ligne, tenter
 
 
@@ -84,6 +85,13 @@ class PageSauvegardes(Page):
     def lire_moteurs(self):
         f, _ = QFileDialog.getOpenFileName(self, "Réintégrer des moteurs", "", "Moteurs (*.ccmoteurs)")
         if f:
-            r = self.n.registre.importer_confidentiel(Path(f))
+            try:
+                r = self.n.registre.importer_confidentiel(Path(f))
+            except CodeNonAutorise as e:
+                q = ("Cette sauvegarde contient des programmes. Ils s'exécuteront avec vos droits, sans protection particulière :\n\n• " + "\n• ".join(e.programmes)
+                     + "\n\nNe les autorisez que si vous les avez écrits, ou si vous faites confiance à leur auteur.")
+                if not confirmer(self, q, "Autoriser ces programmes", danger=True):
+                    return
+                r = self.n.registre.importer_confidentiel(Path(f), code_autorise=True)
             information(self, ("Moteurs réintégrés : " + ", ".join(r) + ". Relancez leur contrôle de concordance puis validez-les.") if r
                         else "Aucun moteur à réintégrer : ils sont déjà présents.")

@@ -286,3 +286,33 @@ def test_sauvegarde_confidentielle_separee(noyau, classeurs, tmp_path):
     assert noyau.registre.moteur("M05").statut == StatutMoteur.INTEGRE  # à revalider sur ce poste
     assert noyau.registre.controler("M05").suffisant
     assert SOURCES and ModeCalcul
+
+
+@pytest.mark.skipif(__import__("sys").platform == "win32", reason="script de test Unix")
+def test_programme_importe_jamais_lance_sans_accord(noyau, tmp_path, monkeypatch):
+    """Une sauvegarde de moteurs venue d'ailleurs ne fait rien exécuter tant que l'utilisateur ne l'a pas autorisée ; le programme ne reçoit pas l'environnement du logiciel."""
+    from charpente.moteurs.registre import CodeNonAutorise
+
+    f, trace = tmp_path / "module.bin", tmp_path / "trace"
+    f.write_text(f"#!/usr/bin/env python3\nimport json,sys,os\nopen({str(trace)!r},'a').write(os.getcwd()+'|'+os.environ.get('SECRET_ESSAI','absent')+'\\n')\n"
+                 "e=json.load(sys.stdin)['entrees']\nprint(json.dumps({'sorties':{'r':2*e['a']+e['b']}}))\n")
+    monkeypatch.setenv("SECRET_ESSAI", "visible")
+    r = noyau.registre
+    r.creer("Fictif")
+    r.integrer(_module("externe", f), CAS_MODULE, f)
+    r.controler("M0001")
+    lignes = trace.read_text().splitlines()
+    assert lignes and all(x.endswith("|absent") and str(noyau.emp.racine) not in x for x in lignes)
+    trace.unlink()
+    z = r.exporter_confidentiel(tmp_path / "m.zip")
+    r.retirer("M0001")
+    with pytest.raises(CodeNonAutorise) as e:
+        r.importer_confidentiel(z)
+    assert "exécutable" in e.value.programmes[0] and not trace.exists() and r.etat("M0001").statut != StatutMoteur.INTEGRE.value
+    assert r.importer_confidentiel(z, code_autorise=True) == ["M0001"] and r.controler("M0001").suffisant
+    # le fichier est recontrôlé à chaque lancement, même moteur déjà chargé
+    m = r.moteur("M0001")
+    m.fichier.chmod(0o755)
+    m.fichier.write_text("#!/bin/sh\necho pirate\n")
+    x = m.calculer(DemandeCalcul(projet_id="p", moteur_id="M0001", entrees={"a": Grandeur(valeur=1.0), "b": Grandeur(valeur=0.0)}))
+    assert x.niveau == NiveauResultat.CALCUL_IMPOSSIBLE and "modifié" in x.messages[0]

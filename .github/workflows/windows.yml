@@ -3,7 +3,7 @@ name: Windows
 
 on:
   push:
-    branches: [main, "v3/**"]
+    branches: [main, "v3/**", "v4/**"]
     paths: ["src/**", "tests/**", "packaging/**", "pyproject.toml", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
@@ -17,7 +17,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       PYTHONUTF8: "1"
     steps:

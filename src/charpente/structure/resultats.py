@@ -16,6 +16,7 @@ import numpy as np
 from ..domaine.erreurs import DonneesInvalides
 from .analytique import Analytique
 from .modele import ModeleStructure
+from ..parallele import repartir
 from .solveur import HYPOTHESES, NOM, NON_TRAITE, VERSION, Solution, resoudre
 
 EFFORTS = ("N", "Vy", "Vz", "Mt", "My", "Mz")
@@ -286,6 +287,23 @@ class ResultatAnalyse:
         return (abs(e.valeur) if quoi == "abs" else e.valeur), unite, e
 
 
+SEUIL_PARALLELE = 40_000  # combinaisons × tronçons au-delà desquels la répartition fait gagner du temps
+
+
+def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str) -> list:
+    """États du second ordre, ou (type d'erreur, texte, nœuds) pour la première combinaison impossible : les erreurs passent ainsi d'un processus à l'autre."""
+    from . import nonlineaire as nl
+
+    r: list = []
+    for _, f, depart in taches:
+        try:
+            r.append(nl.combinaison(a, f, True, souples, phi, direction, depart))
+        except DonneesInvalides as e:
+            r.append((type(e), str(e), [e.noeuds] if hasattr(e, "noeuds") else []))
+            return r + r[-1:] * (len(taches) - len(r))
+    return r
+
+
 def _sommet(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     """Maximum en valeur absolue, affiné par la parabole passant par trois stations voisines."""
     i = int(np.argmax(np.abs(y)))
@@ -369,11 +387,13 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
                 raise
         if not o.second_ordre:
             etats = departs
-        for i, f in facteurs.items() if o.second_ordre else ():
-            try:
-                etats[i] = nl.combinaison(a, f, o.second_ordre, souples, o.defaut_aplomb if o.second_ordre else 0.0, o.direction_aplomb, departs.get(i))
-            except DonneesInvalides as e:
-                raise type(e)(f"Combinaison {i} : {e}", *([e.noeuds] if hasattr(e, "noeuds") else [])) from None
+        if o.second_ordre:
+            taches = [(i, f, departs.get(i)) for i, f in facteurs.items()]
+            faits = repartir(_second_ordre, taches, a, souples, o.defaut_aplomb, o.direction_aplomb) if len(taches) * len(a.longueur) > SEUIL_PARALLELE else None
+            for (i, _, _), e in zip(taches, faits or _second_ordre(taches, a, souples, o.defaut_aplomb, o.direction_aplomb), strict=True):
+                if isinstance(e, tuple):
+                    raise e[0](f"Combinaison {i} : {e[1]}", *e[2])
+                etats[i] = e
         for nom, attr in (("deplacements", "deplacements"), ("reactions", "reactions"), ("extremites", "extremites"), ("q", "q")):
             setattr(r, nom, np.concatenate([getattr(r, nom), np.array([getattr(e, attr) for e in etats.values()])]))
         r.cas = [*r.cas, *(f"={i}" for i in etats)]

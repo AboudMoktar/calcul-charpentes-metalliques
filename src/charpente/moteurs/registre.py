@@ -22,6 +22,14 @@ from .concordance import RapportConcordance, controler
 from .contrat import Moteur, MoteurEnAttente, identifiant_valide
 
 
+class CodeNonAutorise(DonneesInvalides):
+    """La sauvegarde contient des programmes : l'utilisateur doit les autoriser en connaissance de cause."""
+
+    def __init__(self, programmes: list[str]):
+        super().__init__("Cette sauvegarde contient des programmes qui s'exécuteront avec vos droits : " + " ; ".join(programmes) + ".")
+        self.programmes = programmes
+
+
 class Registre:
     def __init__(self, sessions: sessionmaker, dossier: Path, auteur=lambda: ""):
         self._sessions, self.dossier, self._auteur = sessions, dossier, auteur
@@ -283,8 +291,10 @@ class Registre:
         self._journal("Sauvegarde confidentielle des moteurs créée")
         return cible
 
-    def importer_confidentiel(self, source: Path) -> list[str]:
-        """Réintègre des moteurs sauvegardés. Ils reviennent « Intégré » : la validation se refait sur ce poste."""
+    def importer_confidentiel(self, source: Path, code_autorise: bool = False) -> list[str]:
+        """Réintègre des moteurs sauvegardés. Ils reviennent « Intégré » : la validation se refait sur ce poste.
+
+        Un moteur Python, C++, programme ou classeur à macros s'exécute avec les droits de l'utilisateur : CodeNonAutorise tant que `code_autorise` n'est pas donné, avant d'en lancer une ligne."""
         faits = []
         with zipfile.ZipFile(source) as z:
             try:
@@ -305,6 +315,9 @@ class Registre:
                     raise DonneesInvalides(f"{ident} désigne déjà un autre moteur sur ce poste (« {connus[ident].nom} »). "
                                            "Aucun moteur n'a été remplacé.")
                 lus.append((ident, base, p, cas))
+            code = [(ident, p) for ident, _, p, _ in lus if p.genre in ("python", "cpp", "externe") or p.macros]
+            if code and not code_autorise:
+                raise CodeNonAutorise([f"{ident}, {p.metadonnees.nom or 'sans nom'} : {pq.GENRES_CODE.get(p.genre, 'classeur à macros')}, empreinte {(p.module_empreinte or p.empreinte())[:16]}" for ident, p in code])
             for ident, base, p, cas in lus:
                 if ident not in connus:
                     self.creer(p.metadonnees.nom or ident, p.metadonnees.categorie, p.metadonnees.description, ident)

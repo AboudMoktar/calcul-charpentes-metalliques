@@ -11,6 +11,7 @@ from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..domaine.qualification import Qualification, etat_global, qualifier
 from ..domaine.unites import convertir
 from ..normes import ec3_barres as ec
+from ..parallele import repartir
 from ..normes.deversement import Conditions, Maintien
 from ..sections.geometrie import FORMES
 from .modele import ModeleStructure, ParametresBarre, ReglagesEC3
@@ -120,9 +121,17 @@ def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: floa
     return cs, notes
 
 
+SEUIL_PARALLELE = 6000  # vérifications d'une barre sous une combinaison au-delà desquelles la répartition fait gagner du temps
+
+
+def _part(ids: list[str], m, r, profils, materiaux, combinaisons) -> list[VerificationBarre]:
+    v = verifier_modele(m, r, profils, materiaux, ids, None, combinaisons, True)
+    return [v[i] for i in ids]
+
+
 def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, dict], materiaux: dict[str, dict], barres: list[str] | None = None,
-                    progres=None, combinaisons: list[str] | dict[str, set[str]] | None = None) -> dict[str, VerificationBarre]:
-    """combinaisons : ELU à considérer, pour toutes les barres ou barre par barre. Sans elle : toutes."""
+                    progres=None, combinaisons: list[str] | dict[str, set[str]] | None = None, _sur_place: bool = False) -> dict[str, VerificationBarre]:
+    """combinaisons : ELU à considérer, pour toutes les barres ou barre par barre. Sans elle : toutes. _sur_place : une part du travail, sans les maintiens."""
     elu = r.sources("ELU")
     if not elu:
         raise DonneesInvalides("Aucune combinaison ELU : la vérification Eurocode 3 a besoin de combinaisons.")
@@ -144,6 +153,11 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         return cache[cle]
 
     liste = [b for b in m.barres if barres is None or b.id in barres]
+    if not _sur_place:
+        travail = sum(len(par_barre[b.id]) for b in liste if b.id in par_barre) + sum(b.id not in par_barre for b in liste) * len(elu)
+        faits = repartir(_part, [b.id for b in liste], m, r, profils, materiaux, combinaisons, avance=(lambda n: progres(n, len(liste))) if progres else None) if travail > SEUIL_PARALLELE else None
+        if faits is not None:
+            sortie, liste = {x.barre: x for x in faits}, []
     for n, b in enumerate(liste, 1):
         v = m.parametres(b.id)
         x = VerificationBarre(b.id, b.profil, "Exclue", motif="Barre exclue de la vérification par l'utilisateur.")
@@ -179,7 +193,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         x.etat = etat_global(x.controles)
         if x.taux is not None and not math.isfinite(x.taux):
             x.taux, x.etat = None, "Non satisfait"
-    if any(m.parametres(i).maintiens for i in sortie):
+    if not _sur_place and any(m.parametres(i).maintiens for i in sortie):
         from .stabilisation import maintiens
 
         maintiens(m, r, sortie, section_de)
