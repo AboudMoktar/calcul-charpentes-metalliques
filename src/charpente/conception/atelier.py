@@ -1,0 +1,200 @@
+"""Conception complète : profilés, puis assemblages, puis retour aux profilés quand un assemblage ne peut pas être justifié. Et comparaison de variantes."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
+from ..structure.verification import section_du_catalogue
+from . import attaches as att
+from .dimensionnement import AVERTISSEMENT, SATISFAIT, Conception, dimensionner
+from .programme import Programme
+
+REPRISES = 5
+
+
+def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, float]]:
+    """Caractéristique à dépasser, par rôle, pour les assemblages non satisfaits."""
+    B = {b.id: b for b in c.modele.barres}
+    r: dict[str, dict[str, float]] = {}
+    for x in a.modele.assemblages:
+        v = a.verification[x.id]
+        if v.etat != "Non satisfait":
+            continue
+        b, s = B[x.barre], B.get(x.support)
+        role, car = b.groupe, "Wely"
+        if x.type in ("gousset", "noeud_tube"):
+            car = "A"
+        elif x.type == "plat_ame":
+            car = "Avz"
+        elif x.type in ("encastrement", "soude") and s is not None:
+            faible = " ".join(z.motif + z.libelle for z in v.controles if z.taux and z.taux > 1)
+            if "oteau" in faible or "support" in faible:
+                role, car = s.groupe, "Avz"
+        elif x.type == "pied":
+            car = "A"
+        if x.type == "noeud_tube" and s is not None and any(z.code in ("face", "poinconnement", "domaine") and (z.taux or 0) > 1 for z in v.controles):
+            role = s.groupe
+        sec = section_du_catalogue(c.programme.profils[role], profils[c.programme.profils[role]])
+        r.setdefault(role, {})[car] = getattr(sec.c, car)
+    return r
+
+
+def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), assemblages: bool = True) -> Conception:
+    """Tout le chemin. Le résultat est toujours cohérent : modèle, efforts, barres et assemblages sortent du même calcul."""
+    t0, minimums, historique = time.monotonic(), {}, []
+    q, c, arret = p, None, ""
+    for tour in range(REPRISES):
+        try:
+            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums)
+        except DonneesInvalides:
+            if c is None:
+                raise
+            arret = "aucun profilé plus fort n'est disponible dans les familles proposées"
+            break
+        c = neuf
+        historique += c.etapes
+        if not assemblages:
+            break
+        a = c.attaches = att.concevoir(c.modele, c.resultat, c.programme, profils, materiaux, avance)
+        c.modele.assemblages = a.modele.assemblages
+        if not c.abouti:
+            break
+        besoin = {r: m for r, m in _retour(c, a, profils).items() if r not in imposes}
+        if not besoin:
+            break
+        for r, m in besoin.items():
+            for k, v in m.items():
+                minimums.setdefault(r, {})[k] = max(v, minimums.get(r, {}).get(k, 0))
+        if tour + 1 < REPRISES:
+            historique[-1].note += " ; repris, assemblages à justifier : " + ", ".join(sorted(besoin))
+            q = p.model_copy(update={"profils": c.programme.profils})
+    c.etapes = historique
+    for i, e in enumerate(historique, 1):
+        e.numero = i
+    if c.attaches:
+        c.notes += c.attaches.notes
+        ko = [g for g in c.attaches.groupes if g[3].startswith(("Non satisfait", "Impossible"))]
+        if ko:
+            c.notes.insert(0, "Assemblages non justifiés : " + " ; ".join(g[0] for g in ko) + (f" ({arret})" if arret else "") + ". Prévoyez un jarret, un renfort, une autre famille ou une autre trame.")
+            c.abouti = False
+    c.notes.insert(0, AVERTISSEMENT)
+    c.duree = time.monotonic() - t0
+    return c
+
+
+# ------------------------------------------------------------------------------------------ variantes
+
+
+@dataclass
+class Variante:
+    nom: str
+    programme: Programme
+    conception: Conception | None = None
+    erreur: str = ""
+    mesures: dict[str, float | None] = field(default_factory=dict)
+    avantages: list[str] = field(default_factory=list)
+    inconvenients: list[str] = field(default_factory=list)
+
+
+# code : (libellé, unité, décimales, sens : -1 le plus petit est préférable, 1 le plus grand)
+MESURES = {
+    "masse": ("Masse des profilés", "kg", 0, -1), "masse_m2": ("Masse par m² au sol", "kg/m²", 1, -1), "pieces": ("Barres", "", 0, -1), "profils": ("Profilés différents", "", 0, -1),
+    "assemblages": ("Assemblages définis", "", 0, -1), "types": ("Dispositions d'assemblage", "", 0, -1), "boulons": ("Boulons", "", 0, -1), "encastres": ("Encastrements et continuités", "", 0, -1),
+    "longue": ("Barre la plus longue", "m", 1, -1), "lourde": ("Barre la plus lourde", "kg", 0, -1), "taux": ("Taux de travail le plus élevé des barres", "", 2, -1),
+    "deplacement": ("Déplacement en tête, part de la limite", "", 2, -1), "alpha": ("αcr le plus faible", "", 1, 1), "deversement": ("Taux de stabilité le plus élevé", "", 2, -1), "cout": ("Coût, avec vos prix", "", 0, -1),
+}
+
+
+def variantes_proposees(p: Programme) -> list[Variante]:
+    """Programme de base et modifications courantes : trame, pied, famille de poteaux, ossature, nuance. À compléter ou à retirer librement."""
+    r = [Variante("Projet de base", p)]
+
+    def ajouter(nom, **k):
+        q = p.model_copy(update={"profils": {}, **k})
+        try:
+            q.controler()
+        except ErreurCharpente:
+            return
+        r.append(Variante(nom, q))
+
+    ajouter(f"{p.portiques + 1} portiques", portiques=p.portiques + 1)
+    if p.portiques > 3:
+        ajouter(f"{p.portiques - 1} portiques", portiques=p.portiques - 1)
+    ajouter("Pieds encastrés" if p.pied == "Articulation" else "Pieds articulés", pied="Encastrement" if p.pied == "Articulation" else "Articulation")
+    ajouter("Fermes en treillis" if p.ossature == "portique" else "Portiques en profilés", ossature="treillis" if p.ossature == "portique" else "portique")
+    ajouter("Acier S355" if p.acier != "S355" else "Acier S235", acier="S355" if p.acier != "S355" else "S235")
+    ajouter("Poteaux en IPE", familles={**p.familles, "Poteaux": ["IPE"]})
+    return r
+
+
+def mesurer(v: Variante) -> None:
+    c = v.conception
+    p, m = c.programme, c.modele
+    ass = m.assemblages
+    boulons = 0
+    for a in ass:
+        k = a.cotes
+        boulons += {"plat_ame": k.get("n1", 0) * k.get("n2", 1), "gousset": k.get("n", 0), "pied": k.get("tiges", 0), "platine_articulee": 2 * k.get("n1", 0)}.get(
+            a.type, 2 * sum(k.get(f"r{i}", 0) > 0 for i in range(1, 7)) if a.type in ("encastrement", "continuite") else 0)
+    L = {b.id: m.longueur(b) for b in m.barres}
+    role = {b.id: b.groupe for b in m.barres}
+    lin = {r: c.masses[r] / sum(L[i] for i in L if role[i] == r) for r in c.masses}
+    stab = [z.taux for x in c.verification.values() for z in x.controles if z.taux is not None and (z.code.startswith("flambement") or z.code in ("deversement", "interaction_stabilite"))]
+    v.mesures = {
+        "masse": c.masse, "masse_m2": c.masse / (p.largeur * p.longueur), "pieces": len(m.barres), "profils": len({b.profil for b in m.barres}), "assemblages": len(ass) or None,
+        "types": len(c.attaches.groupes) if c.attaches else None, "boulons": boulons or None, "encastres": sum(a.type in ("encastrement", "continuite") for a in ass) if ass else None,
+        "longue": max(L.values()), "lourde": max(L[i] * lin[role[i]] for i in L), "taux": max((t[0] for t in c.taux.values() if t[0] is not None), default=None),
+        "deplacement": max(x.taux for x in c.criteres if x.code.startswith("tete")), "alpha": min((_alpha(x) for x in c.criteres if x.code.startswith("alpha")), default=None),
+        "deversement": max(stab, default=None),
+        "cout": (c.masse * (p.prix.get("acier", 0) + p.prix.get("montage", 0)) + len(ass) * p.prix.get("assemblage", 0)) if p.prix.get("acier") else None}
+
+
+def _alpha(x) -> float | None:
+    seuil = float(x.detail.split("au moins ")[1].split(" ")[0])
+    return seuil / x.taux if x.taux else float("inf")
+
+
+def comparer(vs: list[Variante], profils, materiaux, familles_catalogue, avance=None, assemblages: bool = True) -> list[Variante]:
+    """Conçoit chaque variante, puis dit en quoi chacune est meilleure ou moins bonne. Aucune n'est désignée : le choix revient à l'ingénieur."""
+    for i, v in enumerate(vs, 1):
+        suivre = (lambda n, t, x, v=v, i=i: avance(n, t, f"Variante {i} sur {len(vs)}, {v.nom} : {x}")) if avance else None
+        try:
+            v.conception = concevoir(v.programme, profils, materiaux, familles_catalogue, suivre, assemblages=assemblages)
+            mesurer(v)
+        except ErreurCharpente as e:
+            v.erreur = str(e)
+    commenter(vs)
+    return vs
+
+
+def commenter(vs: list[Variante]) -> None:
+    bons = [v for v in vs if v.conception and v.conception.abouti]
+    for v in vs:
+        v.avantages, v.inconvenients = [], []
+        if v.erreur:
+            v.inconvenients.append("Conception impossible : " + v.erreur)
+        elif not v.conception.abouti:
+            v.inconvenients.append("Contrôles non satisfaits : à écarter en l'état.")
+    if len(bons) < 2:
+        return
+    for k, (nom, unite, dec, sens) in MESURES.items():
+        if k in ("masse_m2",):
+            continue
+        x = {id(v): v.mesures.get(k) for v in bons}
+        if any(t is None for t in x.values()):
+            continue
+        vals = list(x.values())
+        if max(vals) - min(vals) <= 0.03 * max(abs(max(vals)), 1e-9):
+            continue
+        for v in bons:
+            t = x[id(v)]
+            txt = f"{nom} : {'∞' if t == float('inf') else f'{t:.{dec}f}'.replace('.', ',')} {unite}".strip()
+            if t == (max(vals) if sens > 0 else min(vals)):
+                v.avantages.append(txt)
+            elif t == (min(vals) if sens > 0 else max(vals)):
+                v.inconvenients.append(txt)
+
+
+__all__ = ["MESURES", "SATISFAIT", "Variante", "commenter", "comparer", "concevoir", "variantes_proposees"]

@@ -85,6 +85,7 @@ class ResultatAnalyse:
         for k, b in enumerate(self.barres):
             self._t.setdefault(b, []).append(k)
         self._t = {b: np.array(v) for b, v in self._t.items()}
+        self._combines: dict[str, tuple] = {}
 
     # -- stockage exact (aucun arrondi)
 
@@ -120,8 +121,21 @@ class ResultatAnalyse:
             return np.array([float(c == source) for c in self.cas])
         raise DonneesInvalides(f"Cas ou combinaison inconnu : {source}.")
 
+    def _combiner(self, source: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(déplacements, extrémités, charges) d'une source. Une combinaison calculée à part est lue directement, les autres sont superposées une fois."""
+        k = self._combines.get(source)
+        if k is None or k[0] is not self.extremites:
+            f = self.facteurs(source)
+            i = np.nonzero(f)[0]
+            seul = len(i) == 1 and f[i[0]] == 1.0
+            k = (self.extremites, *((t[i[0]] if seul else np.tensordot(f, t, 1)) for t in (self.deplacements, self.extremites, self.q)))
+            if len(self._combines) >= 600:
+                self._combines.clear()
+            self._combines[source] = k
+        return k[1:]
+
     def deplacement_noeuds(self, source: str) -> np.ndarray:
-        return np.tensordot(self.facteurs(source), self.deplacements, 1)
+        return self._combiner(source)[0].copy()
 
     def deplacement_bouts(self, source: str, t) -> tuple[np.ndarray, np.ndarray]:
         """Translations des deux bouts des tronçons `t`, sur l'axe de la barre, bras rigides compris (m, repère global)."""
@@ -133,9 +147,8 @@ class ResultatAnalyse:
 
     def _polynomes(self, source: str, t: np.ndarray) -> np.ndarray:
         """(6, len(t), 4) coefficients croissants en x de N, Vy, Vz, Mt, My, Mz sur chaque tronçon."""
-        f = self.facteurs(source)
-        e = np.tensordot(f, self.extremites[:, t], 1)
-        q = np.tensordot(f, self.q[:, t], 1)
+        _, e, q = self._combiner(source)
+        e, q = e[t], q[t]
         L = self.longueur[t]
         q0, dq = q[..., 0], (q[..., 1] - q[..., 0]) / L[:, None]
         p = np.zeros((6, len(t), 4))
@@ -337,8 +350,8 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
         avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
     if separe:
-        etats = {}
-        for i, f in facteurs.items():
+        etats = {} if o.second_ordre else nl.premier_ordre(a, facteurs, souples)
+        for i, f in facteurs.items() if o.second_ordre else ():
             try:
                 etats[i] = nl.combinaison(a, f, o.second_ordre, souples, o.defaut_aplomb if o.second_ordre else 0.0, o.direction_aplomb)
             except DonneesInvalides as e:
@@ -360,9 +373,10 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
             r.hypotheses.append("Barres en traction seule : " + ", ".join(sorted(souples)[:30]) + ("…" if len(souples) > 30 else ""))
             r.non_traite = [x for x in r.non_traite if x != "barres travaillant en traction seule"]
     if o.charge_critique:
+        critique = nl.ChargeCritique(a, souples)
         for i in facteurs:
             e = np.tensordot(r.facteurs(i), r.extremites, 1)
-            lam, forme = nl.charge_critique(a, (e[:, 6] - e[:, 0]) / 2)
+            lam, forme = critique((e[:, 6] - e[:, 0]) / 2)
             r.complements.setdefault("alpha_cr", {})[i] = float(lam[0]) if np.isfinite(lam[0]) else None
             r.formes[f"Flambement {i}"] = forme[0]
         fini = [v for i, v in r.complements.get("alpha_cr", {}).items() if v is not None and combis[i]["type"] == "ELU"]

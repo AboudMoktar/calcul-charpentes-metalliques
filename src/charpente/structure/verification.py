@@ -69,11 +69,11 @@ def acier_du_catalogue(nom: str, car: dict, t: float) -> ec.Acier:
     return ec.Acier(nom, fy, fu, E, G or E / (2 * (1 + (nu or 0.3))))
 
 
-def _efforts(r: ResultatAnalyse, barre: str, source: str) -> ec.Efforts:
+def _efforts(r: ResultatAnalyse, barre: str, source: str, k_mz: float = 1.0) -> ec.Efforts:
     e = r.efforts(source, barre, 7 if len(r._t[barre]) > 3 else 11)
     o = np.argsort(e["x"], kind="stable")
     net = lambda k: np.where(np.abs(e[k][o]) < 1e-9, 0.0, e[k][o])  # noqa: E731 — bruit numérique
-    return ec.Efforts(source, e["x"][o] * 1e3, *(net(k) * u for k, u in (("N", 1e3), ("Vy", 1e3), ("Vz", 1e3), ("Mt", 1e6), ("My", 1e6), ("Mz", 1e6))))
+    return ec.Efforts(source, e["x"][o] * 1e3, *(net(k) * u for k, u in (("N", 1e3), ("Vy", 1e3), ("Vz", 1e3), ("Mt", 1e6), ("My", 1e6), ("Mz", 1e6 * k_mz))))
 
 
 def _parametres(v: ParametresBarre, L: float, s: ec.Section) -> ec.Parametres:
@@ -116,14 +116,19 @@ def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: floa
 
 
 def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, dict], materiaux: dict[str, dict], barres: list[str] | None = None,
-                    progres=None) -> dict[str, VerificationBarre]:
+                    progres=None, combinaisons: list[str] | dict[str, set[str]] | None = None) -> dict[str, VerificationBarre]:
+    """combinaisons : ELU à considérer, pour toutes les barres ou barre par barre. Sans elle : toutes."""
     elu = r.sources("ELU")
     if not elu:
         raise DonneesInvalides("Aucune combinaison ELU : la vérification Eurocode 3 a besoin de combinaisons.")
+    par_barre = combinaisons if isinstance(combinaisons, dict) else {}
+    if combinaisons is not None and not isinstance(combinaisons, dict):
+        elu = [c for c in elu if c in combinaisons]
     g: ReglagesEC3 = m.reglages
     k = ec.Coefficients(g.gamma_m0, g.gamma_m1, g.gamma_m2, g.origine, g.courbes_lt, facteur_f=g.facteur_f)
     second = bool(r.complements.get("second_ordre"))
     cache: dict = {}
+    memoires: dict = {}
     sortie = {}
     liste = [b for b in m.barres if barres is None or b.id in barres]
     for n, b in enumerate(liste, 1):
@@ -142,7 +147,8 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
                 s = section_du_catalogue(b.profil, profils[b.profil])
                 cache[cle] = (s, acier_du_catalogue(b.materiau, materiaux[b.materiau], s.t_max))
             s, a = cache[cle]
-            e = ec.verifier(s, a, k, _parametres(v, L, s), [_efforts(r, b.id, c) for c in elu])
+            p = _parametres(v, L, s)
+            e = ec.verifier(s, a, k, p, [_efforts(r, b.id, c, 2.0 if v.semelle_seule else 1.0) for c in elu if b.id not in par_barre or c in par_barre[b.id]], memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}))
         except ErreurCharpente as exc:
             x.etat, x.motif = ETAT_IMPOSSIBLE, str(exc)
             continue
@@ -153,6 +159,8 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             if not (v.Lcr_y and v.Lcr_z):
                 x.reserves.append("Longueurs de flambement non saisies : prises égales à la longueur de la barre, ce qui suppose des extrémités qui ne se déplacent pas.")
             x.reserves.append("Analyse au premier ordre : vérifiez que αcr est au moins égal à 10 (5.2.1), ou utilisez l'analyse au second ordre.")
+        if v.semelle_seule:
+            x.reserves.append("Moment Mz compté deux fois : l'effort horizontal est supposé repris par la semelle supérieure seule. Torsion, pression des galets et fatigue non traitées.")
         if s.forme == "L":
             x.reserves.append("Cornière : l'analyse néglige le couplage des flexions dû au produit d'inertie.")
         if b.traction_seule and any(b.id in d for d in r.complements.get("detendues", {}).values()):

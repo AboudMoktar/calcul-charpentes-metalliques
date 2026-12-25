@@ -284,3 +284,37 @@ def test_monotonie():
         if t is None:  # section de classe 4 en flexion : non traitée
             continue
         assert taux(kn=1.1) >= t - 1e-9 and taux(km=1.1) >= t - 1e-9 and taux(kl=1.2) >= t - 1e-9, s.nom
+
+
+def test_selection_des_stations_equivaut_au_calcul_exhaustif():
+    """Le tri qui évite de calculer chaque station ne doit rien changer aux taux, pour toutes les formes de section."""
+    import numpy as np
+
+    from charpente.normes import ec3_barres as ec
+    from charpente.sections import bibliotheque as bib
+    from charpente.structure.verification import acier_du_catalogue, section_du_catalogue
+
+    P = {x["cle"]: x["caracteristiques"] for x in bib.lignes()}
+    M = {x["cle"]: x["caracteristiques"] for x in bib.lignes_aciers()}
+    rng = np.random.default_rng(5)
+    for nom in ("IPE300", "HEA200", "IPE600", "SHS100X100X5H", "RHS200X100X5H", "CHS139.7X5H", "L80X80X8", "UPN160"):
+        s = section_du_catalogue(nom, P[nom])
+        a = acier_du_catalogue("S355", M["S355"], s.t_max)
+        k, c = ec.Coefficients(), s.c
+        b = ec._Barre(s, a, k, ec.Parametres(4000, 4000, 4000))
+        for essai in range(4):
+            F = rng.uniform(-1, 1, (150, 6)) * [0.6 * c.A * a.fy, 0.5 * c.Avy * a.fy / 1.7, 0.7 * c.Avz * a.fy / 1.7, (essai == 2) * 0.05 * a.fy * c.It / s.t_max, 0.6 * c.Wely * a.fy, 0.4 * c.Welz * a.fy]
+            F[:, 4:] *= 0.05 if essai == 3 else 1  # effort normal dominant
+            F[rng.random(F.shape) < 0.25] = 0
+            cl = np.array([ec.classer(s, a, *f)[0] for f in F[:, [0, 4, 5]]])
+
+            def pires(ids, F=F):
+                r = {}
+                for i in ids:
+                    for z in b.section("x", 0.0, *map(float, F[i]))[0]:
+                        r[z.code] = max(r.get(z.code, -1), 1e9 if z.taux is None else z.taux)
+                return r
+
+            tout, tri = pires(range(len(F))), pires(ec._stations_utiles(b, F, cl))
+            assert tout.keys() == tri.keys(), nom
+            assert all(tri[x] == pytest.approx(tout[x], rel=1e-9) for x in tout), (nom, tout, tri)

@@ -609,9 +609,99 @@ class _Barre:
         return max(r)
 
 
-def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list[Efforts]) -> Resultat:
-    """Tous les contrôles, toutes combinaisons et abscisses. Un seul contrôle par genre est gardé : le plus défavorable."""
+def _stations_utiles(b: _Barre, F: np.ndarray, cl: np.ndarray) -> np.ndarray:
+    """Stations qui peuvent gouverner un des contrôles de `section`.
+
+    I, H et tubes rectangulaires de classe 1 ou 2, cornières : chaque taux est calculé sur toutes les stations à la fois et la pire est gardée pour chacun.
+    Autres sections : une station est écartée si une autre, de même classe, la dépasse sur toutes les composantes.
+    """
+    s = b.s
+    if len(F) < 12:
+        return np.unique(np.round(F, 9), axis=0, return_index=True)[1]
+    garde = []
+    signe = np.where(F[:, 0] > 0, 1, 0)
+    A = np.abs(F)
+    for c in np.unique(cl):
+        ids = np.flatnonzero(cl == c)
+        if s.forme == "L" or (s.forme in ("I", "IPN", "RHS") or (s.forme == "PRS" and s.bisymetrique)) and c <= 2:
+            T = _contraintes_corniere(b, F[ids]) if s.forme == "L" else _interaction_plastique(b, A[ids], int(c))
+            for t in [np.maximum(F[ids, 0], 0), np.maximum(-F[ids, 0], 0), *(A[ids, j] for j in (1, 2, 3)), *T]:
+                if t.max() > 0:
+                    garde.append(ids[int(np.argmax(t))])
+            garde.append(ids[0])
+            continue
+        for sg in (0, 1):
+            ids = np.flatnonzero((cl == c) & (signe == sg))
+            if not len(ids):
+                continue
+            r = A[ids] / np.maximum(A[ids].max(0), 1e-300)
+            reste = ids[np.argsort(-r.sum(1), kind="stable")]
+            while len(reste):
+                k = reste[0]
+                garde.append(k)
+                reste = reste[1:]
+                reste = reste[(A[reste] > A[k]).any(1)]
+    return np.unique(garde)
+
+
+def _contraintes_corniere(b: _Barre, F: np.ndarray) -> list[np.ndarray]:
+    """Plus forte contrainte normale de chaque ligne, et efforts tranchants rapportés à la torsion : formules identiques à `section`."""
+    c, d, (N, Vy, Vz, Mt, My, Mz) = b.c, b.s.d, F.T
+    D = c.Iy * c.Iz - c.Iyz**2
+    sig = np.zeros(len(F))
+    for y, z in ((0, 0), (d["b"], 0), (d["b"], d["t"]), (0, d["h"]), (d["t"], d["h"])):
+        y, z = y - c.ys, z - c.zs
+        sig = np.maximum(sig, np.abs(N / c.A - ((My * c.Iz - Mz * c.Iyz) * z + (Mz * c.Iy - My * c.Iyz) * y) / D))
+    tau = b.a.fy / math.sqrt(3) / b.k.gamma_m0
+    red = np.sqrt(np.maximum(1e-12, 1 - np.abs(Mt) * b.s.t_max / c.It / (1.25 * tau))) if c.It else np.ones(len(F))
+    return [sig, np.abs(Vy) / red, np.abs(Vz) / red]
+
+
+def _interaction_plastique(b: _Barre, A: np.ndarray, classe: int) -> list[np.ndarray]:
+    """Taux de chaque ligne (N, Vy, Vz, Mt, My, Mz en valeur absolue) : interaction (6.41), flexions et efforts tranchants réduits. Formules identiques à `section`."""
+    s, c, d, a, g0 = b.s, b.c, b.s.d, b.a, b.k.gamma_m0
+    N, Vy, Vz, Mt, My, Mz = A.T
+    fyd, tau = a.fy / g0, a.fy / math.sqrt(3) / g0
+    if not c.It:
+        tt = np.zeros(len(A))
+    elif s.forme == "RHS":
+        tt = Mt / (2 * (d["h"] - d["t"]) * (d["b"] - d["t"]) * d["t"])
+    else:
+        tt = Mt * s.t_max / c.It
+    red = np.sqrt(np.maximum(0, 1 - tt / (1.25 * tau))) if s.ouverte else np.maximum(0, 1 - tt / tau)
+    rho, us = [], []
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for V, Av in ((Vz, c.Avz), (Vy, c.Avy)):
+            u = np.where(V > 0, V / (Av * tau * red), 0)
+            us.append(np.nan_to_num(u, nan=0.0, posinf=1e30))
+            rho.append(np.where(u > 0.5, np.clip((2 * np.minimum(u, 1e6) - 1) ** 2, 0, 1), 0))
+        W0 = c.Wply * fyd
+        MyV = np.minimum(W0, (c.Wply - rho[0] * b.Aw() ** 2 / (4 * d["tw"])) * fyd) if "tw" in d else (1 - rho[0]) * W0
+        MyV, MzV = np.maximum(MyV, 1e-9), np.maximum((1 - rho[1]) * c.Wplz * fyd, 1e-9)
+        n = N / (c.A * fyd)
+        if s.forme == "RHS":
+            aw, af = min(0.5, (c.A - 2 * d["b"] * d["t"]) / c.A), min(0.5, (c.A - 2 * d["h"] * d["t"]) / c.A)
+            al = be = np.where(1.13 * n**2 < 1, np.minimum(6.0, 1.66 / np.maximum(1 - 1.13 * n**2, 1e-12)), 6.0)
+            My_, Mz_ = np.minimum(MyV, MyV * (1 - n) / (1 - 0.5 * aw)), np.minimum(MzV, MzV * (1 - n) / (1 - 0.5 * af))
+        else:
+            x = min(0.5, (c.A - 2 * d["b"] * d["tf"]) / c.A)
+            al, be = 2.0, np.maximum(1.0, 5 * n)
+            My_, Mz_ = np.minimum(MyV, MyV * (1 - n) / (1 - 0.5 * x)), np.where(n <= x, MzV, MzV * (1 - ((n - x) / (1 - x)) ** 2))
+        t = np.where((My > 0) & (Mz > 0), (My / My_) ** al + (Mz / Mz_) ** be, My / My_ + Mz / Mz_)
+    fort = n >= 1
+    t = np.where(fort, 1e6 + n + My / MyV + Mz / MzV, np.maximum(n, np.nan_to_num(t, nan=1e30)))
+    t = np.where((N > 0).astype(int) + (My > 0) + (Mz > 0) >= 2, t, 0.0)  # l'interaction n'existe qu'à partir de deux efforts
+    return [t, My / MyV, Mz / MzV, *us]
+
+
+def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list[Efforts], memoire: dict | None = None) -> Resultat:
+    """Tous les contrôles, toutes combinaisons et abscisses. Un seul contrôle par genre est gardé : le plus défavorable.
+
+    `memoire` : moments critiques déjà calculés pour cette section, cette longueur et ces conditions, partagés entre barres identiques.
+    """
     b = _Barre(s, a, k, p)
+    if memoire is not None:
+        b._mcr = memoire
     pires: dict[str, Controle] = {}
     classe_max = 1
 
@@ -620,15 +710,21 @@ def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list
         if v is None or (v.taux is not None and (c.taux is None or c.taux > v.taux)):
             pires[c.code] = c
 
-    for ef in efforts:
-        for v in zip(ef.x, ef.N, ef.Vy, ef.Vz, ef.Mt, ef.My, ef.Mz, strict=True):
-            x, *e = map(float, v)
-            if not all(map(math.isfinite, e)):
-                raise DonneesInvalides("Efforts non finis : analyse inexploitable.")
-            cs, cl = b.section(ef.source, x, *e)
-            classe_max = max(classe_max, cl)
-            for c in cs:
+    if efforts:
+        F = np.concatenate([np.stack([ef.N, ef.Vy, ef.Vz, ef.Mt, ef.My, ef.Mz], 1) for ef in efforts])
+        X = np.concatenate([ef.x for ef in efforts])
+        qui = np.repeat(np.arange(len(efforts)), [len(ef.x) for ef in efforts])
+        if not np.isfinite(F).all():
+            raise DonneesInvalides("Efforts non finis : analyse inexploitable.")
+        if s.forme in ("I", "IPN", "RHS", "CHS") and classer(s, a, -s.c.A * a.fy, 0.0, 0.0)[0] == 1:
+            cl = np.ones(len(F), int)  # de classe 1 même entièrement comprimée
+        else:
+            cl = np.array([classer(s, a, *map(float, f))[0] for f in F[:, [0, 4, 5]]])
+        classe_max = int(cl.max())
+        for i in _stations_utiles(b, F, cl):
+            for c in b.section(efforts[qui[i]].source, float(X[i]), *map(float, F[i]))[0]:
                 garder(c)
+    for ef in efforts:
         cs, cl = b.stabilite(ef)
         classe_max = max(classe_max, cl)
         for c in cs:

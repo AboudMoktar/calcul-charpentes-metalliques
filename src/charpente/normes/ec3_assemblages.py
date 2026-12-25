@@ -245,12 +245,13 @@ class PlatAme:
 
 
 def plat_ame(p: PlatAme, poutre: Section, ap: Acier, k: Coefficients, V: float, N: float = 0.0) -> list[Controle]:
-    V = abs(V)
+    """N : effort normal dans la poutre, partagé également entre les boulons et cumulé aux effets de V."""
+    V, comp, N = abs(V), N < 0, abs(N)
     b, n, tw = p.boulon, p.n1 * p.n2, poutre.d["tw"]
     pos = [((j - (p.n2 - 1) / 2) * p.p2, (i - (p.n1 - 1) / 2) * p.p1) for i in range(p.n1) for j in range(p.n2)]
     I = sum(x * x + y * y for x, y in pos)  # noqa: E741
     x, y = max(abs(q[0]) for q in pos), max(abs(q[1]) for q in pos)
-    ver, hor = V / n + (V * p.z * x / I if I else 0), V * p.z * y / I if I else 0
+    ver, hor = V / n + (V * p.z * x / I if I else 0), (V * p.z * y / I if I else 0) + N / n
     if I == 0:
         raise DonneesInvalides("Un plat d'âme a besoin d'au moins deux boulons : un seul ne reprend pas l'excentricité.")
     F = math.hypot(ver, hor)
@@ -265,8 +266,24 @@ def plat_ame(p: PlatAme, poutre: Section, ap: Acier, k: Coefficients, V: float, 
     r += [_c("plat_brut", "Plat au cisaillement, section brute", "EN 1993-1-1, 6.2.6", V, p.hp * p.tp * p.acier.fy / (1.27 * RAC3 * k.gamma_m0), "VEd / (hp·tp·fy/(1,27·√3·γM0))"),
           _c("plat_net", "Plat au cisaillement, section nette", "EN 1993-1-1, 6.2.6", V, p.tp * (p.hp - p.n1 * d0) * p.acier.fu / (RAC3 * k.gamma_m2), "VEd / (Av,net·fu/(√3·γM2))"),
           _c("plat_bloc", "Plat, arrachement de bloc", "3.10.2(3)", V, _bloc(p.tp * ((p.n2 - 1) * p.p2 + p.e2 - (p.n2 - 0.5) * d0), p.tp * (p.hp - p.e1 - (p.n1 - 0.5) * d0), p.acier, k, True), "VEd / Veff,2,Rd")]
+    Ap = p.hp * p.tp
+    if N > 1e-6:  # effort normal seul, puis cumulé
+        Lp = p.e2 + (p.n2 - 1) * p.p2 - (p.n2 - 0.5) * d0
+        for nom, tt, a, L, net in (("plat", p.tp, p.acier, Lp, Ap - p.n1 * d0 * p.tp), ("ame", tw, ap, p.e2b + (p.n2 - 1) * p.p2 - (p.n2 - 0.5) * d0, None)):
+            txt = "Plat" if nom == "plat" else "Âme de la poutre"
+            if not comp:
+                VN, VV = _bloc(tt * (p.n1 - 1) * (p.p1 - d0), 2 * tt * L, a, k, False), _bloc(tt * L, tt * ((p.n1 - 1) * (p.p1 - d0) + max(0.0, p.e1 - d0 / 2)), a, k, True)
+                r.append(Controle(f"{nom}_bloc_N", f"{txt}, arrachement de bloc sous N et V", "3.10.2", N / VN + V / VV if VN > 0 and VV > 0 else math.inf, formule="NEd/Veff,1,Rd + VEd/Veff,2,Rd",
+                                  valeurs={"NEd": (N / 1e3, "kN"), "Veff,1,Rd": (VN / 1e3, "kN"), "Veff,2,Rd": (VV / 1e3, "kN")}))
+                if net:
+                    r.append(_c("plat_net_N", "Plat tendu, section nette", "EN 1993-1-1, 6.2.3", N, 0.9 * net * a.fu / k.gamma_m2, "NEd / (0,9·Anet·fu/γM2)"))
+        if comp:  # plat encastré sur le support, libre de se déplacer en travers à l'autre bout : longueur 2·z, courbe c
+            lb = 2 * p.z / (p.tp / math.sqrt(12)) / (math.pi * math.sqrt(p.acier.E / p.acier.fy))
+            ph = 0.5 * (1 + 0.49 * (lb - 0.2) + lb**2)
+            chi = min(1.0, 1 / (ph + math.sqrt(max(0.0, ph**2 - lb**2))))
+            r.append(_c("plat_flambement", "Plat comprimé, flambement", "EN 1993-1-1, 6.3.1", N, chi * Ap * p.acier.fy / k.gamma_m1, "NEd / (χ·A·fy/γM1)", χ=(chi, "-"), Lcr=(2 * p.z, "mm")))
     W = p.tp * p.hp**2 / 6
-    r.append(Controle("plat_flexion", "Plat en flexion", "EN 1993-1-1, 6.2.5", V * p.z / (W * p.acier.fy / k.gamma_m0), formule="VEd·z / (Wel·fy/γM0)",
+    r.append(Controle("plat_flexion", "Plat en flexion", "EN 1993-1-1, 6.2.5", V * p.z / (W * p.acier.fy / k.gamma_m0) + N / (Ap * p.acier.fy / k.gamma_m0), formule="VEd·z / (Wel·fy/γM0) + NEd / (A·fy/γM0)",
                       valeurs={"MEd": (V * p.z / 1e6, "kN.m"), "Mel,Rd": (W * p.acier.fy / k.gamma_m0 / 1e6, "kN.m")}))
     if p.tp < 0.15 * p.z:
         r.append(Controle("plat_deversement", "Plat long : déversement", "EN 1993-1-1, 6.3.2", None, motif="plat élancé (tp < 0,15·z), déversement non programmé"))
@@ -274,12 +291,45 @@ def plat_ame(p: PlatAme, poutre: Section, ap: Acier, k: Coefficients, V: float, 
     r += [_c("ame_brute", "Âme de la poutre, section brute", "EN 1993-1-1, 6.2.6", V, Av * ap.fy / RAC3 / k.gamma_m0, "VEd / Vpl,Rd"),
           _c("ame_nette", "Âme de la poutre, section nette", "EN 1993-1-1, 6.2.6", V, (Av - p.n1 * d0 * tw) * ap.fu / (RAC3 * k.gamma_m2), "VEd / (Av,net·fu/(√3·γM2))")]
     f, Ws = soudure_simplifiee(_faible(p.acier, ap), k), 2 * p.a * (p.hp - 2 * p.a) ** 2 / 6
-    tau, sig = V / (2 * p.a * (p.hp - 2 * p.a)), V * p.z / Ws
+    tau, sig = V / (2 * p.a * (p.hp - 2 * p.a)), V * p.z / Ws + N / (2 * p.a * (p.hp - 2 * p.a))
     r.append(Controle("soudure", "Soudure du plat sur le support", "4.5.3.3", math.hypot(tau, sig) / f, formule="√(τ² + σ²) / fvw,d",
                       valeurs={"τ": (tau, "MPa"), "σ": (sig, "MPa"), "fvw,d": (f, "MPa"), "a": (p.a, "mm")}))
-    if abs(N) > 1e-6:
-        r.append(Controle("effort_normal", "Effort normal dans le plat d'âme", "—", None, motif="l'effort normal n'est pas vérifié pour ce type d'assemblage"))
     return r + _pinces(b, min(p.tp, tw), p.e1, p1, min(p.e2, p.e2b), p2) + [_gorge(p.a, p.tp)]
+
+
+# ------------------------------------------------------------------------------------------ barre de treillis en tube carré (7.5)
+
+
+def noeud_tube(barre: Section, ab: Acier, membrure: Section, am: Acier, sinus: float, n: float, k: Coefficients, N: float, a: float) -> list[Controle]:
+    """Barre de treillis carrée soudée sur une membrure carrée, traitée seule comme un nœud en T ou Y (tableau 7.10, première ligne), domaine du tableau 7.8.
+
+    sinus : de l'angle entre les axes. n : taux de contrainte élastique de la membrure, négatif si elle est comprimée. γM5 = 1,0 recommandé.
+    Pour un nœud en K ou N à espacement, chaque barre est alors jugée sans l'aide de l'autre.
+    """
+    if barre.forme != "RHS" or membrure.forme != "RHS" or barre.d["h"] != barre.d["b"] or membrure.d["h"] != membrure.d["b"]:
+        raise DonneesInvalides("Nœud programmé pour des tubes carrés seulement.")
+    b1, t1, b0, t0 = barre.d["b"], barre.d["t"], membrure.d["b"], membrure.d["t"]
+    be, E, fy0 = b1 / b0, abs(N), am.fy
+    if sinus < 0.5 - 1e-9:
+        return [Controle("angle", "Angle entre la barre et la membrure", "tableau 7.8", None, motif="inférieur à 30°")]
+    dom = {"β = b1/b0": 0.25 / be, "b1/t1": b1 / t1 / 35, "b0/t0": b0 / t0 / 35, "b0/t0 minimal": 10 / (b0 / t0), "β maximal": be / 0.85}
+    pire = max(dom, key=dom.get)
+    r = [Controle("domaine", f"Domaine de validité, {pire}", "tableau 7.8", dom[pire], formule="0,25 ≤ β ≤ 0,85 ; b1/t1 ≤ 35 ; 10 ≤ b0/t0 ≤ 35", valeurs={"β": (be, "-"), "b0/t0": (b0 / t0, "-"), "b1/t1": (b1 / t1, "-")})]
+    if N < 0 and b1 / t1 > 38 * math.sqrt(235 / ab.fy):
+        r.append(Controle("classe", "Barre comprimée de classe 1 ou 2", "tableau 7.8", None, motif="élancement de paroi trop grand"))
+    kn = 1.0 if n >= 0 else min(1.0, max(0.0, 1.3 + 0.4 * n / be))
+    if be < 0.85:
+        R = kn * fy0 * t0**2 / ((1 - be) * sinus) * (2 * be / sinus + 4 * math.sqrt(1 - be))
+        r.append(_c("face", "Face de la membrure", "tableau 7.10", E, R, "NEd / (kn·fy0·t0²/((1-β)·sinθ)·(2η/sinθ + 4·√(1-β)))", kn=(kn, "-"), β=(be, "-"), sinθ=(sinus, "-")))
+    if b1 <= b0 - 2 * t0:
+        bep = min(b1, 10 / (b0 / t0) * b1)
+        r.append(_c("poinconnement", "Poinçonnement de la membrure", "tableau 7.11", E, fy0 * t0 / RAC3 / sinus * (2 * b1 / sinus + 2 * bep), "NEd / (fy0·t0/(√3·sinθ)·(2h1/sinθ + 2be,p))"))
+    beff = min(b1, 10 / (b0 / t0) * fy0 * t0 / (ab.fy * t1) * b1)
+    r.append(_c("barre", "Barre, largeur efficace", "tableau 7.11", E, ab.fy * t1 * (2 * b1 - 4 * t1 + 2 * beff), "NEd / (fy1·t1·(2h1 - 4t1 + 2beff))"))
+    faible = ab if ab.fu <= am.fu else am
+    aw = ab.fy * t1 / k.gamma_m0 / (math.sqrt(1.5) * soudure_simplifiee(faible, k))  # résistance de la paroi, effort en travers du cordon : méthode directionnelle
+    r.append(Controle("soudure", "Soudure aussi résistante que la paroi de la barre", "7.3.1(4) et 4.5.3.2", aw / a if a > 0 else math.inf, formule="a,min / a", valeurs={"a": (a, "mm"), "a,min": (aw, "mm")}))
+    return r + [_gorge(a, t1)]
 
 
 # ------------------------------------------------------------------------------------------ gousset
@@ -557,9 +607,16 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
     cs = [Controle("moment", f"Moment résistant, semelle {'supérieure' if q is p else 'inférieure'} tendue", "6.2.7.2", M / r.MRd if r.MRd else math.inf, formule="Mj,Ed / Mj,Rd",
                    valeurs={"Mj,Ed": (M / 1e6, "kN.m"), "Mj,Rd": (r.MRd / 1e6, "kN.m"), **{f"Ft{i + 1},Rd (z = {z:.0f} mm)": (f / 1e3, "kN") for i, (f, z) in enumerate(zip(r.FRd, r.z, strict=True))}},
                    motif="Composant dominant : " + r.dominant)]
-    if abs(N) > 0.05 * Npl:
-        cs.append(Controle("effort_normal", "Effort normal supérieur à 5 % de Npl,Rd", "6.2.7.1(2)", None, valeurs={"NEd": (N / 1e3, "kN"), "5 % Npl,Rd": (0.05 * Npl / 1e3, "kN")},
-                           motif="l'interaction (6.24) entre moment et effort normal n'est pas programmée"))
+    if abs(N) > 0.05 * Npl:  # formule (6.24) ; Nj,Rd : l'assemblage sans moment, composants des deux semelles travaillant ensemble
+        if N < 0:
+            NR = 2 * min(v for c, v in r.composants.items() if "panneau" not in c.lower())
+        else:
+            autre = encastrement(PlatineEncastrement(q.bp, q.hp, q.tp, q.hp - q.u_haut - poutre.d["h"], [q.hp - y for y in q.rangees], q.w, q.boulon, q.a_f, q.a_w, q.acier, q.raidisseur_comprime, q.t_raidisseur), poutre, ap, poteau, k)
+            moitie = (poutre.d["h"] - poutre.d["tf"]) / 2
+            NR = 2 * min(sum(f for f, z in zip(x.FRd, x.z, strict=True) if z > moitie) for x in (r, autre))
+        NR = min(NR, Npl)
+        cs.append(Controle("moment_normal", "Moment et effort normal supérieur à 5 % de Npl,Rd", "6.2.7.1(3), formule (6.24)", (M / r.MRd if r.MRd else math.inf) + (abs(N) / NR if NR > 0 else math.inf),
+                           formule="Mj,Ed/Mj,Rd + Nj,Ed/Nj,Rd", valeurs={"NEd": (N / 1e3, "kN"), "5 % Npl,Rd": (0.05 * Npl / 1e3, "kN"), "Nj,Rd": (NR / 1e3, "kN")}))
     nt = 2 * len(r.FRd)
     ntot = 2 * len(p.rangees)
     Fv = b.Fv(k)

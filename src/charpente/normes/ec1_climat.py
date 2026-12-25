@@ -23,6 +23,11 @@ VERSANTS_0 = {5: ((-1.7, -1.2, -0.6, -0.6, -0.6), (0.0, 0.0, 0.0, -0.6, 0.2)), 1
               30: ((-0.5, -0.5, -0.2, -0.4, -0.5), (0.7, 0.7, 0.4, 0.0, 0.0)), 45: ((0.0, 0.0, 0.0, -0.2, -0.3), (0.7, 0.7, 0.6, 0.0, 0.0))}
 # tableau 7.4b, vent parallèle au faîtage : F G H I
 VERSANTS_90 = {5: (-1.6, -1.3, -0.7, -0.6), 15: (-1.3, -1.3, -0.6, -0.5), 30: (-1.1, -1.4, -0.8, -0.5), 45: (-1.1, -1.4, -0.9, -0.5)}
+# tableau 7.3a, un versant : pente → F G H, vent sur l'égout bas (jeu négatif, jeu positif), puis sur l'égout haut
+MONO_0 = {5: ((-1.7, -1.2, -0.6), (0.0, 0.0, 0.0)), 15: ((-0.9, -0.8, -0.3), (0.2, 0.2, 0.2)), 30: ((-0.5, -0.5, -0.2), (0.7, 0.7, 0.4)), 45: ((0.0, 0.0, 0.0), (0.7, 0.7, 0.6))}
+MONO_180 = {5: (-2.3, -1.3, -0.8), 15: (-2.5, -1.3, -0.9), 30: (-1.1, -0.8, -0.8), 45: (-0.6, -0.5, -0.7)}
+# tableau 7.3b, vent parallèle à l'égout : F haut, F bas, G, H, I
+MONO_90 = {5: (-2.1, -2.1, -1.8, -0.6, -0.5), 15: (-2.4, -1.6, -1.9, -0.8, -0.7), 30: (-2.1, -1.3, -1.5, -1.0, -0.8), 45: (-1.5, -1.3, -1.4, -1.0, -0.9)}
 TERRASSE = ((-1.8, -1.2, -0.7, -0.2), (-1.8, -1.2, -0.7, 0.2))  # tableau 7.2, arêtes vives
 
 
@@ -91,6 +96,38 @@ def versants_90(pente: float) -> list[dict[str, float]]:
     if pente < 5:
         return versants_0(pente)
     return [dict(zip("FGHI", _entre(VERSANTS_90, pente), strict=True))]
+
+
+def mono_0(pente: float) -> list[dict[str, float]]:
+    """Un versant, vent sur l'égout bas."""
+    r = []
+    for k in (0, 1):
+        x = dict(zip("FGH", _entre(MONO_0, pente, lambda v, k=k: v[k]), strict=True))
+        if x not in r:
+            r.append(x)
+    return r
+
+
+def mono_180(pente: float) -> list[dict[str, float]]:
+    return [dict(zip("FGH", _entre(MONO_180, pente), strict=True))]
+
+
+def mono_90(pente: float) -> list[dict[str, float]]:
+    return [dict(zip(("Fh", "Fb", "G", "H", "I"), _entre(MONO_90, pente), strict=True))]
+
+
+def cpi_dominante(cpe: float, rapport: float) -> float:
+    """Pression intérieure quand une face porte l'essentiel des ouvertures (7.2.9(5)). rapport : aire de ses ouvertures sur celle des autres faces."""
+    if rapport < 2:
+        raise DonneesInvalides("Une face est dominante si l'aire de ses ouvertures vaut au moins deux fois celle des autres faces (7.2.9(4)).")
+    return (0.75 + 0.15 * min(1.0, rapport - 2)) * cpe
+
+
+def mu2(pente: float) -> float:
+    """Tableau 5.2 : noue entre deux versants, pente moyenne."""
+    if not 0 <= pente < 90:
+        raise DonneesInvalides("Pente de toiture impossible.")
+    return 0.8 + 0.8 * pente / 30 if pente <= 30 else 1.6
 
 
 def mu1(pente: float, retenue: bool = False) -> float:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import re
 from dataclasses import dataclass, field
 
 from ..domaine.erreurs import DonneesInvalides
@@ -18,9 +19,11 @@ PSI = {
     "A : habitation": (0.7, 0.5, 0.3), "B : bureaux": (0.7, 0.5, 0.3), "C : réunion": (0.7, 0.7, 0.6), "D : commerce": (0.7, 0.7, 0.6), "E : stockage": (1.0, 0.9, 0.8),
     "F : véhicules ≤ 30 kN": (0.7, 0.7, 0.6), "G : véhicules de 30 à 160 kN": (0.7, 0.5, 0.3), "H : toits": (0.0, 0.0, 0.0),
     "Neige, altitude > 1000 m": (0.7, 0.5, 0.2), "Neige, altitude ≤ 1000 m": (0.5, 0.2, 0.0), "Vent": (0.6, 0.2, 0.0), "Température (hors incendie)": (0.6, 0.5, 0.0),
+    "Pont roulant": (1.0, 0.9, 0.9),  # EN 1991-3:2006, tableau A.2 ; ψ2 : part permanente du pont, prise égale à ψ1 faute de donnée
 }
+TOITS, PONT, APLOMB = "H : toits", "Pont roulant", "Défaut d'aplomb"
 ORIGINE = "EN 1990:2002, (6.10) et valeurs recommandées des tableaux A1.1 et A1.2(B)"
-LIMITE = 400
+LIMITE = 1000
 
 
 @dataclass
@@ -28,6 +31,7 @@ class Reglages:
     gamma_g_sup: float = 1.35
     gamma_g_inf: float = 1.0
     gamma_q: float = 1.5
+    gamma_pont: float = 1.35  # EN 1991-3, A.2
     psi: dict[str, tuple[float, float, float]] = field(default_factory=lambda: dict(PSI))
     elu: bool = True
     els_caracteristique: bool = True
@@ -41,11 +45,13 @@ def categorie_probable(c: CasCharge) -> str:
     return c.categorie or {"Vent": "Vent", "Thermique": "Température (hors incendie)"}.get(c.nature, "")
 
 
-def generer(m: ModeleStructure, r: Reglages | None = None) -> list[Combinaison]:
-    """Neiges, vents et températures : un seul cas de chaque nature à la fois. Charges d'exploitation : ensemble ou absentes."""
+def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE) -> list[Combinaison]:
+    """Neiges, vents et températures : un seul cas de chaque nature à la fois. Charges d'exploitation : ensemble ou absentes.
+
+    Ponts roulants : une position à la fois. Entretien des toitures : jamais avec la neige ou le vent."""
     r = r or Reglages()
     G = [c.id for c in m.cas if c.nature == "Permanente"]
-    var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle")]
+    var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie != APLOMB]
     if not G:
         raise DonneesInvalides("Aucun cas permanent : la combinaison (6.10) n'a pas de sens sans lui.")
     sans = [c.id for c in var if categorie_probable(c) not in r.psi]
@@ -53,9 +59,17 @@ def generer(m: ModeleStructure, r: Reglages | None = None) -> list[Combinaison]:
         raise DonneesInvalides("Choisissez la catégorie EN 1990 (tableau A1.1) des cas : " + ", ".join(sans) + ".")
     psi = {c.id: r.psi[categorie_probable(c)] for c in var}
     groupes: list[list[tuple[str, ...]]] = []
-    exploitation = tuple(c.id for c in var if c.nature in ("Exploitation", "Autre"))
+    exploitation = tuple(c.id for c in var if c.nature in ("Exploitation", "Autre") and categorie_probable(c) not in (TOITS, PONT))
+    toits = tuple(c.id for c in var if c.nature in ("Exploitation", "Autre") and categorie_probable(c) == TOITS)
+    ponts = [(c.id,) for c in var if categorie_probable(c) == PONT]
+    climat = {c.id for c in var if c.nature in ("Neige", "Vent")}
+    gq = {c.id: r.gamma_pont if categorie_probable(c) == PONT else r.gamma_q for c in var}
     if exploitation:
         groupes.append([(), exploitation])
+    if toits:
+        groupes.append([(), toits])
+    if ponts:  # une seule position du pont à la fois
+        groupes.append([(), *ponts])
     for nature in ("Neige", "Vent", "Thermique"):
         cas = [(c.id,) for c in var if c.nature == nature]
         if cas:
@@ -70,11 +84,13 @@ def generer(m: ModeleStructure, r: Reglages | None = None) -> list[Combinaison]:
             return
         rang[type_] += 1
         sorties[cle] = Combinaison(id=f"{type_}{rang[type_]}", nom=nom, type=type_, facteurs=f, origine=f"{r.origine} — {article}")
-        if len(sorties) > LIMITE:
-            raise DonneesInvalides(f"Plus de {LIMITE} combinaisons : regroupez des cas de charge.")
+        if len(sorties) > limite:
+            raise DonneesInvalides(f"Plus de {limite} combinaisons : regroupez des cas de charge.")
 
     for choix in itertools.product(*groupes) if groupes else [()]:
         actifs = [g for g in choix if g]
+        if toits and toits in actifs and any(climat & set(g) for g in actifs):
+            continue  # l'entretien des toitures ne se cumule ni avec la neige ni avec le vent (EN 1991-1-1, 3.3.2(1))
         meneurs = actifs or [()]
         for gg, nom_g in ((r.gamma_g_sup, "G défavorable"), (r.gamma_g_inf, "G favorable")):
             if r.elu:
@@ -82,7 +98,7 @@ def generer(m: ModeleStructure, r: Reglages | None = None) -> list[Combinaison]:
                     f = dict.fromkeys(G, gg)
                     for g in actifs:
                         for q in g:
-                            f[q] = r.gamma_q * (1.0 if g == tete else psi[q][0])
+                            f[q] = gq[q] * (1.0 if g == tete else psi[q][0])
                     ajouter("ELU", f, nom_g + (f", {' + '.join(tete)} dominant" if tete else ""), "STR/GEO, (6.10)")
         for tete in meneurs:
             for oui, titre, article, a, b in ((r.els_caracteristique, "caractéristique", "(6.14b)", None, 0), (r.els_frequente, "fréquente", "(6.15b)", 1, 2),
@@ -93,7 +109,27 @@ def generer(m: ModeleStructure, r: Reglages | None = None) -> list[Combinaison]:
                         for q in g:
                             f[q] = (1.0 if a is None else psi[q][a]) if g == tete else psi[q][b]
                     ajouter("ELS", f, titre.capitalize() + (f", {' + '.join(tete)} dominant" if tete else ""), article)
-    return list(sorties.values())
+    return _avec_aplomb(m, list(sorties.values()))
+
+
+def _avec_aplomb(m: ModeleStructure, combis: list[Combinaison]) -> list[Combinaison]:
+    """Forces horizontales équivalentes au défaut d'aplomb (EN 1993-1-1, 5.3.2(7)), portées par les cas « X_AX » et « X_AY » qui accompagnent chaque cas X.
+
+    Aux ELU : dans le sens du vent s'il y en a un, sinon dans les quatre directions, une à la fois."""
+    ids = {c.id for c in m.cas if c.categorie == APLOMB}
+    if not ids:
+        return combis
+    noms, r = {c.id: c.nom for c in m.cas}, []
+    for c in combis:
+        if c.type != "ELU":
+            r.append(c)
+            continue
+        vent = next((t.group(1) for q in c.facteurs if (t := re.match(r"Vent ([+-][XY])", noms.get(q, "")))), None)
+        for k, d in enumerate([vent] if vent else ["+X", "-X", "+Y", "-Y"]):
+            s = 1 if d[0] == "+" else -1
+            plus = {f"{q}_A{d[1]}": round(s * v, 6) for q, v in c.facteurs.items() if f"{q}_A{d[1]}" in ids}
+            r.append(c.model_copy(update={"id": c.id + ("" if vent else "abcd"[k]), "nom": f"{c.nom}, aplomb {d}", "facteurs": {**c.facteurs, **plus}}))
+    return r
 
 
 def defaut_aplomb(hauteur: float, poteaux: int, phi0: float = 1 / 200) -> tuple[float, str]:

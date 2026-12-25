@@ -110,20 +110,29 @@ def _encastrement(a: Analytique) -> np.ndarray:
 
 
 def _condenser(a: Analytique, k: np.ndarray, f: np.ndarray) -> None:
-    for t in np.nonzero(a.relache.any(axis=1))[0]:
-        r, g = np.nonzero(a.relache[t])[0], np.nonzero(~a.relache[t])[0]
-        krr = k[t][np.ix_(r, r)]
-        d = np.sqrt(np.diag(krr))
-        if np.linalg.cond(krr / np.outer(d, d)) > 1e12:
-            raise Instabilite(f"{a.barre_du_troncon[t]} : ses liaisons d'extrémité la laissent tourner ou glisser librement sur elle-même.",
-                              list(a.connexion[t]))
-        x = np.linalg.solve(krr, np.hstack([k[t][np.ix_(r, g)], f[:, t, r].T]))
-        kgr = k[t][np.ix_(g, r)]
-        neuf = np.zeros((12, 12))
-        neuf[np.ix_(g, g)] = k[t][np.ix_(g, g)] - kgr @ x[:, : len(g)]
-        f[:, t, g] -= (kgr @ x[:, len(g):]).T
-        f[:, t, r] = 0.0
-        k[t] = (neuf + neuf.T) / 2
+    """Élimine les liaisons relâchées, par groupes de tronçons relâchés de la même façon."""
+    avec = np.nonzero(a.relache.any(axis=1))[0]
+    if not len(avec):
+        return
+    motifs, rang = np.unique(a.relache[avec], axis=0, return_inverse=True)
+    for i, motif in enumerate(motifs):
+        t = avec[rang.ravel() == i]
+        r, g = np.nonzero(motif)[0], np.nonzero(~motif)[0]
+        krr, krg = k[np.ix_(t, r, r)], k[np.ix_(t, r, g)]
+        d = np.sqrt(np.einsum("tii->ti", krr))
+        mauvais = np.nonzero(~(np.linalg.cond(krr / (d[:, :, None] * d[:, None, :])) <= 1e12))[0]
+        if len(mauvais):
+            m = t[mauvais[0]]
+            raise Instabilite(f"{a.barre_du_troncon[m]} : ses liaisons d'extrémité la laissent tourner ou glisser librement sur elle-même.", list(a.connexion[m]))
+        fr = f[:, t][:, :, r]
+        x = np.linalg.solve(krr, np.concatenate([krg, fr.transpose(1, 2, 0)], axis=2))
+        neuf = np.zeros((len(t), 12, 12))
+        neuf[np.ix_(range(len(t)), g, g)] = k[np.ix_(t, g, g)] - krg.transpose(0, 2, 1) @ x[:, :, : len(g)]
+        ft = f[:, t]
+        ft[:, :, g] -= (krg.transpose(0, 2, 1) @ x[:, :, len(g):]).transpose(2, 0, 1)
+        ft[:, :, r] = 0.0
+        f[:, t] = ft
+        k[t] = (neuf + neuf.transpose(0, 2, 1)) / 2
 
 
 def resoudre(a: Analytique) -> Solution:
@@ -179,7 +188,13 @@ def _rotations_libres(a, K, F, libre, avert):
     ref = np.zeros(n)
     for e in (0, 1):  # rigidité de flexion usuelle au nœud, pour juger ce qui est nul
         np.maximum.at(ref, a.connexion[:, e], a.proprietes[:, 1:4].max(axis=1) / a.longueur)
-    for i in range(n):
+    # examen groupé : seuls les nœuds où une rotation manque de rigidité demandent un traitement
+    tenu = ~libre.reshape(n, 6)[:, 3:]
+    essai = blocs.copy()
+    essai[np.broadcast_to(tenu[:, :, None] | tenu[:, None, :], essai.shape)] = 0.0
+    essai[:, range(3), range(3)] += np.where(tenu, np.maximum(ref, 1e-300)[:, None], 0.0)
+    for i in np.nonzero(np.linalg.eigvalsh(essai)[:, 0] <= 2e-9 * ref)[0]:
+        i = int(i)
         d = [3 + j for j in range(3) if libre[6 * i + 3 + j]]
         if not d:
             continue

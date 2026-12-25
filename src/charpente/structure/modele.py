@@ -177,6 +177,7 @@ class ParametresBarre(_M):
     charge: Literal["haut", "centre", "bas"] = "haut"
     aire_nette: float | None = Field(None, gt=0)  # cm²
     flexion_negligee: str = ""
+    semelle_seule: bool = False  # poutre de roulement : l'effort horizontal est repris par la semelle supérieure seule, Mz est compté deux fois
     fleche_z: float | None = Field(None, gt=0)  # limite L/valeur
     fleche_y: float | None = Field(None, gt=0)
     origine_fleche: str = ""
@@ -184,14 +185,14 @@ class ParametresBarre(_M):
 
 TYPES_ASSEMBLAGE = {"platine_articulee": "Platine articulée", "plat_ame": "Plat d'âme", "gousset": "Gousset boulonné", "encastrement": "Encastrement par platine",
                     "continuite": "Joint de continuité par platines", "pied": "Pied de poteau",
-                    "soude": "Barre soudée sur son support", "eclisse": "Éclissage boulonné"}
+                    "soude": "Barre soudée sur son support", "eclisse": "Éclissage boulonné", "noeud_tube": "Barre de treillis soudée sur sa membrure"}
 
 
 class Assemblage(_M):
     """Assemblage d'un bout de barre. Dimensions en mm dans `cotes` ; leur signification dépend du type (structure.assemblages.COTES)."""
 
     id: str = Nom
-    type: Literal["platine_articulee", "plat_ame", "gousset", "encastrement", "continuite", "pied", "soude", "eclisse"]
+    type: Literal["platine_articulee", "plat_ame", "gousset", "encastrement", "continuite", "pied", "soude", "eclisse", "noeud_tube"]
     barre: str
     bout: Literal["i", "j"] = "i"
     support: str = ""  # barre qui reçoit l'assemblage
@@ -226,6 +227,7 @@ class ModeleStructure(_M):
     reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
     verifications: list[ParametresBarre] = Field(default_factory=list)
     assemblages: list[Assemblage] = Field(default_factory=list)
+    programme: dict | None = None  # données de conception dont ce modèle est issu (conception.programme)
 
     # -- accès
 
@@ -251,7 +253,7 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme"})
         for b in d["barres"]:
             b.pop("groupe"), b.pop("guid")
             if not self.options.excentricites:  # un décalage ignoré par l'analyse ne la périme pas

@@ -28,6 +28,7 @@ COTES: dict[str, dict[str, tuple[str, str]]] = {
                      "r5": ("Rangée 5 (0 : aucune)", "mm"), "r6": ("Rangée 6 (0 : aucune)", "mm"), "w": ("Entraxe des deux files", "mm"), "af": ("Gorge sur les semelles", "mm"),
                      "aw": ("Gorge sur l'âme", "mm"), "beta": ("Paramètre β (tableau 5.4)", ""), "tr": ("Raidisseur comprimé, épaisseur (0 : aucun)", "mm")},
     "soude": {"af": ("Gorge sur les semelles, ou sur tout le contour", "mm"), "aw": ("Gorge sur l'âme (0 : la même)", "mm"), "beta": ("Paramètre β du panneau d'âme (tableau 5.4)", "")},
+    "noeud_tube": {"a": ("Gorge de la soudure, sur tout le contour", "mm")},
     "eclisse": {"bs": ("Couvre-joint de semelle, largeur", "mm"), "ts": ("Couvre-joint de semelle, épaisseur", "mm"), "ns": ("Boulons par semelle et par côté", ""), "ps": ("Pas des boulons de semelle", "mm"),
                 "ws": ("Entraxe des files de semelle", "mm"), "ha": ("Couvre-joint d'âme, hauteur", "mm"), "ta": ("Couvre-joint d'âme, épaisseur", "mm"), "na": ("Boulons d'âme par côté", ""),
                 "pa": ("Pas des boulons d'âme", "mm"), "e1": ("Pince en bout e1", "mm"), "jeu": ("Jeu entre les barres", "mm")},
@@ -104,6 +105,8 @@ def proposer(type_: str, s: ec.Section, support: ec.Section | None, d: int = 20)
         if tf:
             return {"af": max(3.0, math.ceil(0.5 * tf)), "aw": max(3.0, math.ceil(0.5 * tw)), "beta": 1.0}
         return {"af": max(3.0, math.floor(min(0.7 * (g.get("t") or min(h or 1e9, b or 1e9, g.get("d") or 1e9)), 10))), "aw": 0.0, "beta": 1.0}
+    if type_ == "noeud_tube":
+        return {"a": math.ceil(2.4 * (g.get("t") or 4)) / 2}
     if type_ == "eclisse":
         if s.forme not in ("I", "IPN", "PRS"):
             raise DonneesInvalides("Un éclissage demande une barre en I ou H.")
@@ -132,7 +135,7 @@ def normaliser(a: Assemblage) -> dict[str, float]:
     return c
 
 
-def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | None, asup: ec.Acier | None, ap: ec.Acier, k: ec.Coefficients, N, V, M) -> list[ec.Controle]:
+def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | None, asup: ec.Acier | None, ap: ec.Acier, k: ec.Coefficients, N, V, M, contexte: dict | None = None) -> list[ec.Controle]:
     c = normaliser(a)
     bo = ea.Boulon(a.diametre, a.classe)
     if a.type in ("platine_articulee", "plat_ame"):
@@ -154,6 +157,10 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
         if a.type == "encastrement" and a.face == "ame":
             raise DonneesInvalides("Un encastrement sur l'âme du poteau n'est pas programmé.")
         return ea.verifier_encastrement(p, s, ac, ea.Poteau(sup, asup, c["beta"]) if a.type == "encastrement" else None, k, M, V, N)
+    if a.type == "noeud_tube":
+        if sup is None:
+            raise DonneesInvalides("Choisissez la membrure qui reçoit la barre.")
+        return ea.noeud_tube(s, ac, sup, asup, contexte["sinus"], contexte["n"], k, N, c["a"])
     if a.type == "soude":
         if sup is None:
             raise DonneesInvalides("Choisissez la barre qui reçoit la soudure.")
@@ -172,7 +179,7 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
 def efforts_du_bout(r: ResultatAnalyse, a: Assemblage, source: str) -> dict[str, float]:
     """N, V en N ; M en N.mm. M > 0 : semelle supérieure (z local positif) tendue."""
     t = r._t[a.barre]
-    e = np.tensordot(r.facteurs(source), r.extremites, 1)
+    e = r._combiner(source)[1]
     if a.bout == "i":
         x = e[t[0]]
         N, Vy, Vz, Mt, My, Mz = -x[0], x[1], x[2], -x[3], x[4], -x[5]
@@ -180,6 +187,42 @@ def efforts_du_bout(r: ResultatAnalyse, a: Assemblage, source: str) -> dict[str,
         x = e[t[-1]]
         N, Vy, Vz, Mt, My, Mz = x[6], -x[7], -x[8], x[9], -x[10], x[11]
     return {"N": N * 1e3, "Vy": Vy * 1e3, "Vz": Vz * 1e3, "Mt": Mt * 1e6, "My": My * 1e6, "Mz": Mz * 1e6}
+
+
+def _non_dominees(efforts: dict[str, dict[str, float]], traction_seule: bool) -> list[str]:
+    """Écarte les combinaisons qu'une autre, de mêmes signes de N et de My, dépasse sur toutes les composantes.
+
+    Les contrôles de ces assemblages croissent tous avec la valeur absolue de chaque effort : aucune combinaison écartée ne peut être plus défavorable.
+    Le pied de poteau (la compression y aide) et le nœud de tubes (contrainte de la membrure) font exception et gardent toutes les leurs."""
+    noms = list(efforts)
+    E = np.array([[e["N"], e["My"], e["Vz"], e["Vy"], e["Mz"], e["Mt"]] for e in efforts.values()])
+    if traction_seule:
+        E[:, 0] = np.maximum(E[:, 0], 0.0)
+    signe = (E[:, 0] > 0) * 2 + (E[:, 1] > 0)
+    A = np.abs(E)
+    A = np.where(A < 1e-6 * np.maximum(A.max(0), 1e-9), 0.0, A)
+    r = []
+    for s in np.unique(signe):
+        ids = np.flatnonzero(signe == s)
+        reste = ids[np.argsort(-(A[ids] / np.maximum(A.max(0), 1e-9)).sum(1), kind="stable")]
+        while len(reste):
+            k = reste[0]
+            r.append(noms[k])
+            reste = reste[1:]
+            reste = reste[(A[reste] > A[k]).any(1)]
+    return r
+
+
+def contexte_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, source: str, sup: ec.Section, asup: ec.Acier) -> dict[str, float]:
+    """Angle entre la barre et sa membrure, et contrainte de la membrure la plus comprimée sur sa longueur."""
+    def axe(b):
+        p, q = np.array(m.point(b.i).xyz), np.array(m.point(b.j).xyz)
+        return (q - p) / np.linalg.norm(q - p)
+
+    c = abs(float(axe(m.barre(a.barre)) @ axe(m.barre(a.support))))
+    e = r.efforts(source, a.support, 3)
+    s = np.abs(e["My"]) * 1e6 / sup.c.Wely + np.abs(e["Mz"]) * 1e6 / sup.c.Welz
+    return {"sinus": math.sqrt(max(0.0, 1 - c * c)), "n": float((e["N"] * 1e3 / sup.c.A - s).min() / asup.fy)}
 
 
 def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, materiaux: dict) -> dict[str, VerificationAssemblage]:
@@ -206,11 +249,15 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
             ep = max((a.cotes.get(c, 0.0) for c in ("tp", "tg", "ts", "ta")), default=0.0)
             ap = acier_du_catalogue(nom, materiaux[nom], ep)
             pires: dict[str, ec.Controle] = {}
-            for src in elu:
-                e = efforts_du_bout(r, a, src)
+            efforts = {src: efforts_du_bout(r, a, src) for src in elu}
+            retenues = elu if a.type in ("pied", "noeud_tube") else _non_dominees(efforts, b.traction_seule)
+            for src in retenues:
+                e = efforts[src]
                 bruit = lambda v, ref: 0.0 if abs(v) < ref else v  # noqa: E731
                 N, V, M = bruit(e["N"], 1.0), abs(bruit(e["Vz"], 1.0)), bruit(-e["My"], 1e3)
-                cs = _controler(a, s, ac, sup, asup, ap, k, N, V, M)
+                if b.traction_seule:  # détendue, elle ne garde que la part axiale de son poids
+                    N = max(N, 0.0)
+                cs = _controler(a, s, ac, sup, asup, ap, k, N, V, M, contexte_du_noeud(m, r, a, src, sup, asup) if a.type == "noeud_tube" and sup else None)
                 negl = {"N": 0.01 * s.c.A * ac.fy, "Vy": 0.02 * s.c.Avy * ac.fy / math.sqrt(3), "Mz": 0.02 * s.c.Welz * ac.fy, "Mt": 0.02 * ac.fy * s.c.It / s.t_max}
                 if a.type in ("platine_articulee", "plat_ame") and abs(M) > 0.02 * s.c.Wely * ac.fy:
                     cs.append(ec.Controle("moment_inattendu", "Moment dans un assemblage articulé", "5.1", None,
@@ -241,6 +288,10 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
                 x.reserves.append("Rigidité en rotation non calculée : l'analyse suppose un nœud parfaitement rigide (5.2).")
             if a.type == "eclisse":
                 x.reserves.append("Moment repris par les semelles, effort tranchant par l'âme (2.5). Boulons non précontraints : glissement possible dans les trous. La section nette de la barre au droit du joint reste à couvrir par la vérification de la barre.")
+            if a.type == "plat_ame" and "N" in {q for z in x.controles for q in z.valeurs}:
+                x.reserves.append("Paroi du support sous l'effort normal de la poutre non vérifiée.")
+            if a.type == "noeud_tube":
+                x.reserves.append("Nœud sans recouvrement : écart entre barres voisines au moins égal à la somme de leurs épaisseurs. L'excentricité qui en résulte doit rester entre -0,55·h0 et 0,25·h0 (7.1.5).")
             if a.type == "pied":
                 x.reserves.append("Concentration du béton, scellement et ancrage à justifier par le calcul de la fondation.")
         except KeyError as e:
