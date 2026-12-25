@@ -457,6 +457,22 @@ def _echelle(s: Session) -> Outil:
         s.sel = s.d.mettre_echelle(es, c, k)
 
 
+@outil("Caler sur une cote", "CAL", "Modifier")
+def _caler(s: Session) -> Outil:
+    """Met tout le dessin à l'échelle d'après une longueur connue : pour un PDF ou une image."""
+    a = yield _point("Premier bout d'une cote connue")
+    b = (yield _point("Second bout", a)) if a else None
+    if b:
+        d = math.dist(a, b)
+        if d < 1e-6:
+            raise DonneesInvalides("Les deux points sont confondus.")
+        v = yield from s.valeur("cale", f"Longueur réelle (mm), mesurée {d:.1f}".replace(".", ","), round(d, 1))
+        if v <= 0:
+            raise DonneesInvalides("La longueur doit être positive.")
+        s.d.mettre_echelle(list(s.d.msp), a, v / d)
+        s.sel = []
+
+
 @outil("Symétrie", "MI", "Modifier")
 def _symetrie(s: Session) -> Outil:
     es = yield from s.choisir()

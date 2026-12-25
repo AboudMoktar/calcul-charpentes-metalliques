@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from ezdxf.addons.drawing import Frontend, RenderContext
 from ezdxf.addons.drawing.backend import Backend
@@ -16,10 +17,11 @@ from ..paths import ressource
 
 @dataclass
 class Primitive:
-    genre: str  # "trait", "plein" ou "point"
+    genre: str  # "trait", "plein", "point" ou "image"
     chemins: list  # chacun : [("M", x, y), ("L", x, y), ("C", x1, y1, x2, y2, x, y)…]
     couleur: str  # #rrggbb ou #rrggbbaa
     epaisseur: float  # mm
+    image: tuple | None = None  # (fichier, matrice pixels → dessin (a, b, c, d, e, f))
 
 
 def _commandes(p) -> list:
@@ -106,19 +108,39 @@ class Traceur:
     def __init__(self, doc, espace=None):
         preparer_polices()
         self.doc = doc
+        self.dossier = Path(doc.filename).parent if doc.filename else None
         self.espace = espace or doc.modelspace()
         self.enr = _Enregistreur()
         self.ctx = RenderContext(doc)
+        self.ctx.document_dir = None  # ezdxf ne cherche aucune image : un chemin réseau écrit dans un dessin reçu ferait contacter ce serveur
         self.ctx.set_current_layout(self.espace)
         cfg = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR, lineweight_policy=LineweightPolicy.ABSOLUTE)
         self.ctx.current_layout_properties.set_colors("#ffffff", "#000000")
         self.f = Frontend(self.ctx, self.enr, config=cfg)
 
     def tracer(self, entites) -> list[Primitive]:
+        """Les images viennent en premier : elles servent de fond."""
         self.enr.r = []
-        self.f.draw_entities(entites)
+        images, reste = [], []
+        for e in entites:
+            x = self._image(e) if e.dxftype() == "IMAGE" else None
+            images.append(x) if x else reste.append(e)
+        self.f.draw_entities(reste)
         r, self.enr.r = self.enr.r, []
-        return r
+        return images + r
+
+    def _image(self, e) -> Primitive | None:
+        """Seule une image rangée à côté du dessin est lue. Toute autre reste un cadre vide."""
+        d = e.image_def
+        if d is None or self.dossier is None or not e.dxf.flags & 1:
+            return None
+        nom = d.dxf.filename
+        if nom != Path(nom.replace("\\", "/")).name or not (self.dossier / nom).is_file():
+            return None
+        o, u, v = e.dxf.insert, e.dxf.u_pixel, e.dxf.v_pixel
+        h = e.dxf.image_size.y
+        # pixels comptés depuis le haut
+        return Primitive("image", [], "#000000", 0.0, (self.dossier / nom, (u.x, u.y, -v.x, -v.y, o.x + v.x * h, o.y + v.y * h)))
 
 
 def en_pdf(pages: list[tuple], cible) -> None:
@@ -135,6 +157,17 @@ def en_pdf(pages: list[tuple], cible) -> None:
         c.setLineJoin(1)
         t = Traceur(doc)
         for p in t.tracer([e for e in t.espace]):
+            if p.image:
+                f, (a, b, cc, d, e, g) = p.image
+                from reportlab.lib.utils import ImageReader
+
+                im = ImageReader(str(f))
+                w, hi = im.getSize()
+                c.saveState()  # le carré unité de reportlab porte l'image, pied en bas
+                c.transform(a * w * k, b * w * k, -cc * hi * k, -d * hi * k, (e + cc * hi - x0) * k, (g + d * hi - y0) * k)
+                c.drawImage(im, 0, 0, 1, 1)
+                c.restoreState()
+                continue
             v = p.couleur.lstrip("#")
             rgb = [int(v[i:i + 2], 16) / 255 for i in (0, 2, 4)]
             a = int(v[6:8], 16) / 255 if len(v) == 8 else 1.0

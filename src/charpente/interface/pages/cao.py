@@ -307,10 +307,10 @@ class PageCAO(Page):
             import tempfile
 
             with tempfile.TemporaryDirectory() as td:
-                self.s.d.doc.saveas(Path(td) / "d.dxf")
+                self.s.d.exporter(Path(td) / "d.dxf")
                 dwg.convertir_en_dwg(Path(td) / "d.dxf", Path(f), self.n.parametre("oda", ""))
         else:
-            self.s.d.doc.saveas(f)
+            self.s.d.exporter(Path(f))
         self._dire(f"Copie enregistrée : {Path(f).name}.")
 
     @tenter

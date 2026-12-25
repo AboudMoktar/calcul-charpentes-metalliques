@@ -191,6 +191,7 @@ class Dessin:
     @classmethod
     def ouvrir(cls, chemin: Path) -> Dessin:
         doc = ouvrir(chemin)
+        doc.filename = str(chemin)
         ech = float(doc.header.get("$DIMSCALE", 1.0) or 1.0)
         equiper(doc, ech if ech > 0 else 1.0, etranger=True)
         return cls(doc, Path(chemin))
@@ -201,6 +202,20 @@ class Dessin:
         self.doc.saveas(provisoire, fmt="asc")
         provisoire.replace(self.chemin)
         self.modifie = False
+
+    def exporter(self, cible: Path) -> None:
+        """Copie ailleurs, avec ses images de fond. Le dessin ouvert reste rattaché à son propre fichier."""
+        import shutil
+
+        cible, origine = Path(cible), self.doc.filename
+        try:
+            self.doc.saveas(cible)
+        finally:
+            self.doc.filename = origine
+        for n in {e.image_def.dxf.filename for e in self.msp.query("IMAGE") if e.image_def}:
+            f = self.chemin.parent / n if self.chemin and n == Path(n).name else None
+            if f and f.is_file() and f.parent != cible.parent:
+                shutil.copyfile(f, cible.parent / n)
 
     @property
     def msp(self):

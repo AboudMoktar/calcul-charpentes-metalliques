@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QLineF, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
 from ..cao.commandes import Session, apercu
@@ -21,11 +21,16 @@ MODES = {"extremite": "Extrémité", "milieu": "Milieu", "centre": "Centre", "in
 
 
 class _Trace:
-    __slots__ = ("boite", "e", "traits")
+    __slots__ = ("boite", "e", "image", "traits")
 
     def __init__(self, e, primitives, b):
         self.e, self.boite, self.traits = e, b, []
+        self.image = None
         for p in primitives:
+            if p.image:
+                im = QPixmap(str(p.image[0]))
+                self.image = (im, QTransform(*p.image[1])) if not im.isNull() else None
+                continue
             q = QPainterPath()
             q.setFillRule(Qt.FillRule.OddEvenFill)
             for ch in p.chemins:
@@ -147,6 +152,20 @@ class VueCAO(QWidget):
         x0, y1 = self.ox, self.oy
         x1, y0 = x0 + self.width() / self.echelle, y1 - self.height() / self.echelle
         mini = 1.2 / self.echelle
+        traces = list(traces)
+        for t in traces:  # les fonds d'abord
+            if t.image:
+                if couleur:
+                    p.setPen(self._stylo(couleur, 0.35))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawPolygon(t.image[1].map(QPolygonF(QRectF(t.image[0].rect()))))
+                    continue
+                p.save()
+                p.setTransform(t.image[1], True)
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                p.setOpacity(0.55)
+                p.drawPixmap(0, 0, t.image[0])
+                p.restore()
         for t in traces:
             b = t.boite
             if b and (b[0] > x1 or b[2] < x0 or b[1] > y1 or b[3] < y0):
