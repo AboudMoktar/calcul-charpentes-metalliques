@@ -47,7 +47,7 @@ class CasReference(_Modele):
 
 class Paquet(_Modele):
     format: int = FORMAT
-    genre: Literal["classeur", "python", "cpp", "externe"] = "classeur"
+    genre: Literal["classeur", "python", "cpp", "externe", "tableur"] = "classeur"
     metadonnees: Metadonnees
     entrees: list[LiaisonEntree]
     sorties: list[LiaisonSortie]
@@ -58,8 +58,11 @@ class Paquet(_Modele):
     langue: Literal["fr", "en"] = "fr"
     source_empreinte: str = ""
     code_python: str = ""
-    module_fichier: str = Field("", pattern=r"^$|^module\.(dll|so|dylib|exe|bin)$")
+    module_fichier: str = Field("", pattern=r"^$|^module\.(dll|so|dylib|exe|bin|xlsx|xlsm)$")
     module_empreinte: str = ""
+    hote: Literal["", "excel", "libreoffice"] = ""  # tableur qui exécute le classeur
+    macros: bool = False
+    contenu_empreinte: str = ""  # formules et constantes hors entrées, pour reconnaître une copie
     cree_le: datetime = Field(default_factory=lambda: datetime.now().astimezone())
     integre_par: str = ""
 
@@ -67,6 +70,8 @@ class Paquet(_Modele):
         d = self.model_dump(mode="json", exclude={"cree_le", "integre_par"})
         if not self.module_fichier:  # les empreintes calculées par la version 0.1.0 restent valables
             d.pop("module_fichier"), d.pop("module_empreinte")
+        if self.genre != "tableur":
+            d.pop("hote"), d.pop("macros"), d.pop("contenu_empreinte")
         return hashlib.sha256(json.dumps(d, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -117,6 +122,34 @@ def construire(contenu: Contenu, metadonnees: Metadonnees, entrees: list[Liaison
     m = MoteurClasseur(p)
     m._executer({e.spec.code: _depuis_cellule(contenu.cellules.get(cle_depuis_adresse(e.cellule)), e.spec)
                  for e in entrees})
+    return p
+
+
+def construire_tableur(contenu: Contenu, classeur: Path, hote: str, metadonnees: Metadonnees, entrees: list[LiaisonEntree], sorties: list[LiaisonSortie], macros=False, integre_par: str = "") -> Paquet:
+    """Moteur dont le calcul est confié au tableur du poste : pour un classeur que le logiciel ne sait pas reprendre formule par formule."""
+    from . import tableur
+
+    verifier_specifications([e.spec for e in entrees], [s.spec for s in sorties])
+    ce, cs = {cle_depuis_adresse(e.cellule): e.spec for e in entrees}, {cle_depuis_adresse(s.cellule): s.spec for s in sorties}
+    pb = []
+    if len(ce) < len(entrees) or len(cs) < len(sorties):
+        pb.append("Une même cellule est déclarée deux fois.")
+    for k, s in ce.items():
+        if contenu.est_formule(k):
+            pb.append(f"« {s.libelle} » pointe vers une cellule calculée : choisissez la cellule de saisie.")
+        if k not in contenu.cellules:
+            pb.append(f"« {s.libelle} » : la cellule {adresse(k)} est vide. Mettez-y une valeur dans Excel.")
+    for k, s in cs.items():
+        if not contenu.est_formule(k):
+            pb.append(f"« {s.libelle} » n'est pas une cellule calculée.")
+    if empreinte_fichier(classeur) != contenu.empreinte:
+        pb.append("Le classeur a changé depuis sa lecture : relisez-le.")
+    if pb:
+        raise DonneesInvalides(pb[:40])
+    p = Paquet(genre="tableur", metadonnees=metadonnees, entrees=entrees, sorties=sorties, hote=hote, macros=macros, source_empreinte=contenu.empreinte,
+               module_fichier="module" + classeur.suffix.lower(), module_empreinte=contenu.empreinte, contenu_empreinte=tableur.empreinte_contenu(contenu, set(ce)), integre_par=integre_par)
+    # Contrôle final : le tableur doit savoir calculer ce classeur avec ses valeurs actuelles.
+    tableur.calculer(classeur, hote, {k: v for k, s in ce.items() if (v := _depuis_cellule(contenu.valeurs_excel.get(k, contenu.cellules.get(k)), s)) is not None}, list(cs), macros)
     return p
 
 
@@ -265,9 +298,21 @@ class MoteurExterne(_MoteurModule):
         return {k: float(v) if isinstance(v, int) and not isinstance(v, bool) else v for k, v in sorties.items()}
 
 
+class MoteurTableur(_MoteurModule):
+    """Classeur exécuté par Excel ou LibreOffice, sur une copie temporaire."""
+
+    def _executer(self, valeurs):
+        from . import tableur
+
+        p = self.paquet
+        r = tableur.calculer(self.fichier, p.hote, {cle_depuis_adresse(e.cellule): valeurs[e.spec.code] for e in p.entrees if valeurs.get(e.spec.code) is not None},
+                             [cle_depuis_adresse(s.cellule) for s in p.sorties], p.macros)
+        return {s.spec.code: v for s, v in zip(p.sorties, r, strict=True)}
+
+
 def instancier(p: Paquet, dossier: Path | None = None) -> Moteur:
-    if p.genre in ("cpp", "externe"):
-        return (MoteurCpp if p.genre == "cpp" else MoteurExterne)(p, dossier)
+    if p.genre in ("cpp", "externe", "tableur"):
+        return {"cpp": MoteurCpp, "externe": MoteurExterne, "tableur": MoteurTableur}[p.genre](p, dossier)
     return MoteurPython(p) if p.genre == "python" else MoteurClasseur(p)
 
 
