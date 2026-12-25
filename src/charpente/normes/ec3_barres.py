@@ -276,6 +276,8 @@ def cm_diagramme(x: np.ndarray, M: np.ndarray) -> float:
     if np.abs(M - lin).max() <= 0.02 * m:
         return max(0.4, 0.6 + 0.4 * psi)
     Ms = float(np.interp((x[0] + x[-1]) / 2, x, M))
+    if max(abs(Ms), abs(Mh)) < 0.5 * m:  # moment antisymétrique, presque nul aux bouts et au milieu : le tableau ne décrit pas ce diagramme
+        return 1.0
     if abs(Ms) < abs(Mh) and abs(np.abs(M).max() - abs(Mh)) > 0.05 * m:  # maximum ailleurs qu'aux bouts et qu'au milieu
         return 1.0
     if abs(Ms) <= abs(Mh):

@@ -327,3 +327,13 @@ def test_troncon_de_batiment_sans_stabilisation_sur_demande():
     p = Programme(**{**BATIMENT, "contreventement_interieur": True, "nefs": [8, 8]})
     d = Dimensionneur(p, P, M, F)
     assert len(d.stab.lignes) == 2 * 3 and batiment._travees(p) and all(len(g.points) > 2 for g in d.stab.lignes)
+
+
+def test_d13_moment_nul_aux_bouts_et_au_milieu():
+    """Relevé sous Windows : moment antisymétrique, nul aux deux bouts et au milieu. Division par zéro, ou Cm tiré d'un bruit numérique ; Cm vaut 1."""
+    from charpente.normes.ec3_barres import cm_diagramme
+
+    x = np.linspace(0, 1, 21)
+    assert cm_diagramme(x, np.where(abs(x - 0.5) < 1e-9, 0.0, np.where((x == 0) | (x == 1), 0.0, np.sin(2 * math.pi * x)))) == 1.0
+    assert cm_diagramme(x, np.sin(2 * math.pi * x) + 1e-12) == 1.0
+    assert cm_diagramme(x, 1 - x) == pytest.approx(0.6) and cm_diagramme(x, np.sin(math.pi * x)) == pytest.approx(0.95, abs=0.06)

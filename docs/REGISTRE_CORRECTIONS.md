@@ -17,6 +17,7 @@ ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Br
 | D10 | Documentation et code en désaccord | Corrigé | `docs/` | `5fbe1b0` et commits de documentation |
 | D11 | Conception impossible pour un toit à deux versants de moins de 5° (relevé en corrigeant D5) | Corrigé | `conception/charges.py` | `5fbe1b0` |
 | D12 | Une sauvegarde de moteurs faisait exécuter ses programmes dès son import | Corrigé | `moteurs/registre.py`, `moteurs/paquet.py` | `897bbbc` |
+| D13 | Facteur Cm : division par zéro, ou valeur tirée du bruit numérique, quand le moment est nul aux bouts et au milieu (relevé par les essais Windows ; présent depuis la 0.10.0 au moins) | Corrigé | `normes/ec3_barres.py` | `COMMIT` |
 
 ## Preuves
 
