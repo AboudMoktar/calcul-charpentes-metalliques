@@ -57,6 +57,6 @@ SHA-256 : `9568e7000adc5b270a9ee2c1f15b70660270c65f61da29a9b18c06bf025ba47b`
 ## Retour arrière
 
 - `main` avant la fusion : commit `bb8be88`.
-- Fusion de la 0.10.0 : commit `bf8adf4`, un vrai commit de fusion. `git revert -m 1 bf8adf4` annule la 0.10.0 sans effacer l'historique.
+- Fusion de la 0.10.0 : commit `bf8adf4`, un vrai commit de fusion. `git revert -m 1 bf8adf4` annule la 0.10.0 sans effacer l'historique. Essayé sur une copie : seul ce rapport, modifié après la fusion, demande une réponse (`git rm docs/REVUE_0.10.0.md`, puis `git revert --continue`).
 - Les branches `v3/noyau-structure` et `claude/plan-et-interface` sont conservées.
 - Aucune étiquette n'a été posée : l'environnement de développement n'a pas le droit d'en envoyer.
