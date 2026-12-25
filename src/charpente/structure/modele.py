@@ -183,14 +183,15 @@ class ParametresBarre(_M):
 
 
 TYPES_ASSEMBLAGE = {"platine_articulee": "Platine articulée", "plat_ame": "Plat d'âme", "gousset": "Gousset boulonné", "encastrement": "Encastrement par platine",
-                    "continuite": "Joint de continuité par platines", "pied": "Pied de poteau"}
+                    "continuite": "Joint de continuité par platines", "pied": "Pied de poteau",
+                    "soude": "Barre soudée sur son support", "eclisse": "Éclissage boulonné"}
 
 
 class Assemblage(_M):
     """Assemblage d'un bout de barre. Dimensions en mm dans `cotes` ; leur signification dépend du type (structure.assemblages.COTES)."""
 
     id: str = Nom
-    type: Literal["platine_articulee", "plat_ame", "gousset", "encastrement", "continuite", "pied"]
+    type: Literal["platine_articulee", "plat_ame", "gousset", "encastrement", "continuite", "pied", "soude", "eclisse"]
     barre: str
     bout: Literal["i", "j"] = "i"
     support: str = ""  # barre qui reçoit l'assemblage

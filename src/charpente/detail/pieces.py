@@ -20,7 +20,7 @@ from ..structure.modele import TYPES_ASSEMBLAGE, Assemblage, Barre, ModeleStruct
 from ..structure.verification import section_du_catalogue
 
 RHO = 7850.0
-PROFILES, PLATS, BOULONS, SOUDURES = ("Profilé",), ("Platine", "Plat", "Gousset", "Raidisseur"), ("Boulon", "Tige"), ("Soudure",)
+PROFILES, PLATS, BOULONS, SOUDURES = ("Profilé",), ("Platine", "Plat", "Gousset", "Raidisseur", "Couvre-joint"), ("Boulon", "Tige"), ("Soudure",)
 
 
 @dataclass
@@ -309,14 +309,14 @@ class Constructeur:
         p.percages.append(Percage(tuple(p.local(centre_)), tuple(p.R @ axe), d, t))
 
     def _cordons(self, a, e: _Bout, plan, n, gorges):
-        """Cordon d'angle le long de chaque côté droit du profilé, sur le plan (plan, n). gorges(dy, dz) → gorge ou None."""
+        """Cordon d'angle le long de chaque côté droit du profilé, sur le plan (plan, n). gorges(dy, dz, longueur) → gorge ou None."""
         if not self.soudures:
             return
         k = 0
         for seg in self.contours[e.b.profil][0][0]:
             (y0, z0), (y1, z1) = seg[1], seg[-1]
             lg = math.hypot(y1 - y0, z1 - z0)
-            g = gorges(abs(y1 - y0) / lg, abs(z1 - z0) / lg)
+            g = gorges(abs(y1 - y0) / lg, abs(z1 - z0) / lg, lg)
             if seg[0] != "L" or lg < 12 or not g:
                 continue
             dehors = ((z1 - z0) / lg) * e.R[1] - ((y1 - y0) / lg) * e.R[2]
@@ -361,7 +361,7 @@ class Constructeur:
         F, n = self._face(e, a, a.face)
         s = e.s
         rangs = [c[f"r{i}"] for i in range(1, 7) if c[f"r{i}"] > 0]
-        C, v, lat, pts, haut = self._platine_de_bout(a, c, e, F, n, (s.d["h"] / 2, c["u"]), rangs, lambda dy, dz: c["af"] if dy > 0.9 else c["aw"] if dz > 0.9 else None)
+        C, v, lat, pts, haut = self._platine_de_bout(a, c, e, F, n, (s.d["h"] / 2, c["u"]), rangs, lambda dy, dz, lg: c["af"] if dy > 0.9 else c["aw"] if dz > 0.9 else None)
         self._prolonger(a, e, C + v * (haut - c["hp"]), C + v * haut)
         ss = self.sections[self.m.barre(a.support).profil]
         ep = ss.d["tf"] if a.face == "aile" else ss.d["tw"]
@@ -384,7 +384,7 @@ class Constructeur:
     def _platine_articulee(self, a, c, e):
         F, n = self._face(e, a, a.face)
         rangs = [c["e1"] + i * c["p1"] for i in range(int(c["n1"]))]
-        C, v, _, pts, haut = self._platine_de_bout(a, c, e, F, n, (0, c["hp"] / 2), rangs, lambda dy, dz: c["a"] if dz > 0.9 else None)
+        C, v, _, pts, haut = self._platine_de_bout(a, c, e, F, n, (0, c["hp"] / 2), rangs, lambda dy, dz, lg: c["a"] if dz > 0.9 else None)
         # seule l'âme est soudée : on retire les cordons hors de l'âme
         tw = e.s.d.get("tw", 0)
         self.autres = [p for p in self.autres if not (p.assemblage == a.id and p.genre == "Soudure" and abs(abs(float((p.origine - e.P) @ e.y)) - tw / 2) > 1)]
@@ -406,7 +406,7 @@ class Constructeur:
             raise DonneesInvalides("les deux barres se replient l'une sur l'autre")
         n /= np.linalg.norm(n)
         rangs = [c[f"r{i}"] for i in range(1, 7) if c[f"r{i}"] > 0]
-        g = lambda dy, dz: c["af"] if dy > 0.9 else c["aw"] if dz > 0.9 else None  # noqa: E731
+        g = lambda dy, dz, lg: c["af"] if dy > 0.9 else c["aw"] if dz > 0.9 else None  # noqa: E731
         _, _, _, pts, _ = self._platine_de_bout(a, c, e, e.P, n, (e.s.d["h"] / 2, c["u"]), rangs, g)
         jumelle = a.model_copy(update={"id": a.id + "b", "barre": autre.id, "bout": f.bout})
         n_av = len(self.autres)
@@ -416,6 +416,54 @@ class Constructeur:
         for i, q in enumerate(pts, 1):
             self._boulon(a, i, q + n * c["tp"], -n, 2 * c["tp"])
 
+    def _soude(self, a, c, e):
+        if a.support and self.sections[self.m.barre(a.support).profil].forme in ("CHS", "ROND"):
+            raise DonneesInvalides("la coupe en gueule de loup sur un support rond n'est pas représentée")
+        F, n = self._face(e, a, a.face)
+        self._couper(e, F, n)
+        ha = abs(e.s.d.get("h") or e.s.d["d"]) / 2 / max(0.2, math.sqrt(max(0.0, 1 - float(e.z @ n) ** 2)))
+        C, v = e.percer(F, n), e.z - (e.z @ n) * n
+        v /= np.linalg.norm(v)
+        self._prolonger(a, e, C - v * ha, C + v * ha)
+        d = e.s.d
+        ame = c["aw"] if "tw" in d and c["aw"] else c["af"]
+        self._cordons(a, e, F, n, lambda dy, dz, lg: ame if "tw" in d and dz > 0.7 and lg > 2 * d["tf"] else c["af"])
+
+    def _eclisse(self, a, c, e):
+        noeud = e.b.i if e.bout == "i" else e.b.j
+        autre = self.m.barre(a.support) if a.support else None
+        if autre is None or noeud not in (autre.i, autre.j) or autre.profil != e.b.profil:
+            raise DonneesInvalides("choisissez en support la barre de même profilé qui lui fait face")
+        f = _Bout(self, autre, "i" if autre.i == noeud else "j")
+        if float(e.dedans @ f.dedans) > -0.9999 or abs(float(e.z @ f.z)) < 0.9999 or np.linalg.norm(e.P - f.P) > 1:
+            raise DonneesInvalides("les deux barres éclissées doivent être dans le prolongement l'une de l'autre")
+        x, d, j = e.dedans, e.s.d, c["jeu"] / 2
+        self._couper(e, e.P + x * j, x)
+        self._couper(f, e.P - x * j, -x)
+        d0, k = ea.diametre_trou(a.diametre), 0
+        rangs = [j + c["e1"] + i * c["ps"] for i in range(int(c["ns"]) // 2)]
+        L = rangs[-1] + c["e1"]
+        hs = [(i - (int(c["na"]) - 1) / 2) * c["pa"] for i in range(int(c["na"]))]
+        for q, sg in enumerate((1, -1), 1):
+            n = sg * e.z
+            o = e.P + n * d["h"] / 2
+            p = self._plaque(a, f"S{q}", "Couvre-joint", o, n, x, rectangle(-c["bs"] / 2, c["bs"] / 2, -L, L), [(sy * c["ws"] / 2, sx * r, d0) for r in rangs for sx in (1, -1) for sy in (1, -1)], c["ts"], "")
+            for y, z, _ in [(sy * c["ws"] / 2, sx * r, 0) for r in rangs for sx in (1, -1) for sy in (1, -1)]:
+                k += 1
+                self._boulon(a, k, p.monde((c["ts"], y, z)), -n, c["ts"] + d["tf"])
+                self._percer(e.b.id if z > 0 else autre.id, p.monde((0, y, z)), n, d0, d["tf"])
+        r = j + c["e1"]
+        trous = [(sx * r, z, d0) for z in hs for sx in (1, -1)]
+        for q, sg in enumerate((1, -1), 1):
+            n = sg * e.y
+            p = self._plaque(a, f"A{q}", "Couvre-joint", e.P + n * d["tw"] / 2, n, e.z, rectangle(-r - c["e1"], r + c["e1"], -c["ha"] / 2, c["ha"] / 2), trous, c["ta"], "")
+            if sg == 1:
+                for y, z, _ in trous:
+                    k += 1
+                    m = p.monde((0, y, z))
+                    self._boulon(a, k, m + n * c["ta"], -n, 2 * c["ta"] + d["tw"])
+                    self._percer(e.b.id if float((m - e.P) @ x) > 0 else autre.id, m, n, d0, d["tw"])
+
     def _pied(self, a, c, e):
         n = np.array([0, 0, math.copysign(1.0, e.dedans[2])]) if abs(e.dedans[2]) > 0.2 else e.dedans
         self._couper(e, e.P, n)
@@ -424,7 +472,7 @@ class Constructeur:
         par = max(1, k // 2)
         zs = [(sz * c["entraxe"] / 2, (i - (par - 1) / 2) * c["ecart"]) for sz in ((-1, 1) if k > 1 else (0,)) for i in range(par)] if k else []
         p = self._plaque(a, "P", "Platine", e.P, -n, haut, rectangle(-c["bp"] / 2, c["bp"] / 2, -c["hp"] / 2, c["hp"] / 2), [(y, z, d0) for z, y in zs], c["tp"], a.barre)
-        self._cordons(a, e, e.P, n, lambda dy, dz: c["a"])
+        self._cordons(a, e, e.P, n, lambda dy, dz, lg: c["a"])
         for i, (z, y) in enumerate(zs, 1):
             q = p.monde((0, y, z))
             self._boulon(a, i, q + n * (a.diametre * 1.6 + 5), -n, 0, tige=True, longueur=15 * a.diametre + c["tp"] + a.diametre * 1.6 + 5)

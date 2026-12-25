@@ -255,3 +255,100 @@ def test_dimensions_proposees_respectent_les_pinces(nom, d):
         a = Assemblage(id="A", type=t, barre="B", diametre=d, cotes=proposer(t, s, sup, d))
         cs = _controler(a, s, S235, sup, S235, S235, K, -1e3 if t == "pied" else 0, 5e3, 2e6)
         assert all(c.taux is None or c.taux <= 1 + 1e-9 for c in cs if c.code.startswith("pince_e") or c.code.startswith("pince_p")), (t, [(c.code, c.taux) for c in cs])
+
+
+# ---------------------------------------------------------------- barre soudée, éclissage
+
+
+def test_soude_au_contour():
+    from charpente.structure.assemblages import proposer
+
+    s, sup = section("IPE 300"), section("HEB 200")
+    # traction seule : force par mm = N / longueur des côtés droits (semelles 150 + 2 × (150 - 7,1 - 30), âme 2 × 248,6)
+    L = 2 * (150 + 150 - 7.1 - 30) + 2 * 248.6
+    cs = ea.soude(s, S235, 4, 0, sup, S235, "ame", K, 100e3, 0, 0)
+    c = ctrl(cs, "soudure")
+    assert c.valeurs["ΣaL"][0] == pytest.approx(4 * L, abs=1) and c.valeurs["contrainte"][0] == pytest.approx(100e3 / L / 4, rel=1e-3)
+    assert c.valeurs["fvw,d"][0] == pytest.approx(207.846, rel=1e-4)
+    assert ctrl(cs, "paroi").taux is None  # l'âme du poteau n'est pas programmée : jamais « satisfait »
+    # flexion : I des cordons, calculé à la main
+    I = 2 * (150 * 150**2 + (150 - 37.1) * (150 - 10.7) ** 2) + 2 * 248.6**3 / 12  # noqa: E741
+    c = ctrl(ea.soude(s, S235, 5, 0, sup, S235, "aile", K, 0, 0, 30e6), "soudure")
+    assert c.valeurs["contrainte"][0] == pytest.approx(30e6 * 150 / I / 5, rel=1e-3)
+    # l'effort tranchant passe par l'âme seule
+    c = ctrl(ea.soude(s, S235, 5, 0, sup, S235, "aile", K, 0, 100e3, 0), "soudure")
+    assert c.valeurs["contrainte"][0] == pytest.approx(100e3 / (2 * 248.6) / 5, rel=1e-3)
+    # deux gorges : chaque cordon compte pour sa gorge
+    c = ctrl(ea.soude(s, S235, 6, 4, sup, S235, "aile", K, 100e3, 0, 0), "soudure")
+    assert c.valeurs["ΣaL"][0] == pytest.approx(6 * (L - 497.2) + 4 * 497.2, abs=2)
+    # semelle du poteau : beff = tw + 2r + 7·tf limité à b (4.10) ; HEB 200 : 9 + 36 + 105 = 150
+    cs = ea.soude(s, S235, 6, 0, sup, S235, "aile", K, 0, 50e3, 60e6)
+    assert ctrl(cs, "semelle_poteau").valeurs["beff"][0] == pytest.approx(150)
+    Ff = 60e6 / (300 - 10.7)
+    assert ctrl(cs, "semelle_poteau").taux == pytest.approx(Ff / (150 * 10.7 * 235), rel=1e-3)
+    assert ctrl(cs, "panneau").taux == pytest.approx(Ff / (0.9 * 235 * sup.c.Avz / math.sqrt(3)), rel=1e-3)
+    assert ctrl(cs, "soudure_semelle").taux == pytest.approx(10.7 * 235 / (math.sqrt(2) * 6 * 360 / (0.8 * 1.25)), rel=1e-3)
+    assert ctrl(ea.soude(s, S235, 3, 0, sup, S235, "aile", K, 0, 50e3, 60e6), "soudure_semelle").taux > 1
+    # tube : le module élastique d'un cercle de cordon est π·R²
+    t = section("CHS 114.3 x 5 H")
+    c = ctrl(ea.soude(t, S235, 4, 0, None, None, "aile", K, 0, 0, 5e6), "soudure")
+    assert c.valeurs["contrainte"][0] == pytest.approx(5e6 / (math.pi * 57.15**2) / 4, rel=0.02)
+    assert proposer("soude", s, sup) == {"af": 6, "aw": 4, "beta": 1}
+
+
+def test_eclisse_a_la_main():
+    s, b = section("IPE 400"), ea.Boulon(20, "8.8")
+    g = ea.Eclisse(180, 16, 6, 70, 100, 40, 280, 8, 3, 100, b, S235, 10)
+    N, V, M = 50e3, 120e3, 150e6
+    cs = ea.eclisse(g, s, S235, K, N, V, M)
+    A, As = s.c.A, 180 * 13.5
+    Ff = M / 386.5 + N * As / A
+    assert ctrl(cs, "semelle_boulons").taux == pytest.approx(Ff / (6 * 94.08e3), rel=1e-3)
+    assert ctrl(cs, "semelle_nette").taux == pytest.approx(Ff / (0.9 * (180 - 44) * 16 * 360 / 1.25), rel=1e-3)
+    e, H = 45, V_h(V, 45, 100, 3)
+    c = ctrl(cs, "ame_boulons")
+    assert c.valeurs["e"][0] == e and c.taux == pytest.approx(math.hypot(H + N * (1 - 2 * As / A) / 3, V / 3) / (2 * 94.08e3), rel=1e-3)
+    assert ctrl(cs, "ame_flexion").taux == pytest.approx((V * e / (2 * 8 * 280**2 / 6) + N * (1 - 2 * As / A) / (2 * 8 * 280)) / 235, rel=1e-3)
+    assert all(x.taux is not None for x in cs)
+    # équilibre : les résistances ne dépendent pas du signe, et un effort nul ne sollicite rien
+    assert max(x.taux for x in ea.eclisse(g, s, S235, K, 0, 0, 0) if x.valeurs.get("Ed")) == 0
+    with pytest.raises(DonneesInvalides):
+        ea.eclisse(ea.Eclisse(180, 16, 3, 70, 100, 40, 280, 8, 3, 100, b, S235), s, S235, K, 0, 0, 0)
+
+
+def V_h(V, e, p, n):
+    """Effort horizontal extrême d'une file de n boulons au pas p, sous V excentré de e."""
+    z = [(i - (n - 1) / 2) * p for i in range(n)]
+    return V * e * z[-1] / sum(x * x for x in z)
+
+
+def test_nouveaux_types_dans_le_modele():
+    from test_verification import M, P
+
+    from charpente.structure.assemblages import proposer, verifier_assemblages
+    from charpente.structure.modele import Appui, Assemblage, Barre, CasCharge, ChargeBarre, Combinaison, ModeleStructure, Point
+    from charpente.structure.resultats import analyser
+
+    m = ModeleStructure(points=[Point(id="A", x=0, z=0), Point(id="B", x=0, z=4), Point(id="C", x=2, z=4), Point(id="D", x=5, z=4)])
+    m.barres = [Barre(id="P", i="A", j="B", profil="HEB200", materiau="S235", nature="Poteau"), Barre(id="T1", i="B", j="C", profil="IPE300", materiau="S235"), Barre(id="T2", i="C", j="D", profil="IPE300", materiau="S235")]
+    m.appuis = [Appui(point="A", bloques=["dx", "dy", "dz", "rx", "ry", "rz"]), Appui(point="D", bloques=["dx", "dy", "dz"])]
+    m.cas, m.charges_barres = [CasCharge(id="G")], [ChargeBarre(cas="G", barre=b, q1=-10) for b in ("T1", "T2")]
+    m.combinaisons = [Combinaison(id="U", facteurs={"G": 1.35}, origine="Test")]
+    ipe = section("IPE 300")
+    m.assemblages = [Assemblage(id="S", type="soude", barre="T1", bout="i", support="P", cotes=proposer("soude", ipe, None)),
+                     Assemblage(id="E", type="eclisse", barre="T1", bout="j", support="T2", diametre=16, cotes=proposer("eclisse", ipe, None, 16)),
+                     Assemblage(id="Z", type="eclisse", barre="T2", bout="i", support="P", diametre=16, cotes=proposer("eclisse", ipe, None, 16))]
+    v = verifier_assemblages(m, analyser(m, P, M), P, M)
+    assert v["S"].etat == "Contrôles satisfaits" and v["E"].etat == "Contrôles satisfaits", (v["S"], v["E"])
+    assert v["Z"].etat == "Impossible" and "même profilé" in v["Z"].motif
+
+
+@pytest.mark.parametrize("nom,d", [("IPE 240", 12), ("IPE 300", 16), ("IPE 600", 24), ("HEA 200", 20), ("HEB 400", 24)])
+def test_eclisse_proposee_respecte_les_pinces(nom, d):
+    from charpente.structure.assemblages import _controler, proposer
+    from charpente.structure.modele import Assemblage
+
+    s = section(nom)
+    a = Assemblage(id="A", type="eclisse", barre="B", support="C", diametre=d, cotes=proposer("eclisse", s, None, d))
+    cs = _controler(a, s, S235, s, S235, S235, K, 0, 5e3, 2e6)
+    assert all(c.taux <= 1 + 1e-9 for c in cs), [(c.code, c.taux) for c in cs if c.taux > 1]

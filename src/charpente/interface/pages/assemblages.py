@@ -146,7 +146,10 @@ class PageAssemblages(Page):
                 f.form.setRowVisible(e, k in COTES[t])
                 if k in COTES[t]:
                     f.form.labelForField(e).setText(COTES[t][k][0] + (f" ({COTES[t][k][1]})" if COTES[t][k][1] else ""))
-            f.form.setRowVisible(face, t in ("platine_articulee", "plat_ame"))
+            f.form.setRowVisible(face, t in ("platine_articulee", "plat_ame", "soude"))
+            f.form.setRowVisible(d, t != "soude")
+            f.form.setRowVisible(cl, t != "soude")
+            f.form.labelForField(sup).setText("Barre d'en face" if t in ("eclisse", "continuite") else "Support")
             f.form.setRowVisible(sup, t != "pied")
 
         def nouveau():

@@ -568,7 +568,7 @@ def plan_assemblage(ids: list[str], d: ModeleDetail, m: ModeleStructure, o: Opti
     if not propres:
         raise DonneesInvalides(f"{a.id} n'a pas pu être représenté.")
     b = next(p for p in d.pieces if p.id == a.barre)
-    pts = np.concatenate([np.concatenate([np.column_stack([np.full(len(q), v), q]) for q in p.corps[0].points() for v in (p.corps[0].debut[0], p.corps[0].fin[0])]) @ p.R + p.origine for p in propres if p.genre in PLATS])
+    pts = np.concatenate([np.concatenate([np.column_stack([np.full(len(q), v), q]) for q in p.corps[0].points() for v in (p.corps[0].debut[0], p.corps[0].fin[0])]) @ p.R + p.origine for p in ([q for q in propres if q.genre in PLATS] or propres)])
     c, r = (pts.min(0) + pts.max(0)) / 2, float(np.ptp(pts, axis=0).max()) / 2 + 180
     # vue de côté : dans le plan de l'âme de la barre
     haut = Z if abs(b.R[0][2]) < 0.95 else b.R[0] * np.sign(b.R[0][2])
@@ -576,14 +576,14 @@ def plan_assemblage(ids: list[str], d: ModeleDetail, m: ModeleStructure, o: Opti
     droite -= (droite @ haut) * haut
     droite /= np.linalg.norm(droite)
     seconde, nom2 = np.cross(droite, haut), "Vue de face"
-    if a.type == "gousset":  # dans l'axe de la barre : les pinces et les pas se lisent en vraie grandeur
+    if a.type in ("gousset", "eclisse"):  # dans l'axe de la barre : les pinces et les pas se lisent en vraie grandeur
         haut, droite = b.R[2], b.R[0]
         seconde, nom2 = np.cross(droite, haut), "Vue en bout"
     axes = [(droite, haut), (seconde, haut)]
-    if a.type == "pied":
+    if a.type in ("pied", "eclisse"):
         axes[1], nom2 = (droite, np.cross(haut, droite)), "Vue de dessus"
     barres = {p.id for p in d.pieces if p.genre in PROFILES and p.id in {a.barre, a.support, *(q.barre for q in propres)}}
-    if a.type == "continuite":
+    if a.type in ("continuite", "eclisse"):
         barres |= {q.barre for q in propres if q.barre}
     boite_ = BRepPrimAPI_MakeBox(gp_Pnt(*map(float, c - r)), gp_Pnt(*map(float, c + r))).Shape()
     formes = [BRepAlgoAPI_Common(so.dans_le_modele(p), boite_).Shape() for p in d.pieces if p.id in barres]
@@ -620,7 +620,8 @@ def plan_assemblage(ids: list[str], d: ModeleDetail, m: ModeleStructure, o: Opti
             cible = (zx0 + 18 * n - B[0][0] + float(g @ droite), haut_p - B[0][3] + float(g @ haut))
             metal.repere(f.m, cible, (cible[0] + 7 * n, cible[1] + (5 + 4 * (len(vus) - 1)) * n), des(p), n)
     lignes = [[COTES[a.type][k][0], nombre(v), COTES[a.type][k][1]] for k, v in a.cotes.items() if k in COTES[a.type] and v]
-    lignes += [["Boulons", f"{sum(p.genre in BOULONS for p in propres)} M{a.diametre}", a.classe]]
+    if any(p.genre in BOULONS for p in propres):
+        lignes += [["Boulons", f"{sum(p.genre in BOULONS for p in propres)} M{a.diametre}", a.classe]]
     moitie = math.ceil(len(lignes) / 2)
     for k, bloc in enumerate((lignes[:moitie], lignes[moitie:])):
         if bloc:

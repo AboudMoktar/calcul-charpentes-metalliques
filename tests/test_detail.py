@@ -6,8 +6,9 @@ import numpy as np
 import pytest
 
 from charpente.detail import ifc
+from charpente.detail import solides as so
 from charpente.detail.maillage import maillage
-from charpente.detail.pieces import modele_detail
+from charpente.detail.pieces import modele_detail, polygone
 from charpente.detail.step21 import Ecrivain, Enum
 from charpente.sections import bibliotheque as bib
 from charpente.structure import generateurs
@@ -297,3 +298,33 @@ def test_ecran_maquette(tmp_path):
         assert len({im.pixel(x, y) for x in range(0, 300, 7) for y in range(0, 200, 7)}) > 1
     except RenduIndisponible as e:
         assert "vue solide" in str(e)
+
+
+def test_soude_et_eclisse(tmp_path):
+    from charpente.detail.nomenclature import tableaux
+    from charpente.detail.plans import Options, plan_assemblage
+
+    P = catalogue("HEB 200", "IPE 300")
+    cle = {n.replace(" ", ""): n for n in P}
+    ipe, heb = cle["IPE300"], cle["HEB200"]
+    m = ModeleStructure(points=[Point(id="A", x=0, y=0, z=0), Point(id="B", x=0, y=0, z=4), Point(id="C", x=2, y=0, z=4.2), Point(id="D", x=5, y=0, z=4.5)])
+    m.barres = [Barre(id="P", i="A", j="B", profil=heb, materiau="S235", nature="Poteau"), Barre(id="T1", i="B", j="C", profil=ipe, materiau="S235", nature="Poutre"), Barre(id="T2", i="D", j="C", profil=ipe, materiau="S235", nature="Poutre")]
+    s = section(ipe, P)
+    m.assemblages = [Assemblage(id="S", type="soude", barre="T1", bout="i", support="P", cotes=proposer("soude", s, None)),
+                     Assemblage(id="E", type="eclisse", barre="T1", bout="j", support="T2", diametre=16, cotes=proposer("eclisse", s, None, 16))]
+    d = modele_detail(m, P)
+    assert not d.anomalies
+    na = int(m.assemblages[1].cotes["na"])
+    assert sum(p.genre == "Couvre-joint" for p in d.pieces) == 4 and sum(p.genre == "Boulon" for p in d.pieces) == 2 * (2 * 4 + na)
+    pieces = {p.id: p for p in d.pieces}
+    assert len(pieces["T1"].percages) == len(pieces["T2"].percages) == 8 + na
+    assert not so.interferences(d)
+    # les trous des couvre-joints et ceux des barres sont en face
+    for p in d.pieces:
+        if p.genre == "Couvre-joint" and p.id.startswith("E-S"):
+            c = [p.monde((0, *polygone(b).mean(0))) for b in p.corps[0].boucles[1:]]
+            t = [q.monde(h.centre) for q in (pieces["T1"], pieces["T2"]) for h in q.percages]
+            assert all(min(np.linalg.norm(x - y) for y in t) < 0.6 for x in c)
+    assert sum(x[1] for x in tableaux(d)["Plats"][1]) == 4
+    for a in ("S", "E"):
+        assert plan_assemblage([a], d, m, Options(), "01").doc is not None

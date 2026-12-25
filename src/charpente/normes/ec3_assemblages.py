@@ -395,6 +395,7 @@ def encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Pot
     """Moment résistant, semelle supérieure tendue. poteau None : joint de continuité entre deux platines identiques."""
     if poutre.forme not in ("I", "IPN", "PRS") or (poteau and poteau.section.forme not in ("I", "IPN", "PRS")):
         raise DonneesInvalides("Encastrement par platine : la poutre et le poteau doivent être des profilés en I ou H.")
+    _egales(poutre, *([poteau.section] if poteau else []))
     b, d = p.boulon, poutre.d
     hb, tfb, twb = d["h"], d["tf"], d["tw"]
     rangs = sorted(p.rangees)
@@ -535,6 +536,12 @@ def encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Pot
     return ResultatEncastrement(sum(f * z[i] for f, i in zip(F, tendues, strict=True)), F, [z[i] for i in tendues], detail, comp, dominant)
 
 
+def _egales(*ss: Section) -> None:
+    for s in ss:
+        if s.forme == "PRS" and ((s.d.get("b2") or s.d["b"]) != s.d["b"] or (s.d.get("tf2") or s.d["tf"]) != s.d["tf"]):
+            raise DonneesInvalides("Profilé à semelles inégales : cet assemblage n'est pas programmé pour lui.")
+
+
 def _emin(a: float, b: float) -> float:
     return min(x for x in (a, b) if x > 0)
 
@@ -572,6 +579,150 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
     hw = poutre.d["h"] - 2 * (poutre.d["tf"] + (poutre.d.get("r") or 0))
     cs.append(_c("soudure_ame", "Soudure de l'âme", "4.5.3.3", V, 2 * p.a_w * hw * soudure_simplifiee(af, k), "VEd / (2·a·hw·fvw,d)", a=(p.a_w, "mm")))
     return cs + _pinces(b, p.tp, min(rangs[0], p.hp - rangs[-1]), pas, e, p.w) + [_gorge(min(p.a_f, p.a_w), p.tp)]
+
+
+# ------------------------------------------------------------------------------------------ barre soudée directement sur son support
+
+
+def _lignes_soudure(s: Section) -> list[tuple[float, float, float, float]]:
+    """Côtés droits du contour soudé : (y0, z0, y1, z1) autour du centre de gravité. Les congés et arrondis courts ne comptent pas, côté sûr."""
+    from ..sections.geometrie import contour_exact
+
+    if s.forme in ("CHS", "ROND"):  # tube rond : 24 cordes
+        R = s.d["d"] / 2
+        return [tuple(R * f(math.pi / 12 * k) for k in (i, i + 1) for f in (math.cos, math.sin)) for i in range(24)]
+    # contour extérieur seulement : l'intérieur d'un tube est inaccessible
+    return [(*x[1], *x[-1]) for x in contour_exact(s.forme, s.d)[0] if x[0] == "L" and math.dist(x[1], x[-1]) >= 12]
+
+
+def soude(s: Section, ab: Acier, af: float, aw: float, support: Section | None, asup: Acier | None, face: str, k: Coefficients, N: float, V: float, M: float, beta: float = 1.0) -> list[Controle]:
+    """Barre soudée au contour sur la face de son support, par cordons d'angle. Méthode simplifiée (4.5.3.3).
+
+    af : gorge du contour ; aw : gorge le long de l'âme d'un I, d'un H ou d'un U (0 : comme af).
+    """
+    lg = _lignes_soudure(s)
+    if not lg or af <= 0:
+        raise DonneesInvalides("Contour non soudable ou gorge nulle.")
+    a_ame = "tw" in s.d
+    L = [math.hypot(x[2] - x[0], x[3] - x[1]) for x in lg]
+    vertical = [abs(x[3] - x[1]) > 0.7 * li and (not a_ame or li > 2 * s.d["tf"]) for li, x in zip(L, lg, strict=True)]  # avec une âme, les tranches des semelles ne comptent pas
+    g = [(aw or af) if a_ame and v else af for v in vertical]
+    A = sum(a * li for a, li in zip(g, L, strict=True))
+    zg = sum(a * li * (x[1] + x[3]) / 2 for a, li, x in zip(g, L, lg, strict=True)) / A
+    iy = sum(a * li * (((x[1] + x[3]) / 2 - zg) ** 2 + (x[3] - x[1]) ** 2 / 12) for a, li, x in zip(g, L, lg, strict=True))
+    Av = sum(a * li for a, li, v in zip(g, L, vertical, strict=True) if v)  # l'effort tranchant passe par les cordons verticaux
+    pire = 0.0
+    for x, v in zip(lg, vertical, strict=True):
+        for z in (x[1], x[3]):
+            pire = max(pire, math.hypot(abs(N) / A + abs(M) * abs(z - zg) / iy, abs(V) / (Av or A) if v or not Av else 0.0))
+    faible = ab if asup is None or ab.fu <= asup.fu else asup
+    fw = soudure_simplifiee(faible, k)
+    r = [Controle("soudure", "Cordon le plus sollicité", "4.5.3.3", pire / fw, formule="√((N/ΣaL + M·z/I)² + (V/ΣaLv)²) / fvw,d",
+                  valeurs={"contrainte": (pire, "MPa"), "fvw,d": (fw, "MPa"), "af": (af, "mm"), **({"aw": (aw or af, "mm")} if a_ame else {}), "ΣaL": (A, "mm²")})]
+    parois = [("semelle", af, s.d["tf"]), ("âme", aw or af, s.d["tw"])] if a_ame else [("paroi", af, s.d.get("t") or min(s.d.get("h", 1e9), s.d.get("b", 1e9), s.d.get("d", 1e9)))]
+    r.append(_gorge(min(af, aw or af), 0))
+    for nom, a, t in parois:
+        if a > 0.7 * t:
+            r.append(Controle(f"gorge_max_{nom}", f"Gorge trop forte pour la {nom} soudée" if nom != "âme" else "Gorge trop forte pour l'âme soudée", "usage : a ≤ 0,7·t", a / (0.7 * t), formule="a / (0,7·t)", valeurs={"t": (t, "mm")}))
+    Npl = s.c.A * ab.fy / k.gamma_m0
+    F = abs(M) / (s.d["h"] - s.d["tf"]) + abs(N) / 2 if s.forme in ("I", "IPN", "PRS") else abs(N)
+    if support is None or face != "aile" or support.forme not in ("I", "IPN", "PRS") or s.forme not in ("I", "IPN", "PRS"):
+        if F > 0.02 * Npl or (support is None and F > 0):
+            r.append(Controle("paroi", "Paroi du support sous l'effort de la barre", "6.2.6 ou 7", None, motif="résistance locale de cette paroi non programmée (seules les semelles de poteau en I ou H qui reçoivent une poutre en I ou H le sont)"))
+        return r
+    if F <= 0.02 * Npl:
+        return r
+    _egales(support, s)
+    d, c, tfb = support.d, s.d, s.d["tf"]
+    rc, eps = d.get("r") or 0.0, math.sqrt(235 / asup.fy)
+    kk = min(1.0, d["tf"] / tfb * asup.fy / ab.fy)
+    beff = min(d["tw"] + 2 * rc + 7 * kk * d["tf"], c["b"])
+    r.append(_c("semelle_poteau", "Semelle du support, largeur efficace de la semelle soudée", "4.10 et 6.2.6.4.3", F, beff * tfb * ab.fy / k.gamma_m0, "Ff,Ed / (beff·tfb·fy/γM0)", beff=(beff, "mm")))
+    r.append(Controle("largeur_efficace", "Raidisseurs évitables si beff suffit", "4.10(3)", ab.fy / ab.fu * c["b"] / beff, formule="(fy/fu)·bp / beff"))
+    r.append(Controle("soudure_semelle", "Cordons de semelle développant la semelle entière", "4.10(5) et 4.5.3.2", tfb * ab.fy / k.gamma_m0 / (math.sqrt(2) * af * faible.fu / (beta_w(faible) * k.gamma_m2)),
+                      formule="tfb·fy/γM0 / (√2·af·fu/(βw·γM2))", valeurs={"af": (af, "mm"), "tfb": (tfb, "mm")}))
+    b_ame = tfb + 2 * math.sqrt(2) * af + 5 * (d["tf"] + rc)
+    Avc, dwc = support.c.Avz, d["h"] - 2 * (d["tf"] + rc)
+    om = _omega(beta, b_ame, d["tw"], Avc)
+    lam = 0.932 * math.sqrt(b_ame * dwc * asup.fy / (asup.E * d["tw"] ** 2))
+    rho = 1.0 if lam <= 0.72 else (lam - 0.2) / lam**2
+    base = om * b_ame * d["tw"] * asup.fy
+    r.append(_c("ame_tendue", "Âme du support tendue", "6.2.6.3", F, base / k.gamma_m0, "Ff,Ed / (ω·beff·twc·fy/γM0)", beff=(b_ame, "mm")))
+    r.append(_c("ame_comprimee", "Âme du support comprimée", "6.2.6.2", F, base * min(1 / k.gamma_m0, rho / k.gamma_m1), "Ff,Ed / (ω·ρ·beff·twc·fy/γM)", **{"ρ": (rho, "-")}))
+    if beta > 0 and abs(M) > 0:
+        if dwc / d["tw"] > 69 * eps:
+            r.append(Controle("panneau", "Panneau d'âme du support cisaillé", "6.2.6.1", None, motif="âme trop élancée pour la formule (6.7)"))
+        else:
+            r.append(_c("panneau", "Panneau d'âme du support cisaillé", "6.2.6.1", beta * abs(M) / (c["h"] - tfb), 0.9 * asup.fy * Avc / RAC3 / k.gamma_m0, "β·MEd/z / Vwp,Rd"))
+    return r
+
+
+# ------------------------------------------------------------------------------------------ éclissage d'un profilé en I
+
+
+@dataclass
+class Eclisse:
+    """Couvre-joints boulonnés symétriques : semelles à l'extérieur, âme des deux côtés. Nombres donnés pour un seul côté du joint."""
+
+    bs: float  # semelles : largeur, épaisseur
+    ts: float
+    ns: int  # boulons par semelle, en deux files
+    ps: float
+    ws: float  # entraxe des deux files
+    e1: float
+    ha: float  # âme : hauteur, épaisseur
+    ta: float
+    na: int  # boulons d'âme en une file
+    pa: float
+    boulon: Boulon
+    acier: Acier
+    jeu: float = 10.0  # entre les deux barres
+
+
+def eclisse(g: Eclisse, s: Section, ab: Acier, k: Coefficients, N: float, V: float, M: float) -> list[Controle]:
+    """Répartition en équilibre (2.5) : tout le moment dans les semelles, l'effort normal selon les aires, l'effort tranchant dans l'âme."""
+    if s.forme not in ("I", "IPN", "PRS"):
+        raise DonneesInvalides("Éclissage prévu pour les profilés en I ou H.")
+    _egales(s)
+    if g.ns < 2 or g.ns % 2 or g.na < 2:
+        raise DonneesInvalides("Il faut un nombre pair de boulons par semelle, et au moins deux boulons d'âme.")
+    b, d, A = g.boulon, s.d, s.c.A
+    As, h = d["b"] * d["tf"], d["h"] - d["tf"]
+    Fs, Na = abs(M) / h + abs(N) * As / A, abs(N) * (1 - 2 * As / A)
+    d0, rangs = b.d0, g.ns // 2
+    p1 = g.ps if rangs > 1 else None
+    e2p, e2s = (g.bs - g.ws) / 2, (d["b"] - g.ws) / 2
+    r = [_c("semelle_boulons", f"Semelles, {g.ns} {b.nom} au cisaillement", "tableau 3.4", Fs, g.ns * b.Fv(k), "Ff,Ed / (n·Fv,Rd)", **{"Ff": (Fs / 1e3, "kN")})]
+    for nom, t, a, e2 in (("couvre-joint", g.ts, g.acier, e2p), ("semelle", d["tf"], ab, e2s)):
+        bout, cour = b.Fb(t, a, k, g.e1, p1, e2, g.ws), b.Fb(t, a, k, None, p1, e2, g.ws)
+        tot = 2 * bout + (g.ns - 2) * cour if max(bout, cour) <= b.Fv(k) else g.ns * min(bout, cour)
+        r.append(_c(f"semelle_pression_{nom.split('-')[0]}", f"Semelles, pression diamétrale, {nom}", "tableau 3.4 et 3.7", Fs, tot, "Ff,Ed / ΣFb,Rd"))
+    r.append(_c("semelle_brute", "Couvre-joint de semelle, section brute", "EN 1993-1-1, 6.2.3", Fs, g.bs * g.ts * g.acier.fy / k.gamma_m0, "Ff,Ed / (A·fy/γM0)"))
+    r.append(_c("semelle_nette", "Couvre-joint de semelle, section nette", "EN 1993-1-1, 6.2.3", Fs, 0.9 * (g.bs - 2 * d0) * g.ts * g.acier.fu / k.gamma_m2, "Ff,Ed / (0,9·Anet·fu/γM2)"))
+    r.append(_c("semelle_barre", "Semelle de la barre, section nette", "EN 1993-1-1, 6.2.3", Fs, min(As * ab.fy / k.gamma_m0, 0.9 * (As - 2 * d0 * d["tf"]) * ab.fu / k.gamma_m2), "Ff,Ed / min(A·fy/γM0 ; 0,9·Anet·fu/γM2)"))
+    if p1:
+        r.append(Controle("semelle_flambement", "Couvre-joint comprimé entre boulons", "tableau 3.3, note 2", (g.ps / g.ts) / (9 * math.sqrt(235 / g.acier.fy)), formule="(p1/t) / 9ε", valeurs={"p1": (g.ps, "mm")}))
+    # âme : boulons en deux plans, effort tranchant excentré depuis le milieu du joint
+    e = g.jeu / 2 + g.e1
+    I = g.pa**2 * g.na * (g.na**2 - 1) / 12  # noqa: E741 — Σ z²
+    zmax = (g.na - 1) * g.pa / 2
+    H, Ve = abs(V) * e * zmax / I + Na / g.na, abs(V) / g.na
+    F = math.hypot(H, Ve)
+    r.append(_c("ame_boulons", f"Âme, boulon le plus chargé, {g.na} {b.nom}, deux plans", "tableau 3.4", F, 2 * b.Fv(k), "FEd / (2·Fv,Rd)", **{"Fver": (Ve / 1e3, "kN"), "Fhor": (H / 1e3, "kN"), "e": (e, "mm")}))
+    ea = (g.ha - (g.na - 1) * g.pa) / 2
+    for nom, t, a in (("couvre-joints", 2 * g.ta, g.acier), ("ame", d["tw"], ab)):
+        haut = ea if nom != "ame" else None
+        Rv, Rh = b.Fb(t, a, k, haut, g.pa, g.e1, None), b.Fb(t, a, k, g.e1, None, haut, g.pa)
+        r.append(Controle(f"ame_pression_{nom.split('-')[0]}", f"Âme, pression diamétrale, {'âme' if nom == 'ame' else nom}", "tableau 3.4", math.hypot(Ve / Rv, H / Rh) if Rv and Rh else math.inf, formule="√((Fver/Fb,ver)² + (Fhor/Fb,hor)²)",
+                          valeurs={"Fb,ver": (Rv / 1e3, "kN"), "Fb,hor": (Rh / 1e3, "kN")}))
+    Ap, W = 2 * g.ta * g.ha, 2 * g.ta * g.ha**2 / 6
+    r.append(_c("ame_cisaillement", "Couvre-joints d'âme, cisaillement brut", "EN 1993-1-1, 6.2.6", abs(V), Ap * g.acier.fy / RAC3 / k.gamma_m0, "VEd / (A·fy/√3/γM0)"))
+    r.append(_c("ame_nette", "Couvre-joints d'âme, cisaillement net", "EN 1993-1-1, 6.2.6", abs(V), 2 * g.ta * (g.ha - g.na * d0) * g.acier.fu / RAC3 / k.gamma_m2, "VEd / (Anet·fu/√3/γM2)"))
+    r.append(_c("ame_bloc", "Couvre-joints d'âme, arrachement de bloc", "3.10.2", abs(V), _bloc(2 * g.ta * (g.e1 - d0 / 2), 2 * g.ta * (ea + (g.na - 1) * g.pa - (g.na - 0.5) * d0), g.acier, k, True), "VEd / Veff,2,Rd"))
+    r.append(Controle("ame_flexion", "Couvre-joints d'âme, flexion et effort normal", "EN 1993-1-1, 6.2.1(7)", (abs(V) * e / W + Na / Ap) / (g.acier.fy / k.gamma_m0), formule="(V·e/W + Na/A) / (fy/γM0)"))
+    if g.ha > d["h"] - 2 * (d["tf"] + (d.get("r") or 0)) + 1e-6:
+        r.append(Controle("ame_hauteur", "Couvre-joint d'âme entre congés", "géométrie", g.ha / (d["h"] - 2 * (d["tf"] + (d.get("r") or 0))), formule="ha / hauteur droite de l'âme"))
+    return r + _pinces(b, min(g.ts, d["tf"]), g.e1, p1, min(e2p, e2s), g.ws) + _pinces(b, min(g.ta, d["tw"]), ea, g.pa, g.e1, None)
 
 
 # ------------------------------------------------------------------------------------------ pied de poteau (6.2.5 et 6.2.8)

@@ -27,12 +27,16 @@ COTES: dict[str, dict[str, tuple[str, str]]] = {
                      "r1": ("Rangée 1, depuis le haut", "mm"), "r2": ("Rangée 2", "mm"), "r3": ("Rangée 3 (0 : aucune)", "mm"), "r4": ("Rangée 4 (0 : aucune)", "mm"),
                      "r5": ("Rangée 5 (0 : aucune)", "mm"), "r6": ("Rangée 6 (0 : aucune)", "mm"), "w": ("Entraxe des deux files", "mm"), "af": ("Gorge sur les semelles", "mm"),
                      "aw": ("Gorge sur l'âme", "mm"), "beta": ("Paramètre β (tableau 5.4)", ""), "tr": ("Raidisseur comprimé, épaisseur (0 : aucun)", "mm")},
+    "soude": {"af": ("Gorge sur les semelles, ou sur tout le contour", "mm"), "aw": ("Gorge sur l'âme (0 : la même)", "mm"), "beta": ("Paramètre β du panneau d'âme (tableau 5.4)", "")},
+    "eclisse": {"bs": ("Couvre-joint de semelle, largeur", "mm"), "ts": ("Couvre-joint de semelle, épaisseur", "mm"), "ns": ("Boulons par semelle et par côté", ""), "ps": ("Pas des boulons de semelle", "mm"),
+                "ws": ("Entraxe des files de semelle", "mm"), "ha": ("Couvre-joint d'âme, hauteur", "mm"), "ta": ("Couvre-joint d'âme, épaisseur", "mm"), "na": ("Boulons d'âme par côté", ""),
+                "pa": ("Pas des boulons d'âme", "mm"), "e1": ("Pince en bout e1", "mm"), "jeu": ("Jeu entre les barres", "mm")},
     "pied": {"hp": ("Longueur de la platine", "mm"), "bp": ("Largeur de la platine", "mm"), "tp": ("Épaisseur de la platine", "mm"), "fck": ("Béton fck", "MPa"),
              "gamma_c": ("Coefficient γc", ""), "kj": ("Concentration √(Ac1/Ac0), 1 à 3", ""), "tiges": ("Nombre de tiges", ""), "entraxe": ("Entraxe des files de tiges", "mm"),
              "pince": ("Pince des tiges", "mm"), "ecart": ("Écart des tiges d'une file", "mm"), "a": ("Gorge de la soudure", "mm")},
 }
 COTES["continuite"] = {k: v for k, v in COTES["encastrement"].items() if k not in ("beta", "tr")}
-NULLES = {"r3", "r4", "r5", "r6", "tr", "tiges", "entraxe", "pince", "ecart", "u", "p2", "p1"}
+NULLES = {"r3", "r4", "r5", "r6", "tr", "tiges", "entraxe", "pince", "ecart", "u", "p2", "p1", "jeu", "beta"}
 
 
 @dataclass
@@ -96,6 +100,23 @@ def proposer(type_: str, s: ec.Section, support: ec.Section | None, d: int = 20)
         c = {"hp": u + h + bas, "bp": max(b, w + 2 * math.ceil(1.5 * d0)), "tp": _plaque(d), "u": u, "w": w, "af": af, "aw": aw}
         c |= {f"r{i}": (rr[i - 1] if i <= len(rr) else 0.0) for i in range(1, 7)}
         return c | ({"beta": 1.0, "tr": 0.0} if type_ == "encastrement" else {})
+    if type_ == "soude":
+        if tf:
+            return {"af": max(3.0, math.ceil(0.5 * tf)), "aw": max(3.0, math.ceil(0.5 * tw)), "beta": 1.0}
+        return {"af": max(3.0, math.floor(min(0.7 * (g.get("t") or min(h or 1e9, b or 1e9, g.get("d") or 1e9)), 10))), "aw": 0.0, "beta": 1.0}
+    if type_ == "eclisse":
+        if s.forme not in ("I", "IPN", "PRS"):
+            raise DonneesInvalides("Un éclissage demande une barre en I ou H.")
+        clair = h - 2 * (tf + r)
+        ws = _arrondi(max(tw + 2 * r + ea.BOULONS[d][1] + 6, 2.4 * d0), 2)
+        if (b - ws) / 2 < 1.2 * d0 - 1e-9:
+            raise DonneesInvalides(f"Semelle trop étroite pour deux files de M{d}.")
+        pa = max(p, _arrondi(math.ceil(2.2 * d0 / 5) * 5))
+        na = max(2, min(6, int((clair - 2 * 1.5 * d0) // pa) + 1))
+        ha = math.floor(min(clair, 2 * e + (na - 1) * pa))
+        if (ha - (na - 1) * pa) / 2 < 1.2 * d0:
+            raise DonneesInvalides(f"Âme trop basse pour deux boulons M{d}.")
+        return {"bs": b, "ts": _plaque(1.2 * tf), "ns": 4, "ps": p, "ws": ws, "ha": ha, "ta": _plaque(0.6 * tw), "na": na, "pa": pa, "e1": e, "jeu": 10}
     H, B = g.get("h") or g.get("d"), g.get("b") or g.get("d")
     return {"hp": _arrondi(H + 2 * (3 * d0 + 10), 10), "bp": _arrondi(B + 60, 10), "tp": _plaque(d), "fck": 25, "gamma_c": 1.5, "kj": 1.0, "tiges": 4, "entraxe": _arrondi(H + 3 * d0 + 10, 10),
             "pince": 0.0, "ecart": _arrondi(max(B * 0.6, 3 * d0), 10), "a": max(4.0, math.ceil(0.5 * (tw or g.get("t") or 6)))}
@@ -133,6 +154,16 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
         if a.type == "encastrement" and a.face == "ame":
             raise DonneesInvalides("Un encastrement sur l'âme du poteau n'est pas programmé.")
         return ea.verifier_encastrement(p, s, ac, ea.Poteau(sup, asup, c["beta"]) if a.type == "encastrement" else None, k, M, V, N)
+    if a.type == "soude":
+        if sup is None:
+            raise DonneesInvalides("Choisissez la barre qui reçoit la soudure.")
+        return ea.soude(s, ac, c["af"], c["aw"], sup, asup, a.face, k, N, V, M, c["beta"])
+    if a.type == "eclisse":
+        if sup is None:
+            raise DonneesInvalides("Choisissez la barre qui fait face, de l'autre côté du joint.")
+        if (sup.forme, sup.d) != (s.forme, s.d):
+            raise DonneesInvalides("Les deux barres éclissées doivent avoir le même profilé.")
+        return ea.eclisse(ea.Eclisse(c["bs"], c["ts"], int(c["ns"]), c["ps"], c["ws"], c["e1"], c["ha"], c["ta"], int(c["na"]), c["pa"], bo, ap, c["jeu"]), s, ac, k, N, V, M)
     cl = ea.CLASSES[a.classe]
     p = ea.PiedPoteau(c["hp"], c["bp"], c["tp"], ap, c["fck"], c["gamma_c"], 1.0, min(3.0, max(1.0, c["kj"])), 2 / 3, int(c["tiges"]), a.diametre, cl[1], cl[0], c["entraxe"], c["pince"], c["ecart"], c["a"])
     return ea.pied_poteau(p, s, ac, k, N, M, V)
@@ -172,7 +203,7 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
             nom = a.acier or b.materiau
             if nom not in materiaux:
                 raise DonneesInvalides(f"Acier des platines absent du catalogue : {nom}.")
-            ep = max((a.cotes.get(c, 0.0) for c in ("tp", "tg")), default=0.0)
+            ep = max((a.cotes.get(c, 0.0) for c in ("tp", "tg", "ts", "ta")), default=0.0)
             ap = acier_du_catalogue(nom, materiaux[nom], ep)
             pires: dict[str, ec.Controle] = {}
             for src in elu:
@@ -189,6 +220,8 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
                 for q, n_ in (("Vy", "Effort tranchant Vy"), ("Mz", "Moment Mz"), ("Mt", "Torsion")):
                     if abs(e[q]) > negl[q]:
                         cs.append(ec.Controle(f"hors_plan_{q}", f"{n_} dans l'assemblage", "—", None, motif="effort hors du plan de l'assemblage, non vérifié"))
+                if a.type == "soude" and a.face == "ame" and abs(M) > 0.02 * s.c.Wely * ac.fy:
+                    cs.append(ec.Controle("moment_ame", "Moment transmis à l'âme du support", "—", None, motif="flexion de l'âme du support non programmée"))
                 if a.type in ("platine_articulee", "plat_ame") and 0 < abs(N) < negl["N"]:
                     cs = [z for z in cs if z.code != "effort_normal"]
                 for z in cs:
@@ -204,6 +237,10 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
             x.reserves = ["Assemblage supposé perpendiculaire à l'axe de la barre."]
             if a.type == "encastrement":
                 x.reserves.append("Rigidité en rotation non calculée : l'analyse suppose un nœud parfaitement rigide (5.2).")
+            if a.type == "soude":
+                x.reserves.append("Rigidité en rotation non calculée : l'analyse suppose un nœud parfaitement rigide (5.2).")
+            if a.type == "eclisse":
+                x.reserves.append("Moment repris par les semelles, effort tranchant par l'âme (2.5). Boulons non précontraints : glissement possible dans les trous. La section nette de la barre au droit du joint reste à couvrir par la vérification de la barre.")
             if a.type == "pied":
                 x.reserves.append("Concentration du béton, scellement et ancrage à justifier par le calcul de la fondation.")
         except KeyError as e:
