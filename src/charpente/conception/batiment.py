@@ -270,10 +270,11 @@ def generer(p: Programme) -> Ouvrage:
         _mezzanine(c, o, p, k, mz)
     for k, q in enumerate(p.ponts):
         _pont(c, o, p, k, q)
-    if p.bracons and not fermes:
-        n = sum(sum(t.position == "section" for t in v.maintiens) for v in c.param.values())
-        o.notes.append(f"{2 * n} bracons supposés, un de chaque côté d'une panne sur deux : ils tiennent la semelle inférieure des arbalétriers. Ils ne sont ni modélisés ni comptés dans la masse.")
     c.m.verifications = list(c.param.values())
+    if p.bracons and not fermes:
+        from ..structure.bracons import generer as bracons_
+
+        c.m.bracons = bracons_(c.m)
     c.m.programme = p.model_dump(mode="json")
     c.m.annexe = p.annexe
     a = p.annexe

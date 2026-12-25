@@ -250,6 +250,20 @@ class Assemblage(_M):
     cotes: dict[str, float] = Field(default_factory=dict)
 
 
+class Bracon(_M):
+    """Cornière entre la semelle inférieure d'un arbalétrier, à x de son origine, et une panne qui y arrive (structure.bracons)."""
+
+    id: str = Nom
+    barre: str
+    x: float = Field(gt=0)  # m
+    panne: str
+    profil: str = ""
+    materiau: str = ""
+    d: float = Field(0.0, ge=0, le=3)  # m le long de la panne ; 0 : à 45° environ
+    diametre: Literal[12, 16, 20, 24] = 16
+    classe: Literal["4.6", "5.6", "8.8", "10.9"] = "8.8"
+
+
 class Sol(_M):
     """Terrain sous les fondations, valeurs caractéristiques. Tout vient de l'utilisateur : une valeur absente rend non vérifiés les contrôles qui en dépendent."""
 
@@ -327,6 +341,7 @@ class ModeleStructure(_M):
     reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
     verifications: list[ParametresBarre] = Field(default_factory=list)
     assemblages: list[Assemblage] = Field(default_factory=list)
+    bracons: list[Bracon] = Field(default_factory=list)
     sols: list[Sol] = Field(default_factory=list)
     fondations: list[Fondation] = Field(default_factory=list)
     approche_sol: Literal["2", "3"] = "2"  # approche de calcul de l'EN 1997-1, à prendre dans l'annexe nationale
@@ -359,7 +374,7 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons"})
         if self.fondations:  # les combinaisons gardées dépendent des appuis à justifier
             d["appuis_fondes"] = self.appuis_fondes
         for b in d["barres"]:
@@ -391,6 +406,7 @@ class ModeleStructure(_M):
         self.charges_barres = [c for c in self.charges_barres if c.barre != i]
         self.verifications = [v for v in self.verifications if v.barre != i]
         self.assemblages = [a for a in self.assemblages if i not in (a.barre, a.support)]
+        self.bracons = [b for b in self.bracons if i not in (b.barre, b.panne)]
 
     def supprimer_cas(self, i: str) -> None:
         self.cas = [c for c in self.cas if c.id != i]
@@ -428,6 +444,8 @@ class ModeleStructure(_M):
             for c in self.assemblages:
                 if c.support == ancien:
                     c.support = neuf
+            for c in self.bracons:
+                c.barre, c.panne = (neuf if c.barre == ancien else c.barre), (neuf if c.panne == ancien else c.panne)
         elif genre == "cas":
             for x in [*self.charges_points, *self.charges_barres, *self.deplacements_imposes]:
                 if x.cas == ancien:

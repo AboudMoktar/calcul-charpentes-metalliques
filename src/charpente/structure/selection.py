@@ -145,8 +145,8 @@ def indicateurs(r: ResultatAnalyse, sources: list[str], sections: dict, longueur
     e, q = _extremites(r, sources)
     L = r.longueur
     N1, N2 = -e[..., 0], e[..., 6]
-    My = np.stack([e[..., 4], -e[..., 10], (e[..., 4] - e[..., 10]) / 2 + (q[..., 2, 0] + q[..., 2, 1]) / 16 * L**2], -1)
-    Mz = np.stack([-e[..., 5], e[..., 11], (-e[..., 5] + e[..., 11]) / 2 + (q[..., 1, 0] + q[..., 1, 1]) / 16 * L**2], -1)
+    My = np.stack([e[..., 4], -e[..., 10], (e[..., 4] - e[..., 10]) / 2 - (q[..., 2, 0] + q[..., 2, 1]) / 16 * L**2], -1)
+    Mz = np.stack([-e[..., 5], e[..., 11], (-e[..., 5] + e[..., 11]) / 2 - (q[..., 1, 0] + q[..., 1, 1]) / 16 * L**2], -1)
     prof, f = [sections[b] for b in r.barres], np.array([fy[b] for b in r.barres])
     Wy = np.array([(s.c.Wply or s.c.Wely) for s in prof]) * f / 1e6
     Wz = np.array([(s.c.Wplz or s.c.Welz) for s in prof]) * f / 1e6

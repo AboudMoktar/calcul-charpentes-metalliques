@@ -148,6 +148,8 @@ class Dimensionneur:
         self.seuil = p.annexe.v("alpha_cr") if p.ordre == "premier" else 4.0
         self.etapes: list[Etape] = []
         self.par_barre: dict[str, set[str]] = {}
+        self._aciers: dict = {}
+        self.texte_bracons = ""
         self.des_barres: set[str] = set()  # combinaisons gardées pour les barres ; vide pendant la recherche
         self.bouts: dict = {}
 
@@ -360,6 +362,20 @@ class Dimensionneur:
                 r.append(Critere("alpha_propre", "Stabilité d'ensemble, valeurs propres", 1 / a, f"αcr = {a:.1f} ({src}) : analyse au second ordre obligatoire, et employée. Formule (5.2) écartée : {raison}", (), float(a) if math.isfinite(a) else 1e6))
         return r
 
+    def _bracons(self, m, r) -> str:
+        """Bracons du modèle : la plus légère cornière qui convienne aux efforts de cette analyse."""
+        from ..structure import bracons
+        from ..structure.verification import acier_du_catalogue
+
+        def section_de(b):
+            s = self.sec.get(b.profil) or sel._section(b.profil, self.P, section_du_catalogue)
+            cle = b.materiau, s.t_max
+            if cle not in self._aciers:
+                self._aciers[cle] = acier_du_catalogue(b.materiau, self.M[b.materiau], cle[1])
+            return s, self._aciers[cle]
+
+        return bracons.dimensionner(m, r, section_de, self.P) if m.bracons else ""
+
     def _verifier(self, m, r, ids=None, vite: bool = False) -> dict:
         """vite : chaque barre sous ses combinaisons les plus sévères et celles de son rôle, au lieu de toutes celles gardées pour les barres."""
         if not vite:
@@ -380,6 +396,9 @@ class Dimensionneur:
             return False
         m = self.m.model_copy(update={"barres": [b.model_copy(update={"profil": cand}) if b.id in ids else b for b in self.m.barres],
                                       "verifications": [v.model_copy(update={"fleche_z": None, "fleche_y": None}) if v.barre in ids else v for v in self.m.verifications]})
+        if m.bracons and any(b.barre in ids for b in m.bracons):  # la cornière suit l'arbalétrier : elle n'a pas à le faire refuser
+            m.bracons = [b.model_copy() for b in m.bracons]
+            self._bracons(m, r)
         # Les combinaisons les plus sévères de ces barres d'abord : un profilé trop faible y échoue aussitôt. Un profilé admis l'est sous toutes.
         severes = {i: self.par_barre.get(i, set()) for i in ids} if self.des_barres else {}
         for cs in ([severes] if severes and all(severes.values()) else []) + [None]:
@@ -544,6 +563,7 @@ class Dimensionneur:
             if complet and not stabilise and not flambe:  # mêmes profilés, avec les efforts de stabilisation mis à jour : rien n'est vérifié sur des efforts périmés
                 self.etapes.append(Etape(n, dict(choix), self.masse(choix), {}, "contrôle complet, efforts de stabilisation réévalués"))
                 continue
+            self.texte_bracons = self._bracons(self.m, r)
             v = self._verifier(self.m, r, None if complet else sorted(set().union(*sensibles.values())), vite=complet)
             if complet and all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
                 self.final = final
@@ -621,7 +641,7 @@ class Dimensionneur:
         self.m.options.masses = {}
         sel.tracer(self.m, "determinantes", nb, {"tetes": [list(t[:2]) for t in self.tetes], "hauteur": self.p.hauteur, "files": len(self.p.files), "portiques": self.p.portiques, "stabilisation": self.stab.en_dict()})
         self.m.selection["alpha_cr"] = next((c.valeur for c in crit if c.code == "alpha_propre"), min((c.valeur for c in crit if c.code.startswith("alpha") and c.valeur is not None), default=None))
-        notes = [p.annexe.avertissement(), *notes, *self.ouvrage.notes, *self.notes, f"Défaut d'aplomb par forces équivalentes en tête de poteau, {phi} (EN 1993-1-1, 5.3.2).", *([self.stab.texte] if self.stab.texte else []),
+        notes = [p.annexe.avertissement(), *notes, *self.ouvrage.notes, *self.notes, f"Défaut d'aplomb par forces équivalentes en tête de poteau, {phi} (EN 1993-1-1, 5.3.2).", *([self.stab.texte] if self.stab.texte else []), *([self.texte_bracons + " (EN 1993-1-1, 6.3.5.2(5)B). Leur raideur n'entre pas dans l'analyse d'ensemble."] if self.texte_bracons else []),
                  f"{nb} combinaisons analysées. Le modèle garde celles qui peuvent gouverner une barre ({len(self.des_barres) or len(self.m.combinaisons)}) ou un assemblage, soit {len(self.m.combinaisons)} en tout. "
                  "Toute modification du modèle les fait rechercher de nouveau avant l'analyse.",
                  "Analyse " + ("au second ordre des combinaisons gardées" if self.m.options.second_ordre else "au premier ordre, admise parce que αcr atteint " + f"{self.p.annexe.v('alpha_cr'):g}") + "."]

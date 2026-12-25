@@ -204,6 +204,7 @@ def couper(m, barre: str, point: str) -> tuple[ModeleStructure, str]:
     for v in [v for v in r.verifications if v.barre == barre]:
         v.maintiens = []  # abscisses à revoir : on ne garde rien de faux
         r.verifications.append(v.model_copy(update={"barre": n}, deep=True))
+    r.bracons = [b for b in r.bracons if barre not in (b.barre, b.panne)]
     return r, n
 
 

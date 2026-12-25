@@ -65,10 +65,11 @@ class ServiceStructure:
 
     # -- catalogues utiles au modèle
 
-    def catalogues(self, m: ModeleStructure) -> tuple[dict[str, dict], dict[str, dict]]:
+    def catalogues(self, m: ModeleStructure, bracons: bool = True) -> tuple[dict[str, dict], dict[str, dict]]:
+        pieces = [*m.barres, *(m.bracons if bracons else [])]
         with self._s() as s:
-            p = {x.cle: x.caracteristiques for x in s.scalars(select(Profil).where(Profil.cle.in_({b.profil for b in m.barres})))}
-            t = {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({b.materiau for b in m.barres})))}
+            p = {x.cle: x.caracteristiques for x in s.scalars(select(Profil).where(Profil.cle.in_({b.profil for b in pieces})))}
+            t = {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({b.materiau for b in pieces})))}
         return p, t
 
     def controler(self, m: ModeleStructure) -> list[Constat]:
@@ -78,7 +79,7 @@ class ServiceStructure:
 
     def _empreinte(self, m: ModeleStructure) -> str:
         """Modèle et valeurs de catalogue : si l'un change, l'analyse est périmée."""
-        return hashlib.sha256((m.empreinte_analyse() + json.dumps(self.catalogues(m), sort_keys=True)).encode()).hexdigest()
+        return hashlib.sha256((m.empreinte_analyse() + json.dumps(self.catalogues(m, bracons=False), sort_keys=True)).encode()).hexdigest()
 
     def analyser(self, pid: str) -> ResultatAnalyse:
         """Un modèle modifié depuis la génération de ses combinaisons les voit refaites d'abord, dans une nouvelle révision."""
@@ -181,6 +182,29 @@ class ServiceStructure:
         if d and self._verif and self.etat(pid) == "à jour" and self._verif[0] == (d[0].id, self.charger(pid).empreinte()):
             return self._verif[1]
         return None
+
+    def creer_bracons(self, pid: str) -> str:
+        """Un bracon à chaque maintien de semelle inférieure déclaré, dans la plus légère cornière du catalogue qui convienne. Remplace les bracons existants."""
+        from . import bracons
+        from .verification import acier_du_catalogue, section_du_catalogue
+
+        self.verifier_pret(pid)
+        m = self.charger(pid)
+        m.bracons = bracons.generer(m)
+        if not m.bracons:
+            raise DonneesInvalides("Aucun bracon à créer : déclarez d'abord, dans les paramètres des arbalétriers, des maintiens de la section entière ou de la semelle inférieure au droit de pannes du modèle.")
+        profils, materiaux = self.catalogues(m)
+        with self._s() as s:
+            corn = {x.cle: x.caracteristiques for x in s.scalars(select(Profil).where(Profil.cle.in_(bracons.CORNIERES)))}
+        profils = {**corn, **profils}
+
+        def section_de(b):
+            x = section_du_catalogue(b.profil, profils[b.profil])
+            return x, acier_du_catalogue(b.materiau, materiaux[b.materiau], x.t_max)
+
+        t = bracons.dimensionner(m, self.derniere(pid)[1], section_de, corn)
+        self.enregistrer(pid, m, "Bracons créés")
+        return t
 
     def assemblages(self, pid: str) -> dict:
         """Contrôles EN 1993-1-8 des assemblages définis."""

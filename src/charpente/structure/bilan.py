@@ -72,9 +72,10 @@ def bilan_projet(m: ModeleStructure, etat_analyse: str, r: ResultatAnalyse | Non
         sans = [b.id for b in m.barres for bout, n in (("i", b.i), ("j", b.j)) if (b.id, bout) not in faits and (noeuds[n] > 1 or n in appuyes) and b.id not in portes]
         if sans:
             manques.append(f"Assemblages : {len(sans)} bout(s) de barre sans assemblage défini ({', '.join(dict.fromkeys(sans[:6]))}{'…' if len(sans) > 6 else ''})")
-    bracons = sum(t.position in ("section", "inferieure") for v in m.verifications for t in v.maintiens)
-    if bracons:
-        manques.append(f"Bracons ou diaphragmes tenant la semelle inférieure ({bracons} points) : supposés, ni modélisés ni calculés")
+    poses = {(b.barre, round(b.x, 2)) for b in m.bracons}
+    supposes = sum(t.position in ("section", "inferieure") and (v.barre, round(t.x, 2)) not in poses for v in m.verifications for t in v.maintiens)
+    if supposes:
+        manques.append(f"Bracons ou diaphragmes tenant la semelle inférieure ({supposes} points) : supposés, ni modélisés ni calculés")
     if any(b.groupe == "Membrures inférieures" for b in m.barres):
         manques.append("Membrures inférieures : leurs butons ne reçoivent pas d'effort de stabilisation (EN 1993-1-1, 5.3.3)")
     fond = (fond or {}) if frais else {}

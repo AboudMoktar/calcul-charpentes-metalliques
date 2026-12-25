@@ -197,6 +197,10 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         from .stabilisation import maintiens
 
         maintiens(m, r, sortie, section_de)
+    if not _sur_place and (m.bracons or any(m.parametres(i).maintiens for i in sortie)):
+        from .bracons import controler
+
+        controler(m, r, sortie, section_de)
     return sortie
 
 
