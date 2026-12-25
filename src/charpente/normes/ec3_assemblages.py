@@ -396,7 +396,7 @@ def encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Pot
     if poutre.forme not in ("I", "IPN", "PRS") or (poteau and poteau.section.forme not in ("I", "IPN", "PRS")):
         raise DonneesInvalides("Encastrement par platine : la poutre et le poteau doivent être des profilés en I ou H.")
     b, d = p.boulon, poutre.d
-    hb, bb, tfb, twb = d["h"], d["b"], d["tf"], d["tw"]
+    hb, tfb, twb = d["h"], d["tf"], d["tw"]
     rangs = sorted(p.rangees)
     comp: dict[str, float] = {}
     y_comp = p.u_haut + hb - tfb / 2  # centre de compression, depuis le dessus de la platine

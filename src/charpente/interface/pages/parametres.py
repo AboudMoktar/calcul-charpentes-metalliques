@@ -3,7 +3,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QFileDialog, QFormLayout, QLineEdit
 
 from ... import NOM_APPLICATION, __version__
-from ...plans import dwg, ifc
+from ...plans import dwg
 from ...securite.reseau import est_verrouille
 from ..composants import Page, bloc, bouton, information, libelle, ligne, tenter
 
@@ -53,7 +53,7 @@ class PageParametres(Page):
             "Connexions réseau : " + ("bloquées par le logiciel" if est_verrouille() else "verrou inactif (mode développement)"),
             "Télémétrie : aucune",
             "Lecture DWG : " + ("disponible" if dwg.trouver(self.n.parametre("oda", "")) else "convertisseur ODA non trouvé sur ce poste"),
-            "Lecture IFC : " + ("disponible" if ifc.disponible() else "en attente, composant non fourni dans cette version"),
+            "Lecture et écriture IFC : disponibles (barres et profilés)",
             "Reconnaissance de texte (OCR) et vision par IA : non disponibles"]))
         e = self.n.emp
         self.lieu.setText(f"Dossier : {e.racine}\nbase : projets et résultats\nprojets : plans et rapports\n"

@@ -514,7 +514,7 @@ class _Barre:
         return int(np.argmax(u))
 
     def stabilite(self, ef: Efforts) -> tuple[list[Controle], int]:
-        s, c, a, k, p = self.s, self.c, self.a, self.k, self.p
+        s, a, k, p = self.s, self.a, self.k, self.p
         r: list[Controle] = []
         ct = lambda *z, **kw: r.append(Controle(*z, source=ef.source, **kw))  # noqa: E731
         N = max(0.0, -float(ef.N.min()))

@@ -30,7 +30,9 @@ jobs:
           cache: pip
           cache-dependency-path: packaging/requirements-windows.txt
       - name: Dépendances
-        run: pip install -r packaging/requirements-windows.txt
+        run: |
+          pip install -r packaging/requirements-windows.txt
+          pip install ifcopenshell==0.9.0.post1  # contrôle indépendant de l'IFC, jamais livré
       - name: LibreOffice (référence de calcul indépendante pour les tests)
         run: choco install libreoffice-fresh -y --no-progress
       - name: Tests

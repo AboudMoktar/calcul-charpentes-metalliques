@@ -91,13 +91,18 @@ def test_dwg_sans_convertisseur(noyau, projet, tmp_path, monkeypatch):
 
 
 def test_ifc(tmp_path):
-    ifcopenshell = pytest.importorskip("ifcopenshell")
-    f = ifcopenshell.file(schema="IFC4")
-    f.create_entity("IfcBeam", GlobalId=ifcopenshell.guid.new(), Name="B1", ObjectType="IPE 200")
-    f.create_entity("IfcWall", GlobalId=ifcopenshell.guid.new(), Name="Mur")
-    f.write(str(tmp_path / "a.ifc"))
-    b = ifc.lire(tmp_path / "a.ifc")
-    assert [(x.nature, x.nom, x.profil_lu, x.longueur) for x in b] == [("Poutre", "B1", "IPE 200", None)]
+    from test_detail import portique
+
+    from charpente.detail import ifc as di
+    from charpente.detail.pieces import modele_detail
+
+    m, P = portique()
+    di.exporter(modele_detail(m, P), m, tmp_path / "a.ifc", "R", "D")
+    b = {x.nom: x for x in ifc.lire(tmp_path / "a.ifc")}
+    assert set(b) == {x.id for x in m.barres} and b["PO1"].longueur == pytest.approx(5) and b["PO1"].profil_lu == "HEA 200" and b["PO1"].nature == "Poteau"
+    (tmp_path / "b.ifc").write_text("rien")
+    with pytest.raises(DonneesInvalides):
+        ifc.lire(tmp_path / "b.ifc")
 
 
 def test_nombre_fr():

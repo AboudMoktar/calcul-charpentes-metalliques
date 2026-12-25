@@ -14,6 +14,7 @@ from .pages.assemblages import PageAssemblages
 from .pages.catalogues import PageCatalogues
 from .pages.elements import PageElements
 from .pages.hypotheses import PageHypotheses
+from .pages.maquette import PageMaquette
 from .pages.moteurs import PageMoteurs
 from .pages.optimisation import PageOptimisation
 from .pages.parametres import PageParametres
@@ -28,7 +29,7 @@ from .pages.verifications import PageVerifications
 
 NAVIGATION = [
     ("", [("Tableau de bord", PageTableauBord), ("Projets", PageProjets)]),
-    ("Projet ouvert", [("Plans", PagePlans), ("Hypothèses", PageHypotheses), ("Structure", PageStructure), ("Vérification EC3", PageVerifications), ("Assemblages", PageAssemblages), ("Éléments structurels", PageElements),
+    ("Projet ouvert", [("Plans", PagePlans), ("Hypothèses", PageHypotheses), ("Structure", PageStructure), ("Maquette 3D", PageMaquette), ("Vérification EC3", PageVerifications), ("Assemblages", PageAssemblages), ("Éléments structurels", PageElements),
                        ("Résultats", PageResultats), ("Optimisation", PageOptimisation), ("Rapports", PageRapports)]),
     ("Bibliothèque", [("Matériaux et profilés", PageCatalogues), ("Moteurs de calcul", PageMoteurs)]),
     ("Application", [("Sauvegardes", PageSauvegardes), ("Paramètres", PageParametres)]),

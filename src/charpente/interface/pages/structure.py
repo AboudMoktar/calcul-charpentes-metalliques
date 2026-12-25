@@ -9,12 +9,13 @@ from pydantic import ValidationError
 
 from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ...rapports.donnees import nombre_fr
-from ...structure import generateurs
+from ...structure import generateurs, transformations
 from ...structure.combinaisons import ORIGINE, PSI, Reglages, categorie_probable, defaut_aplomb, generer
 from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
                                  ChargeBarre, ChargePoint, Combinaison, ModeleStructure, Point)
 from ...structure.resultats import EFFORTS, UNITE_EFFORT
 from ...structure.solveur import Instabilite
+from ...structure.verification import section_du_catalogue
 from ..composants import (Formulaire, Page, Tableau, bloc, bouton, confirmer, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, tenter)
 from ..vue3d import DIAGRAMMES, VUES, Vue3D
 from .elements import NATURES
@@ -46,9 +47,15 @@ class PageStructure(Page):
                        ("Répéter la sélection", self.repeter), ("Charge de surface sur la sélection", self.surface)):
             menu.addAction(nom).triggered.connect(lambda _=False, a=a: a())
         gen.setMenu(menu)
+        mod, menu2 = bouton("Transformer     "), QMenu(self)
+        for nom, a in (("Déplacer", self.tr_deplacer), ("Tourner", self.tr_tourner), ("Copie symétrique", self.tr_symetrie), ("Copie tournante", self.tr_copie), ("Aligner des points", self.tr_aligner), (None, None),
+                       ("Diviser une barre", self.tr_diviser), ("Couper une barre en un point", self.tr_couper), ("Réunir les points voisins", self.tr_fusion), (None, None),
+                       ("Grouper", self.tr_grouper), ("Poser sur les barres porteuses", self.tr_poser)):
+            menu2.addAction(nom).triggered.connect(lambda _=False, a=a: a()) if nom else menu2.addSeparator()
+        mod.setMenu(menu2)
         self.b_annuler = bouton("Annuler", self.annuler, aide="Ctrl+Z")
         self.b_refaire = bouton("Rétablir", self.refaire, aide="Ctrl+Y")
-        for w in (self.b_annuler, self.b_refaire, gen, bouton("Contrôler", self.controler),
+        for w in (self.b_annuler, self.b_refaire, gen, mod, bouton("Contrôler", self.controler),
                   bouton("Options", self.options, aide="Second ordre, défaut d'aplomb, charge critique, modes propres"),
                   bouton("Créer les éléments", self.elements, aide="Crée ou met à jour un élément du projet par barre"),
                   bouton("Analyser", self.analyser, "principal")):
@@ -398,6 +405,7 @@ class PageStructure(Page):
                 y = m.barre(nom.text().strip() if seul else x.id)
                 y.profil, y.materiau, y.angle = profil.currentData(), mat.currentData(), _nb(angle, "Angle")
                 y.traction_seule = ts.isChecked()
+                y.decalage_y, y.decalage_z = _nb(dy, "Décalage y"), _nb(dz, "Décalage z")
                 y.relache_i, y.relache_j, y.nature = li.currentData(), lj.currentData(), nature.currentText().strip()
                 if seul:
                     y.i, y.j = i.currentData(), j.currentData()
@@ -416,6 +424,8 @@ class PageStructure(Page):
         nature = f.ajouter("Nature", liste(NATURES, b.nature, libre=True))
         angle = f.ajouter("Rotation de la section (°)", QLineEdit(ecrire_nombre(b.angle)))
         li, lj = self._angles(f, "Liaison à l'origine", b.relache_i), self._angles(f, "Liaison à l'extrémité", b.relache_j)
+        dy = f.ajouter("Décalage de l'axe, y local (mm)", QLineEdit(ecrire_nombre(b.decalage_y)))
+        dz = f.ajouter("Décalage de l'axe, z local (mm)", QLineEdit(ecrire_nombre(b.decalage_z)))
         ts = f.ajouter("", QCheckBox("Travaille en traction seule (contreventement souple)"))
         ts.setChecked(b.traction_seule)
         f.exec()
@@ -448,6 +458,111 @@ class PageStructure(Page):
             self.changer(m)
         self.vue.depart = s
         self.vue.update()
+
+    # ------------------------------------------------------------------ transformations
+
+    def _choix(self):
+        if not (self.vue.barres_sel or self.vue.points_sel):
+            raise DonneesInvalides("Choisissez d'abord des barres ou des points, dans la vue ou dans le tableau.")
+        return dict(barres=set(self.vue.barres_sel), points=[p.id for p in self.m.points if p.id in self.vue.points_sel])
+
+    def _transformer(self, titre, fn, champs, intro="", action="Appliquer"):
+        """champs : (clé, libellé, valeur initiale ou liste). fn reçoit les valeurs lues et rend un modèle, ou un modèle et une précision."""
+        def ok():
+            v = {k: (w.currentData() if hasattr(w, "currentData") else w.text().strip() if isinstance(d, str) else _nb(w, n, None)) for (k, n, d), w in zip(champs, ws, strict=True)}
+            r = fn(**v)
+            self.changer(r[0] if isinstance(r, tuple) else r)
+
+        f = self._former(titre, ok, action=action, intro=intro)
+        ws = [f.ajouter(n, liste(d) if isinstance(d, list) else QLineEdit(d if isinstance(d, str) else ecrire_nombre(d))) for _, n, d in champs]
+        f.exec()
+
+    AXES = [("X", "x"), ("Y", "y"), ("Z", "z")]
+
+    @tenter
+    def tr_deplacer(self):
+        c = self._choix()
+        self._transformer("Déplacer", lambda x, y, z: transformations.deplacer(self.m, **c, dx=x or 0, dy=y or 0, dz=z or 0), [(k, f"Déplacement {k.upper()} (m)", 0.0) for k in "xyz"],
+                          "Les barres reliées aux points déplacés suivent.")
+
+    def _centre(self):
+        ids = self._choix()
+        pts = [self.m.point(p) for p in ids["points"]] or [self.m.point(p) for b in self.m.barres if b.id in ids["barres"] for p in (b.i, b.j)]
+        return [("cx", "Centre X (m)", pts[0].x), ("cy", "Centre Y (m)", pts[0].y), ("cz", "Centre Z (m)", pts[0].z)]
+
+    @tenter
+    def tr_tourner(self):
+        c = self._choix()
+        self._transformer("Tourner", lambda axe, a, cx, cy, cz: transformations.tourner(self.m, **c, axe=axe, degres=a or 0, centre=(cx or 0, cy or 0, cz or 0)),
+                          [("axe", "Autour de", [("Z", "z"), ("Y", "y"), ("X", "x")]), ("a", "Angle (°)", 90.0), *self._centre()], "Les charges gardent leur direction globale.")
+
+    @tenter
+    def tr_symetrie(self):
+        ids = self._barres()
+        x = max(self.m.point(p).x for i in ids for p in (self.m.barre(i).i, self.m.barre(i).j))
+        self._transformer("Copie symétrique", lambda axe, pos: transformations.symetrie(self.m, ids, axe, pos or 0), [("axe", "Plan perpendiculaire à", self.AXES), ("pos", "Position du plan (m)", x)],
+                          "Copie aussi appuis, charges et assemblages. Le sens des charges n'est pas inversé : contrôlez-les.", "Copier")
+
+    @tenter
+    def tr_copie(self):
+        ids = self._barres()
+        self._transformer("Copie tournante", lambda axe, a, n, cx, cy, cz: transformations.copie_tournante(self.m, ids, axe, a or 0, (cx or 0, cy or 0, cz or 0), int(n or 1)),
+                          [("axe", "Autour de", [("Z", "z"), ("Y", "y"), ("X", "x")]), ("a", "Angle entre copies (°)", 90.0), ("n", "Nombre de copies", 3.0), *self._centre()], "", "Copier")
+
+    @tenter
+    def tr_aligner(self):
+        ids = self._points()
+        self._transformer("Aligner des points", lambda axe, v: transformations.aligner(self.m, ids, axe, v), [("axe", "Même coordonnée", self.AXES), ("v", f"Valeur (m), vide : celle de {ids[0]}", None)])
+
+    @tenter
+    def tr_diviser(self):
+        i = self._barres()[0]
+
+        def f(n, d):
+            ds = [lire_nombre(x, "Distance") for x in d.split(";") if x.strip()]
+            return transformations.diviser(self.m, i, int(n or 0), ds or None)
+
+        self._transformer(f"Diviser {i}", f, [("n", "Parts égales", 2.0), ("d", "Ou distances depuis l'origine (m), séparées par ;", "")], "Pose des points sur la barre, qui reste d'une seule pièce.")
+
+    @tenter
+    def tr_couper(self):
+        i = self._barres()[0]
+        b = self.m.barre(i)
+        sur = []
+        for p in self.m.points:
+            if p.id not in (b.i, b.j):
+                try:
+                    transformations.couper(self.m, i, p.id)
+                    sur.append(p.id)
+                except DonneesInvalides:
+                    pass
+        if not sur:
+            raise DonneesInvalides(f"Aucun point entre les deux bouts de {i}. Posez-en un avec « Diviser une barre ».")
+        self._transformer(f"Couper {i}", lambda p: transformations.couper(self.m, i, p), [("p", "Au point", sur)], "Deux pièces encastrées l'une à l'autre. Leurs maintiens latéraux sont à redéfinir.", "Couper")
+
+    @tenter
+    def tr_fusion(self):
+        self._transformer("Réunir les points voisins", lambda t: transformations.fusionner_points(self.m, (t or 0) / 1000), [("t", "Écart maximal (mm)", 5.0)])
+
+    @tenter
+    def tr_grouper(self):
+        ids = self._barres()
+        self._transformer("Grouper", lambda nom: transformations.grouper(self.m, set(ids), nom), [("nom", "Nom du groupe, vide : retirer du groupe", self.m.barre(ids[0]).groupe)],
+                          "Un groupe sert à choisir des barres ensemble et à leur imposer un même profilé dans l'optimisation.")
+
+    @tenter
+    def tr_poser(self):
+        ids = self._barres()
+        cat = self.n.structure.catalogues(self.m)[0]
+        s = {}
+        for c, x in cat.items():
+            try:
+                s[c] = section_du_catalogue(c, x)
+            except ErreurCharpente:
+                pass
+        m, n = transformations.poser(self.m, ids, s)
+        self.changer(m)
+        information(self, f"{n} barre(s) décalée(s) au-dessus de leur support. L'analyse n'en tient compte que si l'option « barres décalées » est cochée.")
 
     # ------------------------------------------------------------------ suppression
 
@@ -737,7 +852,7 @@ class PageStructure(Page):
         def ok():
             m = self.copie()
             n = m.options
-            n.second_ordre, n.charge_critique, n.modes = so.isChecked(), cc.isChecked(), mo.value()
+            n.second_ordre, n.charge_critique, n.modes, n.excentricites = so.isChecked(), cc.isChecked(), mo.value(), ex.isChecked()
             n.defaut_aplomb, n.direction_aplomb, n.origine_aplomb = _nb(phi, "φ"), di.currentData(), org.text().strip()
             n.masses = {k: v for k, w in ma.items() if (v := _nb(w, f"Masse de {k}"))}
             if n.defaut_aplomb and not n.origine_aplomb:
@@ -748,6 +863,8 @@ class PageStructure(Page):
         so, cc = f.ajouter("", QCheckBox("Second ordre (P-Δ et P-δ)")), f.ajouter("", QCheckBox("Multiplicateur critique αcr de chaque combinaison"))
         so.setChecked(o.second_ordre)
         cc.setChecked(o.charge_critique)
+        ex = f.ajouter("", QCheckBox("Prendre en compte les barres décalées (bras rigides)"))
+        ex.setChecked(o.excentricites)
         phi = f.ajouter("Défaut d'aplomb φ (rad)", QLineEdit(ecrire_nombre(o.defaut_aplomb)))
         di = f.ajouter("Direction du défaut", liste(["+X", "-X", "+Y", "-Y"], o.direction_aplomb))
         org = f.ajouter("Origine du défaut", QLineEdit(o.origine_aplomb))

@@ -86,6 +86,9 @@ QTableView {{ background: white; border: 1px solid {FILET}; border-radius: 4px; 
 QTableView::item {{ border: none; padding: 4px 7px; }}
 QTableView::item:selected {{ background: #DCE5EB; color: {ENCRE}; }}
 QTableView::item:focus {{ border: none; }}
+QTreeWidget {{ background: white; border: 1px solid {FILET}; border-radius: 4px; outline: 0; }}
+QTreeWidget::item {{ padding: 3px 2px; }}
+QTreeWidget::item:selected {{ background: #DCE5EB; color: {ENCRE}; }}
 QHeaderView {{ background: #F3F6F8; border: none; }}
 QHeaderView::section {{ background: #F3F6F8; color: {ACIER}; border: none; border-bottom: 1px solid {FILET}; border-right: 1px solid #E6EBEE;
   padding: 6px 7px; font-weight: 600; }}

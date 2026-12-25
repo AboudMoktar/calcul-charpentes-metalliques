@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides
-from .pieces import BOULONS, SOUDURES, ModeleDetail, Piece, arc, signature
+from .pieces import BOULONS, SOUDURES, ModeleDetail, Piece, signature
 
 
 def _pt(p):

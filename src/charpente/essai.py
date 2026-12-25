@@ -138,6 +138,39 @@ def _controles(td: Path, etape, est_verrouille):
         data, w, h = pdf.image(f, 1, 300)
         assert len(data) == w * h * 3
 
+    def maquette():
+        from .detail import ifc, solides
+        from .detail.pieces import modele_detail
+        from .sections import bibliotheque as bib
+        from .structure.assemblages import proposer
+        from .structure.modele import Assemblage, Barre, ModeleStructure, Point
+        from .structure.verification import section_du_catalogue
+
+        P = {p["cle"]: p["caracteristiques"] for p in bib.lignes(["IPE", "HEA"]) if p["cle"] in ("IPE300", "HEA200")}
+        m = ModeleStructure(points=[Point(id="A", x=0), Point(id="B", x=0, z=4), Point(id="C", x=6, z=4.5)],
+                            barres=[Barre(id="P", i="A", j="B", profil="HEA200", materiau="S235", nature="Poteau"), Barre(id="T", i="B", j="C", profil="IPE300", materiau="S235", nature="Poutre")])
+        s = {k: section_du_catalogue(k, v) for k, v in P.items()}
+        m.assemblages = [Assemblage(id="E", type="encastrement", barre="T", support="P", cotes=proposer("encastrement", s["IPE300"], s["HEA200"]))]
+        d = modele_detail(m, P)
+        assert not d.anomalies
+        v = solides.volume(solides.solide(d.pieces[0], percer=False))
+        assert abs(v / d.pieces[0].volume - 1) < 1e-3
+        n = solides.exporter_step(d, td / "essai.step")
+        ifc.exporter(d, m, td / "essai.ifc", "ESSAI", "Essai")
+        assert len(ifc.lire(td / "essai.ifc")[0]) == 2 and solides.interferences(d) == []
+        return f"{n} pièces, STEP et IFC écrits et relus"
+
+    def rendu():
+        from PySide6.QtWidgets import QApplication
+
+        from .interface.rendu_gl import RenduGL, RenduIndisponible
+
+        x["app"] = QApplication.instance() or QApplication(sys.argv[:1])
+        try:
+            return RenduGL().version
+        except RenduIndisponible as e:  # poste sans pilote : la vue filaire reste, ce n'est pas un défaut d'installation
+            return f"indisponible sur ce poste ({e})"
+
     def sauvegarde():
         n = x["n"]
         c = n.sauvegarder()
@@ -171,7 +204,7 @@ def _controles(td: Path, etape, est_verrouille):
         return f"{len(f.boutons)} écrans"
 
     for nom, fn in (("Verrou réseau", reseau), ("Base de données", base), ("Lecture de classeur et concordance", moteur),
-                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
+                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
         etape(nom, fn)
     assert est_verrouille()
     if "n" in x:

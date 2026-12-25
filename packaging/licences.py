@@ -14,7 +14,7 @@ CIBLE = ICI / "construction_licences"
 # Outils de construction ou d'essai : absents du logiciel installé.
 OUTILS = {"pyinstaller", "pyinstaller-hooks-contrib", "pytest", "iniconfig", "pluggy", "pygments", "colorama", "altgraph", "pefile", "pywin32-ctypes",
           "setuptools", "greenlet"}
-LGPL = {"pyside6-essentials", "shiboken6", "ifcopenshell", "cadquery-ocp", "cadquery-ocp-novtk"}
+LGPL = {"pyside6-essentials", "shiboken6", "ifcopenshell", "cadquery-ocp-novtk", "cadquery-ocp-proxy"}  # textes fournis dans textes_licences
 nom = lambda x: re.sub(r"[-_.]+", "-", x).lower()  # noqa: E731
 
 
@@ -64,7 +64,12 @@ def rassembler() -> Path:
         "Composants tiers livrés avec Calcul Charpentes Métalliques\n\n" + "\n".join(lignes) + "\nPolices DejaVu : licence DejaVu / Bitstream Vera\n\n"
         "Qt, PySide6 et Shiboken sont utilisés sans modification sous la licence LGPL-3.0 (textes LGPL-3.0.txt et GPL-3.0.txt). Ils restent dans des\n"
         "fichiers séparés, dans le dossier « _internal » : vous pouvez les remplacer par une version compatible de votre choix. Leur rétro-ingénierie\n"
-        "est permise pour déboguer un tel remplacement. Sources : https://download.qt.io/official_releases/ et https://code.qt.io/\n", "utf-8")
+        "est permise pour déboguer un tel remplacement. Sources : https://download.qt.io/official_releases/ et https://code.qt.io/\n\n"
+        "Open CASCADE Technology (noyau de solides) est utilisé sans modification, à travers le module OCP, sous la licence LGPL-2.1 avec exception\n"
+        "(OpenCASCADE_LGPL-2.1.txt, OpenCASCADE_exception.txt). Ses bibliothèques restent dans des fichiers séparés, remplaçables, dans\n"
+        "« _internal ». Sources : https://github.com/Open-Cascade-SAS/OCCT et https://github.com/CadQuery/OCP\n"
+        "Il est livré avec FreeImage (FIPL), LibRaw (LGPL-2.1 ou CDDL-1.0), OpenEXR, Imath, FreeType, libjpeg-turbo, Little CMS, libpng, libtiff,\n"
+        "libwebp, OpenJPEG, OpenJPH, LERC, libdeflate, liblzma, zlib et zstd : un texte par composant dans ce dossier.\n", "utf-8")
     return CIBLE
 
 

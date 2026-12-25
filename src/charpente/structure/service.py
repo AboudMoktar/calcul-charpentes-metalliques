@@ -167,6 +167,13 @@ class ServiceStructure:
             self._verif = (cle, verifier_modele(m, d[1], *self.catalogues(m), progres=progres))
         return self._verif[1]
 
+    def verifications_connues(self, pid: str) -> dict | None:
+        """Derniers contrôles des barres, seulement s'ils correspondent au modèle et à l'analyse actuels."""
+        d = self.derniere(pid)
+        if d and self._verif and self.etat(pid) == "à jour" and self._verif[0] == (d[0].id, self.charger(pid).empreinte()):
+            return self._verif[1]
+        return None
+
     def assemblages(self, pid: str) -> dict:
         """Contrôles EN 1993-1-8 des assemblages définis."""
         self.verifier_pret(pid)

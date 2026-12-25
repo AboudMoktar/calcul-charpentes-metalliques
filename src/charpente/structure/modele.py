@@ -55,6 +55,7 @@ class Barre(_M):
     groupe: str = ""
     decalage_y: float = 0.0  # mm, de l'axe de la barre par rapport à la ligne des points, dans le repère local
     decalage_z: float = 0.0
+    guid: str = ""  # identifiant IFC d'origine, conservé à l'export
     traction_seule: bool = False  # contreventement souple : exige l'analyse par combinaison
 
     @field_validator("relache_i", "relache_j")
@@ -249,7 +250,12 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        return hashlib.sha256(json.dumps(self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages"}), sort_keys=True).encode()).hexdigest()
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages"})
+        for b in d["barres"]:
+            b.pop("groupe"), b.pop("guid")
+            if not self.options.excentricites:  # un décalage ignoré par l'analyse ne la périme pas
+                b.pop("decalage_y"), b.pop("decalage_z")
+        return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
 
     def parametres(self, barre: str) -> ParametresBarre:
         return next((v for v in self.verifications if v.barre == barre), None) or ParametresBarre(barre=barre)

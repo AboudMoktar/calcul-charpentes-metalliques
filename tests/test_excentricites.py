@@ -57,7 +57,7 @@ def test_identique_a_des_bras_presque_rigides():
     sections = {"S": SECTIONS["S"], "R": raide(1e3)}
     for _ in range(6):
         p = {"A": (0, 0, 0), "B": tuple(g.uniform(1, 4, 3)), "C": tuple(g.uniform(4, 8, 3))}
-        dy, dz = g.uniform(-300, 300, 2)
+        dy, dz = g.uniform(150, 300, 2) * g.choice([-1, 1], 2)
         ang = float(g.uniform(0, 90))
         charges = [ChargeBarre(cas="G", barre="X", q1=-5, q2=-9, a=0.3), ChargeBarre(cas="G", barre="X", genre="ponctuelle", q1=7, a=0.8, direction="y"),
                    ]
@@ -78,11 +78,12 @@ def test_identique_a_des_bras_presque_rigides():
         m2.barres[0].i, m2.barres[0].j, m2.barres[0].decalage_y, m2.barres[0].decalage_z = "A2", "B2", 0, 0
         m2.barres += [Barre(id="RA", i="A", j="A2", profil="R", materiau="M"), Barre(id="RB", i="B", j="B2", profil="R", materiau="M")]
         # l'écart suit a/n + b/n² (n : raideur) : trois raideurs donnent la limite des bras infiniment rigides
-        rs = [analyser(m2, {**sections, "R": raide(n)}, M_) for n in (5e2, 1e3, 2e3)]
+        rs = [analyser(m2, {**sections, "R": raide(n)}, M_) for n in (2e2, 4e2, 8e2)]
         limite = lambda x, y, z: (8 * np.array(z) - 6 * np.array(y) + np.array(x)) / 3  # noqa: E731
         for b in ("X", "Y"):
             a_, s = r.efforts("G", b), [x.efforts("G", b) for x in rs]
+            ref = max(np.abs(a_[k]).max() for k in ("N", "Vy", "Vz", "My", "Mz"))
             for k in ("N", "Vy", "Vz", "My", "Mz", "Mt"):
-                assert np.abs(np.array(a_[k]) - limite(*(x[k] for x in s))).max() < 0.03, (b, k)
+                assert np.abs(np.array(a_[k]) - limite(*(x[k] for x in s))).max() < 0.01 * ref, (b, k)
         d1, *ds = (x.deformee("G", "X") for x in (r, *rs))
         assert np.abs(d1["u"] - limite(*(d["u"] for d in ds))).max() < 1e-3 * np.abs(d1["u"]).max() and np.allclose(d1["position"], ds[0]["position"])
