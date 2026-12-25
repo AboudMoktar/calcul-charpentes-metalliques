@@ -11,8 +11,6 @@ import json
 import math
 import os
 import shutil
-import subprocess
-import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -277,33 +275,32 @@ class MoteurCpp(_MoteurModule):
 
 
 GENRES_CODE = {"python": "programme Python", "cpp": "bibliothèque compilée", "externe": "programme exécutable"}
-_ENVIRONNEMENT = ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "LC_ALL", "PATHEXT", "COMSPEC", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE")
 
 
 class MoteurExterne(_MoteurModule):
-    """Programme local : reçoit {"entrees": {...}} en JSON sur son entrée standard, répond {"sorties": {...}}."""
+    """Programme local : reçoit {"entrees": {...}} en JSON sur son entrée standard, répond {"sorties": {...}}. Exécuté isolé (securite.isolement)."""
 
     DELAI = 120
 
     def _executer(self, valeurs):
-        options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+        from ..securite import isolement
+
         if empreinte_fichier(self.fichier) != self.paquet.module_empreinte:  # recontrôlé à chaque lancement, pas seulement au chargement
             raise IntegriteCompromise(f"Moteur {self.identifiant} : le module a été modifié depuis son intégration.")
-        env = {k: v for k, v in os.environ.items() if k.upper() in _ENVIRONNEMENT}  # aucune variable du logiciel ni aucun secret de session
         try:
-            with tempfile.TemporaryDirectory() as td:  # dossier de travail vide : il ne voit ni les projets ni les autres moteurs par un chemin relatif
-                r = subprocess.run([str(self.fichier.resolve())], input=json.dumps({"entrees": valeurs}), capture_output=True, text=True,
-                                   encoding="utf-8", timeout=self.DELAI, check=False, cwd=td, env=env, **options)
-        except subprocess.TimeoutExpired:
+            code, texte = isolement.executer(self.fichier.resolve(), json.dumps({"entrees": valeurs}), self.DELAI)
+        except isolement.DelaiDepasse:
             raise DonneesInvalides(f"Le programme n'a pas répondu en {self.DELAI} secondes.") from None
+        except isolement.IsolementImpossible as e:
+            raise DonneesInvalides(f"Ce poste n'a pas pu isoler le programme ({e}). Il n'a pas été lancé.") from None
         except OSError as e:
             raise DonneesInvalides("Le programme ne peut pas être lancé sur ce poste.") from e
         try:
-            sorties = json.loads(r.stdout)["sorties"]
+            sorties = json.loads(texte)["sorties"]
         except (ValueError, KeyError, TypeError):
             sorties = None
-        if r.returncode != 0 or not isinstance(sorties, dict):
-            raise DonneesInvalides(f"Le programme s'est terminé sans résultat exploitable (code {r.returncode}).")
+        if code != 0 or not isinstance(sorties, dict):
+            raise DonneesInvalides(f"Le programme s'est terminé sans résultat exploitable (code {code}).")
         return {k: float(v) if isinstance(v, int) and not isinstance(v, bool) else v for k, v in sorties.items()}
 
 
