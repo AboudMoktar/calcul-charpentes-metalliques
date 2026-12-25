@@ -23,7 +23,7 @@ Revue faite par l'auteur du code. Ce n'est pas une revue indépendante par un in
 
 ## Essais du dernier passage
 
-Code essayé : commit `11e6965`. Les commits suivants ne touchent que la documentation.
+Code essayé deux fois sous Windows, mêmes résultats : commit `11e6965`, puis `bf8adf4` après la fusion dans `main` (essai Windows n° 22). Les autres commits ne touchent que la documentation.
 
 | Où | Résultat |
 |---|---|
@@ -37,8 +37,8 @@ Le dernier essai non exécuté sous Windows emploie un script Unix ; il passe so
 
 Conception d'un petit bâtiment complet : 45 à 54 s sous Windows Server, 133 s sous Windows 11 par émulation.
 
-Installateur : `CalculCharpentes-0.10.0-installation.exe`, 136 Mo.
-SHA-256 : `9568e7000adc5b270a9ee2c1f15b70660270c65f61da29a9b18c06bf025ba47b`
+Installateur livré, produit depuis `main` par l'essai n° 22 : `CalculCharpentes-0.10.0-installation.exe`, 136 Mo, téléchargeable jusqu'au 25/03/2027.
+SHA-256 : `08a48648d546e00fd36908ab0043f510a19f405b35f07aff3e5425369063b1b1`
 
 ## Données d'une version précédente
 
