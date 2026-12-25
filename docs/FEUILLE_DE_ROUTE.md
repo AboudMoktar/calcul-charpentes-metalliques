@@ -27,8 +27,10 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 | Solveur : effort tranchant, appuis élastiques, tassements, semi-rigide | Fait en 0.11.0 |
 | Ancrages dans le béton | Fait en 0.11.0 pour les tiges à tête |
 | Fabrication NC1 | Commencé en 0.11.0 |
-| Raideur des assemblages par la méthode des composants (6.3), reprise dans l'analyse | À faire |
-| Bracons, jarrets, butons de membrure inférieure, massif de fondation | À faire |
+| Raideur des assemblages par la méthode des composants (6.3), reprise dans l'analyse | Fait en 0.12.0 pour les assemblages par platine, soudés et les pieds |
+| Bracons, semelles et massifs de fondation | Fait en 0.12.0 |
+| Isolement des programmes externes | Fait en 0.12.0 |
+| Jarrets, efforts de stabilisation des butons de membrure inférieure, longrines | À faire |
 | Gauchissement (septième degré de liberté), sections variables | À faire |
 | Plaques et coques couplées aux barres | À faire |
 | Plasticité, grandes rotations, séisme, incendie, fatigue | À faire |

@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.11.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.12.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -18,6 +18,7 @@ Au premier lancement, renseignez votre nom dans **Paramètres** : il signe les v
 | 3 bis | Structure | Ou bien modélisez vous-même : chargez, combinez, **Contrôler**, **Analyser** |
 | 4 | Vérification EC3 | Réglez longueurs de flambement et maintiens, puis **Vérifier** |
 | 5 | Assemblages | Ajoutez les assemblages, **Proposer des dimensions**, puis **Vérifier** |
+| 5 bis | Fondations | **Sols** d'après le rapport géotechnique, puis **Proposer pour tous les appuis** et **Vérifier** |
 | 6 | Optimisation (facultatif) | Réduisez la masse, puis relancez les vérifications |
 | 7 | Maquette 3D | Contrôlez l'aspect et les interférences, exportez IFC ou STEP |
 | 8 | Plans d'exécution | Produisez les plans et les nomenclatures |
@@ -31,7 +32,7 @@ Le bouton ☰ ou Ctrl+B masque le menu. La taille des volets et de la fenêtre e
 
 1. Écran **Conception**. Remplissez les rubriques de la liste : Bâtiment, Éléments, Charges, Fondations, Critères, Ouvrages (portes, mezzanines, ponts roulants), Profilés.
 2. **Aperçu** montre la charpente et ses charges sans la calculer.
-3. **Concevoir** choisit les profilés, calcule, vérifie, dimensionne les assemblages, et recommence jusqu'à ce que tout passe. Comptez une à deux minutes pour un petit hall, cinq à dix pour un hall de 20 m, davantage pour un pont
+3. **Concevoir** choisit les profilés, calcule, vérifie, dimensionne les assemblages, et recommence jusqu'à ce que tout passe. Comptez une à deux minutes pour un petit hall, trois à six pour un hall de 20 m, davantage pour un pont
    roulant : le calcul au second ordre, plus long, est employé dès que la méthode simple n'est pas justifiée. **Interrompre** arrête la recherche.
 4. Lisez **Solution** (profilés, critères d'ensemble, assemblages), **Étapes** et surtout **Hypothèses et limites**.
 5. **Adopter dans la structure** enregistre la solution, l'analyse et la vérifie. L'ancienne structure reste dans les révisions.
@@ -42,7 +43,9 @@ Le bouton ☰ ou Ctrl+B masque le menu. La taille des volets et de la fenêtre e
 | Changer une dimension | Modifiez le programme et relancez : géométrie, charges, calculs, assemblages et plans suivent. Ce que vous aviez modifié à la main dans « Structure » n'est pas repris |
 | Imposer un profilé | Rubrique **Profilés**, colonne « Imposé ». Il n'est jamais remplacé, même s'il ne convient pas : c'est alors signalé |
 | Solution non satisfaisante | Bandeau rouge, et la cause est écrite. Changez de famille, d'acier, de trame ou de pied |
-| Pieds de poteaux | Rubrique **Fondations** : cotes du massif et des tiges. Sans elles, l'ancrage n'est pas vérifié et le pied reste « Incomplet ». Le massif et le sol ne sont jamais calculés |
+| Pieds de poteaux | Rubrique **Fondations** : cotes du massif et des tiges. Sans elles, l'ancrage n'est pas vérifié et le pied reste « Incomplet ». Le massif et le sol se calculent ensuite à l'écran **Fondations** |
+| Rigidité des assemblages | Rubrique **Critères** : la rigidité de chaque encastrement est calculée et reprise dans l'analyse. Décochez pour aller plus vite ; le bilan le signale alors |
+| Bracons | Créés et vérifiés avec les arbalétriers et les pannes, si la rubrique **Éléments** les demande |
 
 **Comparer des variantes** propose d'autres trames, pieds, ossatures ou aciers. Chacune est entièrement conçue. Le tableau donne masse, nombre de pièces, d'assemblages et de boulons, déplacements, stabilité,
 et coût si vous avez saisi vos prix. Le logiciel ne désigne pas de gagnante.
@@ -58,7 +61,7 @@ l'âme, semelle percée d'un seul côté) sont refusées, avec la raison.
 
 ## Qualification du projet
 
-L'**Explorateur** et les rapports disent ce qui est vérifié, ce qui échoue et ce que rien ne vérifie : annexe non confirmée, bracons, fondations, bouts sans assemblage. Un projet n'est jamais déclaré conforme par le logiciel.
+L'**Explorateur** et les rapports disent ce qui est vérifié, ce qui échoue et ce que rien ne vérifie : annexe non confirmée, sol sans origine, appuis sans fondation, bouts sans assemblage. Un projet n'est jamais déclaré conforme par le logiciel.
 
 ## Annexe nationale
 
@@ -107,7 +110,22 @@ Chaque contrôle montre son article, sa formule, ses valeurs et la combinaison l
 
 Par défaut, la longueur de flambement est celle de la barre : **corrigez-la** pour un portique qui peut se déplacer.
 
+**Assemblages > Reprendre les rigidités** calcule la rigidité en rotation de chaque encastrement (EN 1993-1-8, 6.3), la compare aux limites « rigide » et « articulé », et la reprend dans l'analyse.
+**Vérification EC3 > Créer les bracons** place un bracon à chaque maintien de semelle inférieure déclaré. Un maintien sans bracon rend l'arbalétrier « Incomplet ».
+
 Un bout de barre sans assemblage défini est signalé « non vérifié ». Les dimensions proposées sont un point de départ.
+
+## Fondations
+
+1. **Sols** : recopiez le rapport géotechnique et donnez sa référence. Une valeur laissée vide n'est jamais supposée : les contrôles qui en dépendent restent « non vérifiés ». Si le rapport donne directement une résistance à l'ELU,
+   saisissez-la ; elle remplace le calcul de portance.
+2. Choisissez l'**approche** (2 ou 3) fixée par votre annexe nationale.
+3. **Proposer pour tous les appuis** : profondeur, hauteur du fût, béton. Le logiciel cherche la plus petite semelle, son épaisseur, ses nappes et le ferraillage du fût, un type par famille de poteaux.
+4. **Vérifier**, puis lisez chaque contrôle. **Modifier** change une cote ou une armature, **Redimensionner** relance la recherche.
+
+L'ancrage des tiges reprend le béton de la fondation. Un fût étroit réduit beaucoup la résistance des tiges : regardez de nouveau l'écran **Assemblages**. Les plans 040 et suivants donnent l'implantation, le coffrage et le ferraillage de principe.
+
+> Le sol réel décide. Faites confirmer les valeurs et le fond de fouille par un géotechnicien.
 
 ## Dessin 2D
 

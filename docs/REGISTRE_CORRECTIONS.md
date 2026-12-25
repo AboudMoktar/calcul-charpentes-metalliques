@@ -19,13 +19,16 @@ ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Br
 | D11 | Conception impossible pour un toit à deux versants de moins de 5° (relevé en corrigeant D5) | Corrigé | `conception/charges.py` | `5fbe1b0` |
 | D12 | Une sauvegarde de moteurs faisait exécuter ses programmes dès son import | Corrigé | `moteurs/registre.py`, `moteurs/paquet.py` | `897bbbc` |
 | D13 | Facteur Cm : division par zéro, ou valeur tirée du bruit numérique, quand le moment est nul aux bouts et au milieu (relevé par les essais Windows ; présent depuis la 0.10.0 au moins) | Corrigé | `normes/ec3_barres.py` | `3b616c5` |
+| D14 | Platine mince : la traction des tiges tirée de l'EN 1993-1-8, 6.2.8 peut être inférieure à celle qui précède la redistribution plastique ; les ruptures fragiles du béton étaient vérifiées avec la plus faible des deux (relevé par l'[étude du cas D1](ETUDE_D1.md)) | Corrigé en 0.12.0 | `normes/platine_contact.py`, `normes/ec3_assemblages.py` | `dec5ceb` |
+| D15 | Plans de toiture, de montage et de perçage produits par le logiciel, mais absents des choix de l'écran « Plans d'exécution » | Corrigé en 0.12.0 | `interface/pages/execution.py` | `af1e381` |
+| D16 | Moment au milieu d'un tronçon : signe inversé dans le classement des combinaisons ; oublié dans l'effort de stabilisation des maintiens d'un modèle saisi à la main | Corrigé en 0.12.0 | `structure/selection.py`, `structure/stabilisation.py` | 0.12.0 |
 
 ## Preuves
 
 **D1.** Cas signalé : HEA 300, platine 500 × 400 × 30, 4 M24, N = -200 kN, M = 60 kN.m. La 0.10.0 rend « Contrôles satisfaits ». La 0.11.0 rend « Incomplet ».
 - Cause : la traction n'était calculée que si N soulevait le poteau. Avec un moment, la file de tiges opposée est tendue même sous compression (e = 300 mm, noyau comprimé à 138 mm).
 - Traction de la file : (60 - 200 × 0,138) / 0,338 = **95,9 kN**, retrouvée par le logiciel. Sept cas : compression forte et faible, moment seul, soulèvement, excentricité au-dedans du noyau (aucune tige tendue).
-- Méthode indépendante, bloc de contraintes rectangulaire en bord de platine : 36 kN. Son bras de levier plus long donne une traction plus faible ; la méthode de l'EN 1993-1-8, 6.2.8 est la plus prudente des deux.
+- Écart avec les 36 kN d'un bloc de contraintes en bord de platine : tranché en 0.12.0 par une [étude mécanique](ETUDE_D1.md). Sans hypothèse sur le centre de compression, la traction vaut 84 kN pour cette platine de 30 mm, et 59 kN si elle était infiniment rigide. 36 kN est donc faux ; 95,9 kN est à 14 % près.
 - Ancrage : EN 1992-4, cône, extraction, éclatement, fendage, bord, levier. Comparé à trois exemples publiés (`tests/test_ancrages.py`). Sans les cotes du massif, il reste « non vérifié ».
 
 **D2.** Tableau 3.4 pour l'acier, EN 1992-4 tableau 7.3 pour le béton. Boulons d'encastrement : la règle 0,4/1,4 de 6.2.2(2) était déjà employée ; l'essai montre qu'elle est la frontière exacte du tableau 3.4.
@@ -47,3 +50,10 @@ Euler, un pied semi-rigide, un appui élastique et la formule d'Engesser.
 si une barre le matérialise, porte 2,5 % de l'effort de semelle et rejoint un contreventement ou un appui ; sinon « non vérifié ».
 
 **D9.** Cisaillement local, poinçonnement et effort normal de la paroi. Une paroi que le logiciel ne sait pas vérifier est « non vérifiée ».
+
+**D14.** Platine de 15 mm : 135,6 kN avant redistribution, contre 95,9 kN. Cône, extraction, éclatement et bord emploient désormais la plus forte des deux tractions (EN 1992-4, 6.1). `tests/test_pied_contact.py`.
+
+**D15.** L'écran tenait sa propre liste, plus courte que celle du dossier. Il lit maintenant la même. `tests/test_interface.py`.
+
+**D16.** Sur le bâtiment de contre-épreuve (456 combinaisons), le signe inversé ne changeait aucun taux : les combinaisons gardées suffisaient malgré lui. Pour un modèle saisi à la main, une barre chargée entre deux maintiens
+donnait un effort de maintien trop faible de 11 % dans l'essai. `tests/test_bracons.py`.

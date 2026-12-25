@@ -23,7 +23,7 @@ int main(void) {
   static char t[20000]; size_t n = fread(t, 1, sizeof t - 1, stdin); t[n] = 0;
   char *mode = strstr(t, "MODE="), *fin; if (!mode) return 9; mode += 5;
   if (!strncmp(mode, "dort", 4)) { Sleep(60000); return 0; }
-  if (!strncmp(mode, "memoire", 7)) { size_t k = 0; while (malloc(50u << 20) && k < 200) { k++; } printf("%u", (unsigned)(k * 50)); return 0; }
+  if (!strncmp(mode, "memoire", 7)) { size_t k = 0, n = 50u << 20; for (; k < 200; k++) { volatile char *p = malloc(n); if (!p) break; p[0] = p[n - 1] = 1; } printf("%u", (unsigned)(k * 50)); return 0; }
   if (!strncmp(mode, "enfants", 7)) {
     int k = 0; for (; k < 30; k++) { STARTUPINFOA s = {sizeof s}; PROCESS_INFORMATION p; char c[] = "cmd.exe /c ping -n 20 127.0.0.1"; if (!CreateProcessA(0, c, 0, 0, 0, 0x08000000, 0, 0, &s, &p)) break; }
     printf("%d", k); return 0; }

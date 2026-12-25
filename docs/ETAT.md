@@ -1,4 +1,6 @@
-# État des fonctionnalités — version 0.11.0
+# État des fonctionnalités — version 0.12.0
+
+En gras : ce qui est nouveau ou a changé dans cette version.
 
 | Marque | Sens |
 |---|---|
@@ -18,9 +20,9 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 |---|---|---|
 | Barres 2D et 3D, premier ordre | [I] | B, C (PyNite, dont trois bâtiments entiers) |
 | Second ordre P-Δ et P-δ, charge critique αcr, modes propres | [I] | B, C |
-| **Déformation d'effort tranchant (Timoshenko)** | [I] | B |
-| **Appuis élastiques, tassements d'appui** | [I] linéaires | B |
-| **Liaisons semi-rigides** | [P] raideur linéaire, saisie par vous ; elle n'est pas déduite de l'assemblage | B |
+| Déformation d'effort tranchant (Timoshenko) | [I] | B |
+| Appuis élastiques, tassements d'appui | [I] linéaires | B |
+| Liaisons semi-rigides | [P] raideur linéaire, saisie par vous **ou calculée à partir de l'assemblage** | B |
 | Barres en traction seule, températures, excentricités | [I] | B |
 | Plaques | [P] calculées à part, sans lien avec les barres | B |
 | Gauchissement et torsion gênée, sections variables, grandes rotations, plasticité, contact, appuis non linéaires, coques, dynamique autre que modale, flambement local par éléments finis | [N] | |
@@ -33,7 +35,10 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | EN 1991-1-3 neige, EN 1991-1-4 vent | [P] bâtiments fermés courants ; voir les limites plus bas | B, C |
 | EN 1993-1-1, barres | [P] sections courantes | B, C (JRC, SOFiSTiK, ECCS) |
 | EN 1993-1-8, assemblages | [P] neuf types | B, C selon le type |
-| **EN 1992-4, tiges à tête dans le béton** | [P] béton non armé pour l'effort, massif à saisir | C (trois exemples publiés) |
+| EN 1992-4, tiges à tête dans le béton | [P] béton non armé pour l'effort, massif à saisir | C (trois exemples publiés) |
+| **Rigidité des assemblages, courbe moment-rotation, classement** (EN 1993-1-8, 5.2 et 6.3) | [P] encastrements et continuités par platine, pieds, barres soudées, sur profilés en I ou H | B, C (Weynand et Jaspart, SCIA) |
+| **EN 1997-1, semelles isolées et massifs** : portance, glissement, renversement, soulèvement, excentricité, tassement élastique | [P] sol homogène, terrain horizontal, approches 2 et 3. Aucune valeur de sol n'est supposée | B, C (Dlubal, SkyCiv) |
+| **EN 1992-1-1, semelles et fûts** : flexion, effort tranchant, poinçonnement, ancrage des barres, dispositions | [P] section rectangulaire, sans étriers dans la semelle | B, C (SkyCiv) pour la flexion, l'effort tranchant et l'armature minimale |
 | Annexes nationales | [P] coefficients réglables et tracés ; aucune annexe n'est fournie | A |
 | Séisme, incendie, fatigue, AISC, ASCE, CSA, AS, IS, CM66, NV65 | [N] | |
 
@@ -42,13 +47,15 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Fonction | | Preuve |
 |---|---|---|
 | Conception automatique de bâtiments à portiques ou fermes, variantes, optimisation | [P] halls ; ni croupes, ni débords, ni structures spéciales | A, B |
-| **Efforts de stabilisation et justification des maintiens** | [P] sauf bracons et butons de membrure inférieure | B |
-| **Combinaisons recherchées pour chaque assemblage, refaites quand le modèle change** | [I] | A, contre-épreuve exhaustive |
-| Bracons, fondations | [R] supposés ou décrits, jamais calculés | |
+| Efforts de stabilisation et justification des maintiens | [P] sauf butons de membrure inférieure | B |
+| **Bracons** : créés, dimensionnés, vérifiés, comptés, dessinés | [P] cornière à un boulon ; leur raideur n'entre pas dans l'analyse d'ensemble | B |
+| **Dimensionnement des fondations, plans de coffrage et de ferraillage** | [P] semelles isolées et massifs | A, B |
+| Combinaisons recherchées pour chaque assemblage **et chaque appui fondé**, refaites quand le modèle change | [I] | A, contre-épreuve exhaustive |
+| Longrines, pieux, radiers | [N] | |
 | Dessin 2D, import DXF, DWG, PDF, images | [I] | A, C |
 | Maquette 3D, STEP, IFC2x3 et IFC4 | [I] | C (IfcOpenShell) |
 | Plans, nomenclatures, débit | [I] | A |
-| **Fichiers de fabrication DSTV (NC1)** | [P] plats percés, profilés en I, tubes et barres droites non percés. Jamais essayés sur une machine | A |
+| Fichiers de fabrication DSTV (NC1) | [P] plats percés, profilés en I, tubes et barres droites non percés. Jamais essayés sur une machine | A |
 | Grugeages, marquage, cordons dans les fichiers NC1, imbrication des plats | [N] | |
 
 ## Logiciel
@@ -56,11 +63,13 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Fonction | | Preuve |
 |---|---|---|
 | Projets, révisions, sauvegardes, rapports PDF et Excel | [I] | A |
-| **Qualification du projet** : ce qui est vérifié, ce qui échoue, ce qui manque, dans l'explorateur et les rapports | [I] | A |
+| Qualification du projet : ce qui est vérifié, ce qui échoue, ce qui manque, dans l'explorateur et les rapports | [I] | A |
 | Moteurs de vos classeurs, intégrés par vous | [I] bibliothèque vide à l'installation | A, données fictives |
-| **Accord demandé avant d'exécuter un programme importé** | [I] | A |
-| **Calcul réparti sur plusieurs processeurs** | [I] | A |
-| Bac à sable pour les programmes externes, signature de l'installateur, chiffrement des moteurs | [N] | |
+| Accord demandé avant d'exécuter un programme importé | [I] | A |
+| Calcul réparti sur plusieurs processeurs | [I] | A |
+| **Programmes externes isolés** : conteneur d'application et objet travail de Windows. Ni réseau, ni documents, ni registre ; mémoire, processus et durée bornés. Sans isolement possible, le programme n'est pas lancé | [P] programmes exécutables seulement | B, programme hostile essayé sous Windows |
+| Isolement des modules Python et C++ intégrés par vous, et d'Excel : ils tournent avec vos droits | [N] | |
+| Signature de l'installateur, chiffrement des moteurs | [N] | |
 
 ## Implémenté, mais jamais essayé dans les conditions réelles
 
@@ -78,15 +87,16 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 
 | Domaine | Non traité |
 |---|---|
-| Conception | Structures spéciales (courbes, tours, passerelles), croupes, débords, bâtiments accolés de hauteurs différentes, jarrets, escaliers, planchers comptés comme diaphragmes. Bracons supposés, ni modélisés, ni calculés, ni comptés |
+| Conception | Structures spéciales (courbes, tours, passerelles), croupes, débords, bâtiments accolés de hauteurs différentes, jarrets, escaliers, planchers comptés comme diaphragmes. Raideur et trous des bracons non repris dans l'analyse et les plans d'atelier |
 | Dimensionnement | Le plus léger absolu n'est pas garanti. La vérification finale porte, pour chaque barre, sur les combinaisons les plus sévères parmi toutes celles analysées |
 | Pont roulant | Fatigue, pression des galets sur l'âme, torsion de la poutre ; positions : milieu de travée et droit de portique |
 | Vent | Débords, acrotères, effets dynamiques (hauteur de plus de 15 m), petits éléments (cpe,1). Écran « Structure » : pignons et un versant non posés, passez par « Conception » |
 | Neige | Accumulation contre un obstacle, neige exceptionnelle |
 | Annexes nationales | Aucune n'est fournie |
 | Barres | Fatigue, incendie, séisme, rupture fragile, charges concentrées sur l'âme, sections variables |
-| Assemblages | Tubes à recouvrement, gousset fendu dans un tube, boulons précontraints, rigidité en rotation, gousset comprimé, encastrement sur l'âme d'un poteau, soulèvement d'une platine à tiges intérieures |
-| Ancrages | Armatures d'ancrage, tiges collées, chevilles, séisme, massif et sol |
+| Assemblages | Tubes à recouvrement, gousset fendu dans un tube, boulons précontraints, gousset comprimé, encastrement sur l'âme d'un poteau, soulèvement d'une platine à tiges intérieures |
+| Ancrages | Armatures d'ancrage, tiges collées, chevilles, séisme |
+| Fondations | Sols stratifiés, pentes, butée, consolidation, tassements différentiels, approche 1, séisme, recouvrement des tiges avec les barres du fût, étriers de poinçonnement |
 | Reprise de plans | Un texte reconnu est une lecture à vérifier, jamais une cote. Dans un DWG : solides 3D, tableaux, repères multiples et objets métier non repris, et signalés |
 | Maquette | Grugeages et coupes en gueule de loup |
 
@@ -105,7 +115,7 @@ Ces points apparaissent « non traité », « incomplet » ou en note, jamais «
 
 ## Essais réalisés
 
-Le détail et les chiffres du dernier passage sont dans la [revue de la 0.11.0](REVUE_0.11.0.md) ; les défauts corrigés, dans le [registre](REGISTRE_CORRECTIONS.md). Toutes les données d'essai sont fictives.
+Le détail et les chiffres du dernier passage sont dans la [revue de la 0.12.0](REVUE_0.12.0.md) ; les défauts corrigés, dans le [registre](REGISTRE_CORRECTIONS.md). Toutes les données d'essai sont fictives.
 
 ## Avant tout usage professionnel
 
