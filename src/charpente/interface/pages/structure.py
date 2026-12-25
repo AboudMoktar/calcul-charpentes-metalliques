@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ...rapports.donnees import nombre_fr
-from ...structure import generateurs, transformations
+from ...structure import climat, generateurs, transformations
 from ...structure.combinaisons import ORIGINE, PSI, Reglages, categorie_probable, defaut_aplomb, generer
 from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
                                  ChargeBarre, ChargePoint, Combinaison, ModeleStructure, Point)
@@ -44,7 +44,7 @@ class PageStructure(Page):
     def construire(self):
         gen, menu = bouton("Générer     "), QMenu(self)
         for nom, a in (("Portiques", self.gen_portiques), ("Poutre continue", self.gen_poutre), ("Ferme à treillis", self.gen_ferme),
-                       ("Répéter la sélection", self.repeter), ("Charge de surface sur la sélection", self.surface)):
+                       ("Répéter la sélection", self.repeter), ("Charge de surface sur la sélection", self.surface), ("Neige et vent", self.climat)):
             menu.addAction(nom).triggered.connect(lambda _=False, a=a: a())
         gen.setMenu(menu)
         mod, menu2 = bouton("Transformer     "), QMenu(self)
@@ -844,6 +844,57 @@ class PageStructure(Page):
         rep = f.ajouter("Direction", liste([("Verticale, par surface réelle", ("z", "global")), ("Verticale, par surface horizontale (neige)", ("z", "projete")),
                                             ("Perpendiculaire à la surface (vent), axe z local", ("z", "local"))]))
         f.exec()
+
+    @tenter
+    def climat(self):
+        if not self.m.barres:
+            raise DonneesInvalides("Créez d'abord le bâtiment.")
+        seul = len({round(self.m.point(p).y, 3) for b in self.m.barres if b.nature == "Poteau" for p in (b.i, b.j)}) < 2
+        pannes = any(b.nature == "Panne" for b in self.m.barres)
+
+        def ok():
+            r = climat.Reglages(vb=_nb(vb, "vb") or 0.0, terrain=te.currentData(), rho=_nb(rho, "ρ"), c0=_nb(c0, "c0"), directions=tuple(k for k, w in di.items() if w.isChecked()),
+                                cpi=tuple(dict.fromkeys(v for w, t in ((ci1, "cpi 1"), (ci2, "cpi 2")) if (v := _nb(w, t, None)) is not None)), sk=_nb(sk, "sk") or 0.0, ce=_nb(ce, "Ce"), ct=_nb(ct, "Ct"),
+                                retenue=ret.isChecked(), altitude_haute=alt.isChecked(), porteurs=po.currentData() if pannes else "arbaletriers",
+                                longueur=_nb(lo, "Longueur") if seul else None, entraxe=_nb(en, "Entraxe") if seul else None, origine=org.text().strip())
+            x = climat.generer(self.m, r, remp.isChecked())
+            self.changer(x.modele)
+            self._notes_climat = [f"{len(x.cas)} cas de charge créés. Régénérez les combinaisons.", *x.notes]
+
+        f = self._former("Neige et vent, EN 1991-1-3 et 1-4", ok, action="Générer", largeur=640,
+                         intro="Bâtiment fermé, deux versants symétriques ou toiture-terrasse, faîtage selon Y. Coefficients recommandés : votre annexe nationale peut en fixer d'autres. vb et sk se lisent sur la carte de votre pays ; rien n'est proposé.")
+        vb = f.ajouter("Vent, vitesse de référence vb (m/s)", QLineEdit())
+        te = f.ajouter("Terrain (tableau 4.1)", liste(list(climat.ec1.TERRAINS), list(climat.ec1.TERRAINS)[2]))
+        di = {k: QCheckBox(k) for k in ("+X", "-X", "+Y", "-Y")}
+        w = QWidget()
+        w.setLayout(ligne(*di.values()))
+        f.ajouter("Directions du vent", w)
+        for k in di.values():
+            k.setChecked(True)
+        ci1, ci2 = QLineEdit("0,2"), QLineEdit("-0,3")
+        w = QWidget()
+        w.setLayout(ligne(ci1, ci2, etirer_fin=False))
+        f.ajouter("Pression intérieure cpi (7.2.9)", w)
+        rho, c0 = QLineEdit("1,25"), QLineEdit("1")
+        w = QWidget()
+        w.setLayout(ligne(rho, c0, etirer_fin=False))
+        f.ajouter("ρ (kg/m³) et orographie c0", w)
+        sk = f.ajouter("Neige au sol sk (kN/m²)", QLineEdit())
+        ce, ct = QLineEdit("1"), QLineEdit("1")
+        w = QWidget()
+        w.setLayout(ligne(ce, ct, etirer_fin=False))
+        f.ajouter("Ce et Ct (5.2)", w)
+        ret, alt = f.ajouter("", QCheckBox("Glissement de la neige empêché")), f.ajouter("", QCheckBox("Site à plus de 1000 m d'altitude"))
+        if seul:
+            lo, en = f.ajouter("Longueur du bâtiment (m) *", QLineEdit()), f.ajouter("Entraxe des portiques (m) *", QLineEdit())
+        if pannes:
+            po = f.ajouter("Charges de toiture portées par", liste([("Les pannes", "pannes"), ("Les arbalétriers", "arbaletriers")], "pannes"))
+        org = f.ajouter("Origine de vb et sk *", QLineEdit())
+        org.setPlaceholderText("Carte, annexe nationale, étude…")
+        remp = f.ajouter("", QCheckBox("Remplacer les cas de neige et de vent déjà générés"))
+        remp.setChecked(True)
+        if f.exec():
+            information(self, "\n\n".join(self._notes_climat), "Neige et vent")
 
     @tenter
     def options(self):

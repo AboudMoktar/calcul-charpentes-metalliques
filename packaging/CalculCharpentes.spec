@@ -11,7 +11,7 @@ a = Analysis(
     excludes=["PySide6.QtNetwork", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore",
               "PySide6.QtDBus", "tkinter", "matplotlib", "pytest", "IPython", "pandas", "Pynite", "scipy.stats", "scipy.signal", "scipy.integrate", "scipy.optimize", "scipy.ndimage",
               "scipy.interpolate", "scipy.io", "scipy.fft", "scipy.spatial", "ifcopenshell", "shapely",
-              "ezdxf.addons.drawing", "setuptools", "pip"],
+              "ezdxf.addons.drawing.matplotlib", "ezdxf.addons.drawing.pyqt", "setuptools", "pip"],
     noarchive=False,
 )
 # opengl32sw.dll est gardé : Qt s'en sert quand le pilote graphique manque (bureau à distance, machine virtuelle)

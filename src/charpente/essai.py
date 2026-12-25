@@ -160,6 +160,60 @@ def _controles(td: Path, etape, est_verrouille):
         assert len(ifc.lire(td / "essai.ifc")[0]) == 2 and solides.interferences(d) == []
         return f"{n} pièces, STEP et IFC écrits et relus"
 
+    def verifications():
+        """Hall fictif : neige et vent, combinaisons, charges critiques, Eurocode 3 et assemblages."""
+        from .sections import bibliotheque as bib
+        from .structure import climat, combinaisons, generateurs
+        from .structure.assemblages import proposer, verifier_assemblages
+        from .structure.modele import Assemblage, CasCharge, ModeleStructure
+        from .structure.resultats import analyser
+        from .structure.verification import section_du_catalogue, verifier_modele
+
+        P = {p["cle"]: p["caracteristiques"] for p in bib.lignes(["IPE", "HEA"]) if p["cle"] in ("IPE300", "HEA200", "IPE160")}
+        M = {p["cle"]: p["caracteristiques"] for p in bib.lignes_aciers()}
+        m = generateurs.portiques(ModeleStructure(), 12, 5, 6.2, "HEA200", "IPE300", "S235", "Encastrement", 3, 5, "IPE160", 3)
+        m.cas = [CasCharge(id="G", poids_propre=True)]
+        m = climat.generer(m, climat.Reglages(vb=24, sk=0.5, origine="Fictif", directions=("+X", "+Y"))).modele
+        m.combinaisons = combinaisons.generer(m)
+        m.options.charge_critique = True
+        ar, po = next(b for b in m.barres if b.nature == "Arbalétrier"), next(b for b in m.barres if b.nature == "Poteau")
+        s = {k: section_du_catalogue(k, v) for k, v in P.items()}
+        m.assemblages = [Assemblage(id="E", type="encastrement", barre=ar.id, support=po.id, cotes=proposer("encastrement", s["IPE300"], s["HEA200"]))]
+        r = analyser(m, P, M)
+        v, a = verifier_modele(m, r, P, M), verifier_assemblages(m, r, P, M)
+        assert len(v) == len(m.barres) and a["E"].taux
+        x["hall"] = (m, P)
+        return f"{len(m.barres)} barres, {len(m.combinaisons)} combinaisons, charges critiques, taux maximal {max(q.taux or 0 for q in v.values()):.2f}".replace(".", ",")
+
+    def dessins():
+        """Plans d'exécution, dessin 2D, PDF relu en dessin, nomenclature."""
+        from .cao.document import Dessin
+        from .detail import plans as pe
+        from .detail.nomenclature import tableaux
+        from .detail.pieces import modele_detail
+        from .plans import fond
+
+        m, P = x["hall"]
+        d = modele_detail(m, P)
+        r = pe.dossier(d, m, pe.Options())
+        (td / "plans").mkdir()
+        f = pe.enregistrer(r, td / "plans")
+        g = Dessin.ouvrir(next(q for q in f if q.suffix == ".dxf"))
+        pdf_ = next(q for q in f if q.suffix == ".pdf")
+        doc, _ = fond.depuis_pdf(pdf_, 1, 1, td / "f.png")
+        assert len(g.msp) > 20 and len(doc.modelspace()) > 20 and tableaux(d)["Profilés"][1]
+        return f"{len(r)} plans"
+
+    def elements_finis():
+        from .structure.plaques import ChargePlaque, Plaque, calculer
+
+        a, t, q, E, nu = 1000.0, 8.0, 0.01, 210000.0, 0.3
+        r = calculer(Plaque(a, a, t, E, nu, charges=[ChargePlaque("surface", q)], maille=a / 20))
+        w = max(v for li in r.w for v in li if v == v)
+        ref = 0.00406 * q * a**4 / (E * t**3 / 12 / (1 - nu**2))  # Timoshenko, plaque carrée appuyée
+        assert abs(w / ref - 1) < 0.02
+        return "plaque carrée de Timoshenko retrouvée à moins de 2 %"
+
     def rendu():
         from PySide6.QtWidgets import QApplication
 
@@ -204,7 +258,7 @@ def _controles(td: Path, etape, est_verrouille):
         return f"{len(f.boutons)} écrans"
 
     for nom, fn in (("Verrou réseau", reseau), ("Base de données", base), ("Lecture de classeur et concordance", moteur),
-                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
+                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
         etape(nom, fn)
     assert est_verrouille()
     if "n" in x:

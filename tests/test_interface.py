@@ -282,3 +282,67 @@ def test_espace_de_travail_memorise(app, noyau, messages):
     assert a[0] / sum(a) == pytest.approx(b[0] / sum(b), abs=0.03)
     noyau.definir_parametre("disposition", "{abîmée")
     Fenetre(noyau)  # une disposition illisible n'empêche pas l'ouverture
+
+
+def test_neige_et_vent_a_l_ecran(app, fenetre, messages, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QFormLayout, QLineEdit
+
+    from charpente.interface.pages import structure as ps
+    from charpente.structure import generateurs
+    from charpente.structure.modele import ModeleStructure
+
+    n = fenetre.noyau
+    p = n.projets.creer(reference="C", designation="x")
+    n.structure.enregistrer(p.id, generateurs.portiques(ModeleStructure(), 20, 6, 8, "HEA", "IPE", "S235", "Articulation", 5, 5, "IPEP", 4))
+    fenetre.ouvrir_projet(p.id, aller=False)
+    fenetre.aller("Structure")
+    page = fenetre.page("Structure")
+
+    def remplir(f):
+        champ = {f.form.itemAt(i, QFormLayout.ItemRole.LabelRole).widget().text(): f.form.itemAt(i, QFormLayout.ItemRole.FieldRole).widget()
+                 for i in range(f.form.rowCount()) if f.form.itemAt(i, QFormLayout.ItemRole.LabelRole)}
+        f._valider()
+        assert f.message.text()  # rien n'est proposé : vb et sk sont demandés
+        f.grab().save(str(tmp_path / "climat.png"))
+        for k, v in (("Vent, vitesse de référence vb (m/s)", "26"), ("Neige au sol sk (kN/m²)", "0,45"), ("Origine de vb et sk *", "Essai")):
+            assert isinstance(champ[k], QLineEdit)
+            champ[k].setText(v)
+        f._valider()
+        return f.result()
+
+    monkeypatch.setattr(ps.Formulaire, "exec", remplir)
+    dits = []
+    monkeypatch.setattr(ps, "information", lambda parent, texte, titre="": dits.append(texte))
+    page.climat()
+    assert sum(c.nature == "Vent" for c in page.m.cas) == 20 and sum(c.nature == "Neige" for c in page.m.cas) == 3
+    assert "NON APPLIQUÉ" in dits[0] and {page.m.barre(c.barre).nature for c in page.m.charges_barres} == {"Panne", "Poteau"}
+    page.annuler()
+    assert not page.m.cas and not messages
+
+
+def test_pdf_converti_a_l_ecran(app, fenetre, messages, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QFileDialog
+    from test_fond import _image, _pdf
+
+    from charpente.interface.pages import plans as pp
+
+    n = fenetre.noyau
+    p = n.projets.creer(reference="C", designation="x")
+    fenetre.ouvrir_projet(p.id, aller=False)
+    fenetre.aller("Plans")
+    page = fenetre.page("Plans")
+    _pdf(tmp_path / "p.pdf")
+    _image(tmp_path / "s.jpg")
+    monkeypatch.setattr(pp.Formulaire, "exec", lambda f: (f._valider(), f.result())[1])
+    for nom, genre in (("p.pdf", "LINE"), ("s.jpg", "IMAGE")):
+        fenetre.aller("Plans")
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, nom=nom: (str(tmp_path / nom), ""))
+        page.importer()
+        attendre(app)
+        page.t.selectionner(next(i for i, x in page.plans.items() if x.nom == nom))
+        app.processEvents()
+        assert page.b_conv.isVisible()
+        page.convertir()
+        d = fenetre.page("Dessin 2D")
+        assert len(d.s.d.msp.query(genre)) >= 1
+    assert not messages
