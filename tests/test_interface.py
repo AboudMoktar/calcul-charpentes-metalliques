@@ -409,3 +409,19 @@ def test_conception_de_l_ecran_a_la_structure(app, fenetre, noyau, messages, mon
     fenetre.aller("Projets")
     fenetre.aller("Conception")
     assert page.programme() == prog  # le programme est retrouvé
+    # explorateur : l'arborescence reprend le modèle, un clic choisit les barres dans la vue
+    fenetre.aller("Structure")
+    st = fenetre.page("Structure")
+    st.onglets.setCurrentIndex(6)
+    arbre = st.explorateur.arbre
+    racines = {arbre.topLevelItem(i).text(0): arbre.topLevelItem(i) for i in range(arbre.topLevelItemCount())}
+    assert set(racines) >= {"Programme de conception", "Barres", "Appuis", "Cas de charge", "Combinaisons", "Assemblages", "Résultats", "Alertes", "Historique"}
+    pannes = next(racines["Barres"].child(i) for i in range(racines["Barres"].childCount()) if racines["Barres"].child(i).text(0) == "Pannes")
+    arbre.setCurrentItem(pannes)
+    assert st.vue.barres_sel == {b.id for b in st.m.barres if b.groupe == "Pannes"}
+    # note de calcul : l'origine de la solution, ses hypothèses et l'annexe non confirmée y figurent
+    import pypdfium2 as pdfium
+
+    f = noyau.rapports.generer(pid, "pdf")
+    texte = "".join(p.get_textpage().get_text_range() for p in pdfium.PdfDocument(f))
+    assert "Conception automatique" in texte and "NON CONFIRMÉE" in texte and "Hypothèses et limites" in texte

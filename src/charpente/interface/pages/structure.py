@@ -17,6 +17,7 @@ from ...structure.resultats import EFFORTS, UNITE_EFFORT
 from ...structure.solveur import Instabilite
 from ...structure.verification import section_du_catalogue
 from ..composants import (Formulaire, Page, Tableau, bloc, bouton, confirmer, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, tenter)
+from ..explorateur import Explorateur
 from ..vue3d import DIAGRAMMES, VUES, Vue3D
 from .elements import NATURES
 
@@ -84,6 +85,11 @@ class PageStructure(Page):
             v.addLayout(self._boutons(cle))
             self.t[cle] = t
             self.onglets.addTab(w, nom)
+        self.explorateur = Explorateur()
+        self.explorateur.choisi.connect(self._depuis_explorateur)
+        self.explorateur.ouvrir.connect(self.f.aller)
+        self.onglets.addTab(self.explorateur, "Explorateur")
+        self.onglets.currentChanged.connect(lambda i: i == 6 and self._explorer())
         self.note_resultats = libelle("", "note")
         self.onglets.widget(5).layout().insertWidget(0, self.note_resultats)
         self.t["points"].choisi.connect(lambda _: self._depuis_tableau())
@@ -220,6 +226,23 @@ class PageStructure(Page):
         self._bloque = False
         self.vue.definir(m, garder=not neuf)
         self._resultats()
+        if self.onglets.currentIndex() == 6:
+            self._explorer()
+
+    def _explorer(self):
+        """Arborescence à jour : modèle à l'écran, constats de contrôle, derniers résultats encore valables, révisions."""
+        s, pid = self.n.structure, self._pid
+        if not pid:
+            return
+        a_jour = not self.sale
+        self.explorateur.remplir(self.m, s.controler(self.m) if self.m.barres else (), s.etat(pid) if a_jour else "à refaire, modèle modifié", s.verifications_connues(pid) if a_jour else None,
+                                 s.assemblages_connus(pid) if a_jour else None, [(r.revision, f"{r.date:%d/%m/%Y %H:%M}", r.auteur) for r in s.revisions(pid)])
+
+    def _depuis_explorateur(self, barres, points):
+        self._bloque = True
+        self.vue.choisir(barres, points)
+        self._bloque = False
+        self._detail()
 
     # ------------------------------------------------------------------ sélection
 

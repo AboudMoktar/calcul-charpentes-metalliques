@@ -230,6 +230,7 @@ class ModeleStructure(_M):
     assemblages: list[Assemblage] = Field(default_factory=list)
     annexe: Annexe = Field(default_factory=Annexe)  # paramètres nationaux retenus
     programme: dict | None = None  # données de conception dont ce modèle est issu (conception.programme)
+    conception: dict | None = None  # compte rendu de cette conception : critères, étapes, hypothèses, empreinte du modèle proposé
 
     # -- accès
 
@@ -255,7 +256,7 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception"})
         for b in d["barres"]:
             b.pop("groupe"), b.pop("guid")
             if not self.options.excentricites:  # un décalage ignoré par l'analyse ne la périme pas

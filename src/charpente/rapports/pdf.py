@@ -130,6 +130,7 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     else:
         f.append(P("Aucune hypothèse enregistrée."))
 
+    f += _conception(d, st, P, titre)
     f += _structure(d, st, P, titre)
     f += _eurocode(d, st, P, titre)
     f += _assemblages(d, st, P, titre)
@@ -165,6 +166,28 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     f += [titre("Conclusion")] + [P("• " + x) for x in d.conclusion] + [Spacer(1, 3 * mm), P(REVUE)]
     doc.build(f)
     return cible
+
+
+def _conception(d, st, P, titre):
+    """Origine du modèle quand le logiciel l'a proposé : programme, critères, cheminement et hypothèses."""
+    c = getattr(d.modele, "conception", None) if d.modele else None
+    if not c:
+        return []
+    f, n, p = [titre("Conception automatique")], nombre_fr, d.modele.programme or {}
+    if c["empreinte"] != d.modele.empreinte_analyse():
+        f.append(P("La structure a été modifiée depuis cette conception : ce chapitre décrit la solution d'origine, non le modèle actuel.", "alerte"))
+    f += [P(f"Solution proposée par le logiciel (version {c['version']}, {c['date']}) à partir du programme saisi, {c['combinaisons']} combinaisons étudiées. " + ("Tous les contrôles programmés étaient satisfaits." if c["abouti"] else "")),
+          *([] if c["abouti"] else [P("Cette solution NE SATISFAIT PAS tous les contrôles.", "alerte")]), P("Une proposition calculée n'est pas une validation : la décision et la responsabilité restent celles de l'ingénieur.", "alerte")]
+    if p:
+        noms = (("usage", "Usage"), ("longueur", "Longueur (m)"), ("nefs", "Portées des nefs (m)"), ("hauteur", "Hauteur à l'égout (m)"), ("pente", "Pente (%)"), ("toiture", "Toiture"), ("ossature", "Ossature"), ("portiques", "Portiques"),
+                ("pied", "Pieds de poteaux"), ("couverture", "Couverture (kN/m²)"), ("bardage", "Bardage (kN/m²)"), ("equipements", "Équipements (kN/m²)"), ("entretien", "Entretien (kN/m²)"), ("origine_charges", "Origine des charges"),
+                ("vb", "Vent, vb (m/s)"), ("terrain", "Terrain"), ("sk", "Neige, sk (kN/m²)"), ("origine_site", "Origine de vb et sk"))
+        ecrire = lambda v: " ; ".join(n(x) for x in v) if isinstance(v, list) else n(v) if isinstance(v, (int, float)) else str(v).replace("_", " ")  # noqa: E731
+        f.append(_tableau(["Donnée du programme", "Valeur"], [(t, ecrire(p.get(k))) for k, t in noms if p.get(k) not in (None, "", 0.0)], [70, 104], st))
+    f += [Spacer(1, 2 * mm), P("Profilés retenus", "h2"), _tableau(["Élément", "Profilé", "Masse (kg)", "Taux", "Barre", "Contrôle dominant"], [(a, b, n(m), "—" if t is None else n(t, 3), i, x) for a, b, m, t, i, x in c["profils"]], [38, 32, 22, 16, 18, 48], st),
+          P("Critères d'ensemble", "h2"), _tableau(["Critère", "Taux", "Détail"], [(a, "—" if t is None else n(t, 3), x) for a, t, x in c["criteres"]], [66, 16, 92], st),
+          P("Cheminement", "h2"), _tableau(["Étape", "Masse (kg)", "Bilan"], [(a, n(b), x) for a, b, x in c["etapes"]], [16, 24, 134], st), P("Hypothèses et limites", "h2")]
+    return f + [P("• " + x, "alerte" if any(k in x for k in ("NON CONFIRMÉE", "non justifiés")) else "b") for x in c["notes"]]
 
 
 def _structure(d, st, P, titre):
