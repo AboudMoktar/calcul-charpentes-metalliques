@@ -4,7 +4,7 @@ from ...domaine.erreurs import DonneesInvalides
 from ..composants import (Formulaire, Page, Tableau, bouton, confirmer, ecrire_nombre, information, libelle, ligne, lire_nombre,
                           liste, recherche, tenter)
 
-NATURES = ["Poutre", "Poteau", "Panne", "Lisse", "Traverse", "Arbalétrier", "Contreventement", "Diagonale", "Montant", "Assemblage"]
+NATURES = ["Poutre", "Poteau", "Panne", "Lisse", "Traverse", "Arbalétrier", "Contreventement", "Diagonale", "Montant", "Membrure supérieure", "Membrure inférieure", "Sablière", "Potelet", "Jambage", "Linteau", "Buton", "Solive", "Poutre de plancher", "Poutre de roulement", "Corbeau", "Assemblage"]
 SOLLICITATIONS = ["Traction", "Compression", "Flexion", "Flexion composée", "Cisaillement", "Torsion"]
 
 

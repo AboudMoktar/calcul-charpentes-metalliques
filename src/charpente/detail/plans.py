@@ -647,11 +647,11 @@ def groupes_assemblages(d: ModeleDetail, m: ModeleStructure) -> list[list[str]]:
 
 # ------------------------------------------------------------------ dossier complet
 
-CONTENU = {"ensemble": "Vues d'ensemble et élévations", "ancrages": "Implantation des ancrages", "assemblages": "Détails d'assemblage", "fabrication": "Fiches de fabrication des ensembles", "plats": "Plats"}
+CONTENU = {"ensemble": "Vues d'ensemble et élévations", "toiture": "Plan de toiture", "montage": "Plan et phases de montage", "percage": "Listes de perçage", "ancrages": "Implantation des ancrages", "assemblages": "Détails d'assemblage", "fabrication": "Fiches de fabrication des ensembles", "plats": "Plats"}
 
 
 def dossier(d: ModeleDetail, m: ModeleStructure, o: Options, contenu=tuple(CONTENU), etats: dict[str, str] | None = None, avance=None) -> list[PlanGenere]:
-    """Plans numérotés : 0xx ensemble, 1xx assemblages, 2xx fabrication, 9xx plats."""
+    """Plans numérotés : 0xx ensemble (050 toiture, 060 montage, 070 perçage), 1xx assemblages, 2xx fabrication, 9xx plats."""
     if not any(p.genre in PROFILES for p in d.pieces):
         raise DonneesInvalides("La maquette ne contient aucune barre représentable.")
     r: list[PlanGenere] = []
@@ -670,6 +670,14 @@ def dossier(d: ModeleDetail, m: ModeleStructure, o: Options, contenu=tuple(CONTE
     if "ancrages" in contenu and (p := plan_ancrages(d, m, o, f"{len(r) + 1:03d}")):
         r.append(p)
     pas()
+    from . import plans_chantier as pc
+
+    for cle, faire in (("toiture", lambda q: [pc.plan_toiture(d, m, o, q)]), ("montage", lambda q: pc.plan_montage(d, m, o, q)), ("percage", lambda q: pc.plan_percage(d, o, q))):
+        if cle in contenu:
+            try:
+                r += faire({"toiture": "050", "montage": "060", "percage": "070"}[cle])
+            except DonneesInvalides as e:  # structure qui ne s'y prête pas : les autres plans sont produits quand même
+                d.anomalies.append(f"{CONTENU[cle]} : {str(e)[:1].lower() + str(e)[1:]}")
     for i, ids in enumerate(ga, 1):
         e = {(etats or {}).get(x, "non vérifié") for x in ids}
         r.append(plan_assemblage(ids, d, m, o, f"{100 + i}", ", ".join(sorted(e)).lower()))

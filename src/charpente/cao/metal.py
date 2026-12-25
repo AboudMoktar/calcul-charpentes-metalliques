@@ -155,7 +155,7 @@ def tableau(m, p, colonnes: list[tuple[str, float]], lignes: list[list], n: floa
         for (_, w), v in zip(colonnes, l, strict=True):
             t = str("" if v is None else v)
             k = min(1.0, (w - 1.6) / max(largeur(t, taille), 0.1))
-            nombre = i > 0 and t.replace(" ", "").replace(",", "").replace("\u202f", "").isdigit()
+            nombre = i > 0 and t.lstrip("-+").replace(" ", "").replace(",", "").replace("\u202f", "").isdigit()
             ecrire(m, ((x + (w - 0.8) * n) if nombre else (x + 0.8 * n), y - (h + taille) / 2 * n), t, taille * max(k, 0.6), n, al="BOTTOM_RIGHT" if nombre else "BOTTOM_LEFT", gras=i == 0)
             x += w * n
         y -= h * n

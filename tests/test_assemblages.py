@@ -122,7 +122,7 @@ def test_encastrement_sens_et_limites():
     a, b = (ea.verifier_encastrement(p, poutre, S235, poteau, K, m, 30e3, 0) for m in (15e6, -15e6))
     assert ctrl(a, "moment").taux == pytest.approx(ctrl(b, "moment").taux, rel=1e-9)  # platine symétrique
     assert ctrl(a, "moment").taux < 1 < ctrl(ea.verifier_encastrement(p, poutre, S235, poteau, K, 40e6, 30e3, 0), "moment").taux
-    assert ctrl(ea.verifier_encastrement(p, poutre, S235, poteau, K, 15e6, 30e3, -100e3), "effort_normal").taux is None
+    assert ctrl(ea.verifier_encastrement(p, poutre, S235, poteau, K, 15e6, 30e3, -100e3), "moment_normal").taux > ctrl(a, "moment").taux
     sans = ea.encastrement(p, poutre, S235, ea.Poteau(section("HEB 140"), S235, beta=0.0), K)
     assert sans.MRd >= ea.encastrement(p, poutre, S235, poteau, K).MRd
     joint = ea.encastrement(p, poutre, S235, None, K)

@@ -23,7 +23,10 @@ from .step21 import DERIVE, Ecrivain, Enum, Fichier, Ref, Type
 
 _64 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
 CLASSES = {"Poteau": ("IfcColumn", "COLUMN"), "Poutre": ("IfcBeam", "BEAM"), "Arbalétrier": ("IfcBeam", "BEAM"), "Traverse": ("IfcBeam", "BEAM"), "Panne": ("IfcMember", "PURLIN"), "Lisse": ("IfcMember", "MEMBER"),
-           "Contreventement": ("IfcMember", "BRACE"), "Diagonale": ("IfcMember", "BRACE"), "Montant": ("IfcMember", "POST"), "Membrure": ("IfcMember", "CHORD")}
+           "Contreventement": ("IfcMember", "BRACE"), "Diagonale": ("IfcMember", "BRACE"), "Montant": ("IfcMember", "POST"), "Membrure": ("IfcMember", "CHORD"),
+           "Membrure supérieure": ("IfcMember", "CHORD"), "Membrure inférieure": ("IfcMember", "CHORD"), "Sablière": ("IfcBeam", "BEAM"), "Potelet": ("IfcMember", "POST"), "Jambage": ("IfcMember", "POST"),
+           "Linteau": ("IfcBeam", "LINTEL"), "Buton": ("IfcMember", "STRUT"), "Poutre de plancher": ("IfcBeam", "BEAM"), "Solive": ("IfcBeam", "JOIST"), "Poteau de mezzanine": ("IfcColumn", "COLUMN"),
+           "Poutre de roulement": ("IfcBeam", "BEAM"), "Corbeau": ("IfcBeam", "BEAM")}
 
 
 def guid(*cle) -> str:

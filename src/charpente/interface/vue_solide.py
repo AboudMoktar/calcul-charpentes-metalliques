@@ -16,7 +16,9 @@ from .style import ACIER, ENCRE, MINIUM
 from .vue3d import VUES
 
 TEINTES = {"Poteau": "#7C93A6", "Poutre": "#8FA5B5", "Arbalétrier": "#8FA5B5", "Panne": "#B3BEC6", "Lisse": "#B3BEC6", "Contreventement": "#A7A08B",
-           "Diagonale": "#A7A08B", "Montant": "#9DA99A", "Membrure": "#8FA5B5", "Platine": "#C98A5E", "Plat": "#C98A5E", "Gousset": "#C98A5E", "Couvre-joint": "#C98A5E", "Raidisseur": "#D3A079",
+           "Diagonale": "#A7A08B", "Montant": "#9DA99A", "Membrure": "#8FA5B5",
+           "Membrure supérieure": "#8FA5B5", "Membrure inférieure": "#8FA5B5", "Sablière": "#B3BEC6", "Potelet": "#9DA99A", "Jambage": "#9DA99A", "Linteau": "#9DA99A", "Buton": "#A7A08B",
+           "Poutre de plancher": "#8FA5B5", "Solive": "#B3BEC6", "Poteau de mezzanine": "#7C93A6", "Poutre de roulement": "#A58FA8", "Corbeau": "#A58FA8", "Platine": "#C98A5E", "Plat": "#C98A5E", "Gousset": "#C98A5E", "Couvre-joint": "#C98A5E", "Raidisseur": "#D3A079",
            "Boulon": "#4E5A63", "Tige": "#4E5A63", "Soudure": "#6E4A35"}
 ETATS = {"Contrôles satisfaits": "#4E9A74", "Non satisfait": "#C2402F", "Incomplet": "#D0A03A", "Impossible": "#D0A03A", "": "#B9C3CA"}
 FAMILLES = {"Profilés": PROFILES, "Plats": PLATS, "Boulons": BOULONS, "Soudures": SOUDURES}

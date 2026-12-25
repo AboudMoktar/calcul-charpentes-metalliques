@@ -111,7 +111,7 @@ def _choisir_types(m: ModeleStructure, sec: dict) -> tuple[list[tuple], dict[str
                 else:
                     # l'âme du support reçoit ce qui arrive dans la direction de son axe faible
                     y = np.abs(np.dot(_axes(m, q)[1], axe(b)))
-                    r.append((b, bout, "plat_ame", q.id, "ame" if y > 0.7 and "tw" in sec[q.profil].d else "aile"))
+                    r.append((b, bout, "plat_ame", q.id, "ame" if y > 0.7 and sec[q.profil].forme != "CHS" else "aile"))
     return r, dict(sans)
 
 
@@ -124,7 +124,7 @@ def _axes(m, b):
 # ------------------------------------------------------------------------------------------ dispositions essayées, des plus simples aux plus lourdes
 
 
-def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: bool, beta: float):
+def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: bool, beta: float, recul: float = 10.0):
     d_ = s.d
     c5 = lambda x: 5.0 * math.ceil(x / 5 - 1e-9)  # noqa: E731
     if type_ == "plat_ame":
@@ -141,11 +141,12 @@ def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: b
                     e = (hp - (n1 - 1) * pas) / 2
                     if e < 1.2 * d0:
                         continue
-            for tp in (6, 8, 10, 12, 15, 20):
-                if not 0.3 * d <= tp <= max(0.75 * d, 8):
+            eb = c5(1.7 * d0)
+            z = recul + eb + (n2 - 1) * pas / 2
+            for tp in (6, 8, 10, 12, 15, 20, 25):
+                if not 0.3 * d <= tp <= max(0.75 * d, 8, _plaque(0.15 * z)) or tp < 0.15 * z:
                     continue
-                eb = c5(1.7 * d0)
-                r.append((n1 * n2 * d + 2 * tp, d, {"hp": hp, "bp": 10 + 2 * eb + (n2 - 1) * pas, "tp": tp, "n1": n1, "n2": n2, "e1": e, "p1": pas, "p2": pas if n2 > 1 else 0, "z": 10 + eb + (n2 - 1) * pas / 2,
+                r.append((n1 * n2 * d + 2 * tp, d, {"hp": hp, "bp": recul + 2 * eb + (n2 - 1) * pas, "tp": tp, "n1": n1, "n2": n2, "e1": e, "p1": pas, "p2": pas if n2 > 1 else 0, "z": z,
                                                        "e2": eb, "e2b": eb, "a": float(max(3, math.ceil(0.55 * tp)))}))
         yield from ((d, c) for _, d, c in sorted(r, key=lambda x: x[0]))
     elif type_ == "gousset":
@@ -211,6 +212,16 @@ def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: b
         t = d_["t"]
         for k in (1.0, 1.1, 1.25, 1.5):
             yield 20, {"a": max(3.0, math.ceil(2 * k * t) / 2)}
+
+
+def _recul(m, b, q, s: ec.Section, sup: ec.Section, face: str) -> float:
+    """Distance de la face du support au bout de la barre : 10 mm, ou au-delà des semelles du support si la barre n'entre pas entre elles."""
+    if face != "ame" or "tw" not in sup.d:
+        return 10.0
+    R, S, d = _axes(m, b), _axes(m, q), sup.d
+    clair = d["h"] - 2 * (d["tf"] + (d.get("r") or 0))
+    pris = abs(float(R[1] @ S[2])) * (s.d.get("b") or 0) + abs(float(R[2] @ S[2])) * s.d["h"]
+    return 10.0 if pris <= clair else 5.0 * math.ceil(((d["b"] - d["tw"]) / 2 + 10) / 5)
 
 
 def _extremes(E: np.ndarray, exact: bool = True) -> list[int]:
@@ -285,7 +296,8 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
                 ctx[c[3:]] = contexte_du_noeud(m, r, Assemblage(id="x", type=t, barre=c[3], support=c[4]), c[5], sup, asup)
         encastre = role.startswith("Poteaux") and p.pied == "Encastrement" and role != "Poteaux de mezzanine"
         meilleur = None
-        for d, cotes in _candidats(t, s, sup, p, encastre, beta):
+        recul = max(_recul(m, b, B[i], s, sup, face) for b, _, i in membres) if t == "plat_ame" else 10.0
+        for d, cotes in _candidats(t, s, sup, p, encastre, beta, recul):
             a = Assemblage(id="x", type=t, barre=b0.id, support=membres[0][2], face=face, diametre=d, cotes=cotes)
             try:
                 ap = acier_du_catalogue(b0.materiau, materiaux[b0.materiau], max((cotes.get(x, 0) for x in ("tp", "tg")), default=0))

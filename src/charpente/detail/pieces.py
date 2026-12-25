@@ -429,6 +429,10 @@ class Constructeur:
         ame = c["aw"] if "tw" in d and c["aw"] else c["af"]
         self._cordons(a, e, F, n, lambda dy, dz, lg: ame if "tw" in d and dz > 0.7 and lg > 2 * d["tf"] else c["af"])
 
+    def _noeud_tube(self, a, c, e):
+        """Barre de treillis soudée au contour sur sa membrure, avec la coupe droite qui convient."""
+        self._soude(a, {"af": c["a"], "aw": 0.0}, e)
+
     def _eclisse(self, a, c, e):
         noeud = e.b.i if e.bout == "i" else e.b.j
         autre = self.m.barre(a.support) if a.support else None
@@ -495,7 +499,13 @@ class Constructeur:
             o = p.monde((c["tp"], y, z))
             self._boulon(a, i, o, -e.y, c["tp"] + s["tw"])
             self._percer(a.barre, p.monde((0, y, z)), e.y, d0, s["tw"])
-        self.anomalies.append(f"{a.id} : grugeage de la poutre et de ses semelles non représenté. Contrôlez le passage de {a.barre} contre {a.support}.") if a.face == "ame" else None
+        if a.face == "ame":  # la poutre entre-t-elle entre les semelles du support ?
+            q, k = self.pieces[a.support], self.sections[self.m.barre(a.support).profil].d
+            clair = k["h"] - 2 * (k.get("tf", 0) + (k.get("r") or 0))
+            pris = abs(float(e.y @ q.R[2])) * (s.get("b") or 0) + abs(float(e.z @ q.R[2])) * s["h"]
+            recul = c["z"] - c["e2b"]  # la poutre s'arrête à cette distance de l'âme
+            if pris > clair and recul < ((k.get("b") or 0) - k.get("tw", 0)) / 2:
+                self.anomalies.append(f"{a.id} : {a.barre} n'entre pas entre les semelles de {a.support} ({pris:.0f} mm pour {clair:.0f} mm libres). Grugeage non représenté : à prévoir, ou éloignez les boulons du support.")
 
     def _gousset(self, a, c, e):
         s, d, x = e.s, e.s.d, e.dedans
@@ -541,7 +551,9 @@ class Constructeur:
 
 # ------------------------------------------------------------------ repérage
 
-PREFIXES = {"Poteau": "P", "Poutre": "T", "Arbalétrier": "A", "Panne": "N", "Lisse": "L", "Contreventement": "C", "Diagonale": "D", "Montant": "M", "Membrure": "B"}
+PREFIXES = {"Poteau": "P", "Poutre": "T", "Arbalétrier": "A", "Panne": "N", "Lisse": "L", "Contreventement": "C", "Diagonale": "D", "Montant": "M", "Membrure": "B",
+            "Membrure supérieure": "B", "Membrure inférieure": "B", "Sablière": "S", "Potelet": "Q", "Jambage": "J", "Linteau": "J", "Buton": "U", "Poutre de plancher": "T", "Solive": "V", "Poteau de mezzanine": "P",
+            "Poutre de roulement": "W", "Corbeau": "K"}
 
 
 def signature(p: Piece) -> tuple:

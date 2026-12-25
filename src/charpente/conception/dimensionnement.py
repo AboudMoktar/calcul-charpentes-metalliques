@@ -251,31 +251,26 @@ class Dimensionneur:
         ind = np.stack([t / A, c / (chi * A), np.maximum(0, My).max(-1) / Wy, np.maximum(0, -My).max(-1) / Wy, z, v * L / Wy / 100, t / A + y + z, c / (chi * A) + y + z, c / (chi * A) + 1.5 * y + 0.6 * z], -1)
         return ind, np.array(r.barres)
 
-    def _severes(self, m, r, sources, par_role: int = 0) -> tuple[set[str], dict[str, set[str]]]:
-        """Combinaisons extrêmes : par barre, ou par rôle avec les barres concernées."""
-        ind, noms = self._indices(m, r, sources)
+    def _severes(self, pires: tuple[np.ndarray, np.ndarray, np.ndarray], par_role: int = 0) -> tuple[set[str], dict[str, set[str]]]:
+        """Combinaisons extrêmes d'après les indicateurs (tronçon, indicateur) les plus forts de tous les lots.
+
+        Sans par_role : pour chaque barre, avec ses combinaisons. Sinon : pour les barres les plus sollicitées de chaque rôle, avec ces barres."""
+        x, qui, noms = pires
         choisies: set[str] = set()
-        barres: dict[str, set[str]] = defaultdict(set)
+        par: dict[str, set[str]] = defaultdict(set)
         if not par_role:
-            k = ind.argmax(0)
-            for j in np.argwhere(ind.max(0) > 1e-6):
-                s = sources[int(k[tuple(j)])]
-                choisies.add(s)
-                barres[str(noms[j[0]])].add(s)
-            return choisies, barres
+            for t, j in np.argwhere(x > 1e-6):
+                choisies.add(str(qui[t, j]))
+                par[str(noms[t])].add(str(qui[t, j]))
+            return choisies, par
         for role, ids in self.roles.items():
             col = np.nonzero(np.isin(noms, ids))[0]
-            s = ind[:, col]
-            for j in range(s.shape[-1]):
-                x = s[..., j]
-                if x.max() <= 1e-6:
-                    continue
-                par_barre = x.max(0)
-                for t in np.argsort(-par_barre)[: par_role if j >= 6 else 1]:
-                    if par_barre[t] > 1e-6:
-                        choisies.add(sources[int(x[:, t].argmax())])
-                        barres[role].add(str(noms[col[t]]))
-        return choisies, barres
+            for j in range(x.shape[1]):
+                for t in col[np.argsort(-x[col, j])[: par_role if j >= 6 else 1]]:
+                    if x[t, j] > 1e-6:
+                        choisies.add(str(qui[t, j]))
+                        par[role].add(str(noms[t]))
+        return choisies, par
 
     def _tout_analyser(self, m: ModeleStructure, combis: list[Combinaison], par_role: int = 0):
         """Analyse de toutes les combinaisons par lots. Rend les combinaisons sévères, le déplacement de tête, les efforts verticaux ELU, et les barres sensibles."""
@@ -288,6 +283,7 @@ class Dimensionneur:
         ordre = (m.options.second_ordre, m.options.charge_critique)
         m.options.second_ordre = m.options.charge_critique = False
         par_id = {c.id: c for c in combis}
+        pires: dict[str, tuple] = {}
         try:
             for i in range(0, len(combis), LOT):
                 m.combinaisons = combis[i:i + LOT]
@@ -296,15 +292,13 @@ class Dimensionneur:
                     s = r.sources(type_)
                     if not s:
                         continue
-                    c, b = self._severes(m, r, s, par_role)
-                    for x in c:
-                        garde[x] = par_id[x]
-                    if type_ == "ELU" and par_role:
-                        for k, v in b.items():
-                            barres[k] |= v
-                    elif type_ == "ELU":
-                        for k, v in b.items():
-                            self.par_barre[k] |= v
+                    ind, noms = self._indices(m, r, s)
+                    k = ind.argmax(0)
+                    v, q = np.take_along_axis(ind, k[None], 0)[0], np.array(s, dtype=object)[k]
+                    if type_ in pires:
+                        v0, q0, _ = pires[type_]
+                        v, q = np.maximum(v, v0), np.where(v > v0, q, q0)
+                    pires[type_] = (v, q, noms)
                     noeud = {n: k for k, n in enumerate(r.points) if n}
                     cas = {c: k for k, c in enumerate(r.cas)}
                     lot = (r.deplacements[[cas["=" + x] for x in s]], r.reactions[[cas["=" + x] for x in s]]) if "=" + s[0] in cas else tuple(
@@ -319,6 +313,14 @@ class Dimensionneur:
                     else:
                         V = np.maximum(V, lot[1][:, [noeud[t[0]] for t in self.tetes], 2].max(0))
                 self._dire(f"{min(i + LOT, len(combis))} combinaisons sur {len(combis)} analysées", len(self.etapes))
+            for type_, x in pires.items():
+                c, b = self._severes(x, par_role)
+                garde |= {i: par_id[i] for i in c}
+                if type_ == "ELU":
+                    if par_role:
+                        barres |= b
+                    else:
+                        self.par_barre = b
         finally:
             m.combinaisons = base
             m.options.second_ordre, m.options.charge_critique = ordre
