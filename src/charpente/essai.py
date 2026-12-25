@@ -14,6 +14,12 @@ import traceback
 from pathlib import Path
 
 
+def _racines(v: list[int]) -> list[float]:
+    import math
+
+    return [math.sqrt(k) for k in v]
+
+
 def executer(argv: list[str]) -> int:
     i = argv.index("--essai")
     cible = Path(argv[i + 1]) if len(argv) > i + 1 else None
@@ -233,6 +239,31 @@ def _controles(td: Path, etape, est_verrouille):
         assert c.abouti and not c.attaches.non_definis, c.notes[:2]
         return f"{round(c.masse)} kg, {len(c.modele.assemblages)} assemblages, {c.combinaisons_etudiees} combinaisons"
 
+    def fabrication():
+        from .detail import dstv
+
+        m, P = x["hall"]
+        from .detail.pieces import modele_detail
+
+        fs = dstv.fichiers(modele_detail(m, P), "Essai")
+        n = dstv.enregistrer(fs, td / "nc1")
+        assert n and n == len(list((td / "nc1").glob("*.nc1"))), (n, len(fs))
+        return f"{n} repères écrits et relus sur {len(fs)}"
+
+    def reparti():
+        """Le calcul sur plusieurs processus démarre dans l'application installée, et rend la même chose que sur place."""
+        import math
+
+        from . import parallele
+
+        if parallele.ouvriers() < 2:
+            return "un seul processeur : calcul sur place"
+        v = list(range(200))
+        r = parallele.repartir(_racines, v)
+        assert r == [math.sqrt(k) for k in v], "les processus de calcul n'ont pas démarré"
+        parallele.fermer()
+        return f"{parallele.ouvriers()} processus"
+
     def elements_finis():
         from .structure.plaques import ChargePlaque, Plaque, calculer
 
@@ -287,7 +318,7 @@ def _controles(td: Path, etape, est_verrouille):
         return f"{len(f.boutons)} écrans"
 
     for nom, fn in (("Verrou réseau", reseau), ("Base de données", base), ("Lecture de classeur et concordance", moteur),
-                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Lecture DWG et reconnaissance de texte", plans_etrangers), ("Conception automatique", conception), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
+                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Lecture DWG et reconnaissance de texte", plans_etrangers), ("Fichiers de fabrication NC1", fabrication), ("Calcul réparti", reparti), ("Conception automatique", conception), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
         etape(nom, fn)
     assert est_verrouille()
     if "n" in x:
