@@ -48,7 +48,7 @@ def main() -> int:
         QMessageBox.critical(None, NOM_APPLICATION, f"{texte}\n\nDossier des données : {emp.racine}")
         return 1
     f = Fenetre(noyau)
-    f.show()
+    f.showMaximized() if f._plein else f.show()
     f.montrer_incidents()
     return app.exec()
 

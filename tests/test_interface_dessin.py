@@ -252,3 +252,20 @@ def test_optimisation_de_la_structure(app, fenetre, noyau, messages, monkeypatch
     n = noyau.structure.charger(p.id)
     assert n.barres[0].profil != m.barres[0].profil or n.barres[-1].profil != m.barres[-1].profil
     assert noyau.structure.etat(p.id) != "à jour"
+
+
+def test_ecran_plaques(app, fenetre, messages):  # noqa: F811
+    fenetre.aller("Plaques")
+    pg = fenetre.page("Plaques")
+    pg.trous.setPlainText("400 ; 400 ; 600 ; 600")
+    pg.eff["gauche"][0].setText("-50")
+    pg.eff["droite"][0].setText("-50")
+    pg.calculer()
+    attendre(app)
+    assert messages == [] and "Voilement élastique" in pg.res.text() and "Flèche maximale" in pg.res.text()
+    for i in range(pg.champ.count()):
+        pg.champ.setCurrentIndex(i)
+        assert not pg.carte.grab().isNull()
+    pg.pts.setPlainText("10 ; 20")
+    pg.calculer()
+    assert "incomplète" in messages[-1]

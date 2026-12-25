@@ -46,7 +46,7 @@ def fenetre(app, noyau, messages):
 
 
 def test_tous_les_ecrans_sans_projet(app, fenetre, messages):
-    assert len(fenetre.boutons) == 18
+    assert len(fenetre.boutons) == 19
     for nom in fenetre.boutons:
         fenetre.aller(nom)
         app.processEvents()
@@ -255,3 +255,30 @@ def test_ecran_structure(app, fenetre, projet, messages):
     s.analyser()
     attendre(app)
     assert "instable" in messages.pop() and s.resultat is None
+
+
+def test_espace_de_travail_memorise(app, noyau, messages):
+    from PySide6.QtWidgets import QSplitter
+
+    f = Fenetre(noyau)
+    f.show()
+    f.aller("Plaques")
+    app.processEvents()
+    s = f.page("Plaques").findChildren(QSplitter)[0]
+    s.setSizes([600, 400])
+    app.processEvents()
+    attendu = s.sizes()
+    f.basculer_menu()
+    fermer = noyau.fermer
+    noyau.fermer = lambda: None
+    f.close()
+    noyau.fermer = fermer
+    g = Fenetre(noyau)
+    g.show()
+    assert g.nav.isHidden()
+    g.aller("Plaques")
+    app.processEvents()
+    a, b = g.page("Plaques").findChildren(QSplitter)[0].sizes(), attendu
+    assert a[0] / sum(a) == pytest.approx(b[0] / sum(b), abs=0.03)
+    noyau.definir_parametre("disposition", "{abîmée")
+    Fenetre(noyau)  # une disposition illisible n'empêche pas l'ouverture

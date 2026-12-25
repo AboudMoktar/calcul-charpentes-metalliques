@@ -31,6 +31,8 @@ QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border:
 QToolTip {{ background: {ENCRE}; color: white; border: none; padding: 5px 7px; }}
 
 QWidget#nav {{ background: {ENCRE}; }}
+QScrollArea#defilenav, QScrollArea#defilenav > QWidget > QWidget#nav {{ background: {ENCRE}; border: none; }}
+QScrollArea#defilenav QScrollBar::handle:vertical {{ background: #43586A; }}
 QWidget#nav QLabel#marque {{ color: white; font-size: 15px; font-weight: 600; }}
 QWidget#nav QLabel#sousmarque {{ color: {ACIER_CLAIR}; font-size: 11px; }}
 QWidget#nav QLabel#groupe {{ color: {ACIER_CLAIR}; font-size: 11px; padding: 12px 18px 3px 18px; }}

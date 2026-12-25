@@ -55,7 +55,7 @@ class PageOptimisation(Page):
         self.taux.setSingleStep(0.05)
         self.taux.setValue(1.0)
         self.tg = QTableWidget(0, 6)
-        self.tg.setHorizontalHeaderLabels(["Groupe de barres", "Barres", "Profilé actuel", "Famille à essayer", "Hauteur min. (mm)", "Hauteur max. (mm)"])
+        self.tg.setHorizontalHeaderLabels(["Groupe de barres", "Barres", "Profilé actuel", "Famille à essayer", "h min. (mm)", "h max. (mm)"])
         self.tg.verticalHeader().setVisible(False)
         self.tg.horizontalHeader().setStretchLastSection(True)
         for i, x in enumerate((260, 60, 120, 220, 130)):
