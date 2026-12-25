@@ -15,7 +15,7 @@ import numpy as np
 from ..domaine.erreurs import ErreurCharpente
 from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
-from ..structure.assemblages import _controler, _plaque, contexte_du_noeud, efforts_du_bout, proposer, verifier_assemblages
+from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, contexte_du_noeud, efforts_du_bout, proposer, verifier_assemblages
 from ..structure.modele import TYPES_ASSEMBLAGE, Assemblage, ModeleStructure
 from ..structure.verification import acier_du_catalogue, section_du_catalogue
 
@@ -288,16 +288,16 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
             if t == "encastrement" and role == "Arbalétriers":
                 moments[(idsup, b.j if bout == "j" else b.i)].append(E[:, 2])
             for i in _extremes(E, t != "pied"):
-                cas.append((*E[i], b.id, idsup, elu[i]))
+                cas.append((*E[i], b.id, idsup, elu[i], bout))
         beta = 1.0
         for v in moments.values():  # nœud à deux poutres : β = 2 si leurs moments font tourner le poteau dans le même sens (tableau 5.4)
             if len(v) > 1 and (np.sign(v[0]) * np.sign(v[1]) < 0).any():
                 beta = 2.0
         cas = [cas[i] for i in _extremes(np.array([c[:3] for c in cas]), t != "pied")] if t != "noeud_tube" else sorted(cas, key=lambda c: -abs(c[0]))[:60]
         ctx = {}
-        if t == "noeud_tube":
+        if t in AVEC_CONTEXTE:
             for c in cas:
-                ctx[c[3:]] = contexte_du_noeud(m, r, Assemblage(id="x", type=t, barre=c[3], support=c[4]), c[5], sup, asup)
+                ctx[c[3:]] = contexte_du_noeud(m, r, Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4]), c[5], sup, asup)
         encastre = role.startswith("Poteaux") and p.pied == "Encastrement" and role != "Poteaux de mezzanine"
         meilleur = None
         recul = max(_recul(m, b, B[i], s, sup, face) for b, _, i in membres) if t == "plat_ame" else 10.0
@@ -305,13 +305,14 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
             a = Assemblage(id="x", type=t, barre=b0.id, support=membres[0][2], face=face, diametre=d, cotes=cotes)
             try:
                 ap = acier_du_catalogue(b0.materiau, materiaux[b0.materiau], max((cotes.get(x, 0) for x in ("tp", "tg")), default=0))
-                u, nt = 0.0, 0
+                u, absents = 0.0, set()
                 for ic, c in enumerate(cas):
                     avant = u
                     for z in _controler(a, s, ac, sup, asup, ap, k, *c[:3], contexte=ctx.get(c[3:])):
-                        if z.taux is None:
-                            nt += 1 if z.code != "effort_normal" or abs(c[0]) > 0.01 * s.c.A * ac.fy else 0
-                        else:
+                        if z.etat == "non_traite":
+                            if z.code != "effort_normal" or abs(c[0]) > 0.01 * s.c.A * ac.fy:
+                                absents.add(z.code)
+                        elif z.taux is not None:
                             u = max(u, z.taux)
                     if u > max(1.0, avant) and ic:  # le cas qui élimine passe en tête : il éliminera sans doute aussi le candidat suivant
                         cas.insert(0, cas.pop(ic))
@@ -319,6 +320,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
                         break
             except (ErreurCharpente, ZeroDivisionError):
                 continue
+            nt = len(absents)
             if meilleur is None or (u <= 1, -nt, -u) > (meilleur[1] <= 1, -meilleur[0], -meilleur[1]):
                 meilleur = (nt, u, d, cotes)
             if u <= 1 and nt == 0:

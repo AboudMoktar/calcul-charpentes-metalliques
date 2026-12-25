@@ -350,10 +350,17 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
         avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
     if separe:
-        etats = {} if o.second_ordre else nl.premier_ordre(a, facteurs, souples)
+        etats, departs = {}, {}
+        try:
+            departs = nl.premier_ordre(a, facteurs, souples)
+        except DonneesInvalides:
+            if not o.second_ordre:
+                raise
+        if not o.second_ordre:
+            etats = departs
         for i, f in facteurs.items() if o.second_ordre else ():
             try:
-                etats[i] = nl.combinaison(a, f, o.second_ordre, souples, o.defaut_aplomb if o.second_ordre else 0.0, o.direction_aplomb)
+                etats[i] = nl.combinaison(a, f, o.second_ordre, souples, o.defaut_aplomb if o.second_ordre else 0.0, o.direction_aplomb, departs.get(i))
             except DonneesInvalides as e:
                 raise type(e)(f"Combinaison {i} : {e}", *([e.noeuds] if hasattr(e, "noeuds") else [])) from None
         for nom, attr in (("deplacements", "deplacements"), ("reactions", "reactions"), ("extremites", "extremites"), ("q", "q")):

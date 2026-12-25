@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from ..domaine.erreurs import DonneesInvalides
 from ..domaine.unites import convertir
 from ..donnees.base import AnalyseEnregistree, Journal, Materiau, ModeleEnregistre, Profil, nouvel_id
+from . import selection
 from .analytique import Constat, controler
 from .assemblages import verifier_assemblages
 from .modele import ModeleStructure
@@ -77,7 +78,11 @@ class ServiceStructure:
         return hashlib.sha256((m.empreinte_analyse() + json.dumps(self.catalogues(m), sort_keys=True)).encode()).hexdigest()
 
     def analyser(self, pid: str) -> ResultatAnalyse:
+        """Un modèle modifié depuis la génération de ses combinaisons les voit refaites d'abord, dans une nouvelle révision."""
         m = self.charger(pid)
+        if selection.perimee(m):
+            bilan = selection.regenerer(m, *self.catalogues(m))
+            self.enregistrer(pid, m, f"Combinaisons refaites après modification du modèle : {bilan}")
         r = analyser(m, *self.catalogues(m))
         ident, rev = nouvel_id(), self.revision(pid)
         with self._s.begin() as s:

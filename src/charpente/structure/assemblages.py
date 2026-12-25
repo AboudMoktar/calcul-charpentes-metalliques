@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
+from ..domaine.qualification import Qualification, completer, garder_le_pire, ordonner, qualifier
+from ..normes import ancrages_beton as ab
 from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
 from .modele import TYPES_ASSEMBLAGE, Assemblage, ModeleStructure
@@ -34,10 +36,14 @@ COTES: dict[str, dict[str, tuple[str, str]]] = {
                 "pa": ("Pas des boulons d'âme", "mm"), "e1": ("Pince en bout e1", "mm"), "jeu": ("Jeu entre les barres", "mm")},
     "pied": {"hp": ("Longueur de la platine", "mm"), "bp": ("Largeur de la platine", "mm"), "tp": ("Épaisseur de la platine", "mm"), "fck": ("Béton fck", "MPa"),
              "gamma_c": ("Coefficient γc", ""), "kj": ("Concentration √(Ac1/Ac0), 1 à 3", ""), "tiges": ("Nombre de tiges", ""), "entraxe": ("Entraxe des files de tiges", "mm"),
-             "pince": ("Pince des tiges", "mm"), "ecart": ("Écart des tiges d'une file", "mm"), "a": ("Gorge de la soudure", "mm")},
+             "pince": ("Pince des tiges", "mm"), "ecart": ("Écart des tiges d'une file", "mm"), "a": ("Gorge de la soudure", "mm"),
+             "hef": ("Ancrage : profondeur efficace hef (0 : inconnue)", "mm"), "dh": ("Ancrage : diamètre d'appui de la tête", "mm"), "cx": ("Ancrage : file de tiges au bord du béton, plan du moment", "mm"),
+             "cy": ("Ancrage : tige au bord latéral du béton", "mm"), "hb": ("Ancrage : épaisseur de la fondation", "mm"), "fissure": ("Ancrage : béton fissuré (1 oui, 0 non)", ""),
+             "fendage": ("Ancrage : armature limitant les fissures à 0,3 mm (1 oui, 0 non)", "")},
 }
 COTES["continuite"] = {k: v for k, v in COTES["encastrement"].items() if k not in ("beta", "tr")}
-NULLES = {"r3", "r4", "r5", "r6", "tr", "tiges", "entraxe", "pince", "ecart", "u", "p2", "p1", "jeu", "beta"}
+NULLES = {"r3", "r4", "r5", "r6", "tr", "tiges", "entraxe", "pince", "ecart", "u", "p2", "p1", "jeu", "beta", "hef", "dh", "cx", "cy", "hb", "fissure", "fendage"}
+BETON = ("hef", "dh", "cx", "cy", "hb")
 
 
 @dataclass
@@ -49,6 +55,11 @@ class VerificationAssemblage:
     controles: list[ec.Controle] = field(default_factory=list)
     reserves: list[str] = field(default_factory=list)
     motif: str = ""
+    genre: str = ""  # code du type, pour retrouver la maturité des méthodes
+
+    @property
+    def qualification(self) -> Qualification:
+        return qualifier(self.controles, self.genre, self.motif if self.etat == "Impossible" else "")
 
     @property
     def dominant(self) -> ec.Controle | None:
@@ -122,7 +133,7 @@ def proposer(type_: str, s: ec.Section, support: ec.Section | None, d: int = 20)
         return {"bs": b, "ts": _plaque(1.2 * tf), "ns": 4, "ps": p, "ws": ws, "ha": ha, "ta": _plaque(0.6 * tw), "na": na, "pa": pa, "e1": e, "jeu": 10}
     H, B = g.get("h") or g.get("d"), g.get("b") or g.get("d")
     return {"hp": _arrondi(H + 2 * (3 * d0 + 10), 10), "bp": _arrondi(B + 60, 10), "tp": _plaque(d), "fck": 25, "gamma_c": 1.5, "kj": 1.0, "tiges": 4, "entraxe": _arrondi(H + 3 * d0 + 10, 10),
-            "pince": 0.0, "ecart": _arrondi(max(B * 0.6, 3 * d0), 10), "a": max(4.0, math.ceil(0.5 * (tw or g.get("t") or 6)))}
+            "pince": 0.0, "ecart": _arrondi(max(B * 0.6, 3 * d0), 10), "a": max(4.0, math.ceil(0.5 * (tw or g.get("t") or 6))), **dict.fromkeys(BETON, 0.0), "fissure": 1.0, "fendage": 0.0}
 
 
 def normaliser(a: Assemblage) -> dict[str, float]:
@@ -136,7 +147,7 @@ def normaliser(a: Assemblage) -> dict[str, float]:
 
 
 def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | None, asup: ec.Acier | None, ap: ec.Acier, k: ec.Coefficients, N, V, M, contexte: dict | None = None) -> list[ec.Controle]:
-    c = normaliser(a)
+    c, x = normaliser(a), contexte or {}
     bo = ea.Boulon(a.diametre, a.classe)
     if a.type in ("platine_articulee", "plat_ame"):
         if "tw" not in s.d:
@@ -146,7 +157,8 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
                 raise DonneesInvalides("Choisissez la barre qui reçoit la platine.")
             t = (sup.d.get("tw") if a.face == "ame" else sup.d.get("tf")) or sup.d.get("t")
             return ea.platine_articulee(ea.PlatineArticulee(c["hp"], c["bp"], c["tp"], int(c["n1"]), c["e1"], c["p1"], c["w"], bo, c["a"], ap), s, ac, t, asup, k, V, N)
-        return ea.plat_ame(ea.PlatAme(c["hp"], c["bp"], c["tp"], int(c["n1"]), int(c["n2"]), c["e1"], c["p1"], c["p2"], c["z"], c["e2"], c["e2b"], bo, c["a"], ap), s, ac, k, V, N)
+        plat = ea.PlatAme(c["hp"], c["bp"], c["tp"], int(c["n1"]), int(c["n2"]), c["e1"], c["p1"], c["p2"], c["z"], c["e2"], c["e2b"], bo, c["a"], ap)
+        return ea.plat_ame(plat, s, ac, k, V, N) + ea.paroi_plat(plat, sup, asup, a.face, k, V, x.get("N_net", N))
     if a.type == "gousset":
         return ea.gousset(ea.Gousset(c["tg"], c["bg"], int(c["n"]), c["e1"], c["p1"], c["e2"], bo, ap, c["a"], c["ls"], int(c["plans"])), s, ac, k, N)
     if a.type in ("encastrement", "continuite"):
@@ -156,15 +168,15 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
             raise DonneesInvalides("Choisissez le poteau qui reçoit la platine.")
         if a.type == "encastrement" and a.face == "ame":
             raise DonneesInvalides("Un encastrement sur l'âme du poteau n'est pas programmé.")
-        return ea.verifier_encastrement(p, s, ac, ea.Poteau(sup, asup, c["beta"]) if a.type == "encastrement" else None, k, M, V, N)
+        return ea.verifier_encastrement(p, s, ac, ea.Poteau(sup, asup, c["beta"], x.get("sigma")) if a.type == "encastrement" else None, k, M, V, N)
     if a.type == "noeud_tube":
         if sup is None:
             raise DonneesInvalides("Choisissez la membrure qui reçoit la barre.")
-        return ea.noeud_tube(s, ac, sup, asup, contexte["sinus"], contexte["n"], k, N, c["a"])
+        return ea.noeud_tube(s, ac, sup, asup, x["sinus"], x["n"], k, N, c["a"])
     if a.type == "soude":
         if sup is None:
             raise DonneesInvalides("Choisissez la barre qui reçoit la soudure.")
-        return ea.soude(s, ac, c["af"], c["aw"], sup, asup, a.face, k, N, V, M, c["beta"])
+        return ea.soude(s, ac, c["af"], c["aw"], sup, asup, a.face, k, N, V, M, c["beta"], x.get("sigma"))
     if a.type == "eclisse":
         if sup is None:
             raise DonneesInvalides("Choisissez la barre qui fait face, de l'autre côté du joint.")
@@ -172,7 +184,10 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
             raise DonneesInvalides("Les deux barres éclissées doivent avoir le même profilé.")
         return ea.eclisse(ea.Eclisse(c["bs"], c["ts"], int(c["ns"]), c["ps"], c["ws"], c["e1"], c["ha"], c["ta"], int(c["na"]), c["pa"], bo, ap, c["jeu"]), s, ac, k, N, V, M)
     cl = ea.CLASSES[a.classe]
-    p = ea.PiedPoteau(c["hp"], c["bp"], c["tp"], ap, c["fck"], c["gamma_c"], 1.0, min(3.0, max(1.0, c["kj"])), 2 / 3, int(c["tiges"]), a.diametre, cl[1], cl[0], c["entraxe"], c["pince"], c["ecart"], c["a"])
+    beton = None
+    if all(c[q] > 0 for q in BETON):
+        beton = ab.Beton(c["fck"], c["hef"], c["dh"], a.diametre, c["cx"], c["cy"], c["hb"], c["fissure"] > 0, c["fendage"] > 0, c["gamma_c"])
+    p = ea.PiedPoteau(c["hp"], c["bp"], c["tp"], ap, c["fck"], c["gamma_c"], 1.0, min(3.0, max(1.0, c["kj"])), 2 / 3, int(c["tiges"]), a.diametre, cl[1], cl[0], c["entraxe"], c["pince"], c["ecart"], c["a"], beton)
     return ea.pied_poteau(p, s, ac, k, N, M, V)
 
 
@@ -213,16 +228,45 @@ def _non_dominees(efforts: dict[str, dict[str, float]], traction_seule: bool) ->
     return r
 
 
+AVEC_CONTEXTE = ("noeud_tube", "encastrement", "soude", "plat_ame")
+
+
 def contexte_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, source: str, sup: ec.Section, asup: ec.Acier) -> dict[str, float]:
-    """Angle entre la barre et sa membrure, et contrainte de la membrure la plus comprimée sur sa longueur."""
+    """Ce qu'un assemblage demande de savoir sur son voisinage, sous une combinaison.
+
+    noeud_tube : angle avec la membrure, et contrainte de la membrure la plus comprimée. encastrement, soude : plus forte compression longitudinale de l'âme du
+    support au nœud, à la racine du congé (MPa). plat_ame : effort normal net que reçoit la paroi du support, résultante des barres qui arrivent au même nœud."""
+    P = {p.id: np.array(p.xyz) for p in m.points} if len(m.points) < 50 else None
+    xyz = (lambda i: P[i]) if P else (lambda i: np.array(m.point(i).xyz))
+
     def axe(b):
-        p, q = np.array(m.point(b.i).xyz), np.array(m.point(b.j).xyz)
+        p, q = xyz(b.i), xyz(b.j)
         return (q - p) / np.linalg.norm(q - p)
 
-    c = abs(float(axe(m.barre(a.barre)) @ axe(m.barre(a.support))))
-    e = r.efforts(source, a.support, 3)
-    s = np.abs(e["My"]) * 1e6 / sup.c.Wely + np.abs(e["Mz"]) * 1e6 / sup.c.Welz
-    return {"sinus": math.sqrt(max(0.0, 1 - c * c)), "n": float((e["N"] * 1e3 / sup.c.A - s).min() / asup.fy)}
+    b, bs = m.barre(a.barre), m.barre(a.support)
+    noeud = b.i if a.bout == "i" else b.j
+    if a.type == "noeud_tube":
+        c = abs(float(axe(b) @ axe(bs)))
+        e = r.efforts(source, a.support, 3)
+        s = np.abs(e["My"]) * 1e6 / sup.c.Wely + np.abs(e["Mz"]) * 1e6 / sup.c.Welz
+        return {"sinus": math.sqrt(max(0.0, 1 - c * c)), "n": float((e["N"] * 1e3 / sup.c.A - s).min() / asup.fy)}
+    if a.type in ("encastrement", "soude"):
+        e = r.efforts(source, a.support, 3)
+        x = float(np.linalg.norm(xyz(noeud) - xyz(bs.i)))
+        ici = np.abs(e["x"] - x) < 1e-3
+        if not ici.any():
+            ici = np.abs(e["x"] - x) == np.abs(e["x"] - x).min()
+        d = sup.d
+        z = d["h"] / 2 - d["tf"] - (d.get("r") or 0.0) if "tf" in d else (d.get("h") or d.get("d") or 0.0) / 2
+        return {"sigma": float((-e["N"][ici] * 1e3 / sup.c.A + np.abs(e["My"][ici]) * 1e6 * z / sup.c.Iy).max())}
+    u, net = axe(b) * (1 if a.bout == "i" else -1), 0.0
+    for q in m.barres:
+        if noeud not in (q.i, q.j) or q.id == a.support or abs(float(axe(q) @ axe(bs))) > 0.98:
+            continue
+        bout = "i" if q.i == noeud else "j"
+        f = efforts_du_bout(r, Assemblage(id="x", type="plat_ame", barre=q.id, bout=bout), source)["N"]
+        net += (max(f, 0.0) if q.traction_seule else f) * float(axe(q) @ u) * (1 if bout == "i" else -1)
+    return {"N_net": net}
 
 
 def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, materiaux: dict) -> dict[str, VerificationAssemblage]:
@@ -233,7 +277,7 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
     k = ec.Coefficients(g.gamma_m0, g.gamma_m1, g.gamma_m2, g.origine)
     barres, sortie = {b.id: b for b in m.barres}, {}
     for a in m.assemblages:
-        x = sortie[a.id] = VerificationAssemblage(a.id, TYPES_ASSEMBLAGE[a.type], "Impossible")
+        x = sortie[a.id] = VerificationAssemblage(a.id, TYPES_ASSEMBLAGE[a.type], "Impossible", genre=a.type)
         try:
             b = barres[a.barre]
             s = section_du_catalogue(b.profil, profils[b.profil])
@@ -257,7 +301,8 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
                 N, V, M = bruit(e["N"], 1.0), abs(bruit(e["Vz"], 1.0)), bruit(-e["My"], 1e3)
                 if b.traction_seule:  # détendue, elle ne garde que la part axiale de son poids
                     N = max(N, 0.0)
-                cs = _controler(a, s, ac, sup, asup, ap, k, N, V, M, contexte_du_noeud(m, r, a, src, sup, asup) if a.type == "noeud_tube" and sup else None)
+                cs = _controler(a, s, ac, sup, asup, ap, k, N, V, M, contexte_du_noeud(m, r, a, src, sup, asup) if a.type in AVEC_CONTEXTE and sup else None)
+                cs = completer(cs, ea.EXIGENCES[a.type], N=N, V=V, M=abs(M), tiges=int(a.cotes.get("tiges", 0)))
                 negl = {"N": 0.01 * s.c.A * ac.fy, "Vy": 0.02 * s.c.Avy * ac.fy / math.sqrt(3), "Mz": 0.02 * s.c.Welz * ac.fy, "Mt": 0.02 * ac.fy * s.c.It / s.t_max}
                 if a.type in ("platine_articulee", "plat_ame") and abs(M) > 0.02 * s.c.Wely * ac.fy:
                     cs.append(ec.Controle("moment_inattendu", "Moment dans un assemblage articulé", "5.1", None,
@@ -274,10 +319,8 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
                 for z in cs:
                     z.source = src
                     z.taux = None if z.taux is None else float(z.taux)
-                    v = pires.get(z.code)
-                    if v is None or (v.taux is not None and (z.taux is None or z.taux > v.taux)):
-                        pires[z.code] = z
-            x.controles = sorted(pires.values(), key=lambda z: (z.taux is not None, -(z.taux or 0)))
+                    garder_le_pire(pires, z)
+            x.controles = ordonner(pires.values())
             t = [z.taux for z in x.controles if z.taux is not None]
             x.taux = max(t) if t else None
             x.etat = ec.Resultat(x.controles, 0, []).etat
@@ -288,12 +331,12 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
                 x.reserves.append("Rigidité en rotation non calculée : l'analyse suppose un nœud parfaitement rigide (5.2).")
             if a.type == "eclisse":
                 x.reserves.append("Moment repris par les semelles, effort tranchant par l'âme (2.5). Boulons non précontraints : glissement possible dans les trous. La section nette de la barre au droit du joint reste à couvrir par la vérification de la barre.")
-            if a.type == "plat_ame" and "N" in {q for z in x.controles for q in z.valeurs}:
-                x.reserves.append("Paroi du support sous l'effort normal de la poutre non vérifiée.")
+            if a.type == "plat_ame":
+                x.reserves.append("Paroi du support : effort normal net au nœud, les barres qui s'y équilibrent étant attachées au même endroit.")
             if a.type == "noeud_tube":
                 x.reserves.append("Nœud sans recouvrement : écart entre barres voisines au moins égal à la somme de leurs épaisseurs. L'excentricité qui en résulte doit rester entre -0,55·h0 et 0,25·h0 (7.1.5).")
             if a.type == "pied":
-                x.reserves.append("Concentration du béton, scellement et ancrage à justifier par le calcul de la fondation.")
+                x.reserves.append("Répartition des efforts dans les tiges par équilibre plastique (6.2.8). Fondation (portance, poinçonnement, ferraillage) à justifier par ailleurs.")
         except KeyError as e:
             x.motif = f"Donnée absente : {e.args[0]}."
         except ErreurCharpente as e:

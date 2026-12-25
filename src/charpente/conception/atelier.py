@@ -50,7 +50,7 @@ def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None,
     q, c, arret = p, None, ""
     for tour in range(REPRISES):
         try:
-            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums, reprise=tour > 0)
+            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums, reprise=tour > 0, stabilisation=c.stabilisation if c else None)
         except DonneesInvalides:
             if c is None:
                 raise

@@ -21,7 +21,7 @@ PSI = {
     "Neige, altitude > 1000 m": (0.7, 0.5, 0.2), "Neige, altitude ≤ 1000 m": (0.5, 0.2, 0.0), "Vent": (0.6, 0.2, 0.0), "Température (hors incendie)": (0.6, 0.5, 0.0),
     "Pont roulant": (1.0, 0.9, 0.9),  # EN 1991-3:2006, tableau A.2 ; ψ2 : part permanente du pont, prise égale à ψ1 faute de donnée
 }
-TOITS, PONT, APLOMB = "H : toits", "Pont roulant", "Défaut d'aplomb"
+TOITS, PONT, APLOMB, STABILISATION = "H : toits", "Pont roulant", "Défaut d'aplomb", "Stabilisation"
 ORIGINE = "EN 1990:2002, (6.10) et valeurs recommandées des tableaux A1.1 et A1.2(B)"
 LIMITE = 1000
 
@@ -60,7 +60,7 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
     Ponts roulants : une position à la fois. Entretien des toitures : jamais avec la neige ou le vent."""
     r = r or reglages(m)
     G = [c.id for c in m.cas if c.nature == "Permanente"]
-    var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie != APLOMB]
+    var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie not in (APLOMB, STABILISATION)]
     if not G:
         raise DonneesInvalides("Aucun cas permanent : la combinaison (6.10) n'a pas de sens sans lui.")
     sans = [c.id for c in var if categorie_probable(c) not in r.psi]
@@ -122,11 +122,13 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
 
 
 def _avec_aplomb(m: ModeleStructure, combis: list[Combinaison]) -> list[Combinaison]:
-    """Forces horizontales équivalentes au défaut d'aplomb (EN 1993-1-1, 5.3.2(7)), portées par les cas « X_AX » et « X_AY » qui accompagnent chaque cas X.
+    """Effets des imperfections aux ELU, avec le coefficient 1 : ils sont déjà tirés des efforts de calcul, ou suivent ceux de leur cas.
 
-    Aux ELU : dans le sens du vent s'il y en a un, sinon dans les quatre directions, une à la fois."""
+    Défaut d'aplomb (5.3.2(7)) : cas « X_AX » et « X_AY » qui accompagnent chaque cas X, dans le sens du vent s'il y en a un, sinon dans les quatre directions, une à la fois.
+    Stabilisation (5.3.3) : cas STAB, dans le sens du vent longitudinal ; avec un vent transversal, un seul sens est étudié."""
     ids = {c.id for c in m.cas if c.categorie == APLOMB}
-    if not ids:
+    stab = [c.id for c in m.cas if c.categorie == STABILISATION]
+    if not ids and not stab:
         return combis
     noms, r = {c.id: c.nom for c in m.cas}, []
     for c in combis:
@@ -137,7 +139,8 @@ def _avec_aplomb(m: ModeleStructure, combis: list[Combinaison]) -> list[Combinai
         for k, d in enumerate([vent] if vent else ["+X", "-X", "+Y", "-Y"]):
             s = 1 if d[0] == "+" else -1
             plus = {f"{q}_A{d[1]}": round(s * v, 6) for q, v in c.facteurs.items() if f"{q}_A{d[1]}" in ids}
-            r.append(c.model_copy(update={"id": c.id + ("" if vent else "abcd"[k]), "nom": f"{c.nom}, aplomb {d}", "facteurs": {**c.facteurs, **plus}}))
+            plus |= dict.fromkeys(stab, float(s) if d[1] == "Y" else 1.0)
+            r.append(c.model_copy(update={"id": c.id + ("" if vent else "abcd"[k]), "nom": f"{c.nom}, imperfections {d}", "facteurs": {**c.facteurs, **plus}}))
     return r
 
 

@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ...rapports.donnees import nombre_fr
-from ...structure import climat, generateurs, transformations
+from ...structure import climat, generateurs, selection, transformations
 from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, generer, reglages
 from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
                                  ChargeBarre, ChargePoint, Combinaison, ModeleStructure, Point)
@@ -967,7 +967,10 @@ class PageStructure(Page):
                 raise DonneesInvalides("L'origine des coefficients est obligatoire.")
             m = self.copie()
             c = generer(m, r)
-            m.combinaisons = c if remp.isChecked() else [*m.combinaisons, *(x for x in c if x.id not in {y.id for y in m.combinaisons})]
+            gardees = [] if remp.isChecked() else [y for y in m.combinaisons if y.id not in {x.id for x in c}]
+            m.combinaisons = c
+            selection.tracer(m, "complete", len(c), reglages=r)
+            m.combinaisons = [*gardees, *c]
             self.changer(m)
 
         f = self._former("Combinaisons EN 1990", ok, action="Générer", largeur=620,

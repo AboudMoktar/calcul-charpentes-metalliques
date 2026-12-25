@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides
+from ..domaine.qualification import Controle, Exigence, Methode, Statut, completer, declarer, etat_global, garder_le_pire, ordonner
 from ..sections.geometrie import FORMES, Caracteristiques, calculer
 from .deversement import Conditions, facteur_critique
 
@@ -20,6 +21,23 @@ NON_TRAITE = ["effets du second ordre et imperfections (5.2 et 5.3), sauf analys
               "charges concentrées sur l'âme"]
 IMPERFECTION = {"a0": 0.13, "a": 0.21, "b": 0.34, "c": 0.49, "d": 0.76}  # tableau 6.1
 IMPERFECTION_LT = {"a": 0.21, "b": 0.34, "c": 0.49, "d": 0.76}  # tableau 6.3
+
+
+# Contrôles qu'une barre sollicitée doit avoir reçus. Seuils : 0,2 % de la résistance élastique, en dessous le calcul néglige l'effort.
+_CLASSE4 = "classe4"
+EXIGENCES = (
+    Exigence(("traction", _CLASSE4), "Traction", "6.2.3", lambda N_max, Npl, **_: N_max > 2e-3 * Npl),
+    Exigence(("compression", _CLASSE4), "Compression", "6.2.4", lambda N_min, Npl, **_: N_min < -2e-3 * Npl),
+    Exigence(("flambement_z", "flambement", _CLASSE4), "Flambement", "6.3.1", lambda N_min, Npl, **_: N_min < -2e-3 * Npl),
+    Exigence(("flexion_y", "elastique", _CLASSE4), "Flexion My", "6.2.5", lambda My, Wy, **_: My > 2e-3 * Wy),
+    Exigence(("flexion_z", "elastique", _CLASSE4), "Flexion Mz", "6.2.5", lambda Mz, Wz, **_: Mz > 2e-3 * Wz),
+    Exigence(("tranchant_z",), "Effort tranchant Vz", "6.2.6", lambda Vz, Npl, **_: Vz > 2e-3 * Npl),
+)
+
+_JRC = "JRC, exemples 3 à 7 ; SOFiSTiK, cas 29 ; ECCS n° 119, exemple 5 ; ENV 1993-1-1, annexe F"
+declarer(Methode(Statut.CAS_REFERENCE, _JRC, "Sections en I, H et tubes de classes 1 à 3, barres à section constante"), "barre:*")
+declarer(Methode(Statut.CAS_REFERENCE, "Flèches des solutions analytiques de poutres"), "barre:fleche_y", "barre:fleche_z")
+declarer(Methode(Statut.IMPLEMENTE), "barre:torsion", "barre:elastique", "barre:maintien", "barre:traction_nette")
 
 
 @dataclass
@@ -102,23 +120,6 @@ class Parametres:
 
 
 @dataclass
-class Controle:
-    code: str
-    libelle: str
-    article: str
-    taux: float | None  # None : non traité
-    source: str = ""
-    x: float | None = None
-    formule: str = ""
-    valeurs: dict[str, tuple[float, str]] = field(default_factory=dict)
-    motif: str = ""
-
-    @property
-    def etat(self) -> str:
-        return "non_traite" if self.taux is None else "satisfait" if self.taux <= 1.0 else "non_satisfait"
-
-
-@dataclass
 class Resultat:
     controles: list[Controle]
     classe: int
@@ -136,9 +137,7 @@ class Resultat:
 
     @property
     def etat(self) -> str:
-        """« non satisfait » dès qu'un contrôle échoue ; « incomplet » si un contrôle n'est pas traité."""
-        e = {c.etat for c in self.controles}
-        return "Non satisfait" if "non_satisfait" in e else "Incomplet" if "non_traite" in e or not self.controles else "Contrôles satisfaits"
+        return etat_global(self.controles)
 
 
 # ------------------------------------------------------------------------------------------ classification (tableau 5.2)
@@ -706,9 +705,7 @@ def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list
     classe_max = 1
 
     def garder(c: Controle):
-        v = pires.get(c.code)
-        if v is None or (v.taux is not None and (c.taux is None or c.taux > v.taux)):
-            pires[c.code] = c
+        garder_le_pire(pires, c)
 
     if efforts:
         F = np.concatenate([np.stack([ef.N, ef.Vy, ef.Vz, ef.Mt, ef.My, ef.Mz], 1) for ef in efforts])
@@ -744,5 +741,8 @@ def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list
         res.append("Cornière : flambement calculé centré, selon les axes principaux. L'excentricité de l'attache par une aile (annexe BB.1.2) reste à vérifier.")
     if s.forme in ("I", "IPN", "RHS") and s.fabrication == "lamine" and s.forme == "RHS" and not s.d.get("ri"):
         res.append("Tube supposé laminé à chaud.")
-    ordre = sorted(pires.values(), key=lambda c: (c.taux is not None, -(c.taux or 0)))
-    return Resultat(ordre, classe_max, res)
+    extremes = {}
+    if efforts:
+        extremes = {"N_min": float(F[:, 0].min()), "N_max": float(F[:, 0].max()), "My": float(np.abs(F[:, 4]).max()), "Mz": float(np.abs(F[:, 5]).max()), "Vz": float(np.abs(F[:, 2]).max()),
+                    "Npl": s.c.A * a.fy, "Wy": s.c.Wely * a.fy, "Wz": s.c.Welz * a.fy, "libre": p.deversement is not None and s.ouverte and s.forme != "L" and s.c.Iz < s.c.Iy}
+    return Resultat(ordonner(completer(list(pires.values()), EXIGENCES, **extremes) if extremes else pires.values()), classe_max, res)

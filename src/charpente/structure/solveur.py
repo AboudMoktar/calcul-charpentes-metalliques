@@ -217,9 +217,16 @@ def _rotations_libres(a, K, F, libre, avert):
     return sp.csc_matrix((valeurs, (lignes, colonnes)), shape=K.shape)
 
 
-def _factoriser(a, Kff, Ff, libre, seuil=RCOND_SINGULIER):
+class NonDefiniePositive(Exception):
+    """La rigidité, effets du second ordre compris, a un pivot négatif : la charge critique est dépassée."""
+
+
+def _factoriser(a, Kff, Ff, libre, seuil=RCOND_SINGULIER, definie: bool = False, garder: dict | None = None):
+    """definie : lève NonDefiniePositive si un pivot est négatif, au lieu de rendre l'équilibre instable. garder : reçoit la factorisation, pour d'autres résolutions."""
     diag = Kff.diagonal()
     index = np.nonzero(libre)[0]
+    if definie and (diag <= 0).any():
+        raise NonDefiniePositive
     if (diag <= 0).any():
         _signaler(a, index[np.nonzero(diag <= 0)[0]] // 6)
     d = 1 / np.sqrt(diag)
@@ -227,11 +234,15 @@ def _factoriser(a, Kff, Ff, libre, seuil=RCOND_SINGULIER):
     S = ((S + S.T) / 2).tocsc()
     try:
         lu = spl.splu(S, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
-        piv = np.abs(lu.U.diagonal())
+        piv = lu.U.diagonal()
+        if definie and (piv < 0).any():
+            raise NonDefiniePositive
+        piv = np.abs(piv)
         singulier = piv.min() < min(1e-14, seuil) * piv.max()
     except RuntimeError:
         singulier = True
-    if not singulier:
+    rcond = 1.0
+    if not singulier and garder is None:  # une factorisation gardée est provisoire : le conditionnement est estimé sur la dernière
         inv = spl.LinearOperator(S.shape, matvec=lu.solve, rmatvec=lu.solve, dtype=float)
         rcond = 1.0 / (spl.norm(S, 1) * (spl.onenormest(inv) if S.shape[0] > 4 else np.linalg.norm(np.linalg.inv(S.toarray()), 1)))
         singulier = not np.isfinite(rcond) or rcond < seuil
@@ -239,7 +250,25 @@ def _factoriser(a, Kff, Ff, libre, seuil=RCOND_SINGULIER):
         _signaler(a, _mode_de_mecanisme(S, d, index))
     x = lu.solve(d[:, None] * Ff)
     x += lu.solve(d[:, None] * Ff - S @ x)  # un raffinement itératif
+    if garder is not None:
+        garder.update(lu=lu, d=d)
     return (d[:, None] * x).T, float(rcond)
+
+
+def _affiner(garde: dict, Kff, Ff, x) -> np.ndarray | None:
+    """Résout Kff·x = Ff avec la factorisation d'une matrice voisine, par corrections successives. None si cela ne converge pas vite."""
+    lu, d = garde["lu"], garde["d"]
+    but = 1e-13 * float(np.abs(d * Ff).max(initial=0.0))
+    avant = np.inf
+    for _ in range(25):
+        res = d * (Ff - Kff @ x)
+        e = float(np.abs(res).max(initial=0.0))
+        if e <= but or e < 1e-11 * float(np.abs(d * Ff).max(initial=0.0)) and e > 0.5 * avant:
+            return x
+        if e > 0.5 * avant:
+            return None
+        avant, x = e, x + d * lu.solve(res)
+    return None
 
 
 def _mode_de_mecanisme(S, d, index) -> np.ndarray:

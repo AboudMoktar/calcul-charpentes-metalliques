@@ -15,20 +15,22 @@ import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..structure import nonlineaire as nl
+from ..structure import selection as sel
 from ..structure.analytique import construire
-from ..structure.combinaisons import APLOMB, defaut_aplomb, generer
-from ..structure.modele import CasCharge, ChargePoint, Combinaison, ModeleStructure
+from ..structure.combinaisons import generer
+from ..structure.modele import Combinaison, ModeleStructure
 from ..structure.optimisation import _masse
 from ..structure.resultats import analyser
-from ..structure.solveur import Instabilite, resoudre
+from ..structure.solveur import Instabilite
+from ..structure.stabilisation import Ligne, Stabilisation, _bras
 from ..structure.verification import section_du_catalogue, verifier_modele
 from . import batiment, charges
 from .programme import ROLES, Programme
 
 SATISFAIT = "Contrôles satisfaits"
 TOURS = 40
-LIMITE_COMBINAISONS = 40000
-LOT = 400
+PENTE_MAX = math.degrees(math.atan(0.5))  # 1 pour 2 : au-delà, la formule (5.2) d'αcr n'est pas applicable
+LIMITE_COMBINAISONS = sel.LIMITE
 LARGEUR_MINI = {"Contreventements": 60, "Âmes de ferme": 40, "Membrures supérieures": 60, "Membrures inférieures": 60}  # mm, pour pouvoir les assembler
 HAUTEUR_MINI = {r: 110 for r in ("Potelets", "Butons", "Sablières", "Jambages et linteaux", "Pannes", "Lisses", "Solives")}  # au moins deux boulons M12 dans l'âme
 PRINCIPAUX = ("Poteaux", "Poteaux intérieurs", "Arbalétriers", "Membrures supérieures", "Membrures inférieures")
@@ -74,6 +76,7 @@ class Conception:
     resultat: object = None  # ResultatAnalyse des combinaisons gardées
     verification: dict = field(default_factory=dict)
     attaches: object = None  # conception.attaches.Attaches
+    stabilisation: dict | None = None  # efforts posés dans le cas STAB
 
     @property
     def masse(self) -> float:
@@ -131,8 +134,12 @@ class Dimensionneur:
         self.cumul = {r: sum(self.long[i] for i in ids) for r, ids in self.roles.items()}
         self.souplesses: dict[tuple, dict[str, float]] = {}
         self.tetes = self._tetes()
+        self.stab = self._stabilisation()
         self.seuil = p.annexe.v("alpha_cr") if p.ordre == "premier" else 4.0
         self.etapes: list[Etape] = []
+        self.par_barre: dict[str, set[str]] = {}
+        self.des_barres: set[str] = set()  # combinaisons gardées pour les barres ; vide pendant la recherche
+        self.bouts: dict = {}
 
     def _dire(self, texte: str, fait: int = 0):
         if self.avance:
@@ -147,6 +154,27 @@ class Dimensionneur:
             if b.groupe in ("Poteaux", "Poteaux intérieurs"):
                 r.append((b.i, b.j, self.long[b.id]))
         return r
+
+    def _stabilisation(self) -> Stabilisation:
+        """Arbalétriers et membrures supérieures : une ligne par portique et par largeur tenue à ses deux bouts par un contreventement vertical."""
+        p, m = self.p, self.m
+        ou = {(round(q.x, 3), round(q.y, 3), round(q.z, 3)): q.id for q in m.points}
+        tenus = sorted({0.0, p.largeur, *(p.files if p.contreventement_interieur else ())})
+        P0 = {q.id: q for q in m.points}
+        lignes = []
+        for role, flechie in (("Arbalétriers", True), ("Membrures supérieures", False)):
+            par: dict[float, list] = defaultdict(list)
+            for i in self.roles.get(role, ()):
+                par[round(P0[self.barres[i].i].y, 3)].append(self.barres[i])
+            for y, bs in sorted(par.items()):
+                for g, d in zip(tenus, tenus[1:], strict=False):
+                    ids = [b.id for b in bs if g - 1e-3 <= (P0[b.i].x + P0[b.j].x) / 2 <= d + 1e-3]
+                    pts = [ou.get((round(x, 3), y, round(p.cote_toit(x), 3))) for x in batiment.lignes_de_pannes(p) if g - 1e-3 <= x <= d + 1e-3]
+                    if None in pts:
+                        raise DonneesInvalides(f"Stabilisation des {role.lower()} : une panne n'est attachée à aucun point du portique.")
+                    if ids and len(pts) > 2:
+                        lignes.append(Ligne(ids, pts, flechie))
+        return Stabilisation(lignes, len(batiment._travees(p)) * (len(tenus) - 1))
 
     def poser(self, m: ModeleStructure, choix: dict[str, str]) -> ModeleStructure:
         for b in m.barres:
@@ -173,27 +201,7 @@ class Dimensionneur:
         return r
 
     def _aplomb(self, m: ModeleStructure) -> str:
-        """Cas X_AX et X_AY : φ fois l'effort vertical de chaque poteau sous chaque cas gravitaire, en tête de poteau (5.3.2(7))."""
-        m.cas = [c for c in m.cas if c.categorie != APLOMB]
-        ids = {c.id for c in m.cas}
-        m.combinaisons = [c for c in m.combinaisons if set(c.facteurs) <= ids]
-        m.charges_points = [c for c in m.charges_points if c.cas in ids]
-        p0 = self.p.annexe.v("phi0")
-        phi = {"X": defaut_aplomb(self.p.hauteur, len(self.p.files), p0), "Y": defaut_aplomb(self.p.hauteur, self.p.portiques, p0)}
-        if not m.combinaisons:
-            m.combinaisons = generer(m, limite=LIMITE_COMBINAISONS)
-        a = construire(m, self.P, self.M, 1)
-        R = resoudre(a).reactions
-        for k, c in enumerate(list(m.cas)):
-            if c.nature not in ("Permanente", "Exploitation", "Neige"):
-                continue
-            for axe in "XY":
-                m.cas.append(CasCharge(id=f"{c.id}_A{axe}", nom=f"Défaut d'aplomb selon {axe}, sous {c.id}", nature="Autre", origine=phi[axe][1], categorie=APLOMB))
-                for pied, tete, _ in self.tetes:
-                    v = max(0.0, float(R[k, a.noeud_du_point[pied], 2]))
-                    if v:
-                        m.charges_points.append(ChargePoint(cas=f"{c.id}_A{axe}", point=tete, **{f"f{axe.lower()}": round(phi[axe][0] * v, 6)}))
-        return " ; ".join(f"selon {x} : φ = 1/{1 / phi[x][0]:.0f}" for x in "XY")
+        return sel.poser_aplomb(m, self.P, self.M, [(a, b) for a, b, _ in self.tetes], self.p.hauteur, len(self.p.files), self.p.portiques)
 
     def _souplesse(self, choix) -> dict[str, float]:
         """Déplacement de tête le plus grand sous une force horizontale unité par poteau, selon X et Y (m/kN) : mesure de la raideur latérale."""
@@ -223,47 +231,55 @@ class Dimensionneur:
             r[axe] = float((h / np.maximum(d, 1e-12)).min()) if V.max(initial=0) > 0 else math.inf
         return r
 
+    def _hors_domaine(self, r) -> str:
+        """Pourquoi la formule (5.2) ne s'applique pas à ce portique ; vide si elle s'applique (EN 1993-1-1, 5.2.1(4)B, notes 1B et 2B).
+
+        Pente de toiture d'au plus 1 pour 2, et compression des arbalétriers non significative : λ̄ < 0,3·√(A·fy/NEd), soit NEd < 0,09·Ncr sur la longueur développée d'une nef."""
+        if self.p.angle > PENTE_MAX + 1e-9:
+            return f"pente de {self.p.angle:.1f}°, au-delà de 26,6°".replace(".", ",", 1)
+        ids = set(self.roles.get("Arbalétriers", ()))
+        elu = r.sources("ELU")
+        if not ids or not elu:
+            return ""
+        t = np.array([k for k, b in enumerate(r.barres) if b in ids])
+        N = float(np.maximum(0.0, sel._extremites(r, elu)[0][:, t, 0]).max())  # kN, compression
+        s = self.sec[self.barres[next(iter(ids))].profil]
+        L = max(self.p.nefs) / math.cos(math.radians(self.p.angle)) * 1e3
+        lim = 0.09 * math.pi**2 * 210000 * s.c.Iy / L**2 / 1e3
+        return f"compression des arbalétriers de {N:.0f} kN, au-delà de {lim:.0f} kN" if N >= lim else ""
+
+    def _alpha_propre(self, m: ModeleStructure, r) -> tuple[float, str]:
+        """αcr par valeurs propres, sous les combinaisons gardées qui compriment le plus la structure. Tous les modes comptent, déplacement d'ensemble ou flambement d'une barre."""
+        a = construire(m, self.P, self.M, nl.DIVISIONS)
+        elu = r.sources("ELU")
+        e = sel._extremites(r, elu)[0]
+        L = r.longueur
+        N = np.maximum(0.0, e[..., 0])
+        poids = np.array([(self.long[b] ** 2) / max(self.sec[self.barres[b].profil].c.Iz, 1.0) for b in r.barres])
+        choix = {*np.argsort(-(N @ L))[:6].tolist(), *np.argsort(-(N * poids).max(1))[:6].tolist(), *np.argsort(-N.max(1))[:4].tolist()}
+        critique = nl.ChargeCritique(a, {b.id for b in m.barres if b.traction_seule})
+        S = {b: np.array(ts) for b, ts in a.troncons.items()}
+        meilleur = (math.inf, "")
+        for i in choix:
+            Nt = np.zeros(len(a.longueur))
+            ei = e[i]
+            for b, ts in S.items():  # efforts normaux de l'analyse, reportés sur les tronçons plus fins par leur abscisse
+                src = np.array(r._t[b])
+                mi = a.debut[ts] + a.longueur[ts] / 2
+                k = np.clip(np.searchsorted(r.debut[src], mi, side="right") - 1, 0, len(src) - 1)
+                Nt[ts] = ((ei[src, 6] - ei[src, 0]) / 2)[k]
+            lam = float(critique(Nt)[0][0])
+            if lam < meilleur[0]:
+                meilleur = (lam, elu[i])
+        return meilleur
+
     # -- combinaisons les plus sévères
 
-    def _indices(self, m: ModeleStructure, r, sources: list[str]) -> tuple[np.ndarray, np.ndarray]:
-        """(combinaisons, barres, indicateurs) : traction, compression, moments et effort tranchant extrêmes, sommes pondérées ; et barre de chaque colonne."""
-        cas = {c: k for k, c in enumerate(r.cas)}
-        k = np.array([cas["=" + s] for s in sources]) if sources and "=" + sources[0] in cas else None
-        if k is not None:
-            e, q = r.extremites[k], r.q[k]
-        else:
-            F = np.array([r.facteurs(s) for s in sources])
-            e, q = np.tensordot(F, r.extremites, 1), np.tensordot(F, r.q, 1)
-        L = r.longueur
-        N1, N2 = -e[..., 0], e[..., 6]
-        My = np.stack([e[..., 4], -e[..., 10], (e[..., 4] - e[..., 10]) / 2 + (q[..., 2, 0] + q[..., 2, 1]) / 16 * L**2], -1)
-        Mz = np.stack([-e[..., 5], e[..., 11], (-e[..., 5] + e[..., 11]) / 2 + (q[..., 1, 0] + q[..., 1, 1]) / 16 * L**2], -1)
-        prof = [self.sec[b.profil] for b in (self.barres[x] for x in r.barres)]
-        fy = 235.0
-        Wy = np.array([(s.c.Wply or s.c.Wely) for s in prof]) * fy / 1e6
-        Wz = np.array([(s.c.Wplz or s.c.Welz) for s in prof]) * fy / 1e6
-        A = np.array([s.c.A for s in prof]) * fy / 1e3
-        lo = np.array([self.long[b] for b in r.barres]) * 1e3
-        iz = np.array([math.sqrt(s.c.Iz / s.c.A) for s in prof])
-        chi = np.minimum(1.0, 1 / (1 + (lo / iz / 94) ** 2))
-        t, c = np.maximum(0, np.maximum(N1, N2)), np.maximum(0, np.maximum(-N1, -N2))
-        y, z = np.abs(My).max(-1) / Wy, np.abs(Mz).max(-1) / Wz
-        v = np.maximum(np.abs(e[..., 2]), np.abs(e[..., 8]))
-        ind = np.stack([t / A, c / (chi * A), np.maximum(0, My).max(-1) / Wy, np.maximum(0, -My).max(-1) / Wy, z, v * L / Wy / 100, t / A + y + z, c / (chi * A) + y + z, c / (chi * A) + 1.5 * y + 0.6 * z], -1)
-        return ind, np.array(r.barres)
-
-    def _severes(self, pires: tuple[np.ndarray, np.ndarray, np.ndarray], par_role: int = 0) -> tuple[set[str], dict[str, set[str]]]:
-        """Combinaisons extrêmes d'après les indicateurs (tronçon, indicateur) les plus forts de tous les lots.
-
-        Sans par_role : pour chaque barre, avec ses combinaisons. Sinon : pour les barres les plus sollicitées de chaque rôle, avec ces barres."""
+    def _severes(self, pires: tuple[np.ndarray, np.ndarray, np.ndarray], par_role: int) -> tuple[set[str], dict[str, set[str]]]:
+        """Combinaisons extrêmes d'après les indicateurs (tronçon, indicateur) les plus forts de tous les lots, pour les barres les plus sollicitées de chaque rôle."""
         x, qui, noms = pires
         choisies: set[str] = set()
         par: dict[str, set[str]] = defaultdict(set)
-        if not par_role:
-            for t, j in np.argwhere(x > 1e-6):
-                choisies.add(str(qui[t, j]))
-                par[str(noms[t])].add(str(qui[t, j]))
-            return choisies, par
         for role, ids in self.roles.items():
             col = np.nonzero(np.isin(noms, ids))[0]
             for j in range(x.shape[1]):
@@ -274,62 +290,48 @@ class Dimensionneur:
         return choisies, par
 
     def _tout_analyser(self, m: ModeleStructure, combis: list[Combinaison], par_role: int = 0):
-        """Analyse de toutes les combinaisons par lots. Rend les combinaisons sévères, le déplacement de tête, les efforts verticaux ELU, et les barres sensibles."""
-        garde: dict[str, Combinaison] = {}
-        self.par_barre: dict[str, set[str]] = defaultdict(set)  # combinaisons les plus sévères pour chaque barre
-        barres: dict[str, set[str]] = defaultdict(set)
+        """Analyse de toutes les combinaisons par lots. Rend les combinaisons sévères, le déplacement de tête, les efforts verticaux ELU, et les barres sensibles.
+
+        Sans par_role (contrôle complet), celles qui peuvent gouverner un assemblage sont recherchées à part, d'après les efforts de chaque bout de barre."""
         depl = {"X": (0.0, "", ""), "Y": (0.0, "", "")}
-        V = np.zeros(len(self.tetes))
-        base = m.combinaisons
-        ordre = (m.options.second_ordre, m.options.charge_critique)
-        m.options.second_ordre = m.options.charge_critique = False
-        par_id = {c.id: c for c in combis}
-        pires: dict[str, tuple] = {}
-        try:
-            for i in range(0, len(combis), LOT):
-                m.combinaisons = combis[i:i + LOT]
-                r = analyser(m, self.P, self.M)
-                for type_ in ("ELU", "ELS"):
-                    s = r.sources(type_)
-                    if not s:
-                        continue
-                    ind, noms = self._indices(m, r, s)
-                    k = ind.argmax(0)
-                    v, q = np.take_along_axis(ind, k[None], 0)[0], np.array(s, dtype=object)[k]
-                    if type_ in pires:
-                        v0, q0, _ = pires[type_]
-                        v, q = np.maximum(v, v0), np.where(v > v0, q, q0)
-                    pires[type_] = (v, q, noms)
-                    noeud = {n: k for k, n in enumerate(r.points) if n}
-                    cas = {c: k for k, c in enumerate(r.cas)}
-                    lot = (r.deplacements[[cas["=" + x] for x in s]], r.reactions[[cas["=" + x] for x in s]]) if "=" + s[0] in cas else tuple(
-                        np.tensordot(np.array([r.facteurs(x) for x in s]), t, 1) for t in (r.deplacements, r.reactions))
-                    if type_ == "ELS":
-                        for a, (axe, (u0, *_)) in enumerate(list(depl.items())):
-                            d = np.abs(lot[0][:, [noeud[t[1]] for t in self.tetes], a]) / np.array([t[2] for t in self.tetes])
-                            k = np.unravel_index(int(d.argmax()), d.shape)
-                            if d[k] > u0:
-                                depl[axe] = (float(d[k]), s[k[0]], self.tetes[k[1]][1])
-                                garde[s[k[0]]] = par_id[s[k[0]]]
-                    else:
-                        V = np.maximum(V, lot[1][:, [noeud[t[0]] for t in self.tetes], 2].max(0))
-                self._dire(f"{min(i + LOT, len(combis))} combinaisons sur {len(combis)} analysées", len(self.etapes))
-            for type_, x in pires.items():
+        V, par_id = np.zeros(len(self.tetes)), {c.id: c for c in combis}
+
+        def suivi(r, type_, s):
+            nonlocal V
+            noeud = {n: k for k, n in enumerate(r.points) if n}
+            cas = {c: k for k, c in enumerate(r.cas)}
+            lot = (r.deplacements[[cas["=" + x] for x in s]], r.reactions[[cas["=" + x] for x in s]]) if "=" + s[0] in cas else tuple(
+                np.tensordot(np.array([r.facteurs(x) for x in s]), t, 1) for t in (r.deplacements, r.reactions))
+            if type_ == "ELU":
+                V = np.maximum(V, lot[1][:, [noeud[t[0]] for t in self.tetes], 2].max(0))
+                return
+            for a, (axe, (u0, *_)) in enumerate(list(depl.items())):
+                d = np.abs(lot[0][:, [noeud[t[1]] for t in self.tetes], a]) / np.array([t[2] for t in self.tetes])
+                k = np.unravel_index(int(d.argmax()), d.shape)
+                if d[k] > u0:
+                    depl[axe] = (float(d[k]), s[k[0]], self.tetes[k[1]][1])
+
+        e = sel.etudier(m, self.P, self.M, combis, {b.id: self.sec[b.profil] for b in m.barres}, not par_role,
+                        lambda n, t: self._dire(f"{n} combinaisons sur {t} analysées", len(self.etapes)), suivi)
+        garde, barres = {q[1] for q in depl.values() if q[1]}, defaultdict(set)
+        if par_role:
+            for type_, x in e.pires.items():
                 c, b = self._severes(x, par_role)
-                garde |= {i: par_id[i] for i in c}
+                garde |= c
                 if type_ == "ELU":
-                    if par_role:
-                        barres |= b
-                    else:
-                        self.par_barre = b
-        finally:
-            m.combinaisons = base
-            m.options.second_ordre, m.options.charge_critique = ordre
-        return garde, depl, V, barres
+                    barres |= b
+        else:
+            self.par_barre = e.des_barres("ELU")
+            garde = garde.union(*self.par_barre.values(), *e.des_barres("ELS").values())
+            self.des_barres = set(garde)
+            self.bouts = e.bouts
+            garde |= e.des_assemblages()
+        return {i: par_id[i] for i in garde}, depl, V, barres
 
     # -- évaluation
 
-    def _criteres(self, choix, depl, V, m) -> list[Critere]:
+    def _criteres(self, choix, depl, V, m, propre: tuple[float, str, str] | None = None) -> list[Critere]:
+        """propre : (αcr par valeurs propres, combinaison, raison pour laquelle la formule (5.2) est écartée)."""
         lim = 1 / self.p.deplacement_tete
         al = self._alpha(m, V)
         lat = {"X": ("Poteaux", "Arbalétriers", "Poteaux intérieurs", "Membrures supérieures"), "Y": ("Contreventements",)}
@@ -339,12 +341,19 @@ class Dimensionneur:
             r.append(Critere(f"tete_{axe}", f"Déplacement en tête de poteau selon {axe}", u / lim, f"H/{1 / u:.0f} pour une limite de H/{self.p.deplacement_tete:g} ({pt}, {src})" if u > 1e-9 else "négligeable", lat[axe]))
             r.append(Critere(f"alpha_{axe}", f"Stabilité latérale d'ensemble selon {axe}", self.seuil / al[axe] if math.isfinite(al[axe]) else 0.0,
                              (f"αcr = {al[axe]:.1f}" if math.isfinite(al[axe]) else "aucune compression") + f" ; au moins {self.seuil:g} demandé (EN 1993-1-1, 5.2.1)", lat[axe]))
+        if propre:
+            a, src, raison = propre
+            r = [c for c in r if not c.code.startswith("alpha")]
+            if a >= self.p.annexe.v("alpha_cr"):
+                r.append(Critere("alpha_propre", "Stabilité d'ensemble, valeurs propres", self.p.annexe.v("alpha_cr") / a if math.isfinite(a) else 0.0, f"αcr = {a:.1f} ({src}) : le premier ordre suffit. Formule (5.2) écartée : {raison}", ()))
+            else:
+                r.append(Critere("alpha_propre", "Stabilité d'ensemble, valeurs propres", 1 / a, f"αcr = {a:.1f} ({src}) : analyse au second ordre obligatoire, et employée. Formule (5.2) écartée : {raison}", ()))
         return r
 
     def _verifier(self, m, r, ids=None, vite: bool = False) -> dict:
-        """vite : chaque barre sous ses combinaisons les plus sévères et celles de son rôle, au lieu de toutes celles gardées."""
+        """vite : chaque barre sous ses combinaisons les plus sévères et celles de son rôle, au lieu de toutes celles gardées pour les barres."""
         if not vite:
-            return verifier_modele(m, r, self.P, self.M, barres=ids)
+            return verifier_modele(m, r, self.P, self.M, barres=ids, combinaisons=self.des_barres or None)
         cs = {}
         for role in self.roles:
             taux = {i: self.par_barre.get(i, set()) for i in self.roles[role]}
@@ -462,6 +471,9 @@ class Dimensionneur:
             self._dire(f"Tour {n} : {self.masse(choix) / 1000:.1f} t d'acier".replace(".", ","), n)
             self.poser(self.m, choix)
             phi = self._aplomb(self.m)
+            if self.stab.poses is None and self.stab.lignes:
+                self.stab.estimer({i: self.sec[choix[b_.groupe]].c.A / 3 for i, b_ in self.barres.items()}, self.M[self.p.acier]["fy"]["valeur"])
+            self.stab.poser(self.m)
             combis = generer(self.m, limite=LIMITE_COMBINAISONS)
             for i in self.barres.values():
                 i.profil = choix[i.groupe]
@@ -482,10 +494,24 @@ class Dimensionneur:
                 flambe = self._roles_instables(e)
                 self.m.options.second_ordre = False
                 r = analyser(self.m, self.P, self.M)
+            propre = None
+            if complet and not flambe and (raison := self._hors_domaine(r)):
+                propre = (*self._alpha_propre(self.m, r), raison)
+                if propre[0] < self.p.annexe.v("alpha_cr") and not self.m.options.second_ordre:
+                    self.m.options.second_ordre = True
+                    try:
+                        r = analyser(self.m, self.P, self.M)
+                    except Instabilite as e:
+                        flambe = self._roles_instables(e)
+                        self.m.options.second_ordre = False
+            stabilise = self.stab.relever(self.m, r, {i: _bras(self.sec[choix[b_.groupe]]) for i, b_ in self.barres.items()})
+            if complet and not stabilise and not flambe:  # mêmes profilés, avec les efforts de stabilisation mis à jour : rien n'est vérifié sur des efforts périmés
+                self.etapes.append(Etape(n, dict(choix), self.masse(choix), {}, "contrôle complet, efforts de stabilisation réévalués"))
+                continue
             v = self._verifier(self.m, r, None if complet else sorted(set().union(*sensibles.values())), vite=complet)
             if complet and all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
                 v = self._verifier(self.m, r)  # contrôle final : toutes les barres, toutes les combinaisons gardées
-            crit = self._criteres(choix, depl, V, self.m)
+            crit = self._criteres(choix, depl, V, self.m, propre)
             taux, ko = {}, set(flambe)
             for role in self.roles:
                 xs = [z for i, z in v.items() if self.barres[i].groupe == role]
@@ -497,7 +523,7 @@ class Dimensionneur:
             cibles = {a: s[a] / (k * 1.01) for a, k in besoin.items() if k > 0}
             besoin = {a: k for a, k in besoin.items() if k > 1}
             self.etapes.append(Etape(n, dict(choix), self.masse(choix), taux, ("contrôle complet, " if complet else "") + ("flambement au second ordre, " if flambe else "") + (("insuffisant : " + ", ".join(sorted(ko)) if ko else "") + (
-                " ; raideur latérale " + "".join(besoin) if besoin else "")).strip(" ;") or "satisfaisant"))
+                " ; raideur latérale " + "".join(besoin) if besoin else "") + ("" if stabilise else " ; efforts de stabilisation réévalués")).strip(" ;") or "satisfaisant"))
             if complet:
                 for i, z in v.items():
                     if z.taux is not None and taux[self.barres[i].groupe] == z.taux:
@@ -558,18 +584,27 @@ class Dimensionneur:
         p = self.p.model_copy(update={"profils": choix})
         self.m.programme = p.model_dump(mode="json")
         self.m.options.masses = {}
-        notes = [p.annexe.avertissement(), *notes, *self.ouvrage.notes, *self.notes, f"Défaut d'aplomb par forces équivalentes en tête de poteau, {phi} (EN 1993-1-1, 5.3.2).",
-                 f"{nb} combinaisons analysées ; les {len(self.m.combinaisons)} plus sévères pour au moins une barre ont servi à la vérification complète et restent dans le modèle.",
-                 "Analyse " + ("au premier ordre, admise parce que αcr atteint " + f"{self.seuil:g}" if self.p.ordre == "premier" else "au second ordre des combinaisons gardées") + "."]
+        sel.tracer(self.m, "determinantes", nb, {"tetes": [list(t[:2]) for t in self.tetes], "hauteur": self.p.hauteur, "files": len(self.p.files), "portiques": self.p.portiques, "stabilisation": self.stab.en_dict()})
+        notes = [p.annexe.avertissement(), *notes, *self.ouvrage.notes, *self.notes, f"Défaut d'aplomb par forces équivalentes en tête de poteau, {phi} (EN 1993-1-1, 5.3.2).", *([self.stab.texte] if self.stab.texte else []),
+                 f"{nb} combinaisons analysées. Le modèle garde celles qui peuvent gouverner une barre ({len(self.des_barres) or len(self.m.combinaisons)}) ou un assemblage, soit {len(self.m.combinaisons)} en tout. "
+                 "Toute modification du modèle les fait rechercher de nouveau avant l'analyse.",
+                 "Analyse " + ("au second ordre des combinaisons gardées" if self.m.options.second_ordre else "au premier ordre, admise parce que αcr atteint " + f"{self.p.annexe.v('alpha_cr'):g}") + "."]
         return Conception(p, self.m, abouti, {k: self.cumul[k] * self.kg[choix[k]] for k in self.roles}, taux, crit, self.etapes, notes, nb, time.monotonic() - t0, anomalies)
+
+    def reprendre_stabilisation(self, d: dict | None) -> None:
+        """Efforts de stabilisation du calcul précédent : meilleur départ que l'estimation."""
+        if d and len(d["poses"]) == len(self.stab.lignes):
+            self.stab.poses, self.stab.fleche = list(d["poses"]), d["fleche"]
 
     fixes: set[str] = frozenset()  # rôles dont le profilé du programme est imposé
 
 
-def dimensionner(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), minimums=None, reprise: bool = False) -> Conception:
+def dimensionner(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), minimums=None, reprise: bool = False, stabilisation: dict | None = None) -> Conception:
     """imposes : rôles dont le profilé donné par le programme ne doit pas changer. minimums : caractéristique à dépasser, par rôle."""
     d = Dimensionneur(p, profils, materiaux, familles_catalogue, avance, minimums)
     d.fixes = set(imposes)
+    d.reprendre_stabilisation(stabilisation)
     c = d.dimensionner(reprise)
+    c.stabilisation = {"poses": d.stab.poses, "fleche": d.stab.fleche} if d.stab.poses else None
     c.resultat, c.verification = d.resultat, d.verification
     return c

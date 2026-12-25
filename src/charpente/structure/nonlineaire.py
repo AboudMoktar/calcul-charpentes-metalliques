@@ -73,7 +73,8 @@ def _aplomb(a: Analytique, phi: float, direction: str) -> None:
     a.q = a.q + signe * phi * np.einsum("ti,cte->ctie", h, np.abs(qz))
 
 
-def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, traction: set[str], phi: float = 0.0, direction: str = "+X") -> Etat:
+def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, traction: set[str], phi: float = 0.0, direction: str = "+X", depart: Etat | None = None) -> Etat:
+    """depart : état du premier ordre, d'où partent les itérations du second. Il n'influe que sur leur nombre."""
     a = _restreindre(a0, facteurs)
     if phi:
         _aplomb(a, phi, direction)
@@ -81,11 +82,18 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
     souples = np.array([b in traction for b in a.barre_du_troncon])
     actives = np.ones(nt, bool)
     N = np.zeros(nt)
+    if depart is not None:
+        inactives = set(depart.inactives)
+        actives = np.array([b not in inactives for b in a.barre_du_troncon])
+        N = np.where(actives, (depart.extremites[:, 6] - depart.extremites[:, 0]) / 2, 0.0)
+        N = np.where(souples, np.maximum(N, 0.0), N)
     ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
     T = sv.transformation(a)
     libre = ~a.bloque.ravel()
     avert: list[str] = []
     relances = 0
+    final = False
+    garde: dict = {}  # factorisation d'un tour précédent, tant que les mêmes barres sont tendues : les tours suivants s'en servent, le dernier est toujours refait en entier
     for tour in range(1, ITERATIONS + 1):
         k = sv._rigidites(a)
         # Barre détendue : elle ne reprend plus d'effort normal, mais garde sa flexion et porte toujours son poids jusqu'à ses nœuds.
@@ -103,18 +111,26 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
         avert = []
         r = sv._rotations_libres(a, K, F, libre, avert)
         U = np.zeros(6 * n)
-        rcond = 1.0
+        rcond, provisoire = 1.0, False
         if libre.any():
             Kff = (K + r)[libre][:, libre].tocsc()
-            if second_ordre and tour > 1 and _negatif(Kff):
+            x = sv._affiner(garde, Kff, F[0, libre], garde["x"]) if garde and not final else None
+            provisoire = second_ordre and not final
+            try:
+                if x is None:
+                    x, rcond = sv._factoriser(a, Kff, F[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER, second_ordre and bool(N.any()), garde if second_ordre and not final else None)
+                    x = x[0]
+                if provisoire:
+                    garde["x"] = x
+            except sv.NonDefiniePositive:
+                garde.clear()
                 # Les deux diagonales d'une croix peuvent se détendre ensemble (raccourcissement des poteaux) : la structure penche un peu et l'une se retend.
                 forme = _forme_instable(Kff, libre)
                 if (~actives).any() and relances < 10 and forme is not None and _retendre(a, forme, ddl, actives):
                     relances += 1
                     continue
-                raise _flambement(a, forme)
-            u, rcond = sv._factoriser(a, Kff, F[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER)
-            U[libre] = u[0]
+                raise _flambement(a, forme) from None
+            U[libre] = x
         ext = np.einsum("tij,tj->ti", k, np.einsum("tij,tj->ti", T, U[ddl])) + f[0]
         neuf = (ext[:, 6] - ext[:, 0]) / 2
         # barres en traction seule : l'allongement décide, une barre détendue redevient active si elle s'allonge
@@ -133,10 +149,15 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
             for _, b, veut in ecarts if tour <= 8 else ecarts[:1]:  # si les états oscillent, une seule barre change à la fois
                 actives[a.troncons[b]] = veut
                 change = True
+                garde.clear()
         stable = np.abs(neuf - N).max(initial=0) <= PRECISION * max(1e-9, np.abs(neuf).max(initial=0))
         N = np.where(actives, np.where(souples, np.maximum(neuf, 0.0), neuf), 0.0)
         if not change and (stable or not second_ordre):
-            break
+            if not provisoire:
+                break
+            final = True  # convergé : dernière résolution avec sa propre factorisation, qui contrôle la stabilité et le conditionnement
+        else:
+            final = False
     else:
         if change:
             raise DonneesInvalides("Barres en traction seule : aucune répartition stable des barres tendues et détendues n'a été trouvée.")
@@ -270,16 +291,6 @@ def _retendre(a: Analytique, u: np.ndarray, ddl, actives) -> bool:
     for b in choix:
         actives[a.troncons[b]] = True
     return bool(choix)
-
-
-def _negatif(K) -> bool:
-    """Vrai si K n'est plus définie positive (au moins un pivot négatif)."""
-    d = K.diagonal()
-    if (d <= 0).any():
-        return True
-    e = sp.diags(1 / np.sqrt(d))
-    lu = spl.splu((e @ K @ e).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
-    return bool((lu.U.diagonal() < 0).any())
 
 
 def _systeme(a: Analytique, k: np.ndarray):
