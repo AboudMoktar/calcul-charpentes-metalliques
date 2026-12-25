@@ -129,7 +129,7 @@ def normaliser(a: Assemblage) -> dict[str, float]:
     c = {k: float(a.cotes.get(k, 0.0)) for k in COTES[a.type]}
     if a.type == "pied" and c["tiges"]:
         c["pince"] = (c["hp"] - c["entraxe"]) / 2
-    manque = [COTES[a.type][k][0] for k, v in c.items() if v <= 0 and k not in NULLES]
+    manque = [COTES[a.type][k][0] for k, v in c.items() if v <= 0 and k not in NULLES and (a.type, k) != ("soude", "aw")]
     if manque:
         raise DonneesInvalides("Cote manquante ou nulle : " + ", ".join(manque) + ".")
     return c

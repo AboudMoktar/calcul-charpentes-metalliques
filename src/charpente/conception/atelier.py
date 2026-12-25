@@ -37,7 +37,8 @@ def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, floa
         if x.type == "noeud_tube" and s is not None and any(z.code in ("face", "poinconnement", "domaine") and (z.taux or 0) > 1 for z in v.controles):
             role = s.groupe
         sec = section_du_catalogue(c.programme.profils[role], profils[c.programme.profils[role]])
-        r.setdefault(role, {})[car] = getattr(sec.c, car)
+        # besoin estimé en proportion du dépassement, un peu en dessous pour ne pas surdimensionner
+        r.setdefault(role, {})[car] = max(r.get(role, {}).get(car, 0), getattr(sec.c, car) * max(1.0, 0.95 * min(v.taux or 1.0, 4.0)))
     return r
 
 
@@ -47,7 +48,7 @@ def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None,
     q, c, arret = p, None, ""
     for tour in range(REPRISES):
         try:
-            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums)
+            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums, reprise=tour > 0)
         except DonneesInvalides:
             if c is None:
                 raise

@@ -213,10 +213,24 @@ def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: b
             yield 20, {"a": max(3.0, math.ceil(2 * k * t) / 2)}
 
 
-def _extremes(E: np.ndarray, seuil: float = 1.0) -> list[int]:
-    """Indices des lignes (N, V, M) qui peuvent gouverner : extrêmes de chaque composante et de leurs sommes signées."""
+def _extremes(E: np.ndarray, exact: bool = True) -> list[int]:
+    """Indices des lignes (N, V, M) qui peuvent gouverner.
+
+    exact : à signes égaux de N et M, celles qu'aucune autre ne dépasse sur toutes les composantes. Sinon (pied, où la compression aide) : extrêmes de sommes signées."""
+    if exact:
+        A, signe = np.abs(E), (E[:, 0] > 0) * 2 + (E[:, 2] > 0)
+        r: list[int] = []
+        A = np.where(A < 1e-6 * np.maximum(A.max(0), 1e-9), 0.0, A)
+        for s in np.unique(signe):
+            ids = np.flatnonzero(signe == s)
+            reste = ids[np.argsort(-(A[ids] / np.maximum(A.max(0), 1e-9)).sum(1), kind="stable")]
+            while len(reste):
+                k, reste = reste[0], reste[1:]
+                r.append(int(k))
+                reste = reste[(A[reste] > A[k] * (1 + 1e-9)).any(1)]
+        return r
     e = E / np.maximum(np.abs(E).max(0), 1e-9)
-    r: list[int] = []
+    r = []
     for w in itertools.product((-1, 0, 1), (0, 1), (-1, 0, 1)):
         if any(w):
             k = int((e @ np.array(w)).argmax())
@@ -258,13 +272,13 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
             E[np.abs(E) < np.array([1.0, 1.0, 1e3])] = 0.0
             if t == "encastrement" and role == "Arbalétriers":
                 moments[(idsup, b.j if bout == "j" else b.i)].append(E[:, 2])
-            for i in _extremes(E):
+            for i in _extremes(E, t != "pied"):
                 cas.append((*E[i], b.id, idsup, elu[i]))
         beta = 1.0
         for v in moments.values():  # nœud à deux poutres : β = 2 si leurs moments font tourner le poteau dans le même sens (tableau 5.4)
             if len(v) > 1 and (np.sign(v[0]) * np.sign(v[1]) < 0).any():
                 beta = 2.0
-        cas = [cas[i] for i in _extremes(np.array([c[:3] for c in cas]))] if t != "noeud_tube" else sorted(cas, key=lambda c: -abs(c[0]))[:60]
+        cas = [cas[i] for i in _extremes(np.array([c[:3] for c in cas]), t != "pied")] if t != "noeud_tube" else sorted(cas, key=lambda c: -abs(c[0]))[:60]
         ctx = {}
         if t == "noeud_tube":
             for c in cas:

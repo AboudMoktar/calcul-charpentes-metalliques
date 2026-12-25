@@ -30,6 +30,7 @@ TOURS = 40
 LIMITE_COMBINAISONS = 40000
 LOT = 400
 LARGEUR_MINI = {"Contreventements": 60, "Âmes de ferme": 40, "Membrures supérieures": 60, "Membrures inférieures": 60}  # mm, pour pouvoir les assembler
+HAUTEUR_MINI = {r: 110 for r in ("Potelets", "Butons", "Sablières", "Jambages et linteaux", "Pannes", "Lisses", "Solives")}  # au moins deux boulons M12 dans l'âme
 PRINCIPAUX = ("Poteaux", "Poteaux intérieurs", "Arbalétriers", "Membrures supérieures", "Membrures inférieures")
 AVERTISSEMENT = ("Proposition calculée, non une validation. Les contrôles satisfaits sont ceux que le logiciel programme, avec les hypothèses et les valeurs saisies. "
                  "Un ingénieur structure qualifié doit revoir l'ouvrage, l'annexe nationale, les assemblages et les fondations.")
@@ -103,6 +104,7 @@ class Dimensionneur:
         for a in {p.acier, p.acier_secondaire or p.acier}:
             if a not in materiaux:
                 raise DonneesInvalides(f"Acier absent du catalogue : {a}.")
+        self.fam = familles_catalogue
         self.ouvrage = batiment.generer(p)
         self.roles = self.ouvrage.roles
         self.kg, self.sec, self.candidats = {}, {}, {}
@@ -114,7 +116,7 @@ class Dimensionneur:
                     try:
                         self.sec[c] = self.sec.get(c) or section_du_catalogue(c, profils[c])
                         self.kg[c] = _masse(profils[c])
-                        if c == p.profils.get(r) or min(self.sec[c].d.get("b") or 1e9, self.sec[c].d.get("d") or 1e9) >= LARGEUR_MINI.get(r, 0):
+                        if c == p.profils.get(r) or (self.sec[c].d.get("h") or 999) >= HAUTEUR_MINI.get(r, 0) and min(self.sec[c].d.get("b") or 1e9, self.sec[c].d.get("d") or 1e9) >= LARGEUR_MINI.get(r, 0):
                             ok.append(c)
                     except (ErreurCharpente, KeyError):
                         continue
@@ -160,6 +162,12 @@ class Dimensionneur:
             if self.p.profils.get(role) in cs:
                 r[role] = self.p.profils[role]
                 continue
+            if self.p.profils.get(role) in self.kg:  # écarté par un minimum : le premier plus lourd de la même famille
+                x = self.p.profils[role]
+                plus = [c for c in cs if self.fam.get(c) == self.fam.get(x) and self.kg[c] > self.kg[x]] or [c for c in cs if self.kg[c] > self.kg[x]]
+                if plus:
+                    r[role] = plus[0]
+                    continue
             h = _hauteur_visee(self.p, role)
             r[role] = next((c for c in cs if (self.sec[c].d.get("h") or self.sec[c].d.get("d") or 0) >= h), cs[-1])
         return r
@@ -425,7 +433,8 @@ class Dimensionneur:
         self.m, self.notes = charges.charger(self.ouvrage, complet)
         self.barres = {b.id: b for b in self.m.barres}
 
-    def dimensionner(self) -> Conception:
+    def dimensionner(self, reprise: bool = False) -> Conception:
+        """reprise : les profilés de départ conviennent déjà, à un renfort près ; le contrôle complet commence tout de suite."""
         t0 = time.monotonic()
         choix = self.depart()
         plancher = dict.fromkeys(self.roles, 0)
@@ -433,6 +442,9 @@ class Dimensionneur:
         combis: list[Combinaison] = []
         complet, bon, notes, vus, relaches, valide = False, None, [], set(), set(), None
         sensibles: dict[str, set[str]] = defaultdict(set)
+        if reprise:
+            complet, relaches = True, set(self.roles)
+            self._charger_modele(True)
         n = 0
         while n < TOURS:
             n += 1
@@ -535,10 +547,10 @@ class Dimensionneur:
     fixes: set[str] = frozenset()  # rôles dont le profilé du programme est imposé
 
 
-def dimensionner(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), minimums=None) -> Conception:
+def dimensionner(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), minimums=None, reprise: bool = False) -> Conception:
     """imposes : rôles dont le profilé donné par le programme ne doit pas changer. minimums : caractéristique à dépasser, par rôle."""
     d = Dimensionneur(p, profils, materiaux, familles_catalogue, avance, minimums)
     d.fixes = set(imposes)
-    c = d.dimensionner()
+    c = d.dimensionner(reprise)
     c.resultat, c.verification = d.resultat, d.verification
     return c
