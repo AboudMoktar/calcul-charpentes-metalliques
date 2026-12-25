@@ -356,7 +356,13 @@ def _mezzanine(c: _Chantier, o: Ouvrage, p: Programme, k: int, mz) -> None:
     xs = sorted(xs | set(sup))
     z = mz.niveau
     fl = {"fleche_z": p.fleche_plancher, "origine_fleche": p.origine_fleches}
+    pignons = {0.0, p.portees[-1]} & set(Y)
+    if pignons and any(b.groupe == "Potelets" for b in c.m.barres):
+        o.notes.append("Mezzanine contre un pignon : sa poutre croise les potelets sans s'y attacher dans le modèle. Décalez-la vers l'intérieur à l'exécution, ou reliez-la.")
+    potelets = {(round(c.m.point(b.i).x, 3), c.m.point(b.i).y) for b in c.m.barres if b.groupe in ("Potelets", "Jambages et linteaux")}
+    base = sup
     for y in Y:
+        sup = [next(v for v in (x, x + 0.4, x - 0.4, x + 0.8) if not any(abs(v - q) < 0.3 and abs(y - t) < 1e-6 for q, t in potelets)) for x in base]  # à côté d'un potelet, jamais dessus
         i = c.barre("Poutres de plancher", c.pt(xg, y, z), c.pt(xd, y, z), ARTICULEE, ARTICULEE)
         c.verif(i, Lcr_y=max(v - u for u, v in zip([xg, *sup, xd], [*sup, xd], strict=False)), Lcr_z=max(v - u for u, v in zip(xs, xs[1:], strict=False)),
                 maintiens=[MaintienLateral(x=round(x - xg, 4)) for x in xs[1:-1]], **fl)

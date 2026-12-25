@@ -252,14 +252,14 @@ def ossature_mixte(graine: int) -> ModeleStructure:
     return m
 
 
-def _pynite(m: ModeleStructure):
+def _pynite(m: ModeleStructure, sections: dict | None = None, module_g: float = 81e6, stabilite: bool = True):
     from Pynite import FEModel3D
 
     from charpente.structure.analytique import axes_locaux
 
     f = FEModel3D()
-    f.add_material("M", 210e6, 81e6, 0.3, 0)
-    for n, s in SECTIONS.items():
+    f.add_material("M", 210e6, module_g, 0.3, 0)
+    for n, s in (sections or SECTIONS).items():
         f.add_section(n, s["A"]["valeur"] * 1e-4, s["Iy"]["valeur"] * 1e-8, s["Iz"]["valeur"] * 1e-8, s["It"]["valeur"] * 1e-8)
     for p in m.points:
         f.add_node(p.id, p.x, p.y, p.z)
@@ -291,7 +291,7 @@ def _pynite(m: ModeleStructure):
     for c in m.charges_points:
         for d, v in zip(("FX", "FY", "FZ", "MX", "MY", "MZ"), c.vecteur, strict=True):
             f.add_node_load(c.point, d, v)
-    f.analyze_linear(check_statics=False)
+    f.analyze_linear(check_stability=stabilite, check_statics=False)
     return f
 
 
@@ -431,3 +431,49 @@ def test_enveloppes_groupees_identiques_au_calcul_barre_par_barre():
             for e in (lo, hi):  # la provenance annoncée redonne bien la valeur
                 f = r.efforts(e.source, b)
                 assert np.abs(f[k][np.abs(f["x"] - e.x) < 1e-9] - e.valeur).min() < 1e-9
+
+
+@pytest.mark.parametrize("nom, cas, options", [("deux nefs, neige", "N2", {"nefs": [20, 15]}), ("un versant, vent", "V1", {"toiture": "monopente"}), ("ouverture et mezzanine, permanentes", "G", {"mezzanine": True})])
+def test_batiments_generes_contre_pynite(nom, cas, options, monkeypatch):
+    """Bâtiments entiers sortis du générateur, contreventés en tubes pour rester linéaires : déplacements et efforts contre un solveur indépendant."""
+    pytest.importorskip("Pynite")
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as spl
+    from Pynite import Analysis
+
+    from charpente.conception import batiment, charges
+    from charpente.conception.programme import Mezzanine, Ouverture, Programme
+    from charpente.sections import bibliotheque as bib
+    from charpente.structure.resultats import analyser
+
+    P = {x["cle"]: x["caracteristiques"] for x in bib.lignes()}
+    M = {x["cle"]: x["caracteristiques"] for x in bib.lignes_aciers()}
+    profils = {"Poteaux": "HEA260", "Poteaux intérieurs": "HEA200", "Arbalétriers": "IPE400", "Pannes": "IPE160", "Sablières": "HEA140", "Lisses": "IPE140", "Potelets": "IPE240", "Contreventements": "CHS88.9X5H", "Butons": "HEA120",
+               "Jambages et linteaux": "IPE160", "Poutres de plancher": "IPE400", "Solives": "IPE240", "Poteaux de mezzanine": "HEA160"}
+    if options.pop("mezzanine", False):
+        options = {"mezzanines": [Mezzanine(niveau=3, portique_debut=1, portique_fin=2, permanente=2, exploitation=2.5, origine="essai", poteaux=1)], "ouvertures": [Ouverture(face="avant", axe=15, largeur=4, hauteur=4.5)]}
+    # pannes tous les 2,5 m : leurs nœuds tombent exactement sur les arbalétriers, PyNite ne rattache pas un point arrondi au dixième de millimètre
+    p = Programme(**({"nefs": [20]} | options), entraxe_pannes=2.6, longueur=20, portiques=5, vb=26, sk=0.45, origine_site="essai", origine_charges="essai", contreventement="tubes", profils=profils)
+    m, _ = charges.charger(batiment.generer(p))
+    m.cas = [c.model_copy(update={"id": "G", "poids_propre": False}) for c in m.cas if c.id == cas]
+    m.charges_barres = [c.model_copy(update={"cas": "G"}) for c in m.charges_barres if c.cas == cas]
+    m.combinaisons = []
+
+    def resoudre(K, rhs, *_a, **_k):  # les nœuds entièrement articulés tournent librement : une raideur infime, sans effet mesurable, les fixe
+        K = sp.csc_matrix(K)
+        return spl.spsolve(K + 1e-5 * sp.identity(K.shape[0], format="csc"), np.asarray(rhs, float)).reshape(-1, 1)
+
+    monkeypatch.setattr(Analysis, "_solve_unknown_disp", resoudre)
+    f, r = _pynite(m, {b.profil: P[b.profil] for b in m.barres}, 210e6 / 2.6, False), analyser(m, P, M)
+    u = r.deplacement_noeuds("G")
+    ref = np.array([[float(getattr(f.nodes[q.id], k)["Combo 1"]) for k in ("DX", "DY", "DZ")] for q in m.points])
+    nous = np.array([u[r.points.index(q.id)][:3] for q in m.points])
+    assert np.abs(ref).max() > 1e-3 and np.abs(nous - ref).max() < 1e-5 * np.abs(ref).max()
+    forts = {"N": 0.0, "My": 0.0}
+    for b in m.barres:
+        x, e = f.members[b.id], extremes(r, b.id)
+        for k, v in (("N", (x.min_axial(), x.max_axial())), ("My", (x.min_moment("My"), x.max_moment("My")))):
+            a = max(abs(float(t)) for t in v)
+            forts[k] = max(forts[k], a)
+            assert max(map(abs, e[k])) == pytest.approx(a, rel=5e-3, abs=5e-2), (b.id, k)
+    assert forts["N"] > 5 and forts["My"] > 20  # la comparaison porte sur de vrais efforts
