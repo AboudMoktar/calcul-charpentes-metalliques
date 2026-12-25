@@ -161,3 +161,17 @@ def test_refus():
     next(p for p in b.points if p.z == 8).x += 1
     with pytest.raises(DonneesInvalides):
         climat.batiment(b)
+
+
+def test_exemple_publie_steel_buildings_in_europe():
+    """« Steel Buildings in Europe », bâtiments à un niveau, partie 3, annexe B : vent sur un bâtiment de 60 m sur 16 m, haut de 8 m. Valeurs publiées arrondies."""
+    from charpente.normes import ec1_climat as ec1
+    from charpente.structure.combinaisons import defaut_aplomb
+
+    terrain = next(t for t in ec1.TERRAINS if t.startswith("III"))
+    q = ec1.pression(26, terrain, 8)
+    assert q.qb == pytest.approx(0.423, abs=1e-3) and q.qp == pytest.approx(0.659, rel=0.006)
+    m = ec1.murs(8, 60)  # vent sur le pignon
+    assert {k: round(m[k], 1) for k in "ABCDE"} == {"A": -1.2, "B": -0.8, "C": -0.5, "D": 0.7, "E": -0.3}
+    # même collection, partie 4, annexe D : portique de deux poteaux de 6 m, φ publié 3,56e-3 avec des facteurs arrondis à 0,82 et 0,87
+    assert defaut_aplomb(6, 2)[0] == pytest.approx(3.56e-3, rel=0.01)

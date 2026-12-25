@@ -29,6 +29,7 @@ excentricités par bras rigides.
 
 - Six ossatures 3D tirées au hasard, comparées en direct à **PyNite 3.3** (licence MIT) : déplacements à 1e-7 près, réactions à 1e-6 kN, extrêmes d'efforts à 0,2 %.
 - Vingt ossatures 3D enregistrées dans `tests/reference_pynite.json`, rejouées avec les bibliothèques exactes de l'installateur.
+- **Trois bâtiments entiers** sortis de la conception automatique (deux nefs sous neige, un versant sous vent, mezzanine et ouverture) : déplacements à 1e-5 près, efforts à 0,5 %.
 - 5 000 ossatures comparées à un calcul de rang exact pour la détection des mécanismes : aucun désaccord.
 
 ## 2. Sections et profilés
@@ -56,6 +57,7 @@ retirer de l'acier, ne fait jamais baisser un taux.
 | Platine articulée, gousset, pieds comprimé et encastré | Exemples du JRC |
 | Encastrement par platine, composant par composant | Exemple publié d'un joint poutre-poteau, tronçon en T d'un exemple Dlubal |
 | Pied fortement chargé | SBE |
+| Plat d'âme avec effort normal, encastrement avec effort normal (6.24), **barre de treillis en tube carré** | **Calculs à la main seulement** |
 | **Barre soudée, éclissage** | **Calculs à la main seulement.** Aucun exemple publié comparé |
 
 ## 5. Neige et vent, EN 1991-1-3 et 1-4
@@ -65,7 +67,12 @@ retirer de l'acier, ne fait jamais baisser un taux.
 - Résultante des charges posées comparée à une intégration indépendante par petits carreaux, pour chaque direction, sur pannes et sur arbalétriers.
 - Vent opposé : image miroir exacte.
 
-Aucun exemple publié complet de bâtiment n'a été comparé.
+- « Steel Buildings in Europe », partie 3, annexe B (bâtiment de 60 m sur 16 m, 8 m de haut) : pression de pointe à 0,6 % près, coefficients des façades identiques. Partie 4, annexe D : défaut d'aplomb
+  d'un portique à 1 % près.
+- Bâtiments de la conception : neige, neige dans les noues, poids et vent comparés à une intégration à la main ; équilibre de neuf configurations.
+- Tableaux 7.3a et 7.3b (un versant) : 7.3b recoupé avec deux publications ; **7.3a recopié d'une source partiellement lisible, à relire en priorité**.
+
+Aucun exemple publié n'a été comparé pour la toiture d'un bâtiment complet.
 
 ## 6. Plaques
 
@@ -82,10 +89,24 @@ Aucun exemple publié complet de bâtiment n'a été comparé.
 Sur de petits portiques, toutes les combinaisons de profilés possibles sont analysées une par une : le résultat est toujours satisfaisant, et au plus à 4 % du plus léger. Sur une grande structure,
 **le minimum absolu n'est pas garanti**.
 
-## 8. Géométrie, plans et échanges
+## 8. Conception automatique
+
+| Essai | Résultat |
+|---|---|
+| Contre-épreuve d'une solution : tous les vents, toutes les combinaisons, toutes les barres, sans présélection | Même taux maximal, à 1 % près, et aucun dépassement |
+| Poteau et arbalétrier réduits d'un cran | La solution échoue : l'acier retenu est utile |
+| αcr par la souplesse latérale (5.2) contre valeurs propres, portique à étage | Écart de moins de 25 %, celui de la formule |
+| Chaque bout de barre | Un assemblage défini, ou la raison écrite |
+| Profilé imposé insuffisant | Signalé, jamais remplacé ni accepté |
+| Neuf bâtiments complets, du petit hall au pont roulant (hors essais automatiques) | Tous aboutis ; seuls restent les contrôles non programmés |
+
+## 9. Géométrie, plans et échanges
 
 - Volumes des solides exacts ; fichiers STEP relus à l'identique ; fichiers IFC validés par IfcOpenShell (schéma et règles), géométrie comparée pièce par pièce.
 - Cotes des plans recalculées depuis le dessin ; plan imprimé en PDF, reconverti, longueurs retrouvées.
+
+- DWG : 26 lignes, 8 cercles et 29 textes d'un dessin AutoCAD, identiques au DXF enregistré par le même AutoCAD. Neuf versions du format lues.
+- Textes reconnus : dessins produits par l'essai, droits, verticaux et inclinés, tous lus juste. **Aucun plan ancien ou abîmé n'a été essayé.**
 
 ## Reste à faire
 

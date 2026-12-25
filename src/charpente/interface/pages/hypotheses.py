@@ -49,8 +49,8 @@ class PageHypotheses(Page):
     @tenter
     def referentiels(self):
         """Ce que le logiciel sait calculer, texte par texte, et ce qui reste à écrire."""
-        f = Formulaire(self, "Référentiels réglementaires", lambda: None, "Fermer", 900,
-                       "Les textes ne se mélangent jamais. « Non réalisé » : aucun calcul n'existe, l'emplacement est seulement prévu.")
+        f = Formulaire(self, "Référentiels réglementaires", lambda: None, "Fermer", 1120,
+                       "Les textes ne se mélangent jamais. « Opérationnel » vaut dans les limites écrites en face. « Non réalisé » : aucun calcul n'existe, l'emplacement est seulement prévu.")
         t = Tableau(["Référentiel", "Domaine", "Texte", "État", "Limites"], etirer=4)
         t.setMinimumHeight(380)
         t.remplir((d.cle, [d.referentiel, d.nom, d.texte, d.statut, d.limites]) for d in DOMAINES.values())

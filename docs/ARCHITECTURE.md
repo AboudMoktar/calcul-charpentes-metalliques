@@ -11,11 +11,12 @@
 | Sections et profilés | `sections` | domaine |
 | Normes : barres, assemblages, neige et vent, déversement | `normes` | domaine, sections |
 | Vérification, assemblages, optimisation | `structure.verification`, `assemblages`, `optimisation` | résultats, normes |
+| Conception : programme, bâtiment, charges, dimensionnement, assemblages, variantes | `conception` | structure, normes, sections |
 | Moteurs métier | `moteurs` | domaine |
 | Répartition et calculs | `repartition`, `calculs` | moteurs, structure |
 | CAO 2D | `cao` | ezdxf |
 | Maquette : pièces, solides, IFC, STEP, nomenclature, plans | `detail` | modèle, sections, cao, Open CASCADE |
-| Import de plans | `plans` | cao, PDFium |
+| Import de plans, DWG, textes reconnus | `plans` | cao, PDFium, ezdwg, ONNX Runtime |
 | Projets, stockage, sauvegardes, rapports | `donnees`, `rapports` | tous |
 | Interface | `interface` | services uniquement |
 
@@ -46,6 +47,10 @@ Un module C++ sera ajouté si une mesure montre une lenteur que Python ne peut p
 | SQLAlchemy, Pydantic, openpyxl, ezdxf | — | MIT | Oui | Mention |
 | Pint, ReportLab | — | BSD | Oui | Mention |
 | pypdfium2 / PDFium | — | Apache-2.0, BSD-3 | Oui | Mention |
+| ezdwg | 0.24 | MIT | Oui | Mention |
+| ONNX Runtime | 1.32 | MIT | Oui | Mention |
+| Modèles PP-OCRv6 de PaddleOCR, tirés de RapidOCR | — | Apache-2.0 | Oui | Mention, texte joint |
+| LibreDWG | — | GPL-3.0 | Non, écarté : imposerait la GPL | — |
 | DejaVu (polices) | — | Licence libre DejaVu | Oui | Mention |
 | Open CASCADE (par cadquery-ocp-novtk) | 8.0 | LGPL-2.1 avec exception ; Apache-2.0 pour la liaison Python | Oui | Mention visible, bibliothèques remplaçables (fichiers séparés) |
 | VTK | 9.x | BSD-3 | Non, écarté : 130 Mo pour un rendu que Qt et OpenGL assurent | — |

@@ -459,6 +459,7 @@ class PageConception(Page):
         cadre = self.t_var.parentWidget().layout()
         neuf = Tableau(["Mesure", *(v.nom for v in vs)], etirer=0)
         cadre.replaceWidget(self.t_var, neuf)
+        self.t_var.hide()
         self.t_var.deleteLater()
         self.t_var = neuf
         neuf.remplir(self._lignes_variantes())

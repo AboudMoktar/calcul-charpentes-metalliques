@@ -282,7 +282,7 @@ _DECLENCHEURS = [
 
 # Migrations : {version d'arrivée: [instructions SQL]}. Une sauvegarde est faite avant chaque migration.
 MIGRATIONS: dict[int, list[str]] = {
-    4: [],  # 1.0.0 : programme de conception et nouveaux assemblages dans le modèle
+    4: [],  # 0.10.0 : programme de conception et nouveaux assemblages dans le modèle
     3: [],  # 0.3.0 : le modèle de structure porte de nouvelles données ; une version antérieure ne doit pas ouvrir cette base
     2: [  # 0.2.0 : nombre de moteurs illimité, nouveaux libellés de statut
         "ALTER TABLE moteurs ADD COLUMN nom VARCHAR(200) NOT NULL DEFAULT ''",

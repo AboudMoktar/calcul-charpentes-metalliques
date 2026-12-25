@@ -62,10 +62,38 @@ Une vérification rend une liste de `Controle` : code, article, taux, formule, v
 d'assemblage : le calcul dans `normes/ec3_assemblages.py`, ses cotes et sa proposition dans `structure/assemblages.py`, sa géométrie dans `detail/pieces.py` (méthode `_<type>`). L'écran, la
 maquette, les plans, les nomenclatures et les rapports suivent.
 
+Barres en traction seule au premier ordre : `nonlineaire.premier_ordre` factorise chaque état tendu ou détendu une seule fois, pour toutes les combinaisons.
+
+## Conception
+
+| Module de `conception` | Rôle |
+|---|---|
+| `programme` | Données saisies, contrôles de cohérence, rôles des barres (nature, préfixe, familles) |
+| `batiment` | Programme → `ModeleStructure`. Déterministe ; `Barre.groupe` porte le rôle. Rend aussi les surfaces porteuses |
+| `charges` | Permanentes, entretien, plancher, neige, vent sur toutes les faces, pont roulant |
+| `dimensionnement` | Boucle de choix des profilés, critères d'ensemble (déplacement en tête, αcr), contrôle complet |
+| `attaches` | Type d'assemblage de chaque bout, recherche des cotes parmi des dispositions courantes |
+| `atelier` | Enchaîne profilés et assemblages, renforce un profilé quand un assemblage ne passe pas, compare les variantes |
+
+Le contrôle complet analyse toutes les combinaisons par lots, garde pour chaque barre celles qui rendent maximal l'un de neuf indicateurs, puis vérifie toutes les barres sous toutes les combinaisons gardées.
+Un essai le compare au calcul exhaustif. Le défaut d'aplomb passe par des cas « X_AX » et « X_AY » que `combinaisons.generer` accompagne d'office.
+
+Pour ajouter un type d'ouvrage : son tracé dans `batiment`, ses charges dans `charges`, un rôle dans `programme.ROLES`, et l'assemblage de ses bouts dans `attaches._choisir_types`.
+
+## Référentiels
+
+`normes/referentiels.py` tient la liste des domaines réglementaires et de leur statut. Un futur module (fatigue, feu, séisme, ancrages, CM66, NV65) s'y branche par `Domaine.calcul` ; sans lui, `calculer`
+refuse. `Annexe` porte les paramètres nationaux du projet, dans `ModeleStructure.annexe`.
+
 ## Maquette et plans
 
 `modele_detail` transforme le modèle et ses assemblages en `Piece` : contour exact, coupes, perçages, position. Tout en découle : triangles pour l'écran, solides Open CASCADE, IFC, STEP, repères,
 nomenclature, plans. Deux pièces de même forme, retournées ou non, portent le même repère ; une pièce miroir en porte un autre.
+
+## Lecture de plans
+
+`plans/dwg.py` lit le DWG par ezdwg, puis rétablit l'unité. `plans/ocr.py` repère et lit les textes avec deux modèles PaddleOCR exécutés par ONNX Runtime ; sa télémétrie Windows est coupée avant tout usage.
+Les modèles viennent du paquet `rapidocr`, installé sans ses dépendances (`packaging/requirements-modeles.txt`) ; seuls les deux fichiers `.onnx` sont livrés.
 
 ## Dessin 2D
 
@@ -106,7 +134,7 @@ Le verrou agit au niveau de Python : il complète un pare-feu, il ne le remplace
 
 ## Construire l'installateur
 
-Sous Windows avec Python 3.13 et NSIS : `pip install -r packaging/requirements-windows.txt`, puis `python packaging/construire.py`. Le script lance les tests, crée
+Sous Windows avec Python 3.13 et NSIS : `pip install -r packaging/requirements-windows.txt`, `pip install --no-deps -r packaging/requirements-modeles.txt`, puis `python packaging/construire.py`. Le script lance les tests, crée
 l'exécutable, exécute son contrôle `--essai`, puis produit `packaging/sortie/CalculCharpentes-<version>-installation.exe`.
 
 GitHub Actions fait la même chose sur `windows-latest` à chaque envoi sur `main` ou `v3/**`, puis installe, contrôle, met à jour et désinstalle le logiciel

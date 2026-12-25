@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..domaine.erreurs import DonneesInvalides
 
-REALISE, NON_REALISE = "Opérationnel, dans le domaine décrit", "Non réalisé"
+REALISE, NON_REALISE = "Opérationnel", "Non réalisé"
 
 
 @dataclass(frozen=True)

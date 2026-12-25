@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.9.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.10.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -13,8 +13,9 @@ Au premier lancement, renseignez votre nom dans **Paramètres** : il signe les v
 | Étape | Écran | À faire |
 |---|---|---|
 | 1 | Matériaux et profilés | **Bibliothèque européenne** installe les profilés et aciers fournis, ou importez votre catalogue |
-| 2 | Projets, Hypothèses | Créez le projet, retenez les normes et leur édition |
-| 3 | Structure | Modélisez, chargez, combinez, **Contrôler**, **Analyser** |
+| 2 | Projets, Hypothèses | Créez le projet, retenez les normes, renseignez l'**Annexe nationale** |
+| 3 | Conception | Décrivez l'ouvrage, **Concevoir**, relisez, puis **Adopter dans la structure**. Les étapes 4 à 6 sont alors faites, à relire |
+| 3 bis | Structure | Ou bien modélisez vous-même : chargez, combinez, **Contrôler**, **Analyser** |
 | 4 | Vérification EC3 | Réglez longueurs de flambement et maintiens, puis **Vérifier** |
 | 5 | Assemblages | Ajoutez les assemblages, **Proposer des dimensions**, puis **Vérifier** |
 | 6 | Optimisation (facultatif) | Réduisez la masse, puis relancez les vérifications |
@@ -26,7 +27,36 @@ Vos propres calculs passent par **Moteurs de calcul** ([procédure](INTEGRATION_
 
 Le bouton ☰ ou Ctrl+B masque le menu. La taille des volets et de la fenêtre est retenue. Un travail long s'arrête avec **Interrompre**, en haut à droite.
 
+## Conception automatique
+
+1. Écran **Conception**. Remplissez les rubriques de la liste : Bâtiment, Éléments, Charges, Critères, Ouvrages (portes, mezzanines, ponts roulants), Profilés.
+2. **Aperçu** montre la charpente et ses charges sans la calculer.
+3. **Concevoir** choisit les profilés, calcule, vérifie, dimensionne les assemblages, et recommence jusqu'à ce que tout passe. Comptez une minute pour un petit hall, plusieurs pour un grand ou un pont
+   roulant. **Interrompre** arrête la recherche.
+4. Lisez **Solution** (profilés, critères d'ensemble, assemblages), **Étapes** et surtout **Hypothèses et limites**.
+5. **Adopter dans la structure** enregistre la solution, l'analyse et la vérifie. L'ancienne structure reste dans les révisions.
+
+| À savoir | |
+|---|---|
+| Données obligatoires | L'origine des charges, de **vb** et de **sk**. Aucune valeur nationale n'est proposée |
+| Changer une dimension | Modifiez le programme et relancez : géométrie, charges, calculs, assemblages et plans suivent. Ce que vous aviez modifié à la main dans « Structure » n'est pas repris |
+| Imposer un profilé | Rubrique **Profilés**, colonne « Imposé ». Il n'est jamais remplacé, même s'il ne convient pas : c'est alors signalé |
+| Solution non satisfaisante | Bandeau rouge, et la cause est écrite. Changez de famille, d'acier, de trame ou de pied |
+| Pieds de poteaux | L'ancrage dans le béton n'est pas calculé : ils restent « Incomplet » |
+
+**Comparer des variantes** propose d'autres trames, pieds, ossatures ou aciers. Chacune est entièrement conçue. Le tableau donne masse, nombre de pièces, d'assemblages et de boulons, déplacements, stabilité,
+et coût si vous avez saisi vos prix. Le logiciel ne désigne pas de gagnante.
+
+> Une solution proposée n'est **pas** une structure validée. Elle doit être relue par un ingénieur structure qualifié.
+
+## Annexe nationale
+
+**Hypothèses > Annexe nationale**. Les coefficients affichés sont les valeurs recommandées au niveau européen. Relevez dans l'annexe de votre pays ceux qui diffèrent, écrivez son titre exact, puis cochez la
+confirmation. Tant qu'elle n'est pas confirmée, un avertissement figure dans les vérifications et dans la note de calcul. **Référentiels** liste les textes programmés et ceux qui ne le sont pas.
+
 ## Structure
+
+L'onglet **Explorateur** montre tout le modèle en arborescence : barres par rôle et profilé, appuis, charges, combinaisons, assemblages, résultats, alertes, révisions. Un clic montre les barres dans la vue.
 
 Coordonnées en m, Z vers le haut, forces en kN, moments en kN.m.
 
@@ -48,7 +78,7 @@ Pour un bâtiment fermé, à deux versants symétriques ou en terrasse, faîtage
 
 - La vitesse du vent **vb** et la neige au sol **sk** se lisent sur la carte de votre pays. Rien n'est proposé, et leur origine est obligatoire.
 - Le compte rendu donne la pression, les zones et les coefficients retenus. Relisez-le.
-- **Le vent sur les pignons n'est pas posé** : sa résultante est donnée, à appliquer sur votre contreventement.
+- **Le vent sur les pignons n'est pas posé** ici : sa résultante est donnée, à appliquer sur votre contreventement. L'écran « Conception », lui, le pose.
 - Régénérez ensuite les combinaisons.
 
 Si la structure peut bouger librement, l'analyse est refusée et le message nomme les points concernés. Dès que le modèle ou le catalogue change, l'analyse devient périmée et n'est plus imprimée.
@@ -84,13 +114,17 @@ Choisissez un outil, ou tapez son nom ou son raccourci. Le logiciel demande chaq
 
 L'échelle du plan règle la taille des textes et des cotes ; les objets sont toujours dessinés en vraie grandeur, en mm.
 
-### Partir d'un PDF, d'une photo ou d'un scan
+### Partir d'un DWG, d'un PDF, d'une photo ou d'un scan
 
-1. **Plans > Importer un plan**, puis **Convertir en dessin** avec l'échelle écrite sur le plan.
+Un **DWG** s'importe directement, sans autre logiciel. Les objets non repris sont listés. Contrôlez toujours une cote connue.
+
+1. **Plans > Importer un plan**, puis **Convertir en dessin** avec l'échelle écrite sur le plan. Pour une image ou une page numérisée, cochez **Reconnaître les textes de l'image** si vous le souhaitez.
 2. Dans **Dessin 2D**, prenez **Caler sur une cote** : cliquez les deux bouts d'une cote connue, tapez sa vraie longueur.
 3. Mesurez une **autre** cote pour contrôler.
 
 Un PDF tracé donne des lignes modifiables. Une photo ou un scan reste une image de fond, à redessiner. Verrouillez ensuite le calque FOND.
+
+Les textes reconnus vont sur le calque « TEXTE RECONNU A VERIFIER ». Ce sont des lectures automatiques : un chiffre peut être faux. Comparez chacun à l'image. Aucun ne sert de cote dans un calcul.
 
 ## Lire un résultat de moteur
 

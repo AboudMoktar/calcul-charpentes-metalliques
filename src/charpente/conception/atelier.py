@@ -188,6 +188,14 @@ def commenter(vs: list[Variante]) -> None:
             v.inconvenients.append("Conception impossible : " + v.erreur)
         elif not v.conception.abouti:
             v.inconvenients.append("Contrôles non satisfaits : à écarter en l'état.")
+        if v.conception:  # ce que les chiffres ne disent pas
+            p = v.conception.programme
+            if p.pied == "Encastrement":
+                v.inconvenients.append("Pieds encastrés : fondations chargées en moment, plus lourdes, non comptées ici")
+            if p.ossature == "treillis":
+                v.inconvenients.append("Fermes : beaucoup de soudures d'atelier, joint de membrure au faîtage et transport à étudier")
+            if v.conception.attaches and v.conception.attaches.non_definis:
+                v.inconvenients.append(f"{sum(map(len, v.conception.attaches.non_definis.values()))} bout(s) de barre sans assemblage calculé")
     if len(bons) < 2:
         return
     for k, (nom, unite, dec, sens) in MESURES.items():
