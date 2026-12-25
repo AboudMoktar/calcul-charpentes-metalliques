@@ -236,7 +236,8 @@ class PageStructure(Page):
             return
         a_jour = not self.sale
         self.explorateur.remplir(self.m, s.controler(self.m) if self.m.barres else (), s.etat(pid) if a_jour else "à refaire, modèle modifié", s.verifications_connues(pid) if a_jour else None,
-                                 s.assemblages_connus(pid) if a_jour else None, [(r.revision, f"{r.date:%d/%m/%Y %H:%M}", r.auteur) for r in s.revisions(pid)])
+                                 s.assemblages_connus(pid) if a_jour else None, [(r.revision, f"{r.date:%d/%m/%Y %H:%M}", r.auteur) for r in s.revisions(pid)],
+                                 s.bilan(pid) if a_jour and self.m.barres else None)
 
     def _depuis_explorateur(self, barres, points):
         self._bloque = True
@@ -882,7 +883,7 @@ class PageStructure(Page):
                                 longueur=_nb(lo, "Longueur") if seul else None, entraxe=_nb(en, "Entraxe") if seul else None, origine=org.text().strip())
             x = climat.generer(self.m, r, remp.isChecked())
             self.changer(x.modele)
-            self._notes_climat = [f"{len(x.cas)} cas de charge créés. Régénérez les combinaisons.", *x.notes]
+            self._notes_climat = [f"{len(x.cas)} cas de charge créés. Les combinaisons générées seront refaites à la prochaine analyse.", *x.notes]
 
         f = self._former("Neige et vent, EN 1991-1-3 et 1-4", ok, action="Générer", largeur=640,
                          intro="Bâtiment fermé, deux versants symétriques ou toiture-terrasse, faîtage selon Y. Coefficients recommandés : votre annexe nationale peut en fixer d'autres. vb et sk se lisent sur la carte de votre pays ; rien n'est proposé.")

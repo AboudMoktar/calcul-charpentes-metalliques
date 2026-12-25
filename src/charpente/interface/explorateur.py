@@ -47,7 +47,7 @@ class Explorateur(QWidget):
             p += d.get("points", [])
         self.choisi.emit(b, p)
 
-    def remplir(self, m: ModeleStructure, alertes=(), etat: str = "", verif: dict | None = None, assem: dict | None = None, revisions=()) -> None:
+    def remplir(self, m: ModeleStructure, alertes=(), etat: str = "", verif: dict | None = None, assem: dict | None = None, revisions=(), bilan=None) -> None:
         """alertes : constats du contrôle de modèle ; verif, assem : derniers contrôles à jour ; revisions : (numéro, date, auteur)."""
         a = self.arbre
         ouverts = {self._chemin(i) for i in self._tous() if i.isExpanded()}
@@ -94,6 +94,11 @@ class Explorateur(QWidget):
                 v = (assem or {}).get(x.id)
                 n(y, x.id, f"{x.barre}{' sur ' + x.support if x.support else ''}" + (f", {v.etat.lower()}" if v else ""), [x.barre, *([x.support] if x.support else [])], ecran="Assemblages",
                   couleur=ROUGE if v and v.etat == "Non satisfait" else AMBRE if v and v.etat != "Contrôles satisfaits" else None)
+        if bilan:
+            couleur = {"Échec": ROUGE, "Non vérifié": AMBRE}
+            g = n(a, "Qualification du projet", bilan.qualification.statut.value.lower(), couleur=couleur.get(bilan.qualification.statut.value))
+            for sujet, statut, detail in bilan.lignes[1:]:
+                n(g, sujet, detail, couleur=couleur.get(statut)).setToolTip(1, detail)
         r = n(a, "Résultats", f"analyse {etat}" if etat else "", ecran="Vérification EC3")
         if verif:
             for x in sorted((v for v in verif.values() if v.taux is not None), key=lambda v: -v.taux)[:10]:

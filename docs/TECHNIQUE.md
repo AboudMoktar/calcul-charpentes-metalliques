@@ -14,7 +14,7 @@ src/charpente/
   sections/      géométrie exacte des sections, bibliothèque de profilés et d'aciers
   detail/        pièces, maillage, solides, IFC, STEP, nomenclature, plans d'exécution
   cao/           document DXF, géométrie, commandes, symboles de charpente, tracé PDF
-  plans/         import DXF, PDF, images, DWG (convertisseur externe), IFC
+  plans/         import DXF, PDF, images, DWG (lu directement, écrit par ODA File Converter), IFC
   moteurs/       contrat, registre sans limite, interpréteur Excel, exécution par tableur, paquet, concordance, fiche
   repartition/   dispatcher, dépendances
   calculs/       exécution, historique, comparaison de profilés
@@ -53,7 +53,7 @@ Les résultats sont figés par des déclencheurs SQLite (`executions_figees`, `e
 discontinuités de charge. `solveur.resoudre` ne reçoit que ce modèle analytique. `ResultatAnalyse` stocke les cas (déplacements, réactions, efforts d'extrémité) sans arrondi ; les
 combinaisons sont obtenues par superposition à la lecture.
 
-Refus plutôt que résultat douteux : `Instabilite` si la matrice est singulière (conditionnement réciproque < 1e-14) ou si l'équilibre global dépasse 1e-6. Voir
+Refus plutôt que résultat douteux : `Instabilite` si la matrice est singulière (conditionnement réciproque < 1e-12) ou si l'équilibre global dépasse 1e-6. Voir
 [la validation](VALIDATION_SOLVEUR.md).
 
 Au second ordre, avec des barres en traction seule ou une charge critique demandée, chaque combinaison est résolue séparément, sans superposition.

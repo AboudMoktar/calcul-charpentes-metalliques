@@ -45,6 +45,7 @@ class Critere:
     taux: float | None
     detail: str
     roles: tuple[str, ...] = ()
+    valeur: float | None = None  # αcr
 
     @property
     def satisfait(self) -> bool:
@@ -77,6 +78,14 @@ class Conception:
     verification: dict = field(default_factory=dict)
     attaches: object = None  # conception.attaches.Attaches
     stabilisation: dict | None = None  # efforts posés dans le cas STAB
+
+    @property
+    def etat(self) -> str:
+        """« Contrôles satisfaits » seulement si aucun assemblage n'est absent ou incomplet."""
+        if not self.abouti:
+            return "Non satisfait"
+        a = self.attaches
+        return SATISFAIT if a and not a.non_definis and all(x.etat == SATISFAIT for x in a.verification.values()) else "Incomplet"
 
     @property
     def masse(self) -> float:
@@ -340,14 +349,14 @@ class Dimensionneur:
             u, src, pt = depl[axe]
             r.append(Critere(f"tete_{axe}", f"Déplacement en tête de poteau selon {axe}", u / lim, f"H/{1 / u:.0f} pour une limite de H/{self.p.deplacement_tete:g} ({pt}, {src})" if u > 1e-9 else "négligeable", lat[axe]))
             r.append(Critere(f"alpha_{axe}", f"Stabilité latérale d'ensemble selon {axe}", self.seuil / al[axe] if math.isfinite(al[axe]) else 0.0,
-                             (f"αcr = {al[axe]:.1f}" if math.isfinite(al[axe]) else "aucune compression") + f" ; au moins {self.seuil:g} demandé (EN 1993-1-1, 5.2.1)", lat[axe]))
+                             (f"αcr = {al[axe]:.1f}" if math.isfinite(al[axe]) else "aucune compression") + f" ; au moins {self.seuil:g} demandé (EN 1993-1-1, 5.2.1)", lat[axe], float(al[axe]) if math.isfinite(al[axe]) else 1e6))
         if propre:
             a, src, raison = propre
             r = [c for c in r if not c.code.startswith("alpha")]
             if a >= self.p.annexe.v("alpha_cr"):
-                r.append(Critere("alpha_propre", "Stabilité d'ensemble, valeurs propres", self.p.annexe.v("alpha_cr") / a if math.isfinite(a) else 0.0, f"αcr = {a:.1f} ({src}) : le premier ordre suffit. Formule (5.2) écartée : {raison}", ()))
+                r.append(Critere("alpha_propre", "Stabilité d'ensemble, valeurs propres", self.p.annexe.v("alpha_cr") / a if math.isfinite(a) else 0.0, f"αcr = {a:.1f} ({src}) : le premier ordre suffit. Formule (5.2) écartée : {raison}", (), float(a) if math.isfinite(a) else 1e6))
             else:
-                r.append(Critere("alpha_propre", "Stabilité d'ensemble, valeurs propres", 1 / a, f"αcr = {a:.1f} ({src}) : analyse au second ordre obligatoire, et employée. Formule (5.2) écartée : {raison}", ()))
+                r.append(Critere("alpha_propre", "Stabilité d'ensemble, valeurs propres", 1 / a, f"αcr = {a:.1f} ({src}) : analyse au second ordre obligatoire, et employée. Formule (5.2) écartée : {raison}", (), float(a) if math.isfinite(a) else 1e6))
         return r
 
     def _verifier(self, m, r, ids=None, vite: bool = False) -> dict:
@@ -585,6 +594,7 @@ class Dimensionneur:
         self.m.programme = p.model_dump(mode="json")
         self.m.options.masses = {}
         sel.tracer(self.m, "determinantes", nb, {"tetes": [list(t[:2]) for t in self.tetes], "hauteur": self.p.hauteur, "files": len(self.p.files), "portiques": self.p.portiques, "stabilisation": self.stab.en_dict()})
+        self.m.selection["alpha_cr"] = next((c.valeur for c in crit if c.code == "alpha_propre"), min((c.valeur for c in crit if c.code.startswith("alpha") and c.valeur is not None), default=None))
         notes = [p.annexe.avertissement(), *notes, *self.ouvrage.notes, *self.notes, f"Défaut d'aplomb par forces équivalentes en tête de poteau, {phi} (EN 1993-1-1, 5.3.2).", *([self.stab.texte] if self.stab.texte else []),
                  f"{nb} combinaisons analysées. Le modèle garde celles qui peuvent gouverner une barre ({len(self.des_barres) or len(self.m.combinaisons)}) ou un assemblage, soit {len(self.m.combinaisons)} en tout. "
                  "Toute modification du modèle les fait rechercher de nouveau avant l'analyse.",

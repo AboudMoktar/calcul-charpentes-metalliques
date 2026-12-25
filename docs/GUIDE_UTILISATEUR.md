@@ -79,7 +79,7 @@ Pour un bâtiment fermé, à deux versants symétriques ou en terrasse, faîtage
 - La vitesse du vent **vb** et la neige au sol **sk** se lisent sur la carte de votre pays. Rien n'est proposé, et leur origine est obligatoire.
 - Le compte rendu donne la pression, les zones et les coefficients retenus. Relisez-le.
 - **Le vent sur les pignons n'est pas posé** ici : sa résultante est donnée, à appliquer sur votre contreventement. L'écran « Conception », lui, le pose.
-- Régénérez ensuite les combinaisons.
+- Les combinaisons déjà générées par le logiciel sont refaites à la prochaine analyse, avec les nouveaux cas. Celles que vous avez saisies sont gardées telles quelles : relisez-les.
 
 Si la structure peut bouger librement, l'analyse est refusée et le message nomme les points concernés. Dès que le modèle ou le catalogue change, l'analyse devient périmée et n'est plus imprimée.
 

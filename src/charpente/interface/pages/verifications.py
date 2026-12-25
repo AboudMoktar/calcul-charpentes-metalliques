@@ -12,7 +12,8 @@ from ...structure.modele import MaintienLateral, ParametresBarre, ReglagesEC3
 from ...structure.verification import bilan
 from ..composants import Formulaire, Page, Tableau, bouton, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, recherche, tenter
 
-COULEUR = {"satisfait": "#2B6E4F", "non_satisfait": "#A8261C", "non_traite": "#8A5A00"}
+COULEUR = {"satisfait": "#2B6E4F", "non_satisfait": "#A8261C", "non_traite": "#8A5A00", "non_applicable": "#4C6070"}
+LIBELLES = {"non_traite": "Non vérifié", "non_applicable": "Sans objet"}
 DEVERSEMENT = [("Appuis latéraux aux deux bouts", "fourches"), ("Bouts encastrés latéralement et en gauchissement", "encastree"), ("Console, début libre", "debut_libre"),
                ("Console, fin libre", "fin_libre"), ("Empêché sur toute la longueur", "empeche")]
 POSITIONS = {"s": "superieure", "i": "inferieure", "a": "axe", "t": "section"}
@@ -21,15 +22,17 @@ POSITIONS = {"s": "superieure", "i": "inferieure", "a": "axe", "t": "section"}
 def html_verification(x) -> str:
     h = [f"<h3 style='margin:0'>{escape(x.barre)} — {escape(x.profil)}</h3><p><b>{escape(x.etat)}</b>"
          + (f", taux maximal {nombre_fr(x.taux, 3)}, classe {x.classe}" if x.taux is not None else "") + "</p>"]
+    if getattr(x, "qualification", None):
+        h.append(f"<p>Statut : {escape(x.qualification.texte)}.</p>")
     if x.motif:
         h.append(f"<p>{escape(x.motif)}</p>")
     for c in x.controles:
-        t = "Non traité" if c.taux is None else nombre_fr(c.taux, 4)
+        t = LIBELLES[c.etat] if c.taux is None else nombre_fr(c.taux, 4)
         v = " ; ".join(f"{escape(k)} = {nombre_fr(a, 4)}{'' if u == '-' else ' ' + u}" for k, (a, u) in c.valeurs.items())
         ou = ", ".join(z for z in (escape(c.source), f"x = {nombre_fr(c.x / 1000, 4)} m" if c.x is not None else "") if z)
         h.append(f"<p style='margin:9px 0 0 0'><b style='color:{COULEUR[c.etat]}'>{t}</b> &nbsp; <b>{escape(c.libelle)}</b>, {escape(c.article)}"
                  + (f"<br><span style='color:#4C6070'>{ou}</span>" if ou else "") + (f"<br>{escape(c.formule)}" if c.formule else "")
-                 + (f"<br>{v}" if v else "") + (f"<br>{escape(c.motif)}" if c.motif else "") + "</p>")
+                 + (f"<br>{v}" if v else "") + (f"<br>{escape(c.motif or c.sans_objet)}" if c.motif or c.sans_objet else "") + "</p>")
     if x.reserves:
         h.append("<p style='margin-top:12px'><b>Réserves</b></p>" + "".join(f"<p style='margin:3px 0'>• {escape(r)}</p>" for r in x.reserves))
     return "".join(h)
@@ -82,7 +85,7 @@ class PageVerifications(Page):
         self.v = v
         self.t.remplir((k, [x.barre, x.profil, None if x.taux is None else round(x.taux, 3), x.dominant.libelle if x.dominant else x.motif, x.dominant.source if x.dominant else "",
                             x.classe or "", x.etat]) for k, x in sorted(v.items(), key=lambda z: -(z[1].taux if z[1].taux is not None else 99)))
-        self.resume.setText("\n".join([self.n.structure.charger(self.pid).annexe.avertissement(), *bilan(v)]))
+        self.resume.setText("\n".join([self.n.structure.charger(self.pid).annexe.avertissement(), *bilan(v), f"Projet : {self.n.structure.bilan(self.pid).qualification.statut.value.lower()}. Détail dans l'explorateur du modèle."]))
         self._montrer(self.t.cle())
 
     def _montrer(self, cle):

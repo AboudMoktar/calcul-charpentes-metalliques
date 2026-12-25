@@ -114,7 +114,7 @@ class PageHypotheses(Page):
         if f.exec():
             self.charger()
             if self._a_regenerer:
-                information(self, "Les coefficients des combinaisons ont changé : régénérez les combinaisons dans « Structure », ou relancez la conception.")
+                information(self, "Les coefficients des combinaisons ont changé. Les combinaisons générées par le logiciel seront refaites à la prochaine analyse ; celles saisies à la main sont à revoir.")
 
     def _formulaire(self, h=None):
         def ok():

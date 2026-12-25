@@ -14,6 +14,7 @@ from ..donnees.base import AnalyseEnregistree, Journal, Materiau, ModeleEnregist
 from . import selection
 from .analytique import Constat, controler
 from .assemblages import verifier_assemblages
+from .bilan import Bilan, bilan_projet
 from .modele import ModeleStructure
 from .resultats import INEXPLOITABLE, ResultatAnalyse, analyser
 from .solveur import NOM, VERSION
@@ -197,6 +198,11 @@ class ServiceStructure:
         if d and self._assem and self.etat(pid) == "à jour" and self._assem[0] == (d[0].id, self.charger(pid).empreinte()):
             return self._assem[1]
         return None
+
+    def bilan(self, pid: str) -> Bilan:
+        """Qualification du projet, d'après les seuls résultats à jour."""
+        d = self.derniere(pid)
+        return bilan_projet(self.charger(pid), self.etat(pid), d[1] if d else None, self.verifications_connues(pid), self.assemblages_connus(pid))
 
     def verifier_pret(self, pid: str) -> None:
         if self.etat(pid) != "à jour":

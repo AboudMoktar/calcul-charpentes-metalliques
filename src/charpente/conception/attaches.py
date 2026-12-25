@@ -198,7 +198,7 @@ def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: b
             ecart = c5(max(B * 0.6, 3 * d0))
             bp = c5(max(B + 40 + x, ecart + 3 * d0))
             for a in (max(4.0, math.ceil(0.5 * tt)), max(5.0, math.ceil(0.5 * (d_.get("tf") or tt)))):
-                r.append((hp * bp * tp / 1e5 + tiges * d / 2, d, {"hp": hp, "bp": bp, "tp": float(tp), "fck": p.fck, "gamma_c": p.annexe.v("gamma_c"), "kj": 1.0, "tiges": tiges, "entraxe": ent, "pince": 0.0, "ecart": ecart, "a": float(a)}))
+                r.append((hp * bp * tp / 1e5 + tiges * d / 2, d, {"hp": hp, "bp": bp, "tp": float(tp), "fck": p.fck, "gamma_c": p.annexe.v("gamma_c"), "kj": 1.0, "tiges": tiges, "entraxe": ent, "pince": 0.0, "ecart": ecart, "a": float(a), **_massif(p, d, tiges, ent, ecart)}))
         yield from ((d, c) for _, d, c in sorted(r, key=lambda x: x[0]))
     elif type_ == "soude":
         if "tf" in d_:
@@ -212,6 +212,14 @@ def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: b
         t = d_["t"]
         for k in (1.0, 1.1, 1.25, 1.5):
             yield 20, {"a": max(3.0, math.ceil(2 * k * t) / 2)}
+
+
+def _massif(p, d: int, tiges: int, entraxe: float, ecart: float) -> dict[str, float]:
+    """Cotes d'ancrage tirées des massifs du programme, poteau centré. Une seule cote inconnue : aucune n'est donnée, et l'ancrage reste non vérifié."""
+    if not all((p.massif_x, p.massif_y, p.massif_h, p.ancrage_hef, p.ancrage_tete)):
+        return {}
+    ny = max(1, tiges // 2) if entraxe else tiges
+    return {"hef": p.ancrage_hef, "dh": p.ancrage_tete * d, "cx": (p.massif_x - entraxe) / 2, "cy": (p.massif_y - ecart * (ny - 1)) / 2, "hb": p.massif_h, "fissure": float(p.beton_fissure), "fendage": float(p.armature_fendage)}
 
 
 def _recul(m, b, q, s: ec.Section, sup: ec.Section, face: str) -> float:

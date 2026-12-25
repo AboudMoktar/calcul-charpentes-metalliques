@@ -170,6 +170,14 @@ def _zones_x(c: _Charges, sens: int, e: float) -> list[tuple[int, float, float, 
     r, V = [], c.versants
     ordre = list(range(len(V)))[::sens]
     un = c.p.toiture in ("monopente", "terrasse")
+    if c.p.angle < 5 and not un:  # moins de 5° : toiture-terrasse (7.2.3), zones comptées depuis la rive au vent de l'ensemble
+        g, d = min(v[0] for v in V), max(v[1] for v in V)
+        bandes = [(0.0, min(e / 10, d - g), "FG"), (min(e / 10, d - g), min(e / 2, d - g), "H"), (min(e / 2, d - g), d - g, "I")]
+        for k, v in enumerate(V):
+            for a, b, z in bandes:
+                x0, x1 = (g + a, g + b) if sens > 0 else (d - b, d - a)
+                r.append((k, max(x0, v[0]), min(x1, v[1]), z))
+        return [z for z in r if z[2] - z[1] > 1e-9]
     tranche = lambda k, a, b: (k, *sorted((V[k][0] + a, V[k][0] + b) if sens > 0 else (V[k][1] - a, V[k][1] - b)))  # noqa: E731 — distances comptées depuis le bord au vent
     for rang, k in enumerate(ordre):
         L = V[k][1] - V[k][0]
