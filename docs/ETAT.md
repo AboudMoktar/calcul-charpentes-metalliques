@@ -68,6 +68,16 @@ Ces points apparaissent « non traité » ou « incomplet » dans le logiciel et
 | **Interface en C++** | L'interface est en Python avec Qt 6 ; géométrie, matrices et rendu passent par du code compilé. Aucune mesure ne justifie une réécriture |
 | **Chiffrement du dossier des moteurs** | Protégez la session Windows et le disque (BitLocker) |
 
+## Essais réalisés (25/12/2026)
+
+- **Linux** : 458 essais réussis, 1 sans objet (PowerShell).
+- **Windows réel** (Windows Server 2025, GitHub Actions) : 438 réussis, 21 non exécutés dans cette passe. 20 d'entre eux, les comparaisons à PyNite, réussissent juste après dans une passe séparée ; le
+  dernier est propre à Unix.
+- **Installateur de 97 Mo, sur ce même Windows** : installation, contrôle complet et lancement avec le réseau coupé par le pare-feu, aucune connexion ouverte, mise à jour depuis la 0.1.0 avec
+  conservation des données, refus d'installer si le logiciel est ouvert, désinstallation sans perte.
+- Des données créées par la 0.2.1 sont relues, avec les mêmes efforts.
+- Toutes les données d'essai sont fictives.
+
 ## Avant tout usage professionnel
 
 Une revue indépendante par un ingénieur structure qualifié est nécessaire. La concordance avec un classeur ne prouve pas la conformité réglementaire, et un contrôle satisfait ne vaut que pour ce
