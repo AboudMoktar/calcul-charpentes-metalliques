@@ -308,3 +308,31 @@ def test_lancrage_du_pied_suit_la_fondation(catalogue):
     assert (c["cx"], c["cy"], c["hb"], c["fck"]) == (115, 175, 1000, 25) and "hef" not in c
     assert fo.reporter_beton(m) == 0
     assert not any(c.code == "ancrage_beton" for c in fo.verifier_fondations(m, r, P)["F1"].controles)
+
+
+def test_fut_elargi_jusqu_a_justifier_l_ancrage(catalogue):
+    """Un fût au plus près de la platine laisse trop peu de béton autour des tiges : il s'élargit, ou le logiciel dit qu'il n'y suffit pas."""
+    from charpente.structure.assemblages import verifier_assemblages
+    from charpente.structure.modele import Assemblage
+
+    P, M = catalogue
+    m = _modele()
+    cotes = {"hp": 350, "bp": 300, "tp": 25, "fck": 25, "gamma_c": 1.5, "kj": 1, "tiges": 4, "entraxe": 270, "pince": 0, "ecart": 150, "a": 5, "hef": 400, "dh": 45, "cx": 200, "cy": 200, "hb": 1000, "fissure": 1, "fendage": 1}
+    m.assemblages = [Assemblage(id="PI", type="pied", barre="P", cotes=cotes, diametre=20)]
+    r = analyser(m, P, M)
+    f = m.fondations[0]
+    ko = lambda g: [c.code for c in verifier_assemblages(_avec(m, g), r, P, M)["PI"].controles if (c.taux or 0) > 1 and c.code.startswith("ancrage_")]  # noqa: E731
+
+    def _avec(m, g):
+        n = m.model_copy(deep=True)
+        n.fondations = [g]
+        fo.reporter_beton(n)
+        return n
+
+    assert ko(f)
+    g, alerte = fo.elargir_fut(m, r, P, M, f)
+    assert not alerte and g.ax > f.ax and not ko(g)
+    assert ko(g.model_copy(update={"ax": round(g.ax - 0.1, 3), "ay": round(g.ay - 0.1, 3)}))  # un cran de moins ne suffit pas
+    h, alerte = fo.elargir_fut(m, r, P, M, f, maximum=0.6)
+    assert h == f and "armature d'ancrage" in alerte
+    assert m.assemblages[0].cotes == cotes  # la recherche ne touche pas au modèle

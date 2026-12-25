@@ -6,6 +6,9 @@
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
+**Version portable** : copiez le dossier installé (`%LOCALAPPDATA%\\Programs\\CalculCharpentes`) sur une clé ou un autre PC, puis créez à côté de `CalculCharpentes.exe` un fichier vide nommé `portable.txt`. Les données restent alors dans le
+sous-dossier `donnees`. Ne l'ouvrez pas sur deux postes à la fois.
+
 Au premier lancement, renseignez votre nom dans **Paramètres** : il signe les validations et l'historique.
 
 ## Ordre de travail

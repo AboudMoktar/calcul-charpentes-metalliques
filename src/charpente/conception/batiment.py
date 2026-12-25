@@ -271,7 +271,7 @@ def generer(p: Programme) -> Ouvrage:
     for k, q in enumerate(p.ponts):
         _pont(c, o, p, k, q)
     c.m.verifications = list(c.param.values())
-    if p.bracons and not fermes:
+    if p.bracons:  # les pignons d'un hall à fermes sont des portiques : leurs arbalétriers en ont aussi
         from ..structure.bracons import generer as bracons_
 
         c.m.bracons = bracons_(c.m)

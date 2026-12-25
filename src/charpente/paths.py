@@ -16,6 +16,9 @@ from pathlib import Path
 from . import NOM_COURT
 
 
+MARQUE_PORTABLE = "portable.txt"
+
+
 @dataclass(frozen=True)
 class Emplacements:
     racine: Path
@@ -50,6 +53,8 @@ def emplacements_par_defaut() -> Emplacements:
     force = os.environ.get("CHARPENTECALC_HOME")
     if force:
         return Emplacements(Path(force))
+    if getattr(sys, "frozen", False) and (Path(sys.executable).parent / MARQUE_PORTABLE).is_file():
+        return Emplacements(Path(sys.executable).parent / "donnees")  # version portable : tout reste dans le dossier du logiciel
     if sys.platform == "win32":
         # %LOCALAPPDATA% n'est ni itinérant ni synchronisé par OneDrive : les données restent sur ce poste.
         return Emplacements(Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / NOM_COURT)

@@ -15,7 +15,7 @@ from . import selection
 from .analytique import Constat, controler
 from .assemblages import verifier_assemblages
 from .bilan import Bilan, bilan_projet
-from .fondations import proposer, regrouper, reporter_beton, verifier_fondations
+from .fondations import elargir_fut, proposer, regrouper, reporter_beton, verifier_fondations
 from .modele import ModeleStructure
 from .resultats import INEXPLOITABLE, ResultatAnalyse, analyser
 from .solveur import NOM, VERSION
@@ -206,16 +206,20 @@ class ServiceStructure:
         self.enregistrer(pid, m, "Bracons créés")
         return t
 
+    def _catalogues_assemblages(self, m: ModeleStructure) -> tuple[dict, dict]:
+        """Avec les aciers propres aux platines."""
+        profils, materiaux = self.catalogues(m)
+        with self._s() as s:
+            materiaux |= {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({a.acier for a in m.assemblages if a.acier})))}
+        return profils, materiaux
+
     def assemblages(self, pid: str) -> dict:
         """Contrôles EN 1993-1-8 des assemblages définis."""
         self.verifier_pret(pid)
         m, d = self.charger(pid), self.derniere(pid)
         cle = (d[0].id, m.empreinte())
         if self._assem is None or self._assem[0] != cle:
-            profils, materiaux = self.catalogues(m)
-            with self._s() as s:
-                materiaux |= {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({a.acier for a in m.assemblages if a.acier})))}
-            self._assem = (cle, verifier_assemblages(m, d[1], profils, materiaux))
+            self._assem = (cle, verifier_assemblages(m, d[1], *self._catalogues_assemblages(m)))
         return self._assem[1]
 
     def assemblages_connus(self, pid: str) -> dict | None:
@@ -246,7 +250,7 @@ class ServiceStructure:
 
         Les combinaisons déterminantes sont recherchées de nouveau, réactions d'appui comprises, puis l'analyse refaite. Rend ce qui n'a pas pu être dimensionné."""
         m = self.charger(pid)
-        profils = self.catalogues(m)[0]
+        profils, materiaux = self._catalogues_assemblages(m)
         if modele is not None:
             m.fondations = regrouper(m, modele, profils)
         if not m.fondations:
@@ -257,6 +261,9 @@ class ServiceStructure:
         for i, f in enumerate(m.fondations):
             if ids is None or f.id in ids:
                 try:
+                    if modele is not None:  # un fût choisi par l'utilisateur n'est pas changé
+                        f, alerte = elargir_fut(m, r, profils, materiaux, f)
+                        refus += [alerte] if alerte else []
                     m.fondations[i] = proposer(m, r, profils, f)
                 except DonneesInvalides as e:
                     refus.append(str(e))

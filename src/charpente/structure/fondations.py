@@ -308,3 +308,23 @@ def bilan(v: dict[str, VerificationFondation], m: ModeleStructure) -> list[str]:
     b, a = sum(x.beton * n.get(i, 0) for i, x in v.items()), sum(x.acier * n.get(i, 0) for i, x in v.items())
     r.append(f"Béton {b:.1f} m³, acier {a:.0f} kg, sans perte ni recouvrement".replace(".", ",", 1))
     return r
+
+
+def elargir_fut(m: ModeleStructure, r: ResultatAnalyse, profils: dict, materiaux: dict, f: Fondation, pas: float = 0.10, maximum: float = 1.60) -> tuple[Fondation, str]:
+    """Plus petit fût autour duquel l'ancrage des pieds portés est justifié, à partir des cotes de f. Sans fût, ou si la profondeur et la tête des tiges sont inconnues, f est rendu tel quel.
+
+    Rend aussi un message si aucun fût ne suffit : l'ancrage demande alors une armature, que le logiciel ne calcule pas."""
+    from .assemblages import verifier_assemblages
+
+    if not f.hf or not any(a.cotes.get("hef") and a.cotes.get("dh") for a in _pieds(m, f)):
+        return f, ""
+    g = f
+    while True:
+        n = m.model_copy(update={"fondations": [g], "assemblages": [a.model_copy(deep=True) for a in _pieds(m, f)]})
+        reporter_beton(n)
+        ko = {c.libelle for x in verifier_assemblages(n, r, profils, materiaux).values() for c in x.controles if c.taux is not None and c.taux > 1 and c.code.startswith("ancrage_") and c.code != "ancrage_acier"}
+        if not ko:
+            return g, ""
+        if max(g.ax, g.ay) + pas > maximum + 1e-9:
+            return f, f"{f.id} : aucun fût de {maximum:g} m au plus ne justifie l'ancrage des tiges ({', '.join(sorted(ko))}). Approfondissez-les, ajoutez-en, supprimez le fût, ou prévoyez une armature d'ancrage, que le logiciel ne calcule pas."
+        g = g.model_copy(update={"ax": round(g.ax + pas, 3), "ay": round(g.ay + pas, 3), "Bx": max(g.Bx, round(g.ax + pas, 3)), "By": max(g.By, round(g.ay + pas, 3))})
