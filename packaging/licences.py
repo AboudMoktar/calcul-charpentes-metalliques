@@ -68,7 +68,9 @@ def rassembler() -> Path:
         "Open CASCADE Technology (noyau de solides) est utilisé sans modification, à travers le module OCP, sous la licence LGPL-2.1 avec exception\n"
         "(OpenCASCADE_LGPL-2.1.txt, OpenCASCADE_exception.txt). Ses bibliothèques restent dans des fichiers séparés, remplaçables, dans\n"
         "« _internal ». Sources : https://github.com/Open-Cascade-SAS/OCCT et https://github.com/CadQuery/OCP\n"
-        "Il est livré avec FreeImage (FIPL), LibRaw (LGPL-2.1 ou CDDL-1.0), OpenEXR, Imath, FreeType, libjpeg-turbo, Little CMS, libpng, libtiff,\n"
+        "Reconnaissance de texte : modèles PP-OCRv6 de PaddleOCR, au format ONNX, tirés du paquet RapidOCR 3.10.1 (Apache-2.0).\n"
+        "Le dessin DWG qui sert au contrôle de l'installation vient d'ACadSharp (MIT).\n\n"
+        "Open CASCADE est livré avec FreeImage (FIPL), LibRaw (LGPL-2.1 ou CDDL-1.0), OpenEXR, Imath, FreeType, libjpeg-turbo, Little CMS, libpng, libtiff,\n"
         "libwebp, OpenJPEG, OpenJPH, LERC, libdeflate, liblzma, zlib et zstd : un texte par composant dans ce dossier.\n", "utf-8")
     return CIBLE
 

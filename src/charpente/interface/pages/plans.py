@@ -2,10 +2,10 @@ from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QFileDialog, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QLineEdit, QSpinBox, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QLineEdit, QSpinBox, QSplitter, QVBoxLayout, QWidget
 
 from ...domaine.erreurs import DonneesInvalides
-from ...plans import dxf, fond, ifc, pdf
+from ...plans import dxf, fond, ifc, ocr, pdf
 from ..composants import Formulaire, Page, Tableau, bloc, bouton, confirmer, libelle, ligne, lire_nombre, liste, recherche, tenter
 from ..style import ACIER, ENCRE, MINIUM
 from .elements import NATURES
@@ -224,12 +224,16 @@ class PagePlans(Page):
 
         def ok():
             e = lire_nombre(w.text(), "Échelle")
-            self._neuf = self.n.plans.convertir(p.id, page, e)
+            self._demande = (e, lire.isChecked())
 
         f = Formulaire(self, "Convertir en dessin", ok, "Convertir", intro="Donnez l'échelle écrite sur le plan. Un plan photocopié ou photographié n'est plus à l'échelle : calez ensuite le dessin sur une cote connue.")
         w = f.ajouter("Échelle 1 :", QLineEdit("50"))
+        lire = f.ajouter("", QCheckBox("Reconnaître les textes de l'image"))
+        lire.setEnabled(ocr.disponible())
+        lire.setToolTip("Pour une image ou une page numérisée. Les textes lus vont sur un calque à part et sont à vérifier un par un." if ocr.disponible() else "Non installé sur ce poste.")
         if f.exec():
-            self.f.page("Dessin 2D").ouvrir_plan(self._neuf)
+            (e, textes), n = self._demande, self.n
+            self.f.lancer("Conversion du plan", lambda a: n.plans.convertir(p.id, page, e, textes, a), self.f.page("Dessin 2D").ouvrir_plan)
 
     @tenter
     def appliquer(self):

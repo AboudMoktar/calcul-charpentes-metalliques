@@ -32,6 +32,7 @@ jobs:
       - name: Dépendances
         run: |
           pip install -r packaging/requirements-windows.txt
+          pip install --no-deps -r packaging/requirements-modeles.txt
           pip install ifcopenshell==0.9.0.post1  # contrôle indépendant de l'IFC, jamais livré
       - name: LibreOffice (référence de calcul indépendante pour les tests)
         run: choco install libreoffice-fresh -y --no-progress

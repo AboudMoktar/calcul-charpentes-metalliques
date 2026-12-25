@@ -204,6 +204,35 @@ def _controles(td: Path, etape, est_verrouille):
         assert len(g.msp) > 20 and len(doc.modelspace()) > 20 and tableaux(d)["Profilés"][1]
         return f"{len(r)} plans"
 
+    def plans_etrangers():
+        """DWG lu directement, texte d'une image reconnu, sans réseau."""
+        import ezdxf
+        from PIL import Image, ImageDraw, ImageFont
+
+        from .paths import ressource
+        from .plans import dwg, ocr
+
+        dwg.lire(ressource("essai.dwg"), td / "essai.dxf")
+        n = len(ezdxf.readfile(td / "essai.dxf").modelspace())
+        assert n == 65, n
+        im = Image.new("RGB", (700, 160), "white")
+        ImageDraw.Draw(im).text((60, 50), "IPE 300   L = 6250", font=ImageFont.truetype(str(ressource("DejaVuSans.ttf")), 34), fill="black")
+        lus = " ".join(t.texte for t in ocr.reconnaitre(im))
+        assert "300" in lus and "6250" in lus, lus
+        return f"DWG de {n} objets, texte reconnu « {lus} »"
+
+    def conception():
+        """Petit bâtiment dimensionné, assemblages compris."""
+        from .conception.atelier import concevoir
+        from .conception.programme import Programme
+        from .sections import bibliotheque as bib
+
+        L = bib.lignes()
+        c = concevoir(Programme(longueur=10, nefs=[8], portiques=3, hauteur=4, vb=24, sk=0.6, origine_site="Valeurs d'essai", origine_charges="Valeurs d'essai"),
+                      {p["cle"]: p["caracteristiques"] for p in L}, {p["cle"]: p["caracteristiques"] for p in bib.lignes_aciers()}, {p["cle"]: p["famille"] for p in L})
+        assert c.abouti and not c.attaches.non_definis, c.notes[:2]
+        return f"{round(c.masse)} kg, {len(c.modele.assemblages)} assemblages, {c.combinaisons_etudiees} combinaisons"
+
     def elements_finis():
         from .structure.plaques import ChargePlaque, Plaque, calculer
 
@@ -258,7 +287,7 @@ def _controles(td: Path, etape, est_verrouille):
         return f"{len(f.boutons)} écrans"
 
     for nom, fn in (("Verrou réseau", reseau), ("Base de données", base), ("Lecture de classeur et concordance", moteur),
-                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
+                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Lecture DWG et reconnaissance de texte", plans_etrangers), ("Conception automatique", conception), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
         etape(nom, fn)
     assert est_verrouille()
     if "n" in x:

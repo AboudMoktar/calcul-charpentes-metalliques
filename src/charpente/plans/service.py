@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 from ..domaine.erreurs import DonneesInvalides
 from ..donnees.base import Element, Journal, Plan, maintenant, nouvel_id
-from . import dwg, dxf, fond, ifc, pdf
+from . import dwg, dxf, fond, ifc, ocr, pdf
 
 FORMATS = {".dxf": "DXF", ".dwg": "DWG", ".pdf": "PDF", ".ifc": "IFC"} | dict.fromkeys(fond.IMAGES, "Image")
 
@@ -37,8 +37,7 @@ class ServicePlans:
             unite, notes = "", []
             if fmt == "DWG":
                 converti = cible.with_suffix(".dxf")
-                dwg.convertir_en_dxf(cible, converti, self._param("oda", ""))
-                rel, notes = f"plans/{ident}.dxf", ["Converti depuis un DWG : contrôlez les cotes."]
+                rel, notes = f"plans/{ident}.dxf", dwg.convertir_en_dxf(cible, converti, self._param("oda", ""))
             if fmt in ("DXF", "DWG"):
                 d = dxf.lire(converti or cible)
                 unite, notes = d.unite, notes + d.anomalies
@@ -47,7 +46,7 @@ class ServicePlans:
                 num = [str(x.numero) for x in pages if x.genre == "numérisé"]
                 notes = ["Aperçu et textes seulement. « Convertir en dessin » donne un dessin modifiable, à caler sur une cote connue."]
                 if num:
-                    notes.append(f"Page(s) numérisée(s) : {', '.join(num)}. La reconnaissance de texte (OCR) n'est pas disponible.")
+                    notes.append(f"Page(s) numérisée(s) : {', '.join(num)}. Leurs textes peuvent être reconnus pendant la conversion en dessin, à vérifier ensuite.")
             elif fmt == "Image":
                 im, _ = fond.ouvrir_image(cible)
                 notes = [f"Image de {im.width} × {im.height} points. « Convertir en dessin » la pose en fond, à caler puis à redessiner."]
@@ -80,8 +79,8 @@ class ServicePlans:
             s.add(Journal(auteur=self._auteur(), projet_id=pid, categorie="Plans", action=f"Dessin {nom} créé"))
         return ident
 
-    def convertir(self, plan_id: str, page: int, echelle: float) -> str:
-        """PDF ou image → nouveau dessin du projet, à caler et à contrôler. L'original est conservé."""
+    def convertir(self, plan_id: str, page: int, echelle: float, textes: bool = False, avance=None) -> str:
+        """PDF ou image → nouveau dessin du projet, à caler et à contrôler. L'original est conservé. textes : lit aussi les textes d'une image (OCR)."""
         p = self.obtenir(plan_id)
         if p.format not in ("PDF", "Image"):
             raise DonneesInvalides("Seuls un PDF et une image se convertissent.")
@@ -90,6 +89,16 @@ class ServicePlans:
         image = self.projets.dossier(p.projet_id) / f"plans/{nouvel_id()}.png"
         try:
             doc, notes = fond.depuis_pdf(self.chemin(p), page, echelle, image) if p.format == "PDF" else fond.depuis_image(self.chemin(p), echelle, image)
+            if textes and image.exists():
+                from PIL import Image
+
+                pose = next(iter(doc.modelspace().query("IMAGE")))
+                with Image.open(image) as im:
+                    im.load()
+                    lus = ocr.reconnaitre(im, avance)
+                    ocr.ecrire(doc, lus, im.width, im.height, pose.dxf.u_pixel.magnitude * im.width)
+                notes = [*notes, f"{len(lus)} texte(s) reconnu(s), sur le calque « {ocr.CALQUE} ». Ce sont des lectures automatiques : comparez chacun à l'image avant de vous en servir." if lus
+                         else "Aucun texte reconnu dans l'image."]
             return self.nouveau_dessin(p.projet_id, f"{Path(p.nom).stem}{f', page {page}' if page > 1 else ''}", doc, notes)
         except Exception:
             image.unlink(missing_ok=True)
