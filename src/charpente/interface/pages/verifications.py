@@ -21,7 +21,7 @@ POSITIONS = {"s": "superieure", "i": "inferieure", "a": "axe", "t": "section"}
 
 def html_verification(x) -> str:
     h = [f"<h3 style='margin:0'>{escape(x.barre)} — {escape(x.profil)}</h3><p><b>{escape(x.etat)}</b>"
-         + (f", taux maximal {nombre_fr(x.taux, 3)}, classe {x.classe}" if x.taux is not None else "") + "</p>"]
+         + (f", taux maximal {nombre_fr(x.taux, 3)}" + (f", classe {x.classe}" if x.classe != "—" else "") if x.taux is not None else "") + "</p>"]
     if getattr(x, "qualification", None):
         h.append(f"<p>Statut : {escape(x.qualification.texte)}.</p>")
     if x.motif:

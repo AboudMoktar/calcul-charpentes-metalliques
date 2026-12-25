@@ -60,6 +60,8 @@ class Etude:
     longueurs: dict[str, float]
     assemblages: bool = True
     pires: dict[str, tuple] = field(default_factory=dict)  # ELU, ELS → (valeur, combinaison, barre) par tronçon et indicateur
+    appuis_fondes: tuple[str, ...] = ()
+    appuis: dict[tuple[str, str], tuple[list[str], np.ndarray]] = field(default_factory=dict)  # (appui, ELU ou ELS) → combinaisons et réactions, pour les fondations
     bouts: dict[tuple[str, str], tuple[list[str], np.ndarray]] = field(default_factory=dict)  # (barre, bout) → combinaisons et efforts (N, V, M, Vy, Mz, Mt)
 
     def ajouter(self, r: ResultatAnalyse, type_: str, sources: list[str]) -> None:
@@ -70,8 +72,31 @@ class Etude:
             v0, q0, _ = self.pires[type_]
             v, q = np.maximum(v, v0), np.where(v > v0, q, q0)
         self.pires[type_] = (v, q, noms)
+        if self.appuis_fondes:
+            self._appuis(r, type_, sources)
         if self.assemblages and type_ == "ELU":
             self._bouts(r, sources)
+
+    def _appuis(self, r: ResultatAnalyse, type_: str, sources: list[str]) -> None:
+        """Réactions qu'aucune autre ne couvre, dans les deux sens verticaux et pour chaque direction horizontale."""
+        noeud, cas = {n: k for k, n in enumerate(r.points) if n}, {c: k for k, c in enumerate(r.cas)}
+        for p in self.appuis_fondes:
+            R = r.reactions[:, noeud[p]]
+            R = R[[cas["=" + s] for s in sources]] if "=" + sources[0] in cas else np.array([r.facteurs(s) for s in sources]) @ R
+            noms = list(sources)
+            if (p, type_) in self.appuis:
+                n0, R0 = self.appuis[p, type_]
+                noms, R = [*n0, *noms], np.vstack([R0, R])
+            ids: set[int] = set()
+            for sx in (1, -1):  # direction du renversement : effort horizontal et moment de même sens s'ajoutent à la base
+                for h, m, k in ((0, 4, 1), (1, 3, -1)):
+                    ids |= set(frontiere(np.column_stack([R[:, 2], np.maximum(0, sx * R[:, h]), np.maximum(0, sx * k * R[:, m])]), True, 0.02).tolist())
+            ids |= set(frontiere(np.column_stack([R[:, 2], np.hypot(R[:, 0], R[:, 1]), np.hypot(R[:, 3], R[:, 4])]), True, 0.02).tolist())
+            tri = sorted(ids)
+            self.appuis[p, type_] = ([noms[i] for i in tri], R[tri])
+
+    def des_appuis(self) -> set[str]:
+        return {c for noms, _ in self.appuis.values() for c in noms}
 
     def _bouts(self, r: ResultatAnalyse, sources: list[str]) -> None:
         e = _extremites(r, sources)[0]
@@ -166,16 +191,18 @@ def poser_aplomb(m: ModeleStructure, P: dict, M: dict, tetes: list[tuple[str, st
 # ------------------------------------------------------------------ traçabilité et régénération
 
 
-def empreinte(m: ModeleStructure) -> str:
+def empreinte(m: ModeleStructure, fondations: bool = True) -> str:
     """Tout ce dont dépendent les combinaisons et leur choix : géométrie, profilés, liaisons, appuis, cas, charges, options et annexe. Pas les combinaisons elles-mêmes."""
     d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "deplacements_imposes", "annexe"})
+    if m.fondations and fondations:
+        d["appuis_fondes"] = m.appuis_fondes
     d["options"] = m.options.model_dump(mode="json", include={"second_ordre", "excentricites", "cisaillement"})
     return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
 
 
 def tracer(m: ModeleStructure, genre: str, etudiees: int, aplomb: dict | None = None, reglages: Reglages | None = None) -> None:
     """Inscrit dans le modèle d'où viennent ses combinaisons. genre : « complete » (toutes générées) ou « determinantes » (les plus sévères seulement)."""
-    m.selection = {"genre": genre, "empreinte": empreinte(m), "etudiees": etudiees, "generees": [c.id for c in m.combinaisons], "aplomb": aplomb,
+    m.selection = {"genre": genre, "empreinte": empreinte(m), "structure": empreinte(m, False), "etudiees": etudiees, "generees": [c.id for c in m.combinaisons], "aplomb": aplomb,
                    "reglages": asdict(reglages) if reglages else None, "annexe": m.annexe.model_dump(mode="json")}
 
 
@@ -210,7 +237,7 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
         toutes = generer(m, choix, limite=LIMITE)
         if s["genre"] == "determinantes":
             e = etudier(m, P, M, toutes, sections, avance=avance)
-            garde = set().union(*e.des_barres("ELU").values(), *e.des_barres("ELS").values(), e.des_assemblages())
+            garde = set().union(*e.des_barres("ELU").values(), *e.des_barres("ELS").values(), e.des_assemblages(), e.des_appuis())
             m.combinaisons = [c for c in toutes if c.id in garde]
         else:
             m.combinaisons = toutes
@@ -220,6 +247,8 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
     else:
         raise DonneesInvalides("Les efforts de stabilisation (EN 1993-1-1, 5.3.3) ne convergent pas : la poutre au vent est trop souple.")
     tracer(m, s["genre"], len(toutes), s.get("aplomb"), choix)
+    if s.get("alpha_cr") and s.get("structure", s["empreinte"]) == m.selection["structure"]:  # seuls les appuis à justifier ont changé : la stabilité d'ensemble reste celle déjà calculée
+        m.selection["alpha_cr"] = s["alpha_cr"]
     pris = {c.id for c in m.combinaisons}
     m.combinaisons += [c for c in manuelles if c.id not in pris]
     return f"{len(toutes)} combinaisons régénérées, {len(m.combinaisons)} gardées"
@@ -230,7 +259,7 @@ def etudier(m: ModeleStructure, P: dict, M: dict, combis: list[Combinaison], sec
     from .verification import section_du_catalogue
 
     ec = sections or {b.id: s for b in m.barres for s in [_section(b.profil, P, section_du_catalogue)]}
-    e = Etude(m, ec, {b.id: _fy(M[b.materiau]) for b in m.barres}, {b.id: m.longueur(b) for b in m.barres}, assemblages)
+    e = Etude(m, ec, {b.id: _fy(M[b.materiau]) for b in m.barres}, {b.id: m.longueur(b) for b in m.barres}, assemblages, appuis_fondes=tuple(m.appuis_fondes))
     base, ordre = m.combinaisons, (m.options.second_ordre, m.options.charge_critique, m.options.modes)
     m.options.second_ordre, m.options.charge_critique, m.options.modes = False, False, 0
     try:

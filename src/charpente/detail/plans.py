@@ -647,11 +647,11 @@ def groupes_assemblages(d: ModeleDetail, m: ModeleStructure) -> list[list[str]]:
 
 # ------------------------------------------------------------------ dossier complet
 
-CONTENU = {"ensemble": "Vues d'ensemble et élévations", "toiture": "Plan de toiture", "montage": "Plan et phases de montage", "percage": "Listes de perçage", "ancrages": "Implantation des ancrages", "assemblages": "Détails d'assemblage", "fabrication": "Fiches de fabrication des ensembles", "plats": "Plats"}
+CONTENU = {"ensemble": "Vues d'ensemble et élévations", "toiture": "Plan de toiture", "montage": "Plan et phases de montage", "percage": "Listes de perçage", "ancrages": "Implantation des ancrages", "fondations": "Fondations, coffrage et ferraillage", "assemblages": "Détails d'assemblage", "fabrication": "Fiches de fabrication des ensembles", "plats": "Plats"}
 
 
 def dossier(d: ModeleDetail, m: ModeleStructure, o: Options, contenu=tuple(CONTENU), etats: dict[str, str] | None = None, avance=None) -> list[PlanGenere]:
-    """Plans numérotés : 0xx ensemble (050 toiture, 060 montage, 070 perçage), 1xx assemblages, 2xx fabrication, 9xx plats."""
+    """Plans numérotés : 0xx ensemble (040 fondations, 050 toiture, 060 montage, 070 perçage), 1xx assemblages, 2xx fabrication, 9xx plats."""
     if not any(p.genre in PROFILES for p in d.pieces):
         raise DonneesInvalides("La maquette ne contient aucune barre représentable.")
     r: list[PlanGenere] = []
@@ -671,6 +671,10 @@ def dossier(d: ModeleDetail, m: ModeleStructure, o: Options, contenu=tuple(CONTE
         r.append(p)
     pas()
     from . import plans_chantier as pc
+    from .plans_fondations import plans_fondations
+
+    if "fondations" in contenu:
+        r += plans_fondations(m, o)
 
     for cle, faire in (("toiture", lambda q: [pc.plan_toiture(d, m, o, q)]), ("montage", lambda q: pc.plan_montage(d, m, o, q)), ("percage", lambda q: pc.plan_percage(d, o, q))):
         if cle in contenu:

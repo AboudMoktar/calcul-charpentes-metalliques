@@ -250,6 +250,58 @@ class Assemblage(_M):
     cotes: dict[str, float] = Field(default_factory=dict)
 
 
+class Sol(_M):
+    """Terrain sous les fondations, valeurs caractéristiques. Tout vient de l'utilisateur : une valeur absente rend non vérifiés les contrôles qui en dépendent."""
+
+    id: str = Nom
+    description: str = ""
+    origine: str = ""  # rapport géotechnique, référence et date
+    gamma: float | None = None  # kN/m³
+    gamma_sat: float | None = None
+    phi: float | None = None  # degrés
+    c: float | None = None  # kPa
+    cu: float | None = None  # kPa
+    delta: float | None = None  # degrés
+    nappe: float | None = None  # m sous le terrain
+    resistance: float | None = None  # kPa, valeur de calcul à l'ELU donnée par le rapport
+    E: float | None = None  # MPa
+    nu: float | None = None
+
+
+class Fondation(_M):
+    """Semelle isolée ou massif rectangulaire, le même sous un ou plusieurs appuis. Dimensions en m, armatures en mm. Bx, By selon X et Y globaux."""
+
+    id: str = Nom
+    points: list[str] = Field(min_length=1)  # appuis portés
+    sol: str = ""
+    Bx: float = Field(gt=0, le=20)
+    By: float = Field(gt=0, le=20)
+    h: float = Field(gt=0, le=5)
+    D: float = Field(gt=0, le=10)  # profondeur de la sous-face sous le terrain fini
+    ax: float = Field(gt=0, le=5)  # fût, ou platine du pied de poteau
+    ay: float = Field(gt=0, le=5)
+    hf: float = Field(0.0, ge=0, le=5)  # hauteur du fût
+    dx: float = 0.0
+    dy: float = 0.0
+    fck: float = 25.0
+    fyk: float = 500.0
+    phix: int = 0
+    sx: float = 0.0
+    phiy: int = 0
+    sy: float = 0.0
+    phixs: int = 0
+    sxs: float = 0.0
+    phiys: int = 0
+    sys: float = 0.0
+    enrobage: float = Field(50.0, ge=20, le=150)
+    crochets: bool = False
+    fut_n: int = 0
+    fut_phi: int = 0
+    fut_cadre: int = 0
+    fut_esp: float = 0.0
+    tassement: float | None = Field(None, gt=0)  # mm admissible
+
+
 class ReglagesEC3(_M):
     gamma_m0: float = Field(1.0, gt=0)
     gamma_m1: float = Field(1.0, gt=0)
@@ -275,6 +327,9 @@ class ModeleStructure(_M):
     reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
     verifications: list[ParametresBarre] = Field(default_factory=list)
     assemblages: list[Assemblage] = Field(default_factory=list)
+    sols: list[Sol] = Field(default_factory=list)
+    fondations: list[Fondation] = Field(default_factory=list)
+    approche_sol: Literal["2", "3"] = "2"  # approche de calcul de l'EN 1997-1, à prendre dans l'annexe nationale
     annexe: Annexe = Field(default_factory=Annexe)  # paramètres nationaux retenus
     selection: dict | None = None  # d'où viennent les combinaisons, et empreinte du modèle qui les a produites (structure.selection)
     programme: dict | None = None  # données de conception dont ce modèle est issu (conception.programme)
@@ -304,12 +359,18 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol"})
+        if self.fondations:  # les combinaisons gardées dépendent des appuis à justifier
+            d["appuis_fondes"] = self.appuis_fondes
         for b in d["barres"]:
             b.pop("groupe"), b.pop("guid")
             if not self.options.excentricites:  # un décalage ignoré par l'analyse ne la périme pas
                 b.pop("decalage_y"), b.pop("decalage_z")
         return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
+
+    @property
+    def appuis_fondes(self) -> list[str]:
+        return sorted({p for f in self.fondations for p in f.points})
 
     def parametres(self, barre: str) -> ParametresBarre:
         return next((v for v in self.verifications if v.barre == barre), None) or ParametresBarre(barre=barre)
@@ -323,6 +384,7 @@ class ModeleStructure(_M):
         self.appuis = [a for a in self.appuis if a.point != i]
         self.charges_points = [c for c in self.charges_points if c.point != i]
         self.deplacements_imposes = [c for c in self.deplacements_imposes if c.point != i]
+        self.fondations = [f.model_copy(update={"points": [p for p in f.points if p != i]}) for f in self.fondations if f.points != [i]]
 
     def supprimer_barre(self, i: str) -> None:
         self.barres = [b for b in self.barres if b.id != i]
@@ -357,6 +419,8 @@ class ModeleStructure(_M):
             for x in [*self.appuis, *self.charges_points, *self.deplacements_imposes]:
                 if x.point == ancien:
                     x.point = neuf
+            for f in self.fondations:
+                f.points = [neuf if p == ancien else p for p in f.points]
         elif genre == "barre":
             for c in [*self.charges_barres, *self.verifications, *self.assemblages]:
                 if c.barre == ancien:

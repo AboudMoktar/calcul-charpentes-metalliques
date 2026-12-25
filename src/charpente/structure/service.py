@@ -15,6 +15,7 @@ from . import selection
 from .analytique import Constat, controler
 from .assemblages import verifier_assemblages
 from .bilan import Bilan, bilan_projet
+from .fondations import proposer, regrouper, reporter_beton, verifier_fondations
 from .modele import ModeleStructure
 from .resultats import INEXPLOITABLE, ResultatAnalyse, analyser
 from .solveur import NOM, VERSION
@@ -30,6 +31,7 @@ class ServiceStructure:
         self._etat_connu: tuple = (None, "absente")
         self._verif: tuple | None = None
         self._assem: tuple | None = None
+        self._fond: tuple | None = None
 
     # -- modèle
 
@@ -199,6 +201,45 @@ class ServiceStructure:
             return self._assem[1]
         return None
 
+    def fondations(self, pid: str) -> dict:
+        """Contrôles EN 1997-1 et EN 1992-1-1 des fondations définies."""
+        self.verifier_pret(pid)
+        m, d = self.charger(pid), self.derniere(pid)
+        cle = (d[0].id, m.empreinte())
+        if self._fond is None or self._fond[0] != cle:
+            self._fond = (cle, verifier_fondations(m, d[1], self.catalogues(m)[0]))
+        return self._fond[1]
+
+    def fondations_connues(self, pid: str) -> dict | None:
+        """Derniers contrôles, seulement s'ils correspondent au modèle et à l'analyse actuels."""
+        d = self.derniere(pid)
+        if d and self._fond and self.etat(pid) == "à jour" and self._fond[0] == (d[0].id, self.charger(pid).empreinte()):
+            return self._fond[1]
+        return None
+
+    def dimensionner_fondations(self, pid: str, modele=None, ids: list[str] | None = None) -> list[str]:
+        """modele : fondation type dont on reprend le sol, la profondeur, les matériaux et le fût, pour tous les appuis. Sinon, redimensionne celles de `ids`.
+
+        Les combinaisons déterminantes sont recherchées de nouveau, réactions d'appui comprises, puis l'analyse refaite. Rend ce qui n'a pas pu être dimensionné."""
+        m = self.charger(pid)
+        profils = self.catalogues(m)[0]
+        if modele is not None:
+            m.fondations = regrouper(m, modele, profils)
+        if not m.fondations:
+            raise DonneesInvalides("Aucune fondation à dimensionner.")
+        self.enregistrer(pid, m, "Fondations à dimensionner")
+        r = self.analyser(pid) if self.etat(pid) != "à jour" else self.derniere(pid)[1]
+        m, refus = self.charger(pid), []
+        for i, f in enumerate(m.fondations):
+            if ids is None or f.id in ids:
+                try:
+                    m.fondations[i] = proposer(m, r, profils, f)
+                except DonneesInvalides as e:
+                    refus.append(str(e))
+        reporter_beton(m)
+        self.enregistrer(pid, m, "Fondations dimensionnées")
+        return refus
+
     def reprendre_rigidites(self, pid: str) -> dict:
         """Rigidité calculée de chaque assemblage, inscrite dans le modèle, jusqu'à accord avec l'analyse. Enregistre une nouvelle révision et son analyse."""
         from . import rigidites as rg
@@ -221,7 +262,7 @@ class ServiceStructure:
     def bilan(self, pid: str) -> Bilan:
         """Qualification du projet, d'après les seuls résultats à jour."""
         d = self.derniere(pid)
-        return bilan_projet(self.charger(pid), self.etat(pid), d[1] if d else None, self.verifications_connues(pid), self.assemblages_connus(pid))
+        return bilan_projet(self.charger(pid), self.etat(pid), d[1] if d else None, self.verifications_connues(pid), self.assemblages_connus(pid), self.fondations_connues(pid))
 
     def verifier_pret(self, pid: str) -> None:
         if self.etat(pid) != "à jour":
