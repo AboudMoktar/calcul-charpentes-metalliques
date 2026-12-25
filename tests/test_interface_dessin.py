@@ -224,3 +224,31 @@ def test_import_ifc_dans_l_ecran(app, fenetre, noyau, messages, tmp_path):  # no
     m = noyau.structure.charger(p.id)
     assert len(m.barres) == 3 and all(b.profil == "" for b in m.barres) and "sans appui" in messages[-1]
     assert math.isfinite(m.longueur(m.barres[0]))
+
+
+def test_optimisation_de_la_structure(app, fenetre, noyau, messages, monkeypatch):  # noqa: F811
+    from test_optimisation_structure import portique as cas
+
+    from charpente.donnees.catalogues import ApercuImport
+    from charpente.interface.pages import optimisation as op
+    from charpente.sections import bibliotheque as bib
+
+    noyau.catalogues.importer("profil", ApercuImport(bib.lignes(["IPE", "HEA"])), bib.SOURCE)
+    noyau.catalogues.importer("materiau", ApercuImport(bib.lignes_aciers()), bib.SOURCE_ACIERS)
+    m, _ = cas(-4.0, 1.0)
+    for b in m.barres:
+        b.profil, b.materiau = noyau.catalogues.trouver("profil", b.profil).cle, "S235"
+    p = noyau.projets.creer(reference="O1", designation="Opti")
+    noyau.structure.enregistrer(p.id, m)
+    fenetre.ouvrir_projet(p.id)
+    fenetre.aller("Optimisation")
+    pg = fenetre.page("Optimisation")
+    assert pg.tg.rowCount() == 2
+    pg.chercher()
+    attendre(app)
+    assert messages == [] and pg.r.abouti and pg.r.gain > 0 and "de moins" in pg.lr.text()
+    monkeypatch.setattr(op, "confirmer", lambda *a, **k: True)
+    pg.appliquer()
+    n = noyau.structure.charger(p.id)
+    assert n.barres[0].profil != m.barres[0].profil or n.barres[-1].profil != m.barres[-1].profil
+    assert noyau.structure.etat(p.id) != "à jour"
