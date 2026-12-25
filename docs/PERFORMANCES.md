@@ -32,6 +32,11 @@ d'autant le temps.
 
 Serveur Linux à 2 cœurs, assemblages compris, le 25/12/2026.
 
+**0.11.0** : petit hall 8 × 10 m, 40 à 75 s ; hall 20 × 30 m, 5 min 45 s au lieu de 31 s. La formule approchée d'αcr ne s'appliquait pas à ce hall : il est maintenant calculé au second ordre, avec les efforts de stabilisation. Le calcul
+se répartit sur huit processeurs au plus ; il sera plus court sur un PC à quatre cœurs ou davantage, non mesuré.
+
+Mesures de la 0.10.0 :
+
 | Ouvrage | Barres | Combinaisons étudiées | Durée |
 |---|---|---|---|
 | Petit hall 8 × 10 m | 50 | 456 | 25 à 35 s |

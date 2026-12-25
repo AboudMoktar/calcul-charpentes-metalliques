@@ -4,18 +4,18 @@
 
 | Noyau | Paquet | Dépend de |
 |---|---|---|
-| Domaine : unités, statuts, erreurs | `domaine` | — |
+| Domaine : unités, statuts, erreurs, qualification | `domaine` | — |
 | Modèle géométrique : points, barres, liaisons, appuis, charges, assemblages | `structure.modele`, `generateurs`, `transformations`, `climat`, `combinaisons` | domaine |
 | Modèle analytique : nœuds, tronçons, correspondances | `structure.analytique` | modèle |
 | Solveurs : barres, plaques | `structure.solveur`, `plaques` | analytique, NumPy, SciPy |
 | Sections et profilés | `sections` | domaine |
 | Normes : barres, assemblages, neige et vent, déversement | `normes` | domaine, sections |
-| Vérification, assemblages, optimisation | `structure.verification`, `assemblages`, `optimisation` | résultats, normes |
+| Vérification, assemblages, stabilisation, choix des combinaisons, bilan de projet, optimisation | `structure.verification`, `assemblages`, `stabilisation`, `selection`, `bilan`, `optimisation` | résultats, normes |
 | Conception : programme, bâtiment, charges, dimensionnement, assemblages, variantes | `conception` | structure, normes, sections |
 | Moteurs métier | `moteurs` | domaine |
 | Répartition et calculs | `repartition`, `calculs` | moteurs, structure |
 | CAO 2D | `cao` | ezdxf |
-| Maquette : pièces, solides, IFC, STEP, nomenclature, plans | `detail` | modèle, sections, cao, Open CASCADE |
+| Maquette : pièces, solides, IFC, STEP, NC1, nomenclature, plans | `detail` | modèle, sections, cao, Open CASCADE |
 | Import de plans, DWG, textes reconnus | `plans` | cao, PDFium, ezdwg, ONNX Runtime |
 | Projets, stockage, sauvegardes, rapports | `donnees`, `rapports` | tous |
 | Interface | `interface` | services uniquement |

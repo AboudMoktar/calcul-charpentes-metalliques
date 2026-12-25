@@ -4,12 +4,12 @@
 
 Chaque essai ci-dessous est rejoué à chaque modification, sous Linux et sur un Windows réel.
 
-## 1. Solveur de barres 1.3
+## 1. Solveur de barres 1.4
 
 **Domaine** : ossatures planes et spatiales, barres droites à section constante, élastiques. Premier ordre, second ordre (P-Δ et P-δ), charge critique, modes propres, barres en traction seule, températures,
-excentricités par bras rigides.
+excentricités par bras rigides, déformation d'effort tranchant (en option), appuis élastiques, tassements, liaisons semi-rigides linéaires.
 
-**Non traité** : plasticité, assemblages semi-rigides, appuis élastiques, déformation d'effort tranchant, gauchissement. Ces limites figurent dans chaque note de calcul.
+**Non traité** : plasticité, gauchissement, sections variables, grandes rotations, appuis à un seul sens. Ces limites figurent dans chaque note de calcul.
 
 ### Solutions connues
 
@@ -22,6 +22,11 @@ excentricités par bras rigides.
 | Portique déplaçable à pieds articulés | Racine de kh·tan(kh) = 6·EIt·h/(EIp·L) | Idem |
 | Poutre comprimée et fléchie, console comprimée, colonne excentrée | Formules en sécante | Idem |
 | Croix de Saint-André en traction seule, dilatation, fréquences d'une poutre | Équilibre et formules | Idem |
+
+| Effort tranchant : console, poutre simple, encastrée-appuyée, charge trapézoïdale contre 64 tronçons | F·L³/3EI + F·L/GAv ; q·L²/8/(1 + 3EI/(GAv·L²)) | 1e-6 à 1e-9 ; 2e-4 pour le maillage |
+| Appui élastique central, tassement d'appui | δ0/(L³/48EI + 1/k) ; 3·EI·Δ/L² | 1e-9 |
+| Liaisons semi-rigides, trois raideurs | q·L²/12/(1 + 2EI/(S·L)) | 1e-7 |
+| Flambement : pied semi-rigide, tête élastique, effort tranchant | β·tan β = S·L/EI ; k·L ; Engesser | 1e-3 ; 1e-6 ; 1 % |
 
 **Invariants** : superposition, réciprocité de Maxwell, indépendance au repère et à l'ajout d'un point, continuité de la déformée, équilibre global contrôlé à chaque analyse.
 
@@ -57,6 +62,8 @@ retirer de l'acier, ne fait jamais baisser un taux.
 | Platine articulée, gousset, pieds comprimé et encastré | Exemples du JRC |
 | Encastrement par platine, composant par composant | Exemple publié d'un joint poutre-poteau, tronçon en T d'un exemple Dlubal |
 | Pied fortement chargé | SBE |
+| Pied comprimé et fléchi, traction des tiges | Équilibre à la main, sept cas ; bloc de contraintes en méthode indépendante |
+| Ancrage dans le béton, EN 1992-4 | CivilAxis, SkyCiv, note IDEA StatiCa : cône, extraction, éclatement, acier, bord |
 | Plat d'âme avec effort normal, encastrement avec effort normal (6.24), **barre de treillis en tube carré** | **Calculs à la main seulement** |
 | **Barre soudée, éclissage** | **Calculs à la main seulement.** Aucun exemple publié comparé |
 
@@ -97,6 +104,8 @@ Sur de petits portiques, toutes les combinaisons de profilés possibles sont ana
 | Poteau et arbalétrier réduits d'un cran | La solution échoue : l'acier retenu est utile |
 | αcr par la souplesse latérale (5.2) contre valeurs propres, portique à étage | Écart de moins de 25 %, celui de la formule |
 | Chaque bout de barre | Un assemblage défini, ou la raison écrite |
+| Assemblages sous toutes les combinaisons, sans présélection | Même état partout ; écart de taux inférieur à 0,02 |
+| Efforts de stabilisation relus dans le modèle | Formule de 5.3.3 retrouvée ; résultante et moment en plan nuls |
 | Profilé imposé insuffisant | Signalé, jamais remplacé ni accepté |
 | Neuf bâtiments complets, du petit hall au pont roulant (hors essais automatiques) | Tous aboutis ; seuls restent les contrôles non programmés |
 

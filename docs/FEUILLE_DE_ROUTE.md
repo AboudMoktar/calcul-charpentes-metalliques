@@ -19,6 +19,21 @@
 
 Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 
+## Programme « logiciel professionnel d'ingénierie », par ordre de dépendance
+
+| Étape | État |
+|---|---|
+| Défauts D1 à D10, règle de qualification | Fait en 0.11.0, [registre](REGISTRE_CORRECTIONS.md) |
+| Solveur : effort tranchant, appuis élastiques, tassements, semi-rigide | Fait en 0.11.0 |
+| Ancrages dans le béton | Fait en 0.11.0 pour les tiges à tête |
+| Fabrication NC1 | Commencé en 0.11.0 |
+| Raideur des assemblages par la méthode des composants (6.3), reprise dans l'analyse | À faire |
+| Bracons, jarrets, butons de membrure inférieure, massif de fondation | À faire |
+| Gauchissement (septième degré de liberté), sections variables | À faire |
+| Plaques et coques couplées aux barres | À faire |
+| Plasticité, grandes rotations, séisme, incendie, fatigue | À faire |
+| Autres familles d'ouvrages, autres codes (AISC, CSA…), sous réserve de disposer des textes | À faire |
+
 ## Vers la 1.0.0
 
 1. Essai de l'installateur sur votre PC, avec Excel.
@@ -28,4 +43,4 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 
 ## Ensuite, selon le besoin
 
-Règles CM66 et NV65 si leur texte est fourni ; fatigue des poutres de roulement ; ancrages dans le béton ; jarrets ; gousset fendu dans un tube ; séisme ; feu ; plaques couplées aux barres.
+Règles CM66 et NV65 si leur texte est fourni ; fatigue des poutres de roulement  ; gousset fendu dans un tube ; séisme ; feu ; plaques couplées aux barres.
