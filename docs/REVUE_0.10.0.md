@@ -56,4 +56,7 @@ SHA-256 : `9568e7000adc5b270a9ee2c1f15b70660270c65f61da29a9b18c06bf025ba47b`
 
 ## Retour arrière
 
-L'état de `main` avant la fusion porte l'étiquette `avant-0.10.0`. La version livrée porte l'étiquette `v0.10.0`.
+- `main` avant la fusion : commit `bb8be88`.
+- Fusion de la 0.10.0 : commit `bf8adf4`, un vrai commit de fusion. `git revert -m 1 bf8adf4` annule la 0.10.0 sans effacer l'historique.
+- Les branches `v3/noyau-structure` et `claude/plan-et-interface` sont conservées.
+- Aucune étiquette n'a été posée : l'environnement de développement n'a pas le droit d'en envoyer.
