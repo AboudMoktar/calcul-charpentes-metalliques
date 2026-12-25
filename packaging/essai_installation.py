@@ -35,6 +35,8 @@ def verifier(ok, quoi):
 v = sys.getwindowsversion()
 with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") as k:
     produit = winreg.QueryValueEx(k, "ProductName")[0]
+if v.product_type == 1 and v.build >= 22000:  # le registre de Windows 11 garde le nom « Windows 10 »
+    produit = produit.replace("Windows 10", "Windows 11")
 print(f"{produit}, version {v.major}.{v.minor}.{v.build}, produit de type {'poste de travail' if v.product_type == 1 else 'serveur'}, processeur {os.environ.get('PROCESSOR_ARCHITECTURE')}", flush=True)
 if ancien:  # poste où l'ancienne version a déjà servi
     lancer(ancien, "/S")

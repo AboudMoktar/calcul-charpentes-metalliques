@@ -175,3 +175,10 @@ def test_exemple_publie_steel_buildings_in_europe():
     assert {k: round(m[k], 1) for k in "ABCDE"} == {"A": -1.2, "B": -0.8, "C": -0.5, "D": 0.7, "E": -0.3}
     # même collection, partie 4, annexe D : portique de deux poteaux de 6 m, φ publié 3,56e-3 avec des facteurs arrondis à 0,82 et 0,87
     assert defaut_aplomb(6, 2)[0] == pytest.approx(3.56e-3, rel=0.01)
+
+
+def test_tableau_7_3a_un_versant():
+    """Valeurs de la DIN EN 1991-1-4:2010, relues indépendamment du code : F G H, vent à 0° puis à 180°."""
+    norme = {5: ((-1.7, -1.2, -0.6), (0, 0, 0), (-2.3, -1.3, -0.8)), 15: ((-0.9, -0.8, -0.3), (0.2, 0.2, 0.2), (-2.5, -1.3, -0.9)),
+             30: ((-0.5, -0.5, -0.2), (0.7, 0.7, 0.4), (-1.1, -0.8, -0.8)), 45: ((0, 0, 0), (0.7, 0.7, 0.6), (-0.6, -0.5, -0.7))}
+    assert {k: (*ec1.MONO_0[k], ec1.MONO_180[k]) for k in ec1.MONO_0} == norme

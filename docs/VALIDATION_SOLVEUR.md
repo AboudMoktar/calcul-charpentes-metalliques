@@ -70,7 +70,7 @@ retirer de l'acier, ne fait jamais baisser un taux.
 - « Steel Buildings in Europe », partie 3, annexe B (bâtiment de 60 m sur 16 m, 8 m de haut) : pression de pointe à 0,6 % près, coefficients des façades identiques. Partie 4, annexe D : défaut d'aplomb
   d'un portique à 1 % près.
 - Bâtiments de la conception : neige, neige dans les noues, poids et vent comparés à une intégration à la main ; équilibre de neuf configurations.
-- Tableaux 7.3a et 7.3b (un versant) : 7.3b recoupé avec deux publications ; **7.3a recopié d'une source partiellement lisible, à relire en priorité**.
+- Tableaux 7.3a et 7.3b (un versant) : 7.3b recoupé avec deux publications ; 7.3a recoupé, valeur par valeur jusqu'à 45°, avec la DIN EN 1991-1-4:2010 publiée au journal officiel de Basse-Saxe et deux copies de l'EN 1991-1-4. Un manuel de fabricant donne -0,8 au lieu de -0,9 en zone H à 15° ; la valeur de la norme est gardée.
 
 Aucun exemple publié n'a été comparé pour la toiture d'un bâtiment complet.
 
