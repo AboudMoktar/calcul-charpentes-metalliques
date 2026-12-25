@@ -195,8 +195,8 @@ def test_tous_les_bouts_ont_un_assemblage(petite):
     assert not a.non_definis and petite.modele.assemblages
     assert {x.etat for x in a.verification.values()} <= {"Contrôles satisfaits", "Incomplet"}
     for x in a.verification.values():
-        if x.etat == "Incomplet":  # seul l'ancrage dans le béton reste à justifier ailleurs
-            assert {z.code for z in x.controles if z.taux is None} == {"ancrage"}
+        if x.etat == "Incomplet":  # fondations non décrites dans ce programme : seul l'ancrage dans le béton reste à justifier
+            assert {z.code for z in x.controles if z.etat == "non_traite"} <= {"ancrage", "ancrage_V"}
     from charpente.detail.pieces import Constructeur
 
     d = Constructeur(petite.modele, P).construire()

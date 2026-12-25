@@ -6,7 +6,7 @@ Kg : matrice géométrique cohérente d'une poutre d'Euler-Bernoulli (flexion da
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import scipy.sparse as sp
@@ -47,8 +47,8 @@ def _geometrique(a: Analytique, N: np.ndarray) -> np.ndarray:
 
 def _restreindre(a: Analytique, c: np.ndarray) -> Analytique:
     """Une seule combinaison, vue comme un cas unique."""
-    return Analytique(a.noeuds, a.noeud_du_point, a.points, a.connexion, a.barre_du_troncon, a.debut, a.longueur, a.rotation, a.proprietes, a.relache, a.bloque,
-                      ["C"], np.tensordot(c, a.f_noeuds, 1)[None], np.tensordot(c, a.q, 1)[None], np.tensordot(c, a.thermique, 1)[None], a.troncons, a.excentre)
+    somme = lambda t: None if t is None else np.tensordot(c, t, 1)[None]  # noqa: E731
+    return replace(a, cas=["C"], f_noeuds=somme(a.f_noeuds), q=somme(a.q), thermique=somme(a.thermique), imposes=somme(a.imposes))
 
 
 @dataclass
@@ -73,7 +73,8 @@ def _aplomb(a: Analytique, phi: float, direction: str) -> None:
     a.q = a.q + signe * phi * np.einsum("ti,cte->ctie", h, np.abs(qz))
 
 
-def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, traction: set[str], phi: float = 0.0, direction: str = "+X") -> Etat:
+def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, traction: set[str], phi: float = 0.0, direction: str = "+X", depart: Etat | None = None) -> Etat:
+    """depart : état du premier ordre, d'où partent les itérations du second. Il n'influe que sur leur nombre."""
     a = _restreindre(a0, facteurs)
     if phi:
         _aplomb(a, phi, direction)
@@ -81,11 +82,18 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
     souples = np.array([b in traction for b in a.barre_du_troncon])
     actives = np.ones(nt, bool)
     N = np.zeros(nt)
+    if depart is not None:
+        inactives = set(depart.inactives)
+        actives = np.array([b not in inactives for b in a.barre_du_troncon])
+        N = np.where(actives, (depart.extremites[:, 6] - depart.extremites[:, 0]) / 2, 0.0)
+        N = np.where(souples, np.maximum(N, 0.0), N)
     ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
     T = sv.transformation(a)
     libre = ~a.bloque.ravel()
     avert: list[str] = []
     relances = 0
+    final = False
+    garde: dict = {}  # factorisation d'un tour précédent, tant que les mêmes barres sont tendues : les tours suivants s'en servent, le dernier est toujours refait en entier
     for tour in range(1, ITERATIONS + 1):
         k = sv._rigidites(a)
         # Barre détendue : elle ne reprend plus d'effort normal, mais garde sa flexion et porte toujours son poids jusqu'à ses nœuds.
@@ -101,20 +109,29 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
         F = a.f_noeuds.reshape(1, 6 * n).copy()
         np.subtract.at(F[0], ddl.ravel(), fg.ravel())
         avert = []
-        r = sv._rotations_libres(a, K, F, libre, avert)
-        U = np.zeros(6 * n)
-        rcond = 1.0
+        K, Fl, U = sv.appuis(a, K, F, a.imposes)
+        r = sv._rotations_libres(a, K, Fl, libre, avert)
+        U = U[0]
+        rcond, provisoire = 1.0, False
         if libre.any():
             Kff = (K + r)[libre][:, libre].tocsc()
-            if second_ordre and tour > 1 and _negatif(Kff):
+            x = sv._affiner(garde, Kff, Fl[0, libre], garde["x"]) if garde and not final else None
+            provisoire = second_ordre and not final
+            try:
+                if x is None:
+                    x, rcond = sv._factoriser(a, Kff, Fl[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER, second_ordre and bool(N.any()), garde if second_ordre and not final else None)
+                    x = x[0]
+                if provisoire:
+                    garde["x"] = x
+            except sv.NonDefiniePositive:
+                garde.clear()
                 # Les deux diagonales d'une croix peuvent se détendre ensemble (raccourcissement des poteaux) : la structure penche un peu et l'une se retend.
                 forme = _forme_instable(Kff, libre)
                 if (~actives).any() and relances < 10 and forme is not None and _retendre(a, forme, ddl, actives):
                     relances += 1
                     continue
-                raise _flambement(a, forme)
-            u, rcond = sv._factoriser(a, Kff, F[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER)
-            U[libre] = u[0]
+                raise _flambement(a, forme) from None
+            U[libre] = x
         ext = np.einsum("tij,tj->ti", k, np.einsum("tij,tj->ti", T, U[ddl])) + f[0]
         neuf = (ext[:, 6] - ext[:, 0]) / 2
         # barres en traction seule : l'allongement décide, une barre détendue redevient active si elle s'allonge
@@ -133,20 +150,25 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
             for _, b, veut in ecarts if tour <= 8 else ecarts[:1]:  # si les états oscillent, une seule barre change à la fois
                 actives[a.troncons[b]] = veut
                 change = True
+                garde.clear()
         stable = np.abs(neuf - N).max(initial=0) <= PRECISION * max(1e-9, np.abs(neuf).max(initial=0))
         N = np.where(actives, np.where(souples, np.maximum(neuf, 0.0), neuf), 0.0)
         if not change and (stable or not second_ordre):
-            break
+            if not provisoire:
+                break
+            final = True  # convergé : dernière résolution avec sa propre factorisation, qui contrôle la stabilité et le conditionnement
+        else:
+            final = False
     else:
         if change:
             raise DonneesInvalides("Barres en traction seule : aucune répartition stable des barres tendues et détendues n'a été trouvée.")
         raise sv.Instabilite("L'analyse au second ordre ne converge pas : la structure est proche de sa charge critique.")
     R = (K @ U - F[0])
     residu = np.abs(R[libre]).max(initial=0.0)
-    R[libre] = 0
+    sv.reactions(a, R, U, libre)
     # équilibre des forces ; au second ordre, celui des moments s'écrit sur la structure déformée
     res = np.einsum("tji,tj->ti", a.rotation, (a.q[0, ..., 0] + a.q[0, ..., 1]) / 2 * a.longueur[:, None]).sum(axis=0) + a.f_noeuds[0, :, :3].sum(axis=0)
-    ech = np.abs(R).sum() + np.abs(F).max() + 1e-30
+    ech = np.abs(R).sum() + np.abs(Fl).max() + 1e-30
     eq = float(max(np.abs(res + R.reshape(n, 6)[:, :3].sum(axis=0)).max(), residu) / ech)
     if not np.isfinite(U).all() or eq > sv.EQUILIBRE_MAX:
         raise sv.Instabilite("L'équilibre n'est pas vérifié avec une précision suffisante : aucun résultat n'est rendu.")
@@ -194,13 +216,13 @@ def premier_ordre(a: Analytique, facteurs: dict[str, np.ndarray], traction: set[
         for c in range(nc):
             np.subtract.at(F[c], ddl.ravel(), fg[c].ravel())
         avert: list[str] = []
-        r = sv._rotations_libres(a, K, F, libre, avert)
-        U, rcond = np.zeros((nc, 6 * n)), 1.0
+        K, Fl, U = sv.appuis(a, K, F, a.imposes)
+        r, rcond = sv._rotations_libres(a, K, Fl, libre, avert), 1.0
         if libre.any():
-            U[:, libre], rcond = sv._factoriser(a, (K + r)[libre][:, libre].tocsc(), F[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER)
+            U[:, libre], rcond = sv._factoriser(a, (K + r)[libre][:, libre].tocsc(), Fl[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER)
         ul = np.einsum("tij,ctj->cti", T, U[:, ddl], optimize=True)
         d = ul[..., 6] - ul[..., 0] - a.thermique * a.longueur / a.proprietes[:, 0]
-        return U, (K @ U.T).T - F, np.einsum("tij,ctj->cti", k, ul, optimize=True) + f, d @ M.T, np.abs(F).max(axis=1), rcond, avert
+        return U, (K @ U.T).T - F, np.einsum("tij,ctj->cti", k, ul, optimize=True) + f, d @ M.T, np.abs(Fl).max(axis=1), rcond, avert
 
     sorties: dict[str, Etat] = {}
     attente = {tuple([True] * len(noms)): dict.fromkeys(facteurs)}
@@ -227,7 +249,7 @@ def premier_ordre(a: Analytique, facteurs: dict[str, np.ndarray], traction: set[
                     continue
                 u, r = c @ U, c @ R
                 residu = np.abs(r[libre]).max(initial=0.0)
-                r[libre] = 0
+                sv.reactions(a, r, u, libre)
                 r = r.reshape(n, 6)
                 eq = float(max(np.abs(c @ charge + r[:, :3].sum(axis=0)).max(), residu) / (np.abs(r).sum() + np.abs(c) @ Fmax + 1e-30))
                 if not np.isfinite(u).all() or eq > sv.EQUILIBRE_MAX:
@@ -272,16 +294,6 @@ def _retendre(a: Analytique, u: np.ndarray, ddl, actives) -> bool:
     return bool(choix)
 
 
-def _negatif(K) -> bool:
-    """Vrai si K n'est plus définie positive (au moins un pivot négatif)."""
-    d = K.diagonal()
-    if (d <= 0).any():
-        return True
-    e = sp.diags(1 / np.sqrt(d))
-    lu = spl.splu((e @ K @ e).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
-    return bool((lu.U.diagonal() < 0).any())
-
-
 def _systeme(a: Analytique, k: np.ndarray):
     n = len(a.noeuds)
     ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
@@ -290,16 +302,24 @@ def _systeme(a: Analytique, k: np.ndarray):
     return sp.csc_matrix((g.ravel(), (np.repeat(ddl, 12, axis=1).ravel(), np.tile(ddl, (1, 12)).ravel())), shape=(6 * n, 6 * n))
 
 
-def _elimination(a: Analytique, k: np.ndarray) -> np.ndarray:
-    """Relâchements : transformation tirée de k, à appliquer à k et à la matrice géométrique."""
-    tout = np.tile(np.eye(12), (len(k), 1, 1))
-    for t in np.nonzero(a.relache.any(axis=1))[0]:
-        r, g = np.nonzero(a.relache[t])[0], np.nonzero(~a.relache[t])[0]
-        P = np.zeros((12, 12))
+def _ressorts(a: Analytique, K):
+    return sv.appuis(a, K, np.zeros((1, K.shape[0])), None)[0]
+
+
+def _elimination(a: Analytique, k: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Bouts libres ou semi-rigides : transformation des déplacements des nœuds à ceux des bouts, à appliquer à k et à la matrice géométrique, et rigidité des liaisons."""
+    tout, lien = np.tile(np.eye(12), (len(k), 1, 1)), np.zeros((len(k), 12, 12))
+    lache, S = sv.liaisons(a)
+    for t in np.nonzero(lache.any(axis=1))[0]:
+        r, g = np.nonzero(lache[t])[0], np.nonzero(~lache[t])[0]
+        P, D = np.zeros((12, 12)), np.diag(S[t, r])
         P[np.ix_(g, g)] = np.eye(len(g))
-        P[np.ix_(r, g)] = -np.linalg.solve(k[t][np.ix_(r, r)], k[t][np.ix_(r, g)])
+        P[np.ix_(r, g)] = -np.linalg.solve(k[t][np.ix_(r, r)] + D, k[t][np.ix_(r, g)])
+        P[np.ix_(r, r)] = np.linalg.solve(k[t][np.ix_(r, r)] + D, D)
         tout[t] = P
-    return tout
+        e = (P - np.eye(12))[r]  # rotation relative du bout et de son nœud
+        lien[t] = e.T @ D @ e
+    return tout, lien
 
 
 class ChargeCritique:
@@ -312,9 +332,9 @@ class ChargeCritique:
         k = sv._rigidites(a)
         t = np.array([b in traction for b in a.barre_du_troncon], bool)
         k[np.ix_(t, [0, 6], [0, 6])] *= 0.5
-        self.P = _elimination(a, k)
-        k = self.P.transpose(0, 2, 1) @ k @ self.P
-        K = _systeme(a, k)
+        self.P, lien = _elimination(a, k)
+        k = self.P.transpose(0, 2, 1) @ k @ self.P + lien
+        K = _ressorts(a, _systeme(a, k))
         K = K + sv._rotations_libres(a, K, np.zeros((1, K.shape[0])), self.libre, [])
         self.K, self.lu = K[self.libre][:, self.libre].tocsc(), []
 
@@ -381,7 +401,7 @@ def modes_propres(a: Analytique, masses_cas: np.ndarray, modes: int, gravite: fl
     k = sv._rigidites(a)
     sv._condenser(a, k, np.zeros((1, len(a.longueur), 12)))
     libre = ~a.bloque.ravel()
-    K = _systeme(a, k)
+    K = _ressorts(a, _systeme(a, k))
     K = K + sv._rotations_libres(a, K, np.zeros((1, 6 * n)), libre, [])
     M = np.zeros((n, 6))
     M[:, :3] = m[:, None]

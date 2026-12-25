@@ -130,6 +130,7 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     else:
         f.append(P("Aucune hypothèse enregistrée."))
 
+    f += _qualification(d, st, P, titre)
     f += _conception(d, st, P, titre)
     f += _structure(d, st, P, titre)
     f += _eurocode(d, st, P, titre)
@@ -176,7 +177,7 @@ def _conception(d, st, P, titre):
     f, n, p = [titre("Conception automatique")], nombre_fr, d.modele.programme or {}
     if c["empreinte"] != d.modele.empreinte_analyse():
         f.append(P("La structure a été modifiée depuis cette conception : ce chapitre décrit la solution d'origine, non le modèle actuel.", "alerte"))
-    f += [P(f"Solution proposée par le logiciel (version {c['version']}, {c['date']}) à partir du programme saisi, {c['combinaisons']} combinaisons étudiées. " + ("Tous les contrôles programmés étaient satisfaits." if c["abouti"] else "")),
+    f += [P(f"Solution proposée par le logiciel (version {c['version']}, {c['date']}) à partir du programme saisi, {c['combinaisons']} combinaisons étudiées. " + ("" if not c["abouti"] else "Tous les contrôles programmés étaient satisfaits." if c.get("etat", "Contrôles satisfaits") == "Contrôles satisfaits" else "Barres satisfaites ; des assemblages restaient INCOMPLETS.")),
           *([] if c["abouti"] else [P("Cette solution NE SATISFAIT PAS tous les contrôles.", "alerte")]), P("Une proposition calculée n'est pas une validation : la décision et la responsabilité restent celles de l'ingénieur.", "alerte")]
     if p:
         noms = (("usage", "Usage"), ("longueur", "Longueur (m)"), ("nefs", "Portées des nefs (m)"), ("hauteur", "Hauteur à l'égout (m)"), ("pente", "Pente (%)"), ("toiture", "Toiture"), ("ossature", "Ossature"), ("portiques", "Portiques"),
@@ -257,6 +258,20 @@ def _structure(d, st, P, titre):
     return f
 
 
+def _issue(c) -> str:
+    return "Sans objet" if c.etat == "non_applicable" else "Non vérifié"
+
+
+def _qualification(d, st, P, titre):
+    """Ce qui est vérifié, ce qui échoue, et ce que rien ne vérifie."""
+    if d.bilan is None:
+        return []
+    coul = {"Échec": MINIUM, "Non vérifié": AMBRE}
+    return [titre("Qualification du projet"),
+            P("Un contrôle obligatoire absent ou non exécuté rend l'ensemble « Non vérifié », quels que soient les taux. Aucune méthode de ce logiciel n'a été validée par un tiers.", "p"), Spacer(1, 1.5 * mm),
+            _tableau(["Sujet", "Statut", "Détail"], [(a, Paragraph(f'<font color="{coul.get(b, ACIER).hexval().replace("0x", "#")}"><b>{escape(b)}</b></font>', st["p"]), c) for a, b, c in d.bilan.lignes], [28, 34, 112], st)]
+
+
 def _eurocode(d, st, P, titre):
     """Contrôles Eurocode 3 : tableau de synthèse, puis détail des barres les plus sollicitées."""
     from ..normes import ec3_barres as ec
@@ -290,9 +305,9 @@ def _eurocode(d, st, P, titre):
     for x in detail:
         f += [P(f"{x.barre} — {x.profil}, classe {x.classe}, taux {'—' if x.taux is None else n(x.taux, 3)}", "h2"),
               _tableau(["Contrôle", "Taux", "Calcul"], [
-                  (f"{c.libelle} ({c.article})", "Non traité" if c.taux is None else n(c.taux, 3),
+                  (f"{c.libelle} ({c.article})", _issue(c) if c.taux is None else n(c.taux, 3),
                    " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(a, 4)}{'' if u == '-' else ' ' + u}" for k, (a, u) in c.valeurs.items()),
-                                          c.source + (f", x = {n(c.x / 1000, 3)} m" if c.x is not None else ""), c.motif) if z)) for c in x.controles], [48, 18, 108], st)]
+                                          c.source + (f", x = {n(c.x / 1000, 3)} m" if c.x is not None else ""), c.motif or c.sans_objet) if z)) for c in x.controles], [48, 18, 108], st)]
         f += [P("• " + r, "p") for r in x.reserves]
     if len(detail) < sum(bool(x.controles) for x in ordre):
         f.append(P("Détail donné pour les barres représentatives de chaque profilé et de chaque contrôle dominant. Le détail de toutes les barres figure dans l'export Excel."))
@@ -338,8 +353,8 @@ def _assemblages(d, st, P, titre):
         f += [P(f"{x.id} — {x.type}, {a.barre}" + (f" sur {a.support}" if a.support else ""), "h2"),
               P(" ; ".join(f"{COTES[a.type][k][0]} {n(v)} {COTES[a.type][k][1]}".strip() for k, v in a.cotes.items() if k in COTES[a.type] and v) + ".", "p"), Spacer(1, 1.5 * mm),
               _tableau(["Contrôle", "Taux", "Calcul"], [
-                  (f"{c.libelle} ({c.article})", "Non traité" if c.taux is None else fini(c.taux),
-                   " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(v, 4)}{'' if u in ('-', '') else ' ' + u}" for k, (v, u) in c.valeurs.items()), c.source, c.motif) if z)) for c in x.controles], [52, 18, 104], st)]
+                  (f"{c.libelle} ({c.article})", _issue(c) if c.taux is None else fini(c.taux),
+                   " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(v, 4)}{'' if u in ('-', '') else ' ' + u}" for k, (v, u) in c.valeurs.items()), c.source, c.motif or c.sans_objet) if z)) for c in x.controles], [52, 18, 104], st)]
         f += [P("• " + r, "p") for r in x.reserves]
     return f
 

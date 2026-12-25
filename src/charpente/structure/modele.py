@@ -58,6 +58,8 @@ class Barre(_M):
     decalage_z: float = 0.0
     guid: str = ""  # identifiant IFC d'origine, conservé à l'export
     traction_seule: bool = False  # contreventement souple : exige l'analyse par combinaison
+    raideur_i: dict[str, float] = Field(default_factory=dict)  # assemblage semi-rigide : « My », « Mz » ou « Mt » → kN.m/rad
+    raideur_j: dict[str, float] = Field(default_factory=dict)
 
     @field_validator("relache_i", "relache_j")
     @classmethod
@@ -66,17 +68,43 @@ class Barre(_M):
             raise ValueError("relâchement inconnu")
         return [r for r in RELACHEMENTS if r in v]
 
+    @field_validator("raideur_i", "raideur_j")
+    @classmethod
+    def _raideurs(cls, v):
+        if set(v) - {"Mt", "My", "Mz"} or any(x <= 0 for x in v.values()):
+            raise ValueError("une raideur d'assemblage est positive et porte sur Mt, My ou Mz ; pour une articulation, relâchez la liaison")
+        return v
+
+    @model_validator(mode="after")
+    def _liaison_unique(self):
+        if set(self.raideur_i) & set(self.relache_i) or set(self.raideur_j) & set(self.relache_j):
+            raise ValueError("une même liaison ne peut pas être à la fois libre et semi-rigide")
+        return self
+
 
 class Appui(_M):
     point: str
-    bloques: list[str]
+    bloques: list[str] = Field(default_factory=list)
+    ressorts: dict[str, float] = Field(default_factory=dict)  # appui élastique : dx, dy, dz en kN/m ; rx, ry, rz en kN.m/rad
 
     @field_validator("bloques")
     @classmethod
     def _bloques(cls, v):
-        if not v or set(v) - set(DDL):
-            raise ValueError("un appui bloque au moins un déplacement ou une rotation connus")
+        if set(v) - set(DDL):
+            raise ValueError("un appui bloque des déplacements ou des rotations connus")
         return [d for d in DDL if d in v]
+
+    @property
+    def texte(self) -> str:
+        return ", ".join([*self.bloques, *(f"{d} élastique {v:g} {'kN/m' if d[0] == 'd' else 'kN.m/rad'}" for d, v in self.ressorts.items())])
+
+    @model_validator(mode="after")
+    def _utile(self):
+        if not self.bloques and not self.ressorts:
+            raise ValueError("un appui bloque ou retient au moins un déplacement ou une rotation")
+        if set(self.ressorts) - set(DDL) or any(x <= 0 for x in self.ressorts.values()) or set(self.ressorts) & set(self.bloques):
+            raise ValueError("un ressort a une raideur positive, sur un mouvement qui n'est pas déjà bloqué")
+        return self
 
 
 APPUIS_USUELS = {
@@ -108,6 +136,23 @@ class ChargePoint(_M):
     @property
     def vecteur(self):
         return [self.fx, self.fy, self.fz, self.mx, self.my, self.mz]
+
+
+class DeplacementImpose(_M):
+    """Tassement ou rotation d'appui, sur des mouvements bloqués. mm et mrad."""
+
+    cas: str
+    point: str
+    dx: float = 0.0
+    dy: float = 0.0
+    dz: float = 0.0
+    rx: float = 0.0
+    ry: float = 0.0
+    rz: float = 0.0
+
+    @property
+    def vecteur(self):
+        return [self.dx, self.dy, self.dz, self.rx, self.ry, self.rz]
 
 
 class ChargeBarre(_M):
@@ -149,6 +194,7 @@ class OptionsAnalyse(_M):
     """Linéaire par défaut. Au second ordre ou avec des barres en traction seule, chaque combinaison est calculée séparément."""
 
     second_ordre: bool = False
+    cisaillement: bool = False  # déformation d'effort tranchant (Timoshenko), avec les aires Avy et Avz du catalogue
     defaut_aplomb: float = Field(0.0, ge=0, le=0.05)  # φ, rad ; forces horizontales équivalentes φ × charges verticales
     direction_aplomb: Literal["+X", "-X", "+Y", "-Y"] = "+X"
     origine_aplomb: str = ""
@@ -223,12 +269,14 @@ class ModeleStructure(_M):
     cas: list[CasCharge] = Field(default_factory=list)
     charges_points: list[ChargePoint] = Field(default_factory=list)
     charges_barres: list[ChargeBarre] = Field(default_factory=list)
+    deplacements_imposes: list[DeplacementImpose] = Field(default_factory=list)
     combinaisons: list[Combinaison] = Field(default_factory=list)
     options: OptionsAnalyse = Field(default_factory=OptionsAnalyse)
     reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
     verifications: list[ParametresBarre] = Field(default_factory=list)
     assemblages: list[Assemblage] = Field(default_factory=list)
     annexe: Annexe = Field(default_factory=Annexe)  # paramètres nationaux retenus
+    selection: dict | None = None  # d'où viennent les combinaisons, et empreinte du modèle qui les a produites (structure.selection)
     programme: dict | None = None  # données de conception dont ce modèle est issu (conception.programme)
     conception: dict | None = None  # compte rendu de cette conception : critères, étapes, hypothèses, empreinte du modèle proposé
 
@@ -256,7 +304,7 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection"})
         for b in d["barres"]:
             b.pop("groupe"), b.pop("guid")
             if not self.options.excentricites:  # un décalage ignoré par l'analyse ne la périme pas
@@ -274,6 +322,7 @@ class ModeleStructure(_M):
         self.points = [p for p in self.points if p.id != i]
         self.appuis = [a for a in self.appuis if a.point != i]
         self.charges_points = [c for c in self.charges_points if c.point != i]
+        self.deplacements_imposes = [c for c in self.deplacements_imposes if c.point != i]
 
     def supprimer_barre(self, i: str) -> None:
         self.barres = [b for b in self.barres if b.id != i]
@@ -285,6 +334,7 @@ class ModeleStructure(_M):
         self.cas = [c for c in self.cas if c.id != i]
         self.charges_points = [c for c in self.charges_points if c.cas != i]
         self.charges_barres = [c for c in self.charges_barres if c.cas != i]
+        self.deplacements_imposes = [c for c in self.deplacements_imposes if c.cas != i]
         self.options.masses = {k: v for k, v in self.options.masses.items() if k != i}
         gardees = []
         for c in self.combinaisons:
@@ -304,7 +354,7 @@ class ModeleStructure(_M):
         if genre == "point":
             for b in self.barres:
                 b.i, b.j = (neuf if b.i == ancien else b.i), (neuf if b.j == ancien else b.j)
-            for x in [*self.appuis, *self.charges_points]:
+            for x in [*self.appuis, *self.charges_points, *self.deplacements_imposes]:
                 if x.point == ancien:
                     x.point = neuf
         elif genre == "barre":
@@ -315,7 +365,7 @@ class ModeleStructure(_M):
                 if c.support == ancien:
                     c.support = neuf
         elif genre == "cas":
-            for x in [*self.charges_points, *self.charges_barres]:
+            for x in [*self.charges_points, *self.charges_barres, *self.deplacements_imposes]:
                 if x.cas == ancien:
                     x.cas = neuf
             self.options.masses = {(neuf if k == ancien else k): v for k, v in self.options.masses.items()}

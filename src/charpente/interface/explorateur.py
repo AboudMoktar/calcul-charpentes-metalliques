@@ -47,7 +47,7 @@ class Explorateur(QWidget):
             p += d.get("points", [])
         self.choisi.emit(b, p)
 
-    def remplir(self, m: ModeleStructure, alertes=(), etat: str = "", verif: dict | None = None, assem: dict | None = None, revisions=()) -> None:
+    def remplir(self, m: ModeleStructure, alertes=(), etat: str = "", verif: dict | None = None, assem: dict | None = None, revisions=(), bilan=None) -> None:
         """alertes : constats du contrôle de modèle ; verif, assem : derniers contrôles à jour ; revisions : (numéro, date, auteur)."""
         a = self.arbre
         ouverts = {self._chemin(i) for i in self._tous() if i.isExpanded()}
@@ -73,11 +73,11 @@ class Explorateur(QWidget):
         n(a, "Points", len(m.points), points=[p.id for p in m.points])
         g = n(a, "Appuis", len(m.appuis), points=[x.point for x in m.appuis])
         for x in m.appuis:
-            n(g, x.point, ", ".join(x.bloques), points=[x.point])
+            n(g, x.point, x.texte, points=[x.point])
         g = n(a, "Cas de charge", len(m.cas))
         for c in m.cas:
             q = [z.barre for z in m.charges_barres if z.cas == c.id]
-            n(g, f"{c.id}, {c.nom}", f"{c.nature}, {len(q) + sum(z.cas == c.id for z in m.charges_points)} charge(s)", dict.fromkeys(q))
+            n(g, f"{c.id}, {c.nom}", f"{c.nature}, {len(q) + sum(z.cas == c.id for z in [*m.charges_points, *m.deplacements_imposes])} charge(s)", dict.fromkeys(q))
         g = n(a, "Combinaisons", len(m.combinaisons))
         for t in ("ELU", "ELS"):
             cs = [c for c in m.combinaisons if c.type == t]
@@ -94,6 +94,11 @@ class Explorateur(QWidget):
                 v = (assem or {}).get(x.id)
                 n(y, x.id, f"{x.barre}{' sur ' + x.support if x.support else ''}" + (f", {v.etat.lower()}" if v else ""), [x.barre, *([x.support] if x.support else [])], ecran="Assemblages",
                   couleur=ROUGE if v and v.etat == "Non satisfait" else AMBRE if v and v.etat != "Contrôles satisfaits" else None)
+        if bilan:
+            couleur = {"Échec": ROUGE, "Non vérifié": AMBRE}
+            g = n(a, "Qualification du projet", bilan.qualification.statut.value.lower(), couleur=couleur.get(bilan.qualification.statut.value))
+            for sujet, statut, detail in bilan.lignes[1:]:
+                n(g, sujet, detail, couleur=couleur.get(statut)).setToolTip(1, detail)
         r = n(a, "Résultats", f"analyse {etat}" if etat else "", ecran="Vérification EC3")
         if verif:
             for x in sorted((v for v in verif.values() if v.taux is not None), key=lambda v: -v.taux)[:10]:

@@ -19,7 +19,7 @@ from ..domaine.erreurs import DonneesInvalides
 from .analytique import Analytique
 
 NOM = "Solveur linéaire interne"
-VERSION = "1.3"
+VERSION = "1.4"
 HYPOTHESES = [
     "Analyse élastique linéaire au premier ordre, petits déplacements",
     "Barres droites à section constante, déformation d'effort tranchant négligée (Euler-Bernoulli)",
@@ -69,7 +69,8 @@ def _rigidites(a: Analytique) -> np.ndarray:
         poser(d, d + 6, -v)
     # Flexion dans le plan x-y (EIz) : v, θz ; dans le plan x-z (EIy) : w, θy avec w' = -θy.
     for t, r, ei, s in ((1, 5, p[:, 2], 1.0), (2, 4, p[:, 1], -1.0)):
-        a12, a6, a4, a2 = 12 * ei / L**3, s * 6 * ei / L**2, 4 * ei / L, 2 * ei / L
+        phi = _phi(a, t)
+        a12, a6, a4, a2 = 12 * ei / L**3 / (1 + phi), s * 6 * ei / L**2 / (1 + phi), (4 + phi) * ei / L / (1 + phi), (2 - phi) * ei / L / (1 + phi)
         poser(t, t, a12)
         poser(t + 6, t + 6, a12)
         poser(t, t + 6, -a12)
@@ -81,6 +82,11 @@ def _rigidites(a: Analytique) -> np.ndarray:
         poser(r + 6, r + 6, a4)
         poser(r, r + 6, a2)
     return k
+
+
+def _phi(a: Analytique, d: int) -> np.ndarray:
+    """Φ = 12·EI/(G·Av·L²) de Timoshenko, pour l'effort tranchant selon y (d = 1) ou z (d = 2). Nul sans déformation d'effort tranchant."""
+    return 12 * a.proprietes[:, 3 - d] / (a.proprietes[:, 5 + d] * a.longueur**2)
 
 
 def transformation(a: Analytique) -> np.ndarray:
@@ -106,33 +112,74 @@ def _encastrement(a: Analytique) -> np.ndarray:
         a1, a2 = q1[..., d], q2[..., d]
         f[..., d], f[..., d + 6] = -L * (7 * a1 + 3 * a2) / 20, -L * (3 * a1 + 7 * a2) / 20
         f[..., r], f[..., r + 6] = -s * L**2 * (3 * a1 + 2 * a2) / 60, s * L**2 * (2 * a1 + 3 * a2) / 60
+        # effort tranchant : seule la part antisymétrique de la charge change, son moment d'encastrement m devient m/(1 + Φ)
+        phi = _phi(a, d)
+        dm = (a2 - a1) * L**2 / 120 * phi / (1 + phi)
+        f[..., r] -= s * dm
+        f[..., r + 6] -= s * dm
+        f[..., d] -= 2 * dm / L
+        f[..., d + 6] += 2 * dm / L
     return f
 
 
+def liaisons(a: Analytique) -> tuple[np.ndarray, np.ndarray]:
+    """(t, 12) bouts non solidaires de leur nœud, et raideur de cette liaison : 0 si elle est libre."""
+    s = a.raideur if a.raideur is not None else np.zeros(a.relache.shape)
+    return a.relache | (s > 0), np.where(a.relache, 0.0, s)
+
+
 def _condenser(a: Analytique, k: np.ndarray, f: np.ndarray) -> None:
-    """Élimine les liaisons relâchées, par groupes de tronçons relâchés de la même façon."""
-    avec = np.nonzero(a.relache.any(axis=1))[0]
+    """Élimine les bouts libres ou semi-rigides, par groupes de tronçons liés de la même façon.
+
+    Bout r relié à son nœud par une raideur S : (krr + S)·ur = S·Ur - krg·Ug - fr. S = 0 redonne la liaison libre."""
+    lache, S = liaisons(a)
+    avec = np.nonzero(lache.any(axis=1))[0]
     if not len(avec):
         return
-    motifs, rang = np.unique(a.relache[avec], axis=0, return_inverse=True)
+    motifs, rang = np.unique(lache[avec], axis=0, return_inverse=True)
     for i, motif in enumerate(motifs):
         t = avec[rang.ravel() == i]
         r, g = np.nonzero(motif)[0], np.nonzero(~motif)[0]
-        krr, krg = k[np.ix_(t, r, r)], k[np.ix_(t, r, g)]
+        s = S[np.ix_(t, r)]
+        Dg = s[:, :, None] * np.eye(len(r))
+        krr, krg = k[np.ix_(t, r, r)] + Dg, k[np.ix_(t, r, g)]
         d = np.sqrt(np.einsum("tii->ti", krr))
         mauvais = np.nonzero(~(np.linalg.cond(krr / (d[:, :, None] * d[:, None, :])) <= 1e12))[0]
         if len(mauvais):
             m = t[mauvais[0]]
             raise Instabilite(f"{a.barre_du_troncon[m]} : ses liaisons d'extrémité la laissent tourner ou glisser librement sur elle-même.", list(a.connexion[m]))
         fr = f[:, t][:, :, r]
-        x = np.linalg.solve(krr, np.concatenate([krg, fr.transpose(1, 2, 0)], axis=2))
+        x = np.linalg.solve(krr, np.concatenate([krg, fr.transpose(1, 2, 0), Dg], axis=2))
+        xg, xf, xs = x[:, :, :len(g)], x[:, :, len(g):-len(r)], x[:, :, -len(r):]
+        ou = np.arange(len(t))
         neuf = np.zeros((len(t), 12, 12))
-        neuf[np.ix_(range(len(t)), g, g)] = k[np.ix_(t, g, g)] - krg.transpose(0, 2, 1) @ x[:, :, : len(g)]
+        neuf[np.ix_(ou, g, g)] = k[np.ix_(t, g, g)] - krg.transpose(0, 2, 1) @ xg
+        neuf[np.ix_(ou, r, g)] = Dg @ xg
+        neuf[np.ix_(ou, g, r)] = krg.transpose(0, 2, 1) @ xs
+        neuf[np.ix_(ou, r, r)] = Dg - Dg @ xs
         ft = f[:, t]
-        ft[:, :, g] -= (krg.transpose(0, 2, 1) @ x[:, :, len(g):]).transpose(2, 0, 1)
-        ft[:, :, r] = 0.0
+        ft[:, :, g] -= (krg.transpose(0, 2, 1) @ xf).transpose(2, 0, 1)
+        ft[:, :, r] = (Dg @ xf).transpose(2, 0, 1)
         f[:, t] = ft
         k[t] = (neuf + neuf.transpose(0, 2, 1)) / 2
+
+
+def appuis(a: Analytique, K, F: np.ndarray, imposes: np.ndarray | None):
+    """Ajoute les appuis élastiques à K, et reporte les déplacements imposés dans F. Rend (K, F corrigé, U imposé) ; F garde sa valeur pour les réactions."""
+    if a.ressorts is not None and a.ressorts.any():
+        K = (K + sp.diags(a.ressorts.ravel())).tocsc()
+    if imposes is None or not imposes.any():
+        return K, F, np.zeros(F.shape)
+    U = np.where(a.bloque.ravel(), imposes.reshape(F.shape), 0.0)
+    return K, F - (K @ U.T).T, U
+
+
+def reactions(a: Analytique, R: np.ndarray, U: np.ndarray, libre: np.ndarray) -> None:
+    """Remplace le résidu des mouvements libres par la réaction du ressort qui les retient, s'il y en a un."""
+    R[..., libre] = 0.0
+    if a.ressorts is not None and a.ressorts.any():
+        k = a.ressorts.ravel()
+        R[..., k > 0] = -k[k > 0] * U[..., k > 0]
 
 
 def resoudre(a: Analytique) -> Solution:
@@ -149,21 +196,19 @@ def resoudre(a: Analytique) -> Solution:
     for c in range(nc):
         np.subtract.at(F[c], ddl.ravel(), fg[c].ravel())
     libre = ~a.bloque.ravel()
-    ressorts = _rotations_libres(a, K, F, libre, avert)
-    if not libre.any():
-        U = np.zeros((nc, 6 * n))
-        rcond = 1.0
-    else:
-        Kff = (K + ressorts)[libre][:, libre].tocsc()
-        U = np.zeros((nc, 6 * n))
-        U[:, libre], rcond = _factoriser(a, Kff, F[:, libre].T, libre)
+    K, Fl, U = appuis(a, K, F, a.imposes)
+    fixes = _rotations_libres(a, K, Fl, libre, avert)
+    rcond = 1.0
+    if libre.any():
+        Kff = (K + fixes)[libre][:, libre].tocsc()
+        U[:, libre], rcond = _factoriser(a, Kff, Fl[:, libre].T, libre)
         if rcond < RCOND_FRAGILE:
             avert.append("Matrice de rigidité mal conditionnée : contrôlez les barres très raides ou très souples et les longueurs très courtes.")
     # -- contrôles : le résultat n'est rendu que s'il satisfait l'équilibre
     R = (K @ U.T).T - F
-    echelle = np.maximum(np.abs(F).max(axis=1), np.abs(fg).max(axis=(1, 2)) if nt else 0) + 1e-30
+    echelle = np.maximum(np.maximum(np.abs(F).max(axis=1), np.abs(fg).max(axis=(1, 2)) if nt else 0), np.abs(Fl).max(axis=1)) + 1e-30
     residu = float((np.abs(R[:, libre]).max(axis=1) / echelle).max()) if libre.any() else 0.0
-    R[:, libre] = 0.0
+    reactions(a, R, U, libre)
     equilibre = _equilibre(a, R.reshape(nc, n, 6))
     if not np.isfinite(U).all() or residu > EQUILIBRE_MAX or equilibre > EQUILIBRE_MAX:
         raise Instabilite("L'équilibre n'est pas vérifié avec une précision suffisante : aucun résultat n'est rendu. "
@@ -217,9 +262,16 @@ def _rotations_libres(a, K, F, libre, avert):
     return sp.csc_matrix((valeurs, (lignes, colonnes)), shape=K.shape)
 
 
-def _factoriser(a, Kff, Ff, libre, seuil=RCOND_SINGULIER):
+class NonDefiniePositive(Exception):
+    """La rigidité, effets du second ordre compris, a un pivot négatif : la charge critique est dépassée."""
+
+
+def _factoriser(a, Kff, Ff, libre, seuil=RCOND_SINGULIER, definie: bool = False, garder: dict | None = None):
+    """definie : lève NonDefiniePositive si un pivot est négatif, au lieu de rendre l'équilibre instable. garder : reçoit la factorisation, pour d'autres résolutions."""
     diag = Kff.diagonal()
     index = np.nonzero(libre)[0]
+    if definie and (diag <= 0).any():
+        raise NonDefiniePositive
     if (diag <= 0).any():
         _signaler(a, index[np.nonzero(diag <= 0)[0]] // 6)
     d = 1 / np.sqrt(diag)
@@ -227,11 +279,15 @@ def _factoriser(a, Kff, Ff, libre, seuil=RCOND_SINGULIER):
     S = ((S + S.T) / 2).tocsc()
     try:
         lu = spl.splu(S, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
-        piv = np.abs(lu.U.diagonal())
+        piv = lu.U.diagonal()
+        if definie and (piv < 0).any():
+            raise NonDefiniePositive
+        piv = np.abs(piv)
         singulier = piv.min() < min(1e-14, seuil) * piv.max()
     except RuntimeError:
         singulier = True
-    if not singulier:
+    rcond = 1.0
+    if not singulier and garder is None:  # une factorisation gardée est provisoire : le conditionnement est estimé sur la dernière
         inv = spl.LinearOperator(S.shape, matvec=lu.solve, rmatvec=lu.solve, dtype=float)
         rcond = 1.0 / (spl.norm(S, 1) * (spl.onenormest(inv) if S.shape[0] > 4 else np.linalg.norm(np.linalg.inv(S.toarray()), 1)))
         singulier = not np.isfinite(rcond) or rcond < seuil
@@ -239,7 +295,25 @@ def _factoriser(a, Kff, Ff, libre, seuil=RCOND_SINGULIER):
         _signaler(a, _mode_de_mecanisme(S, d, index))
     x = lu.solve(d[:, None] * Ff)
     x += lu.solve(d[:, None] * Ff - S @ x)  # un raffinement itératif
+    if garder is not None:
+        garder.update(lu=lu, d=d)
     return (d[:, None] * x).T, float(rcond)
+
+
+def _affiner(garde: dict, Kff, Ff, x) -> np.ndarray | None:
+    """Résout Kff·x = Ff avec la factorisation d'une matrice voisine, par corrections successives. None si cela ne converge pas vite."""
+    lu, d = garde["lu"], garde["d"]
+    but = 1e-13 * float(np.abs(d * Ff).max(initial=0.0))
+    avant = np.inf
+    for _ in range(25):
+        res = d * (Ff - Kff @ x)
+        e = float(np.abs(res).max(initial=0.0))
+        if e <= but or e < 1e-11 * float(np.abs(d * Ff).max(initial=0.0)) and e > 0.5 * avant:
+            return x
+        if e > 0.5 * avant:
+            return None
+        avant, x = e, x + d * lu.solve(res)
+    return None
 
 
 def _mode_de_mecanisme(S, d, index) -> np.ndarray:
@@ -275,5 +349,7 @@ def _equilibre(a: Analytique, R: np.ndarray) -> float:
     rf, rm = R[..., :3].sum(axis=1), (R[..., 3:] + np.cross(a.noeuds[None], R[..., :3])).sum(axis=1)
     taille = max(float(np.ptp(a.noeuds, axis=0).max()), 1e-3) + float(np.abs(a.noeuds).max())
     ref = np.abs(res).sum(axis=(1, 2)) + np.abs(a.f_noeuds[..., :3]).sum(axis=(1, 2)) + np.abs(a.f_noeuds[..., 3:]).sum(axis=(1, 2)) / taille
+    if a.imposes is not None and a.imposes.any():  # sans charge, un tassement met tout de même les appuis en effort
+        ref = ref + np.abs(R[..., :3]).sum(axis=(1, 2))
     ref = np.where(ref > 0, ref, 1.0)
     return float(max((np.abs(forces + rf).max(axis=1) / ref).max(), (np.abs(moments + rm).max(axis=1) / (ref * taille)).max()))

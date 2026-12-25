@@ -56,6 +56,7 @@ class DonneesRapport:
     verifications: dict | None = None  # Eurocode 3 : barre -> VerificationBarre
     verifications_motif: str = ""
     assemblages: dict | None = None
+    bilan: object = None  # structure.bilan.Bilan
     nomenclatures: dict = field(default_factory=dict)  # ensembles, plats, boulonnerie, débit… tirés de la maquette
 
     @property
@@ -95,6 +96,8 @@ class DonneesRapport:
             from ..structure.assemblages import bilan as bilan_a
 
             c += ["Assemblages : " + x for x in bilan_a(self.assemblages, self.modele)]
+        if self.bilan is not None:
+            c.append(f"Projet : {self.bilan.qualification.statut.value.upper()}" + (". À justifier : " + " ; ".join(self.bilan.manques) if self.bilan.manques else "") + ".")
         if not self.verifications and self.modele is not None:
             c.append("Vérification Eurocode 3 des barres NON RÉALISÉE" + (f" : {self.verifications_motif}" if self.verifications_motif else "."))
         nc = sorted({x for r in self.resultats for x in r.resultat.non_couvert})
@@ -143,4 +146,4 @@ def _structure(service, pid: str) -> dict:
     from ..detail.pieces import modele_detail
 
     detail = modele_detail(modele, service.catalogues(modele)[0], soudures=True)
-    return {"nomenclatures": tableaux(detail) if detail.pieces else {}, "verifications": verif, "assemblages": assem, "verifications_motif": motif, "modele": modele, "analyse": d[1] if d else None, "analyse_info": d[0] if d else None, "analyse_etat": service.etat(pid)}
+    return {"nomenclatures": tableaux(detail) if detail.pieces else {}, "verifications": verif, "assemblages": assem, "verifications_motif": motif, "modele": modele, "analyse": d[1] if d else None, "analyse_info": d[0] if d else None, "analyse_etat": service.etat(pid), "bilan": service.bilan(pid)}

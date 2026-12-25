@@ -7,7 +7,8 @@ Aire, inerties et modules viennent du contour lui-même (intégrales de Green). 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
 
 import numpy as np
 
@@ -254,6 +255,13 @@ class Caracteristiques:
 
 
 def calculer(forme: str, d: dict[str, float]) -> Caracteristiques:
+    """Caractéristiques d'une section. Gardées en mémoire : la conception en relit des centaines à chaque tour."""
+    return replace(_calculer(forme, tuple(sorted((k, v) for k, v in d.items() if v is not None))))
+
+
+@lru_cache(maxsize=4096)
+def _calculer(forme: str, dims: tuple) -> Caracteristiques:
+    d = dict(dims)
     c = contour(forme, d)
     g = lambda k: float(d.get(k) or 0.0)  # noqa: E731
     h, b, tw, tf, r, t, dd = (g(k) for k in ("h", "b", "tw", "tf", "r", "t", "d"))

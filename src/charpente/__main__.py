@@ -4,6 +4,9 @@ import sys
 
 
 def main() -> int:
+    from multiprocessing import freeze_support
+
+    freeze_support()  # processus de calcul de l'application installée : ils s'arrêtent ici, sans ouvrir de fenêtre
     if "--essai" in sys.argv:  # contrôle automatique d'une installation, sans intervention
         from charpente.essai import executer
 

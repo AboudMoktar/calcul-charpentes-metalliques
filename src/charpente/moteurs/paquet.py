@@ -12,6 +12,7 @@ import math
 import os
 import shutil
 import subprocess
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -275,6 +276,10 @@ class MoteurCpp(_MoteurModule):
         return {x.code: float(v) for x, v in zip(self.sorties, s, strict=True)}
 
 
+GENRES_CODE = {"python": "programme Python", "cpp": "bibliothèque compilée", "externe": "programme exécutable"}
+_ENVIRONNEMENT = ("SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "LC_ALL", "PATHEXT", "COMSPEC", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE")
+
+
 class MoteurExterne(_MoteurModule):
     """Programme local : reçoit {"entrees": {...}} en JSON sur son entrée standard, répond {"sorties": {...}}."""
 
@@ -282,9 +287,13 @@ class MoteurExterne(_MoteurModule):
 
     def _executer(self, valeurs):
         options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+        if empreinte_fichier(self.fichier) != self.paquet.module_empreinte:  # recontrôlé à chaque lancement, pas seulement au chargement
+            raise IntegriteCompromise(f"Moteur {self.identifiant} : le module a été modifié depuis son intégration.")
+        env = {k: v for k, v in os.environ.items() if k.upper() in _ENVIRONNEMENT}  # aucune variable du logiciel ni aucun secret de session
         try:
-            r = subprocess.run([str(self.fichier.resolve())], input=json.dumps({"entrees": valeurs}), capture_output=True, text=True,
-                               encoding="utf-8", timeout=self.DELAI, check=False, **options)
+            with tempfile.TemporaryDirectory() as td:  # dossier de travail vide : il ne voit ni les projets ni les autres moteurs par un chemin relatif
+                r = subprocess.run([str(self.fichier.resolve())], input=json.dumps({"entrees": valeurs}), capture_output=True, text=True,
+                                   encoding="utf-8", timeout=self.DELAI, check=False, cwd=td, env=env, **options)
         except subprocess.TimeoutExpired:
             raise DonneesInvalides(f"Le programme n'a pas répondu en {self.DELAI} secondes.") from None
         except OSError as e:

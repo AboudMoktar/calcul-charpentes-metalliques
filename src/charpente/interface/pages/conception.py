@@ -58,7 +58,16 @@ CHAMPS = {
         ("Altitude supérieure à 1000 m", "altitude_haute", "case", "", ""),
         ("Neige retenue sur le toit", "retenue_neige", "case", "", ""),
         ("Origine de vb et sk", "origine_site", "texte", "", "Carte, annexe nationale, étude."),
+    ],
+    "Fondations": [
         ("Béton des fondations fck (MPa)", "fck", "nombre", "", ""),
+        ("Massif, largeur dans le plan du portique (mm)", "massif_x", "nombre", "", "0 : inconnue. L'ancrage des tiges reste alors « non vérifié »."),
+        ("Massif, largeur dans l'autre sens (mm)", "massif_y", "nombre", "", "Poteau supposé centré."),
+        ("Massif, épaisseur (mm)", "massif_h", "nombre", "", ""),
+        ("Tiges à tête, profondeur efficace hef (mm)", "ancrage_hef", "nombre", "", "EN 1992-4."),
+        ("Tête, diamètre d'appui / diamètre de tige", "ancrage_tete", "nombre", "", "Donné par le fabricant des tiges."),
+        ("Béton fissuré", "beton_fissure", "case", "", "Cas défavorable, à garder sans justification contraire."),
+        ("Armature limitant les fissures à 0,3 mm", "armature_fendage", "case", "", "Condition pour écarter le fendage (7.2.1.7)."),
     ],
     "Critères": [
         ("Taux de travail maximal", "taux_max", "nombre", "", "Entre 0,3 et 1."),
@@ -416,11 +425,11 @@ class PageConception(Page):
         self.notes.setText("\n\n".join(["• " + x for x in c.notes] + (["Barres non satisfaites ou incomplètes :\n" + "\n".join(c.anomalies)] if c.anomalies else [])))
         inc = sum(g[1] for g in c.attaches.groupes if g[3].startswith("Incomplet")) if c.attaches else 0
         s = c.programme.largeur * c.programme.longueur
-        t = (f"Contrôles programmés satisfaits : {nombre_fr(round(c.masse), 6)} kg de profilés, {nombre_fr(round(c.masse / s, 1))} kg/m² au sol." if c.abouti else
+        t = (f"{'Barres satisfaites, assemblages INCOMPLETS' if inc else 'Contrôles programmés satisfaits'} : {nombre_fr(round(c.masse), 6)} kg de profilés, {nombre_fr(round(c.masse / s, 1))} kg/m² au sol." if c.abouti else
              f"SOLUTION NON SATISFAISANTE ({nombre_fr(round(c.masse), 6)} kg). Voir l'onglet « Hypothèses et limites ».")
         t += (f" {inc} assemblage(s) gardent un contrôle à faire par ailleurs." if inc else "") + (f" {sum(map(len, c.attaches.non_definis.values()))} bout(s) de barre sans assemblage." if c.attaches and c.attaches.non_definis else "")
         self.bilan.setText(t + "\n" + AVERTISSEMENT)
-        self.bilan.setObjectName("info" if c.abouti else "alerte")
+        self.bilan.setObjectName("info" if c.abouti and not inc else "alerte")
         self.bilan.style().unpolish(self.bilan)
         self.bilan.style().polish(self.bilan)
         self._dessiner(c.modele)
@@ -471,7 +480,7 @@ class PageConception(Page):
 
     def _lignes_variantes(self):
         vs = self.variantes
-        r = [("etat", ["État", *("Contrôles satisfaits" if v.conception and v.conception.abouti else "Non satisfait" if v.conception else "Impossible" for v in vs)])]
+        r = [("etat", ["État", *(v.conception.etat if v.conception and v.conception.abouti else "Non satisfait" if v.conception else "Impossible" for v in vs)])]
         for k, (nom, unite, dec, _) in atelier.MESURES.items():
             if any(v.mesures.get(k) is not None for v in vs):
                 r.append((k, [f"{nom} ({unite})" if unite else nom, *(None if (x := v.mesures.get(k)) is None else round(float(x), dec) if x != float("inf") else "∞" for v in vs)]))

@@ -14,7 +14,7 @@ src/charpente/
   sections/      géométrie exacte des sections, bibliothèque de profilés et d'aciers
   detail/        pièces, maillage, solides, IFC, STEP, nomenclature, plans d'exécution
   cao/           document DXF, géométrie, commandes, symboles de charpente, tracé PDF
-  plans/         import DXF, PDF, images, DWG (convertisseur externe), IFC
+  plans/         import DXF, PDF, images, DWG (lu directement, écrit par ODA File Converter), IFC
   moteurs/       contrat, registre sans limite, interpréteur Excel, exécution par tableur, paquet, concordance, fiche
   repartition/   dispatcher, dépendances
   calculs/       exécution, historique, comparaison de profilés
@@ -53,8 +53,15 @@ Les résultats sont figés par des déclencheurs SQLite (`executions_figees`, `e
 discontinuités de charge. `solveur.resoudre` ne reçoit que ce modèle analytique. `ResultatAnalyse` stocke les cas (déplacements, réactions, efforts d'extrémité) sans arrondi ; les
 combinaisons sont obtenues par superposition à la lecture.
 
-Refus plutôt que résultat douteux : `Instabilite` si la matrice est singulière (conditionnement réciproque < 1e-14) ou si l'équilibre global dépasse 1e-6. Voir
+Refus plutôt que résultat douteux : `Instabilite` si la matrice est singulière (conditionnement réciproque < 1e-12) ou si l'équilibre global dépasse 1e-6. Voir
 [la validation](VALIDATION_SOLVEUR.md).
+
+**Qualification.** `domaine/qualification.py` porte la seule règle : `completer` ajoute « non vérifié » pour chaque contrôle obligatoire que le calcul n'a pas rendu, `etat_global` interdit de conclure s'il en reste un, et
+`Methode` dit ce qui prouve chaque méthode. « Validé dans son périmètre » exige le nom d'un valideur. `structure/bilan.py` étend la règle au projet entier.
+
+**Combinaisons.** `structure/selection.py` garde celles qui peuvent gouverner une barre ou un assemblage, et inscrit dans le modèle l'empreinte de ce qui les a produites. `ServiceStructure.analyser` les refait si elle a changé.
+
+**Calcul réparti.** `parallele.repartir` partage le second ordre et la vérification des barres entre processus (`spawn`). Une erreur de démarrage ramène au calcul sur place. `CHARPENTECALC_PROCESSUS=1` l'interdit.
 
 Au second ordre, avec des barres en traction seule ou une charge critique demandée, chaque combinaison est résolue séparément, sans superposition.
 
@@ -137,7 +144,7 @@ Le verrou agit au niveau de Python : il complète un pare-feu, il ne le remplace
 Sous Windows avec Python 3.13 et NSIS : `pip install -r packaging/requirements-windows.txt`, `pip install --no-deps -r packaging/requirements-modeles.txt`, puis `python packaging/construire.py`. Le script lance les tests, crée
 l'exécutable, exécute son contrôle `--essai`, puis produit `packaging/sortie/CalculCharpentes-<version>-installation.exe`.
 
-GitHub Actions fait la même chose sur `windows-latest` à chaque envoi sur `main` ou `v3/**`, puis installe, contrôle, met à jour et désinstalle le logiciel
+GitHub Actions fait la même chose sur `windows-latest` à chaque envoi sur `main`, `v3/**` ou `v4/**`, puis installe, contrôle, met à jour et désinstalle le logiciel
 (`packaging/essai_installation.py`). L'installateur est un artefact du workflow.
 
 Pour publier une version : modifier `__version__` dans `src/charpente/__init__.py`, compléter `docs/ETAT.md`, construire, essayer sur un poste.

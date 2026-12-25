@@ -9,10 +9,10 @@ from pydantic import ValidationError
 
 from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ...rapports.donnees import nombre_fr
-from ...structure import climat, generateurs, transformations
+from ...structure import climat, generateurs, selection, transformations
 from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, generer, reglages
 from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
-                                 ChargeBarre, ChargePoint, Combinaison, ModeleStructure, Point)
+                                 ChargeBarre, ChargePoint, Combinaison, DeplacementImpose, ModeleStructure, Point)
 from ...structure.resultats import EFFORTS, UNITE_EFFORT
 from ...structure.solveur import Instabilite
 from ...structure.verification import section_du_catalogue
@@ -33,6 +33,12 @@ def _clair(e: ValidationError) -> str:
 def _nb(w: QLineEdit, nom: str, defaut: float | None = 0.0) -> float | None:
     v = lire_nombre(w.text(), nom)
     return defaut if v is None else v
+
+
+def _aide(w, texte: str):
+    w.setPlaceholderText("Facultatif")
+    w.setToolTip(texte)
+    return w
 
 
 class PageStructure(Page):
@@ -139,7 +145,7 @@ class PageStructure(Page):
         self.minuterie.timeout.connect(self.quitter)
 
     def _boutons(self, cle):
-        b = {"points": [("Ajouter", self.ajouter_point), ("Modifier", self.modifier_point), ("Appui", self.appui), ("Charger", self.charger_points)],
+        b = {"points": [("Ajouter", self.ajouter_point), ("Modifier", self.modifier_point), ("Appui", self.appui), ("Charger", self.charger_points), ("Tassement", self.tasser_points)],
              "barres": [("Ajouter", self.ajouter_barre), ("Modifier", self.modifier_barres), ("Charger", self.charger_barres)],
              "charges": [("Modifier", self.modifier_charge)], "cas": [("Ajouter", self.ajouter_cas), ("Modifier", self.modifier_cas)],
              "combinaisons": [("Générer EN 1990", self.generer_en1990), ("Ajouter", self.ajouter_combinaison), ("Modifier", self.modifier_combinaison)], "resultats": []}[cle]
@@ -203,12 +209,12 @@ class PageStructure(Page):
         ap = {a.point: a for a in m.appuis}
         noms_ap = {tuple(v): k for k, v in APPUIS_USUELS.items()}
         self._bloque = True
-        self.t["points"].remplir((p.id, [p.id, p.x, p.y, p.z, noms_ap.get(tuple(ap[p.id].bloques), ", ".join(ap[p.id].bloques)) if p.id in ap else "—"])
+        self.t["points"].remplir((p.id, [p.id, p.x, p.y, p.z, (ap[p.id].texte if ap[p.id].ressorts else noms_ap.get(tuple(ap[p.id].bloques), ap[p.id].texte)) if p.id in ap else "—"])
                                  for p in m.points)
         noms_l = {tuple(v): k for k, v in LIAISONS_USUELLES.items()}
         li = lambda r: noms_l.get(tuple(r), "libre " + "/".join(r))  # noqa: E731
         self.t["barres"].remplir((b.id, [b.id, b.i, b.j, round(m.longueur(b), 4), b.profil or "À définir", b.materiau or "À définir", b.nature,
-                                         li(b.relache_i) + (f" – {li(b.relache_j)}" if b.relache_i != b.relache_j else "")]) for b in m.barres)
+                                         li(b.relache_i) + (f" – {li(b.relache_j)}" if b.relache_i != b.relache_j else "") + (", semi-rigide" if b.raideur_i or b.raideur_j else "")]) for b in m.barres)
         lignes = []
         for k, c in enumerate(m.charges_barres):
             v = nombre_fr(c.q1) + (f" à {nombre_fr(c.q2)}" if c.q2 is not None else "") + {"repartie": " kN/m", "ponctuelle": " kN", "moment": " kN.m", "thermique": " °C"}[c.genre]
@@ -220,6 +226,9 @@ class PageStructure(Page):
         for k, c in enumerate(m.charges_points):
             v = " ; ".join(f"{n} {nombre_fr(x)}" for n, x in zip(("Fx", "Fy", "Fz", "Mx", "My", "Mz"), c.vecteur, strict=True) if x)
             lignes.append((("p", k), [c.cas, c.point, "Sur un point", "global", v or "Nulle"]))
+        for k, c in enumerate(m.deplacements_imposes):
+            v = " ; ".join(f"{n} {nombre_fr(x)} {'mm' if n[0] == 'd' else 'mrad'}" for n, x in zip(DDL, c.vecteur, strict=True) if x)
+            lignes.append((("d", k), [c.cas, c.point, "Déplacement d'appui", "global", v or "Nul"]))
         self.t["charges"].remplir(lignes)
         self.t["cas"].remplir((c.id, [c.id, c.nom, c.nature, "Oui" if c.poids_propre else ""]) for c in m.cas)
         self.t["combinaisons"].remplir((c.id, [c.id, c.type, " + ".join(f"{nombre_fr(v)} {k}" for k, v in c.facteurs.items()), c.origine]) for c in m.combinaisons)
@@ -236,7 +245,8 @@ class PageStructure(Page):
             return
         a_jour = not self.sale
         self.explorateur.remplir(self.m, s.controler(self.m) if self.m.barres else (), s.etat(pid) if a_jour else "à refaire, modèle modifié", s.verifications_connues(pid) if a_jour else None,
-                                 s.assemblages_connus(pid) if a_jour else None, [(r.revision, f"{r.date:%d/%m/%Y %H:%M}", r.auteur) for r in s.revisions(pid)])
+                                 s.assemblages_connus(pid) if a_jour else None, [(r.revision, f"{r.date:%d/%m/%Y %H:%M}", r.auteur) for r in s.revisions(pid)],
+                                 s.bilan(pid) if a_jour and self.m.barres else None)
 
     def _depuis_explorateur(self, barres, points):
         self._bloque = True
@@ -368,7 +378,8 @@ class PageStructure(Page):
             m = self.copie()
             m.appuis = [a for a in m.appuis if a.point not in ids]
             b = [d for d, k in cases.items() if k.isChecked()]
-            m.appuis += [Appui(point=i, bloques=b) for i in ids] if b else []
+            k_ = {d: v for d, w in raides.items() if (v := _nb(w, f"Raideur {d}"))}
+            m.appuis += [Appui(point=i, bloques=b, ressorts=k_) for i in ids] if b or k_ else []
             self.changer(m)
 
         f = self._former("Appui en " + ", ".join(ids[:6]) + ("…" if len(ids) > 6 else ""), ok, intro="Cochez les mouvements bloqués, dans le repère global. Rien de coché : appui retiré.")
@@ -377,6 +388,7 @@ class PageStructure(Page):
         cases = {d: f.ajouter("", QCheckBox(noms[d])) for d in DDL}
         for d, k in cases.items():
             k.setChecked(bool(actuel and d in actuel.bloques))
+        raides = {d: f.ajouter(f"Raideur {d} ({'kN/m' if d[0] == 'd' else 'kN.m/rad'})", _aide(QLineEdit(ecrire_nombre(actuel.ressorts[d]) if actuel and d in actuel.ressorts else ""), "Appui élastique, si ce mouvement n'est pas bloqué")) for d in DDL}
         usuel.activated.connect(lambda _: usuel.currentData() and [k.setChecked(d in usuel.currentData()) for d, k in cases.items()])
         f.exec()
 
@@ -429,7 +441,9 @@ class PageStructure(Page):
                 y.profil, y.materiau, y.angle = profil.currentData(), mat.currentData(), _nb(angle, "Angle")
                 y.traction_seule = ts.isChecked()
                 y.decalage_y, y.decalage_z = _nb(dy, "Décalage y"), _nb(dz, "Décalage z")
+                y.raideur_i, y.raideur_j = {}, {}
                 y.relache_i, y.relache_j, y.nature = li.currentData(), lj.currentData(), nature.currentText().strip()
+                y.raideur_i, y.raideur_j = ({k: v for k in ("My", "Mz") if (v := _nb(raides[bout, k], f"Raideur {k}"))} for bout in "ij")
                 if seul:
                     y.i, y.j = i.currentData(), j.currentData()
                     if y.i == y.j:
@@ -447,6 +461,8 @@ class PageStructure(Page):
         nature = f.ajouter("Nature", liste(NATURES, b.nature, libre=True))
         angle = f.ajouter("Rotation de la section (°)", QLineEdit(ecrire_nombre(b.angle)))
         li, lj = self._angles(f, "Liaison à l'origine", b.relache_i), self._angles(f, "Liaison à l'extrémité", b.relache_j)
+        raides = {(bout, k): f.ajouter(f"Raideur {k}, {nom_} (kN.m/rad)", _aide(QLineEdit(ecrire_nombre(d[k]) if k in d else ""), "Assemblage semi-rigide : valeur à justifier, EN 1993-1-8, 6.3. Vide : liaison choisie ci-dessus"))
+                  for bout, nom_, d in (("i", "origine", b.raideur_i), ("j", "extrémité", b.raideur_j)) for k in ("My", "Mz")}
         dy = f.ajouter("Décalage de l'axe, y local (mm)", QLineEdit(ecrire_nombre(b.decalage_y)))
         dz = f.ajouter("Décalage de l'axe, z local (mm)", QLineEdit(ecrire_nombre(b.decalage_z)))
         ts = f.ajouter("", QCheckBox("Travaille en traction seule (contreventement souple)"))
@@ -622,6 +638,7 @@ class PageStructure(Page):
         else:
             m.charges_barres = [c for k, c in enumerate(m.charges_barres) if ("b", k) not in ids]
             m.charges_points = [c for k, c in enumerate(m.charges_points) if ("p", k) not in ids]
+            m.deplacements_imposes = [c for k, c in enumerate(m.deplacements_imposes) if ("d", k) not in ids]
         self.changer(m)
 
     # ------------------------------------------------------------------ charges, cas, combinaisons
@@ -698,12 +715,39 @@ class PageStructure(Page):
     def charger_points(self):
         self._charge_point(self._points())
 
+    def _tassement(self, ids, c: DeplacementImpose | None = None, rang=None):
+        cas = self._exiger_cas()
+
+        def ok():
+            m = self.copie()
+            v = {k: _nb(w, k) for k, w in w6.items()}
+            if not any(v.values()):
+                raise DonneesInvalides("Indiquez au moins un déplacement ou une rotation.")
+            neufs = [DeplacementImpose(cas=kc.currentData(), point=i, **v) for i in ids]
+            if rang is None:
+                m.deplacements_imposes += neufs
+            else:
+                m.deplacements_imposes[rang] = neufs[0]
+            self.changer(m)
+
+        f = self._former("Déplacement d'appui en " + ", ".join(ids[:5]) + ("…" if len(ids) > 5 else ""), ok, intro="Tassement différentiel, sur un mouvement bloqué par l'appui. Repère global ; vers le bas : dz négatif.")
+        kc = f.ajouter("Cas de charge", liste(cas, c.cas if c else cas[0][1]))
+        w6 = {k: f.ajouter(f"{k} ({'mm' if k[0] == 'd' else 'mrad'})", QLineEdit(ecrire_nombre(getattr(c, k)) if c else "")) for k in DDL}
+        f.exec()
+
+    @tenter
+    def tasser_points(self):
+        self._tassement(self._points())
+
     @tenter
     def modifier_charge(self):
         k = self.t["charges"].cle()
         if k and k[0] == "b":
             c = self.m.charges_barres[k[1]]
             self._charge_barre([c.barre], c, k[1])
+        elif k and k[0] == "d":
+            c = self.m.deplacements_imposes[k[1]]
+            self._tassement([c.point], c, k[1])
         elif k:
             c = self.m.charges_points[k[1]]
             self._charge_point([c.point], c, k[1])
@@ -882,7 +926,7 @@ class PageStructure(Page):
                                 longueur=_nb(lo, "Longueur") if seul else None, entraxe=_nb(en, "Entraxe") if seul else None, origine=org.text().strip())
             x = climat.generer(self.m, r, remp.isChecked())
             self.changer(x.modele)
-            self._notes_climat = [f"{len(x.cas)} cas de charge créés. Régénérez les combinaisons.", *x.notes]
+            self._notes_climat = [f"{len(x.cas)} cas de charge créés. Les combinaisons générées seront refaites à la prochaine analyse.", *x.notes]
 
         f = self._former("Neige et vent, EN 1991-1-3 et 1-4", ok, action="Générer", largeur=640,
                          intro="Bâtiment fermé, deux versants symétriques ou toiture-terrasse, faîtage selon Y. Coefficients recommandés : votre annexe nationale peut en fixer d'autres. vb et sk se lisent sur la carte de votre pays ; rien n'est proposé.")
@@ -927,6 +971,7 @@ class PageStructure(Page):
             m = self.copie()
             n = m.options
             n.second_ordre, n.charge_critique, n.modes, n.excentricites = so.isChecked(), cc.isChecked(), mo.value(), ex.isChecked()
+            n.cisaillement = ci.isChecked()
             n.defaut_aplomb, n.direction_aplomb, n.origine_aplomb = _nb(phi, "φ"), di.currentData(), org.text().strip()
             n.masses = {k: v for k, w in ma.items() if (v := _nb(w, f"Masse de {k}"))}
             if n.defaut_aplomb and not n.origine_aplomb:
@@ -939,6 +984,8 @@ class PageStructure(Page):
         cc.setChecked(o.charge_critique)
         ex = f.ajouter("", QCheckBox("Prendre en compte les barres décalées (bras rigides)"))
         ex.setChecked(o.excentricites)
+        ci = f.ajouter("", QCheckBox("Déformation d'effort tranchant (Timoshenko)"))
+        ci.setChecked(o.cisaillement)
         phi = f.ajouter("Défaut d'aplomb φ (rad)", QLineEdit(ecrire_nombre(o.defaut_aplomb)))
         di = f.ajouter("Direction du défaut", liste(["+X", "-X", "+Y", "-Y"], o.direction_aplomb))
         org = f.ajouter("Origine du défaut", QLineEdit(o.origine_aplomb))
@@ -967,7 +1014,10 @@ class PageStructure(Page):
                 raise DonneesInvalides("L'origine des coefficients est obligatoire.")
             m = self.copie()
             c = generer(m, r)
-            m.combinaisons = c if remp.isChecked() else [*m.combinaisons, *(x for x in c if x.id not in {y.id for y in m.combinaisons})]
+            gardees = [] if remp.isChecked() else [y for y in m.combinaisons if y.id not in {x.id for x in c}]
+            m.combinaisons = c
+            selection.tracer(m, "complete", len(c), reglages=r)
+            m.combinaisons = [*gardees, *c]
             self.changer(m)
 
         f = self._former("Combinaisons EN 1990", ok, action="Générer", largeur=620,

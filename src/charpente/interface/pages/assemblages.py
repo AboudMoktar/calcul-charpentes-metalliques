@@ -18,6 +18,7 @@ class _Vue:
     def __init__(self, x):
         self.barre, self.profil, self.classe = x.id, x.type, "—"
         self.etat, self.taux, self.motif, self.controles, self.reserves = x.etat, x.taux, x.motif, x.controles, x.reserves
+        self.qualification = x.qualification
 
 
 class PageAssemblages(Page):

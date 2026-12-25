@@ -16,6 +16,7 @@ import numpy as np
 from ..domaine.erreurs import DonneesInvalides
 from .analytique import Analytique
 from .modele import ModeleStructure
+from ..parallele import repartir
 from .solveur import HYPOTHESES, NOM, NON_TRAITE, VERSION, Solution, resoudre
 
 EFFORTS = ("N", "Vy", "Vz", "Mt", "My", "Mz")
@@ -197,10 +198,12 @@ class ResultatAnalyse:
         R = self.rotation[t]
         ui, uj = (np.einsum("tij,tj->ti", R, v) for v in self.deplacement_bouts(source, t))
         loc = ui[:, None] + (uj - ui)[:, None] * (x / L[:, None])[..., None]
+        gav = self.proprietes[t, 6:8] if self.proprietes.shape[1] > 6 else np.full((len(t), 2), np.inf)
         for d, mom, ei in ((1, 5, self.proprietes[t, 2]), (2, 4, self.proprietes[t, 1])):
             # EI v'' = M : double intégration, puis raccord aux déplacements des deux nœuds
             c = p[mom] / np.array([2, 6, 12, 20]) / ei[:, None]
-            f = lambda s, c=c: sum(c[:, k:k + 1] * s ** (k + 2) for k in range(4))  # noqa: E731
+            v = p[mom, :, 1:] / gav[:, d - 1:d]  # effort tranchant : la pente gagne -V/(G·Av), donc le déplacement -(M(x) - M(0))/(G·Av)
+            f = lambda s, c=c, v=v: sum(c[:, k:k + 1] * s ** (k + 2) for k in range(4)) - sum(v[:, k:k + 1] * s ** (k + 1) for k in range(3))  # noqa: E731
             loc[..., d] += f(x) - f(L[:, None]) * x / L[:, None]
         ea = self.proprietes[t, 0]
         n_ = p[0] / np.array([1, 2, 3, 4]) / ea[:, None]
@@ -284,6 +287,23 @@ class ResultatAnalyse:
         return (abs(e.valeur) if quoi == "abs" else e.valeur), unite, e
 
 
+SEUIL_PARALLELE = 40_000  # combinaisons × tronçons au-delà desquels la répartition fait gagner du temps
+
+
+def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str) -> list:
+    """États du second ordre, ou (type d'erreur, texte, nœuds) pour la première combinaison impossible : les erreurs passent ainsi d'un processus à l'autre."""
+    from . import nonlineaire as nl
+
+    r: list = []
+    for _, f, depart in taches:
+        try:
+            r.append(nl.combinaison(a, f, True, souples, phi, direction, depart))
+        except DonneesInvalides as e:
+            r.append((type(e), str(e), [e.noeuds] if hasattr(e, "noeuds") else []))
+            return r + r[-1:] * (len(taches) - len(r))
+    return r
+
+
 def _sommet(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     """Maximum en valeur absolue, affiné par la parabole passant par trois stations voisines."""
     i = int(np.argmax(np.abs(y)))
@@ -339,7 +359,16 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
         hyp.append("Barres décalées reliées à leurs points par des bras rigides")
     else:
         hyp.append("Assemblages sans excentricité")
+    if o.cisaillement:
+        hyp = [h.replace("déformation d'effort tranchant négligée (Euler-Bernoulli)", "déformation d'effort tranchant comprise (Timoshenko, aires Avy et Avz du catalogue)") for h in hyp]
     non_traite = list(NON_TRAITE)
+    if a.raideur is not None and a.raideur.any():
+        non_traite.remove("assemblages semi-rigides")
+        hyp.append("Assemblages semi-rigides : raideurs en rotation saisies par l'utilisateur, linéaires. Leur valeur est à justifier (EN 1993-1-8, 6.3)")
+    if a.ressorts is not None and a.ressorts.any():
+        hyp.append("Appuis élastiques linéaires, agissant dans les deux sens : raideurs saisies par l'utilisateur, à justifier par l'étude de sol")
+    if a.imposes is not None and a.imposes.any():
+        hyp.append("Déplacements d'appui imposés")
     if any(c.poids_propre for c in m.cas):
         hyp.append(f"Poids propre : masse linéique du catalogue × g = {m.gravite:g} m/s²".replace(".", ","))
     combis = {c.id: {"type": c.type, "facteurs": c.facteurs, "nom": c.nom, "origine": c.origine} for c in m.combinaisons}
@@ -350,12 +379,21 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
         avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
     if separe:
-        etats = {} if o.second_ordre else nl.premier_ordre(a, facteurs, souples)
-        for i, f in facteurs.items() if o.second_ordre else ():
-            try:
-                etats[i] = nl.combinaison(a, f, o.second_ordre, souples, o.defaut_aplomb if o.second_ordre else 0.0, o.direction_aplomb)
-            except DonneesInvalides as e:
-                raise type(e)(f"Combinaison {i} : {e}", *([e.noeuds] if hasattr(e, "noeuds") else [])) from None
+        etats, departs = {}, {}
+        try:
+            departs = nl.premier_ordre(a, facteurs, souples)
+        except DonneesInvalides:
+            if not o.second_ordre:
+                raise
+        if not o.second_ordre:
+            etats = departs
+        if o.second_ordre:
+            taches = [(i, f, departs.get(i)) for i, f in facteurs.items()]
+            faits = repartir(_second_ordre, taches, a, souples, o.defaut_aplomb, o.direction_aplomb) if len(taches) * len(a.longueur) > SEUIL_PARALLELE else None
+            for (i, _, _), e in zip(taches, faits or _second_ordre(taches, a, souples, o.defaut_aplomb, o.direction_aplomb), strict=True):
+                if isinstance(e, tuple):
+                    raise e[0](f"Combinaison {i} : {e[1]}", *e[2])
+                etats[i] = e
         for nom, attr in (("deplacements", "deplacements"), ("reactions", "reactions"), ("extremites", "extremites"), ("q", "q")):
             setattr(r, nom, np.concatenate([getattr(r, nom), np.array([getattr(e, attr) for e in etats.values()])]))
         r.cas = [*r.cas, *(f"={i}" for i in etats)]

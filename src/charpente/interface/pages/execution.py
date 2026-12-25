@@ -28,6 +28,7 @@ class PageExecution(Page):
     def construire(self):
         self.actions.addWidget(bouton("Ajouter une coupe", self.coupe))
         self.actions.addWidget(bouton("Enregistrer le dossier", self.enregistrer, aide="Un PDF de tous les plans, un DXF par plan et les nomenclatures Excel"))
+        self.actions.addWidget(bouton("Fichiers NC1", self.nc1, aide="Fabrication numérique, format DSTV : un fichier par repère, relu et comparé à la maquette"))
         self.actions.addWidget(bouton("Produire les plans", self.produire, "principal"))
         s = QSplitter(Qt.Orientation.Horizontal)
         s.setHandleWidth(12)
@@ -161,6 +162,26 @@ class PageExecution(Page):
         p = self.plans[i]
         ident = self.n.plans.nouveau_dessin(self.pid, f"{p.numero} {p.titre}"[:120], p.doc, ["Copie d'un plan d'exécution : elle ne suit plus les changements de la structure."])
         self.f.page("Dessin 2D").ouvrir_plan(ident)
+
+    @tenter
+    def nc1(self):
+        from ...detail import dstv
+        from ...detail.pieces import modele_detail
+
+        m = self.n.structure.charger(self.pid)
+        if not m.barres:
+            raise DonneesInvalides("Le modèle de structure ne contient aucune barre.")
+        d = QFileDialog.getExistingDirectory(self, "Dossier de destination")
+        if not d:
+            return
+        ref = self.n.projets.obtenir(self.pid).reference
+        cible = Path(d) / f"{''.join(c if c.isalnum() or c in '-_' else '_' for c in ref)}_nc1_{datetime.now():%Y%m%d_%H%M}"
+
+        def faire(_):
+            fs = dstv.fichiers(modele_detail(m, self.n.structure.catalogues(m)[0]), ref)
+            return dstv.enregistrer(fs, cible), len(fs)
+
+        self.f.lancer("Fichiers de fabrication", faire, lambda r: information(self, f"{r[0]} repère(s) sur {r[1]} écrits dans :\n{cible}\n\nLes autres figurent dans « releve.txt », avec la raison de leur refus.\n\n{dstv.AVERTISSEMENT}"))
 
     @tenter
     def enregistrer(self):

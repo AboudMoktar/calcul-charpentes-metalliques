@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.10.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.11.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -29,10 +29,10 @@ Le bouton ☰ ou Ctrl+B masque le menu. La taille des volets et de la fenêtre e
 
 ## Conception automatique
 
-1. Écran **Conception**. Remplissez les rubriques de la liste : Bâtiment, Éléments, Charges, Critères, Ouvrages (portes, mezzanines, ponts roulants), Profilés.
+1. Écran **Conception**. Remplissez les rubriques de la liste : Bâtiment, Éléments, Charges, Fondations, Critères, Ouvrages (portes, mezzanines, ponts roulants), Profilés.
 2. **Aperçu** montre la charpente et ses charges sans la calculer.
-3. **Concevoir** choisit les profilés, calcule, vérifie, dimensionne les assemblages, et recommence jusqu'à ce que tout passe. Comptez une minute pour un petit hall, plusieurs pour un grand ou un pont
-   roulant. **Interrompre** arrête la recherche.
+3. **Concevoir** choisit les profilés, calcule, vérifie, dimensionne les assemblages, et recommence jusqu'à ce que tout passe. Comptez une à deux minutes pour un petit hall, cinq à dix pour un hall de 20 m, davantage pour un pont
+   roulant : le calcul au second ordre, plus long, est employé dès que la méthode simple n'est pas justifiée. **Interrompre** arrête la recherche.
 4. Lisez **Solution** (profilés, critères d'ensemble, assemblages), **Étapes** et surtout **Hypothèses et limites**.
 5. **Adopter dans la structure** enregistre la solution, l'analyse et la vérifie. L'ancienne structure reste dans les révisions.
 
@@ -42,12 +42,23 @@ Le bouton ☰ ou Ctrl+B masque le menu. La taille des volets et de la fenêtre e
 | Changer une dimension | Modifiez le programme et relancez : géométrie, charges, calculs, assemblages et plans suivent. Ce que vous aviez modifié à la main dans « Structure » n'est pas repris |
 | Imposer un profilé | Rubrique **Profilés**, colonne « Imposé ». Il n'est jamais remplacé, même s'il ne convient pas : c'est alors signalé |
 | Solution non satisfaisante | Bandeau rouge, et la cause est écrite. Changez de famille, d'acier, de trame ou de pied |
-| Pieds de poteaux | L'ancrage dans le béton n'est pas calculé : ils restent « Incomplet » |
+| Pieds de poteaux | Rubrique **Fondations** : cotes du massif et des tiges. Sans elles, l'ancrage n'est pas vérifié et le pied reste « Incomplet ». Le massif et le sol ne sont jamais calculés |
 
 **Comparer des variantes** propose d'autres trames, pieds, ossatures ou aciers. Chacune est entièrement conçue. Le tableau donne masse, nombre de pièces, d'assemblages et de boulons, déplacements, stabilité,
 et coût si vous avez saisi vos prix. Le logiciel ne désigne pas de gagnante.
 
 > Une solution proposée n'est **pas** une structure validée. Elle doit être relue par un ingénieur structure qualifié.
+
+## Fichiers de fabrication (NC1)
+
+**Plans d'exécution > Fichiers NC1** écrit un fichier DSTV par repère, relu et comparé à la maquette, et un relevé. Les pièces dont la description dépend d'une convention non établie (cornière percée, coupe hors du plan de
+l'âme, semelle percée d'un seul côté) sont refusées, avec la raison.
+
+> Ces fichiers n'ont **jamais** été essayés sur une machine. Contrôlez-les dans votre logiciel d'atelier et faites une pièce d'essai.
+
+## Qualification du projet
+
+L'**Explorateur** et les rapports disent ce qui est vérifié, ce qui échoue et ce que rien ne vérifie : annexe non confirmée, bracons, fondations, bouts sans assemblage. Un projet n'est jamais déclaré conforme par le logiciel.
 
 ## Annexe nationale
 
@@ -61,12 +72,12 @@ L'onglet **Explorateur** montre tout le modèle en arborescence : barres par rô
 Coordonnées en m, Z vers le haut, forces en kN, moments en kN.m.
 
 1. **Générer** crée portiques, poutre continue ou ferme. Sinon, ajoutez points et barres dans les onglets, ou cochez **Dessiner des barres** et cliquez dans une vue à plat.
-2. **Appui** se pose sur des points choisis. Un double clic sur une barre règle ses liaisons, son orientation et son décalage.
+2. **Appui** se pose sur des points choisis, bloqué ou élastique. **Tassement** impose un déplacement à un appui. Un double clic sur une barre règle ses liaisons, leur raideur, son orientation et son décalage.
 3. Onglet **Cas** : créez G, Q… Cochez « poids propre » dans un seul cas.
 4. **Charger** les barres ou les points choisis. Vers le bas : valeur négative.
 5. **Générer > Neige et vent** : voir plus bas.
 6. Onglet **Combinaisons** : **Générer EN 1990**. Les coefficients proposés sont ceux recommandés par la norme ; votre annexe nationale peut en fixer d'autres.
-7. **Options** : second ordre, défaut d'aplomb, charge critique, modes propres.
+7. **Options** : second ordre, défaut d'aplomb, charge critique, modes propres, déformation d'effort tranchant.
 8. **Contrôler** signale les oublis, **Analyser** calcule. Choisissez la combinaison et le diagramme sous la vue.
 
 **Transformer** déplace, tourne, copie en miroir, coupe, réunit ou groupe la sélection. Souris : molette pour zoomer, glisser pour tourner (3D) ou déplacer, Maj + glisser pour déplacer en 3D. Ctrl+Z annule.
@@ -79,7 +90,7 @@ Pour un bâtiment fermé, à deux versants symétriques ou en terrasse, faîtage
 - La vitesse du vent **vb** et la neige au sol **sk** se lisent sur la carte de votre pays. Rien n'est proposé, et leur origine est obligatoire.
 - Le compte rendu donne la pression, les zones et les coefficients retenus. Relisez-le.
 - **Le vent sur les pignons n'est pas posé** ici : sa résultante est donnée, à appliquer sur votre contreventement. L'écran « Conception », lui, le pose.
-- Régénérez ensuite les combinaisons.
+- Les combinaisons déjà générées par le logiciel sont refaites à la prochaine analyse, avec les nouveaux cas. Celles que vous avez saisies sont gardées telles quelles : relisez-les.
 
 Si la structure peut bouger librement, l'analyse est refusée et le message nomme les points concernés. Dès que le modèle ou le catalogue change, l'analyse devient périmée et n'est plus imprimée.
 
@@ -171,6 +182,7 @@ Fermez le logiciel et lancez le nouvel installateur : projets, moteurs et sauveg
 | Aucun moteur affecté | Moteurs de calcul > Matrice de routage |
 | Seul un moteur validé peut être utilisé | Contrôlez puis validez le moteur, ou passez en mode essai |
 | La définition a été modifiée | Le fichier du moteur a changé sur le disque : réintégrez le classeur |
+| Cette sauvegarde contient des programmes | N'autorisez que ce que vous avez écrit, ou dont vous connaissez l'auteur |
 | La base de données est endommagée | Restaurez une sauvegarde |
 
 Pour contrôler l'installation, ouvrez une invite de commandes dans le dossier d'installation et lancez `CalculCharpentes.exe --essai rapport.txt`. Le test utilise des données fictives, dans un dossier

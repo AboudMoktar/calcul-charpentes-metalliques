@@ -144,7 +144,7 @@ def repeter(m: ModeleStructure, ids: list[str], dx: float, dy: float, dz: float,
     if not src:
         raise DonneesInvalides("Choisissez au moins une barre.")
     a, appuis = _Ajout(m, "", ""), {x.point: x for x in m.appuis}
-    cp, cb, cv, ca = [], [], [], []
+    cp, cb, cv, ca, ci = [], [], [], [], []
     pris_a = {x.id for x in m.assemblages}
     for k in range(1, fois + 1):
         corr, noms = {}, {}
@@ -167,9 +167,11 @@ def repeter(m: ModeleStructure, ids: list[str], dx: float, dy: float, dz: float,
                 ca.append(s.model_copy(update={"id": i, "barre": noms[s.barre], "support": noms.get(s.support, "")}, deep=True))
         for p, q in corr.items():
             if p in appuis and q not in {x.point for x in [*m.appuis, *a.appuis]}:
-                a.appuis.append(Appui(point=q, bloques=appuis[p].bloques))
+                a.appuis.append(appuis[p].model_copy(update={"point": q}, deep=True))
             cp += [c.model_copy(update={"point": q}) for c in m.charges_points if c.point == p and q != p]
+            ci += [c.model_copy(update={"point": q}) for c in m.deplacements_imposes if c.point == p and q != p]
     n = a.terminer()
+    n.deplacements_imposes = [*n.deplacements_imposes, *ci]
     n.verifications, n.assemblages = [*n.verifications, *cv], [*n.assemblages, *ca]
     n.charges_barres, n.charges_points = [*n.charges_barres, *cb], [*n.charges_points, *cp]
     return n
