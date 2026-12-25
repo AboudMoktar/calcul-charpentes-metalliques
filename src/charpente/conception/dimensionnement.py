@@ -20,7 +20,7 @@ from ..structure.combinaisons import APLOMB, defaut_aplomb, generer
 from ..structure.modele import CasCharge, ChargePoint, Combinaison, ModeleStructure
 from ..structure.optimisation import _masse
 from ..structure.resultats import analyser
-from ..structure.solveur import resoudre
+from ..structure.solveur import Instabilite, resoudre
 from ..structure.verification import section_du_catalogue, verifier_modele
 from . import batiment, charges
 from .programme import ROLES, Programme
@@ -432,6 +432,14 @@ class Dimensionneur:
             neuf = meilleur[1]
         return neuf
 
+    def _roles_instables(self, e: Instabilite) -> set[str]:
+        a = construire(self.m, self.P, self.M, nl.DIVISIONS)
+        noms = {a.points[i] for i in e.noeuds}
+        dans = {b.split(" à ")[0] for b in noms}
+        bouts = {b.id for b in self.m.barres if {b.i, b.j} & noms}
+        roles = {self.barres[i].groupe for i in dans if i in self.barres} or {self.barres[i].groupe for i in bouts}
+        return roles or set(self.roles)
+
     def _charger_modele(self, complet: bool) -> None:
         self.m, self.notes = charges.charger(self.ouvrage, complet)
         self.barres = {b.id: b for b in self.m.barres}
@@ -464,13 +472,21 @@ class Dimensionneur:
             for k, x in b.items():
                 sensibles[k] |= x
             self.m.combinaisons = [c for c in combis if c.id in garde]
-            self.m.options.second_ordre = self.p.ordre == "second"
-            r = analyser(self.m, self.P, self.M)
+            self.m.options.second_ordre = self.p.ordre == "second" and complet  # la recherche se fait au premier ordre, le contrôle complet au second
+            flambe: set[str] = set()
+            try:
+                r = analyser(self.m, self.P, self.M)
+            except Instabilite as e:  # barres qui flambent : leurs rôles sont renforcés
+                if not self.m.options.second_ordre:
+                    raise DonneesInvalides(f"La structure proposée est instable : {e}") from None
+                flambe = self._roles_instables(e)
+                self.m.options.second_ordre = False
+                r = analyser(self.m, self.P, self.M)
             v = self._verifier(self.m, r, None if complet else sorted(set().union(*sensibles.values())), vite=complet)
             if complet and all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
                 v = self._verifier(self.m, r)  # contrôle final : toutes les barres, toutes les combinaisons gardées
             crit = self._criteres(choix, depl, V, self.m)
-            taux, ko = {}, set()
+            taux, ko = {}, set(flambe)
             for role in self.roles:
                 xs = [z for i, z in v.items() if self.barres[i].groupe == role]
                 taux[role] = max((z.taux for z in xs if z.taux is not None), default=None)
@@ -480,7 +496,7 @@ class Dimensionneur:
             s = self._souplesse(choix)
             cibles = {a: s[a] / (k * 1.01) for a, k in besoin.items() if k > 0}
             besoin = {a: k for a, k in besoin.items() if k > 1}
-            self.etapes.append(Etape(n, dict(choix), self.masse(choix), taux, ("contrôle complet, " if complet else "") + (("insuffisant : " + ", ".join(sorted(ko)) if ko else "") + (
+            self.etapes.append(Etape(n, dict(choix), self.masse(choix), taux, ("contrôle complet, " if complet else "") + ("flambement au second ordre, " if flambe else "") + (("insuffisant : " + ", ".join(sorted(ko)) if ko else "") + (
                 " ; raideur latérale " + "".join(besoin) if besoin else "")).strip(" ;") or "satisfaisant"))
             if complet:
                 for i, z in v.items():
