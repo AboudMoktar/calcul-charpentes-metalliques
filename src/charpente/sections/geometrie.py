@@ -40,13 +40,13 @@ class Contour:
         return [self.exterieur, *self.trous]
 
 
-def _arc(cy, cz, r, a0, a1):
+def _arc(cy, cz, r, a0, a1, pas=ARC, exact=False):
     """Arc de a0 à a1 (degrés). Le rayon est corrigé pour que le polygone garde l'aire du secteur."""
     if r <= 0:
         return [(cy, cz)]
-    n = max(2, int(round(abs(a1 - a0) / 90 * ARC)))
+    n = max(2, int(round(abs(a1 - a0) / 90 * pas)))
     d = math.radians(abs(a1 - a0)) / n
-    k = math.sqrt(d / math.sin(d))
+    k = 1.0 if exact else math.sqrt(d / math.sin(d))
     t = [math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1)]
     p = [(cy + r * k * math.cos(x), cz + r * k * math.sin(x)) for x in t]
     p[0], p[-1] = (cy + r * math.cos(t[0]), cz + r * math.sin(t[0])), (cy + r * math.cos(t[-1]), cz + r * math.sin(t[-1]))
@@ -59,12 +59,20 @@ def _direct(p):
     return p if a > 0 else p[::-1]
 
 
-def contour(forme: str, d: dict[str, float]) -> Contour:
+def contour(forme: str, d: dict[str, float], pas: int = ARC, milieux: list | None = None) -> Contour:
+    """`pas` : segments par quart de cercle. `milieux` : reçoit les points milieux d'arc, pour reconstruire de vrais arcs (contour_exact)."""
     verifier(forme, d)
+
+    def arc(*z):
+        q = _arc(*z, pas=pas, exact=milieux is not None)
+        if milieux is not None and len(q) > 2:
+            milieux.extend(q[1:-1:2])
+        return q
+
     g = lambda k: float(d.get(k) or 0.0)  # noqa: E731
     h, b, tw, tf, r, r2, t = (g(k) for k in ("h", "b", "tw", "tf", "r", "r2", "t"))
     if forme == "I":
-        q = [(b / 2, h / 2), (b / 2, h / 2 - tf), *_arc(tw / 2 + r, h / 2 - tf - r, r, 90, 180)]
+        q = [(b / 2, h / 2), (b / 2, h / 2 - tf), *arc(tw / 2 + r, h / 2 - tf - r, r, 90, 180)]
         q = [*q, *((y, -z) for y, z in reversed(q))]
         return Contour(_direct([*q, *((-y, -z) for y, z in q)]))
     if forme == "PRS":
@@ -84,30 +92,61 @@ def contour(forme: str, d: dict[str, float]) -> Contour:
         # Congé r entre âme (y = y0) et aile inclinée ; arrondi r2 au bout de l'aile.
         cy = y0 + r
         cz = z_aile(cy) - r / math.cos(phi)
-        q = [*_arc(cy, cz, r, 180, 90 + math.degrees(phi))]
+        q = [*arc(cy, cz, r, 180, 90 + math.degrees(phi))]
         cy2 = bord - r2
         cz2 = z_aile(cy2) + r2 / math.cos(phi)
-        q += [*_arc(cy2, cz2, r2, -90 + math.degrees(phi), 0)]
+        q += [*arc(cy2, cz2, r2, -90 + math.degrees(phi), 0)]
         q = [*q, (bord, h / 2)]
         if forme == "IPN":
             q = [*((y, -z) for y, z in reversed(q)), *q]
             return Contour(_direct([*q, *((-y, -z) for y, z in q)]))
         return Contour(_direct([(0, -h / 2), *((y, -z) for y, z in reversed(q)), *q, (0, h / 2)]))
     if forme == "U":
-        q = [*_arc(tw + r, h / 2 - tf - r, r, 180, 90), (b, h / 2 - tf), (b, h / 2)]
+        q = [*arc(tw + r, h / 2 - tf - r, r, 180, 90), (b, h / 2 - tf), (b, h / 2)]
         return Contour(_direct([(0, -h / 2), *((y, -z) for y, z in reversed(q)), *q, (0, h / 2)]))
     if forme == "L":
-        return Contour(_direct([(0, 0), (b, 0), *_arc(b - r2, t - r2, r2, 0, 90), *_arc(t + r, t + r, r, 270, 180), *_arc(t - r2, h - r2, r2, 0, 90), (0, h)]))
+        return Contour(_direct([(0, 0), (b, 0), *arc(b - r2, t - r2, r2, 0, 90), *arc(t + r, t + r, r, 270, 180), *arc(t - r2, h - r2, r2, 0, 90), (0, h)]))
     if forme == "RHS":
         def cadre(hh, bb, rr):
-            return _direct([*_arc(bb / 2 - rr, hh / 2 - rr, rr, 0, 90), *_arc(-bb / 2 + rr, hh / 2 - rr, rr, 90, 180),
-                            *_arc(-bb / 2 + rr, -hh / 2 + rr, rr, 180, 270), *_arc(bb / 2 - rr, -hh / 2 + rr, rr, 270, 360)])
+            return _direct([*arc(bb / 2 - rr, hh / 2 - rr, rr, 0, 90), *arc(-bb / 2 + rr, hh / 2 - rr, rr, 90, 180),
+                            *arc(-bb / 2 + rr, -hh / 2 + rr, rr, 180, 270), *arc(bb / 2 - rr, -hh / 2 + rr, rr, 270, 360)])
         return Contour(cadre(h, b, r), [cadre(h - 2 * t, b - 2 * t, _ri(d))[::-1]])
     if forme == "PLAT":
         return Contour(_direct([(b / 2, h / 2), (-b / 2, h / 2), (-b / 2, -h / 2), (b / 2, -h / 2)]))
     dd = g("d")
-    ext = _direct(_arc(0, 0, dd / 2, 0, 360)[:-1])
-    return Contour(ext, [_direct(_arc(0, 0, dd / 2 - t, 0, 360)[:-1])[::-1]] if forme == "CHS" else [])
+    ext = _direct(arc(0, 0, dd / 2, 0, 360)[:-1])
+    return Contour(ext, [_direct(arc(0, 0, dd / 2 - t, 0, 360)[:-1])[::-1]] if forme == "CHS" else [])
+
+
+def contour_exact(forme: str, d: dict[str, float]) -> list[list[tuple]]:
+    """Boucles faites de vrais segments ("L", a, b) et de vrais arcs ("A", a, milieu, b), origine au centre de gravité. Pour les solides et les plans."""
+    mil: list = []
+    c = contour(forme, d, 1, mil)
+    cle = lambda p: (round(abs(p[0]), 6), round(abs(p[1]), 6))  # noqa: E731 — les symétries du contour ne changent que les signes
+    m = {cle(p) for p in mil}
+    g = centre(forme, d)
+    r = []
+    for q in c.boucles:
+        q = [tuple(p) for p in q]
+        q = [p for i, p in enumerate(q) if math.dist(p, q[i - 1]) > 1e-7]
+        i0 = next(i for i, p in enumerate(q) if cle(p) not in m)
+        q = q[i0:] + q[: i0 + 1]
+        o, i, b = lambda p: (p[0] - g[0], p[1] - g[1]), 0, []  # noqa: E731
+        while i < len(q) - 1:
+            if cle(q[i + 1]) in m and i + 2 < len(q):
+                b.append(("A", o(q[i]), o(q[i + 1]), o(q[i + 2])))
+                i += 2
+            else:
+                b.append(("L", o(q[i]), o(q[i + 1])))
+                i += 1
+        r.append(b)
+    return r
+
+
+def centre(forme: str, d: dict[str, float]) -> tuple[float, float]:
+    """Centre de gravité dans le repère de `contour`."""
+    i = _integrales(contour(forme, d))
+    return float(i[2] / i[0]), float(i[1] / i[0])
 
 
 def _ri(d) -> float:

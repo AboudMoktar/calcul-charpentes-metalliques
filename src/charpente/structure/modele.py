@@ -53,6 +53,8 @@ class Barre(_M):
     relache_j: list[str] = Field(default_factory=list)
     nature: str = ""
     groupe: str = ""
+    decalage_y: float = 0.0  # mm, de l'axe de la barre par rapport à la ligne des points, dans le repère local
+    decalage_z: float = 0.0
     traction_seule: bool = False  # contreventement souple : exige l'analyse par combinaison
 
     @field_validator("relache_i", "relache_j")
