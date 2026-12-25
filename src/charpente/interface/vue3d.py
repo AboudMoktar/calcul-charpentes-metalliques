@@ -371,7 +371,7 @@ class Vue3D(QWidget):
             if (not self.cas_visible or c.cas == self.cas_visible) and c.point in ind:
                 cp.append(c)
         if len(cb) + len(cp) > 90:
-            self._legende(g, "Charges trop nombreuses : choisissez un cas de charge pour les voir" if not self.cas_visible or len(cb) + len(cp) > 600 else "")
+            self._legende(g, "Charges trop nombreuses : choisissez un cas dans l’onglet Cas pour les voir" if not self.cas_visible or len(cb) + len(cp) > 600 else "")
             if not self.cas_visible or len(cb) + len(cp) > 600:
                 return
         ecrire = len(cb) + len(cp) <= 40
@@ -404,7 +404,7 @@ class Vue3D(QWidget):
                 for p0, p1 in zip(pieds, bouts, strict=True):
                     self._fleche(g, p0, p1)
                 g.drawPolyline(QPolygonF([QPointF(*x) for x in pieds]))
-                t = nombre_fr(c.q1) + (f" à {nombre_fr(q2)}" if q2 != c.q1 else "") + " kN/m"
+                t = nombre_fr(c.q1, 3) + (f" à {nombre_fr(q2, 3)}" if q2 != c.q1 else "") + " kN/m"
                 k = pieds[len(pieds) // 2]
                 if ecrire:
                     g.drawText(QPointF(k[0] + 3, k[1] - 4), t)

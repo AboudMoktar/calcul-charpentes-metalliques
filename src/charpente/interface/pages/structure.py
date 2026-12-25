@@ -891,7 +891,7 @@ class PageStructure(Page):
             po = f.ajouter("Charges de toiture portées par", liste([("Les pannes", "pannes"), ("Les arbalétriers", "arbaletriers")], "pannes"))
         org = f.ajouter("Origine de vb et sk *", QLineEdit())
         org.setPlaceholderText("Carte, annexe nationale, étude…")
-        remp = f.ajouter("", QCheckBox("Remplacer les cas de neige et de vent déjà générés"))
+        remp = f.ajouter("", QCheckBox("Remplacer les cas déjà générés"))
         remp.setChecked(True)
         if f.exec():
             information(self, "\n\n".join(self._notes_climat), "Neige et vent")

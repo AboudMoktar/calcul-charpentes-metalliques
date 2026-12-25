@@ -149,6 +149,7 @@ class PageAssemblages(Page):
             f.form.setRowVisible(face, t in ("platine_articulee", "plat_ame", "soude"))
             f.form.setRowVisible(d, t != "soude")
             f.form.setRowVisible(cl, t != "soude")
+            f.form.setRowVisible(acier, t != "soude")
             f.form.labelForField(sup).setText("Barre d'en face" if t in ("eclisse", "continuite") else "Support")
             f.form.setRowVisible(sup, t != "pied")
 
