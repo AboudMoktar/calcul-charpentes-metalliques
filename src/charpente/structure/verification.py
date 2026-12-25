@@ -105,8 +105,7 @@ def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: floa
         if console:  # déplacement du bout libre par rapport au bout tenu
             k = "yz".index(axe) + 1
             t = r._t[v.barre]
-            pire = max(((abs(float((u[r.connexion[t[-1], 1], :3] - u[r.connexion[t[0], 0], :3]) @ r.rotation[t[0], k])), s) for s in els
-                        for u in [r.deplacement_noeuds(s)]), key=lambda x: x[0])
+            pire = max(((abs(float((r.deplacement_bouts(s, t)[1][-1] - r.deplacement_bouts(s, t)[0][0]) @ r.rotation[t[0], k])), s) for s in els), key=lambda x: x[0])
             f, src, x = pire[0], pire[1], None
         else:
             e = r.fleches(v.barre, els)[f"fleche_{axe}"]

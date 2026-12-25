@@ -144,22 +144,33 @@ def repeter(m: ModeleStructure, ids: list[str], dx: float, dy: float, dz: float,
     if not src:
         raise DonneesInvalides("Choisissez au moins une barre.")
     a, appuis = _Ajout(m, "", ""), {x.point: x for x in m.appuis}
-    cp, cb = [], []
+    cp, cb, cv, ca = [], [], [], []
+    pris_a = {x.id for x in m.assemblages}
     for k in range(1, fois + 1):
-        corr = {}
+        corr, noms = {}, {}
         for b in src:
             for p in (b.i, b.j):
                 if p not in corr:
                     q = m.point(p)
                     corr[p] = a.point(q.x + k * dx, q.y + k * dy, q.z + k * dz)
             nom = a._nom("".join(c for c in b.id if not c.isdigit()) or "B")
+            noms[b.id] = nom
             a.barres.append(b.model_copy(update={"id": nom, "i": corr[b.i], "j": corr[b.j]}))
             cb += [c.model_copy(update={"barre": nom}) for c in m.charges_barres if c.barre == b.id]
+        cv += [v.model_copy(update={"barre": noms[v.barre]}, deep=True) for v in m.verifications if v.barre in noms]
+        for s in m.assemblages:  # un assemblage suit si son support est copié aussi
+            if s.barre in noms and (not s.support or s.support in noms):
+                n_ = 1
+                while (i := f"{s.id.rstrip('0123456789') or 'A'}{n_}") in pris_a:
+                    n_ += 1
+                pris_a.add(i)
+                ca.append(s.model_copy(update={"id": i, "barre": noms[s.barre], "support": noms.get(s.support, "")}, deep=True))
         for p, q in corr.items():
             if p in appuis and q not in {x.point for x in [*m.appuis, *a.appuis]}:
                 a.appuis.append(Appui(point=q, bloques=appuis[p].bloques))
             cp += [c.model_copy(update={"point": q}) for c in m.charges_points if c.point == p and q != p]
     n = a.terminer()
+    n.verifications, n.assemblages = [*n.verifications, *cv], [*n.assemblages, *ca]
     n.charges_barres, n.charges_points = [*n.charges_barres, *cb], [*n.charges_points, *cp]
     return n
 

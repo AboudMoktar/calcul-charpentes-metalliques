@@ -48,7 +48,7 @@ def _geometrique(a: Analytique, N: np.ndarray) -> np.ndarray:
 def _restreindre(a: Analytique, c: np.ndarray) -> Analytique:
     """Une seule combinaison, vue comme un cas unique."""
     return Analytique(a.noeuds, a.noeud_du_point, a.points, a.connexion, a.barre_du_troncon, a.debut, a.longueur, a.rotation, a.proprietes, a.relache, a.bloque,
-                      ["C"], np.tensordot(c, a.f_noeuds, 1)[None], np.tensordot(c, a.q, 1)[None], np.tensordot(c, a.thermique, 1)[None], a.troncons)
+                      ["C"], np.tensordot(c, a.f_noeuds, 1)[None], np.tensordot(c, a.q, 1)[None], np.tensordot(c, a.thermique, 1)[None], a.troncons, a.excentre)
 
 
 @dataclass
@@ -82,9 +82,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
     actives = np.ones(nt, bool)
     N = np.zeros(nt)
     ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
-    T = np.zeros((nt, 12, 12))
-    for i in range(4):
-        T[:, 3 * i:3 * i + 3, 3 * i:3 * i + 3] = a.rotation
+    T = sv.transformation(a)
     libre = ~a.bloque.ravel()
     avert: list[str] = []
     relances = 0
@@ -121,7 +119,8 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
         # barres en traction seule : l'allongement décide, une barre détendue redevient active si elle s'allonge
         change, ecarts = False, []
         if souples.any():
-            d = np.einsum("tij,tj->ti", a.rotation, U[ddl[:, 6:9]] - U[ddl[:, 0:3]])[:, 0] - a.thermique[0] * a.longueur / a.proprietes[:, 0]
+            ul = np.einsum("tij,tj->ti", T, U[ddl])
+            d = ul[:, 6] - ul[:, 0] - a.thermique[0] * a.longueur / a.proprietes[:, 0]
             ref = 1e-7 * max(float(np.abs(neuf[actives]).max(initial=0)), 1e-6)
             for b in dict.fromkeys(a.barre_du_troncon[t] for t in np.nonzero(souples)[0]):
                 ts = np.array(a.troncons[b])
@@ -181,7 +180,8 @@ def _forme_instable(K, libre) -> np.ndarray | None:
 
 def _retendre(a: Analytique, u: np.ndarray, ddl, actives) -> bool:
     """Réactive les barres détendues que le mouvement instable allonge. Faux si aucune ne s'y oppose : l'instabilité est réelle."""
-    d = np.einsum("tij,tj->ti", a.rotation, u[ddl[:, 6:9]] - u[ddl[:, 0:3]])[:, 0]
+    ul = np.einsum("tij,tj->ti", sv.transformation(a), u[ddl])
+    d = ul[:, 6] - ul[:, 0]
     barres = {b: float(d[ts].sum()) for b, ts in a.troncons.items() if not actives[ts[0]]}
     maxi = max(map(abs, barres.values()), default=0.0)
     choix = [b for b, x in barres.items() if x > 1e-3 * maxi] if maxi > 1e-9 * np.abs(u).max() else []
@@ -201,11 +201,9 @@ def _negatif(K) -> bool:
 
 
 def _systeme(a: Analytique, k: np.ndarray):
-    n, nt = len(a.noeuds), len(a.longueur)
+    n = len(a.noeuds)
     ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
-    T = np.zeros((nt, 12, 12))
-    for i in range(4):
-        T[:, 3 * i:3 * i + 3, 3 * i:3 * i + 3] = a.rotation
+    T = sv.transformation(a)
     g = np.einsum("tji,tjk,tkl->til", T, k, T, optimize=True)
     return sp.csc_matrix((g.ravel(), (np.repeat(ddl, 12, axis=1).ravel(), np.tile(ddl, (1, 12)).ravel())), shape=(6 * n, 6 * n))
 

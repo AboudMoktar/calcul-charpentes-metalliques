@@ -49,7 +49,7 @@ def _decoder(d: dict) -> np.ndarray:
     return np.frombuffer(zlib.decompress(base64.b64decode(d["zip"])), dtype=d["type"]).reshape(d["forme"]).copy()
 
 
-_TABLEAUX = ("noeuds", "connexion", "debut", "longueur", "rotation", "proprietes", "q", "deplacements", "reactions", "extremites")
+_TABLEAUX = ("noeuds", "connexion", "debut", "longueur", "rotation", "proprietes", "q", "deplacements", "reactions", "extremites", "excentre")
 
 
 @dataclass
@@ -75,9 +75,12 @@ class ResultatAnalyse:
     solveur: str = f"{NOM} {VERSION}"
     date: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
     complements: dict = field(default_factory=dict)  # alpha_cr, modes, barres détendues
+    excentre: np.ndarray | None = None  # (t, 3), du nœud à l'axe de la barre
     formes: dict = field(default_factory=dict)  # nom -> (n, 6), déformées sans échelle
 
     def __post_init__(self):
+        if self.excentre is None:  # analyses enregistrées avant le solveur 1.3
+            self.excentre = np.zeros((len(self.longueur), 3))
         self._t: dict[str, np.ndarray] = {}
         for k, b in enumerate(self.barres):
             self._t.setdefault(b, []).append(k)
@@ -119,6 +122,11 @@ class ResultatAnalyse:
 
     def deplacement_noeuds(self, source: str) -> np.ndarray:
         return np.tensordot(self.facteurs(source), self.deplacements, 1)
+
+    def deplacement_bouts(self, source: str, t) -> tuple[np.ndarray, np.ndarray]:
+        """Translations des deux bouts des tronçons `t`, sur l'axe de la barre, bras rigides compris (m, repère global)."""
+        u = self.deplacement_noeuds(source)
+        return tuple(u[self.connexion[t, k], :3] + np.cross(u[self.connexion[t, k], 3:], self.excentre[t]) for k in (0, 1))
 
     def reactions_noeuds(self, source: str) -> np.ndarray:
         return np.tensordot(self.facteurs(source), self.reactions, 1)
@@ -173,10 +181,8 @@ class ResultatAnalyse:
         t = self._troncons(barre)
         p, L = self._polynomes(source, t), self.longueur[t]
         x = np.linspace(0, 1, n)[None] * L[:, None]
-        u = self.deplacement_noeuds(source)[:, :3]
         R = self.rotation[t]
-        ui = np.einsum("tij,tj->ti", R, u[self.connexion[t, 0]])
-        uj = np.einsum("tij,tj->ti", R, u[self.connexion[t, 1]])
+        ui, uj = (np.einsum("tij,tj->ti", R, v) for v in self.deplacement_bouts(source, t))
         loc = ui[:, None] + (uj - ui)[:, None] * (x / L[:, None])[..., None]
         for d, mom, ei in ((1, 5, self.proprietes[t, 2]), (2, 4, self.proprietes[t, 1])):
             # EI v'' = M : double intégration, puis raccord aux déplacements des deux nœuds
@@ -191,7 +197,7 @@ class ResultatAnalyse:
         s = (x + self.debut[t][:, None]).ravel()
         locp = loc.reshape(-1, 3)
         corde = locp[0] + (locp[-1] - locp[0]) * (s / s[-1])[:, None]
-        base = self.noeuds[self.connexion[t[0], 0]] + s[:, None] * R[0, 0]
+        base = self.noeuds[self.connexion[t[0], 0]] + self.excentre[t[0]] + s[:, None] * R[0, 0]
         return {"x": s, "position": base, "u": glob, "fleche_y": locp[:, 1] - corde[:, 1], "fleche_z": locp[:, 2] - corde[:, 2]}
 
     def forme(self, nom: str, barre: str) -> dict[str, np.ndarray]:
@@ -316,13 +322,17 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
     a: Analytique = construire(m, sections, materiaux, nl.DIVISIONS if o.second_ordre or o.charge_critique or o.modes else 1)
     s: Solution = resoudre(a)
     hyp = [*HYPOTHESES, "Structure plane : aucun mouvement hors du plan XZ" if m.type_analyse == "plan" else "Structure dans l'espace"]
+    if a.excentre is not None and a.excentre.any():
+        hyp.append("Barres décalées reliées à leurs points par des bras rigides")
+    else:
+        hyp.append("Assemblages sans excentricité")
     non_traite = list(NON_TRAITE)
     if any(c.poids_propre for c in m.cas):
         hyp.append(f"Poids propre : masse linéique du catalogue × g = {m.gravite:g} m/s²".replace(".", ","))
     combis = {c.id: {"type": c.type, "facteurs": c.facteurs, "nom": c.nom, "origine": c.origine} for c in m.combinaisons}
     r = ResultatAnalyse(
         cas=a.cas, combinaisons=combis, points=a.points, barres=a.barre_du_troncon, noeuds=a.noeuds, connexion=a.connexion, debut=a.debut, longueur=a.longueur,
-        rotation=a.rotation, proprietes=a.proprietes, q=a.q, deplacements=s.deplacements, reactions=s.reactions, extremites=s.extremites,
+        excentre=a.excentre, rotation=a.rotation, proprietes=a.proprietes, q=a.q, deplacements=s.deplacements, reactions=s.reactions, extremites=s.extremites,
         qualite={"rcond": s.rcond, "residu": s.residu, "equilibre": s.equilibre, "noeuds": len(a.noeuds), "troncons": len(a.longueur)},
         avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}

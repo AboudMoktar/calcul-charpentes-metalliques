@@ -151,6 +151,7 @@ class OptionsAnalyse(_M):
     direction_aplomb: Literal["+X", "-X", "+Y", "-Y"] = "+X"
     origine_aplomb: str = ""
     charge_critique: bool = False
+    excentricites: bool = False  # décalages des barres pris en compte par des bras rigides
     modes: int = Field(0, ge=0, le=50)
     masses: dict[str, float] = Field(default_factory=dict)  # part de chaque cas prise comme masse, en plus de celle des barres
 

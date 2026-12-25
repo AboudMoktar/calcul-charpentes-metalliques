@@ -464,7 +464,7 @@ class Vue3D(QWidget):
         for b in connues:
             x = d[b.id]
             t = r._t[b.id]
-            R, o = r.rotation[t[0]], r.noeuds[r.connexion[t[0], 0]]
+            R, o = r.rotation[t[0]], r.noeuds[r.connexion[t[0], 0]] + r.excentre[t[0]]
             v = R[axe]
             if np.hypot(v @ self.d, v @ self.h) < 0.2:  # tracé vu par la tranche : on le rabat dans l'autre plan
                 v = R[3 - axe]

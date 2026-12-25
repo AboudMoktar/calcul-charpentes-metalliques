@@ -19,11 +19,11 @@ from ..domaine.erreurs import DonneesInvalides
 from .analytique import Analytique
 
 NOM = "Solveur linéaire interne"
-VERSION = "1.2"
+VERSION = "1.3"
 HYPOTHESES = [
     "Analyse élastique linéaire au premier ordre, petits déplacements",
     "Barres droites à section constante, déformation d'effort tranchant négligée (Euler-Bernoulli)",
-    "Charges appliquées sur l'axe des barres, assemblages sans excentricité",
+    "Charges appliquées sur l'axe des barres",
     "Torsion uniforme seule, sans gauchissement",
 ]
 NON_TRAITE = ["effets du second ordre", "flambement et déversement", "imperfections", "plasticité", "assemblages semi-rigides",
@@ -83,6 +83,19 @@ def _rigidites(a: Analytique) -> np.ndarray:
     return k
 
 
+def transformation(a: Analytique) -> np.ndarray:
+    """(t, 12, 12) des déplacements des nœuds, repère global, à ceux des bouts de barre, repère local. Bras rigide : u + θ × e."""
+    T = np.zeros((len(a.longueur), 12, 12))
+    for i in range(4):
+        T[:, 3 * i:3 * i + 3, 3 * i:3 * i + 3] = a.rotation
+    if a.excentre is not None and a.excentre.any():
+        x, y, z = a.excentre.T
+        o = np.zeros_like(x)
+        bras = a.rotation @ np.array([[o, z, -y], [-z, o, x], [y, -x, o]]).transpose(2, 0, 1)
+        T[:, 0:3, 3:6] = T[:, 6:9, 9:12] = bras
+    return T
+
+
 def _encastrement(a: Analytique) -> np.ndarray:
     """(cas, t, 12) réactions d'encastrement parfait dues aux charges réparties linéaires."""
     L = a.longueur
@@ -118,9 +131,7 @@ def resoudre(a: Analytique) -> Solution:
     avert: list[str] = []
     k, fe = _rigidites(a), _encastrement(a)
     _condenser(a, k, fe)
-    T = np.zeros((nt, 12, 12))
-    for i in range(4):
-        T[:, 3 * i:3 * i + 3, 3 * i:3 * i + 3] = a.rotation
+    T = transformation(a)
     kg = np.einsum("tji,tjk,tkl->til", T, k, T, optimize=True)
     fg = np.einsum("tji,ctj->cti", T, fe, optimize=True)
     ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
@@ -239,7 +250,7 @@ def _signaler(a, noeuds):
 def _equilibre(a: Analytique, R: np.ndarray) -> float:
     """Écart relatif entre la somme des réactions et la somme des charges, forces et moments par rapport à l'origine."""
     L, q = a.longueur, a.q
-    x0, ux = a.noeuds[a.connexion[:, 0]], a.rotation[:, 0]
+    x0, ux = a.noeuds[a.connexion[:, 0]] + (a.excentre if a.excentre is not None else 0), a.rotation[:, 0]
     res = np.einsum("tji,ctj->cti", a.rotation, (q[..., 0] + q[..., 1]) / 2 * L[None, :, None])
     # moment d'une charge linéaire : ∫ (x0 + s u) × q(s) ds
     m1 = np.einsum("tji,ctj->cti", a.rotation, (q[..., 0] + 2 * q[..., 1]) / 6 * L[None, :, None] ** 2)

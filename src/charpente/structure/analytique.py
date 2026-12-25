@@ -65,6 +65,7 @@ class Analytique:
     q: np.ndarray  # (cas, t, 3, 2) charge répartie locale au début et à la fin du tronçon
     thermique: np.ndarray  # (cas, t) effort de blocage E·A·α·ΔT, kN
     troncons: dict[str, list[int]] = field(default_factory=dict)
+    excentre: np.ndarray | None = None  # (t, 3) m, repère global : du nœud à l'axe de la barre, par un bras rigide
 
 
 def axes_locaux(a, b, angle: float) -> np.ndarray:
@@ -162,6 +163,8 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
                 if math.dist(pts[q].xyz, p.xyz) < TOLERANCE:
                     bloquer(f"Points confondus : {q} et {p.id}. Gardez-en un seul, sinon leurs barres ne sont pas reliées.", ("point", p.id))
         cases.setdefault(k, []).append(p.id)
+    if not m.options.excentricites and any(b.decalage_y or b.decalage_z for b in m.barres):
+        avertir("Des barres sont décalées de leur ligne de points, mais l'analyse ignore ces excentricités. Activez-les dans Options pour les prendre en compte.")
     # -- barres
     saines, vues = [], {}
     vus_v: set = set()
@@ -411,7 +414,7 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
     for ch in m.charges_barres:
         par_barre.setdefault(ch.barre, []).append(ch)
     icas = {c.id: k for k, c in enumerate(m.cas)}
-    conn, nom_b, debut, lgs, rot, prop, rel = [], [], [], [], [], [], []
+    conn, nom_b, debut, lgs, rot, prop, rel, exc = [], [], [], [], [], [], [], []
     q_troncons: list[dict[int, np.ndarray]] = []
     chauffes: list[tuple[int, list[int], float]] = []
     f_sup: list[tuple[int, int, np.ndarray]] = []
@@ -438,6 +441,11 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
         abscisses = sorted(coupes)
         a, u = np.array(pts[b.i].xyz), (np.array(pts[b.j].xyz) - np.array(pts[b.i].xyz)) / lg
         R = axes_locaux(pts[b.i].xyz, pts[b.j].xyz, b.angle)
+        e = np.zeros(3)
+        if m.options.excentricites:
+            e = (R[1] * b.decalage_y + R[2] * b.decalage_z) / 1000
+            if m.type_analyse == "plan":
+                e[1] = 0.0
         ids = {}
         for t in abscisses:
             if coupes[t] is not None:
@@ -459,6 +467,7 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
             debut.append(t0)
             lgs.append(t1 - t0)
             rot.append(R)
+            exc.append(e)
             prop.append((mat.E * s.A, mat.E * iy, mat.E * iz, g * it, s.A, s.masse))
             r = np.zeros(12, bool)
             if t0 == 0.0:
@@ -489,6 +498,7 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
                 t = min(abscisses, key=lambda x, p=min(ch.a, lg): abs(x - p))
                 f = np.zeros(6)
                 f[(0 if ch.genre == "ponctuelle" else 3):(3 if ch.genre == "ponctuelle" else 6)] = R.T @ v * ch.q1
+                f[3:] += np.cross(e, f[:3])  # la force s'applique sur l'axe excentré
                 f_sup.append((icas[ch.cas], ids[t], f))
                 continue
             if ch.repere == "projete":
@@ -525,4 +535,4 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
     for c, ks, v in chauffes:
         th[c, ks] += v
     return Analytique(np.array(noeuds, float), de_point, noms, np.array(conn, int), nom_b, np.array(debut), np.array(lgs), np.array(rot),
-                      np.array(prop, float), np.array(rel), bloque, [c.id for c in m.cas], f, q, th, troncons)
+                      np.array(prop, float), np.array(rel), bloque, [c.id for c in m.cas], f, q, th, troncons, np.array(exc, float))
