@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from charpente.cao.document import Dessin, courbe
-from charpente.cao.geometrie import Arc, Courbe, Seg, arc_par_trois_points, intersections, raccord
+from charpente.cao.geometrie import Arc, Courbe, Seg, intersections, raccord
 from charpente.cao.trace import Traceur, en_pdf
 from charpente.domaine.erreurs import DonneesInvalides
 

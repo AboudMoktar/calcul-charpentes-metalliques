@@ -429,7 +429,7 @@ def plan_ensemble_soude(e: Ensemble, d: ModeleDetail, o: Options, numero: str) -
     longs = [((a + b) / 2, q) for a, b, q in centres if b - a < 0.4 * H + 60 and a > x0 + 1 and b < x1 - 1]
     if longs and not ty:
         chaine([L0, *(x for x, _ in longs), L1], haut, hy)
-    basd, hautd = oyd + B["dessus"][1], oyd + B["dessus"][3]
+    basd = oyd + B["dessus"][1]
     if tz:
         chaine([L0, *(x for x, *_ in tz), L1], basd, basd - 9 * n)
         _verticales(f, tz, fx, oyd, n, sec[:, 0])

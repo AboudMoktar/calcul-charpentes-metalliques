@@ -63,6 +63,38 @@ class ServicePlans:
             s.add(Journal(auteur=self._auteur(), projet_id=pid, categorie="Plans", action=f"Plan {source.name} importé"))
         return self.obtenir(ident)
 
+    # -- dessins produits ou modifiés dans le logiciel
+
+    def nouveau_dessin(self, pid: str, nom: str, doc, notes=()) -> str:
+        """Enregistre un document DXF comme dessin du projet."""
+        ident = nouvel_id()
+        rel = f"plans/{ident}.dxf"
+        cible = self.projets.dossier(pid) / rel
+        cible.parent.mkdir(parents=True, exist_ok=True)
+        doc.saveas(cible)
+        with self._s.begin() as s:
+            s.add(Plan(id=ident, projet_id=pid, nom=nom, format="DXF", fichier=rel, unite="mm", notes=list(notes), empreinte=hashlib.sha256(cible.read_bytes()).hexdigest()))
+            s.add(Journal(auteur=self._auteur(), projet_id=pid, categorie="Plans", action=f"Dessin {nom} créé"))
+        return ident
+
+    def enregistrer_dessin(self, plan_id: str, dessin) -> None:
+        """Écrit le dessin modifié. Une validation antérieure tombe : le contenu a changé."""
+        p = self.obtenir(plan_id)
+        if p is None:
+            return
+        f = self.chemin(p)
+        dessin.enregistrer(f)
+        with self._s.begin() as s:
+            x = s.get(Plan, plan_id)
+            x.empreinte, x.statut, x.valide_par, x.valide_le = hashlib.sha256(f.read_bytes()).hexdigest(), "À valider", "", None
+            s.add(Journal(auteur=self._auteur(), projet_id=x.projet_id, categorie="Plans", action=f"Dessin {x.nom} modifié"))
+
+    def renommer(self, plan_id: str, nom: str) -> None:
+        with self._s.begin() as s:
+            x = s.get(Plan, plan_id)
+            s.add(Journal(auteur=self._auteur(), projet_id=x.projet_id, categorie="Plans", action=f"Dessin {x.nom} renommé {nom}"))
+            x.nom = nom
+
     def obtenir(self, plan_id: str) -> Plan:
         with self._s() as s:
             return s.get(Plan, plan_id)

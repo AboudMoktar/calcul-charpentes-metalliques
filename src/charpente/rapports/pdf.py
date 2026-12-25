@@ -133,6 +133,7 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     f += _structure(d, st, P, titre)
     f += _eurocode(d, st, P, titre)
     f += _assemblages(d, st, P, titre)
+    f += _nomenclatures(d, st, P, titre)
 
     f += [titre("Éléments étudiés")]
     if d.elements:
@@ -271,6 +272,19 @@ def _eurocode(d, st, P, titre):
         f += [P("• " + r, "p") for r in x.reserves]
     if len(detail) < sum(bool(x.controles) for x in ordre):
         f.append(P("Détail donné pour les barres représentatives de chaque profilé et de chaque contrôle dominant. Le détail de toutes les barres figure dans l'export Excel."))
+    return f
+
+
+def _nomenclatures(d, st, P, titre):
+    if not d.nomenclatures:
+        return []
+    f = [titre("Nomenclature et métré de la structure"), P("Tirés de la maquette 3D. Masse des profilés : masse linéique du catalogue sur la longueur à l'axe, trous non déduits.", "p"), Spacer(1, 1.5 * mm)]
+    choix = {"Métré": ([0, 1, 2, 3, 4], [56, 26, 26, 34, 32]), "Ensembles": ([0, 1, 2, 3, 5, 7, 8], [18, 20, 40, 22, 26, 24, 24]), "Plats": ([0, 1, 2, 3, 4, 8], [18, 20, 26, 54, 26, 30]), "Boulonnerie": ([0, 1, 2], [40, 90, 44])}
+    for nom, (cols, larg) in choix.items():
+        c, l = d.nomenclatures.get(nom, ([], []))
+        if l:
+            f += [P(nom, "h2"), _tableau([c[i] for i in cols], [["" if x[i] is None else nombre_fr(x[i], 5) if isinstance(x[i], (int, float)) else x[i] for i in cols] for x in l], larg, st), Spacer(1, 2 * mm)]
+    f.append(P("Débit complet et liste des barres : export Excel du rapport.", "p"))
     return f
 
 

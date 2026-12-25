@@ -29,11 +29,13 @@ EPAISSEURS = (-3, 9, 13, 18, 25, 35, 50, 70, 100)
 HACHURES = {"Acier 45°": ("ANSI31", 0), "Croisées": ("ANSI37", 0), "Béton": ("AR-CONC", 0), "Pleine": ("SOLID", 0)}
 
 
-def nouveau(echelle: float = 10.0) -> ezdxf.document.Drawing:
+def nouveau(echelle: float = 10.0, calques=False) -> ezdxf.document.Drawing:
     """Dessin en mm, à l'échelle 1 dans l'espace objet. `echelle` règle la taille papier des textes, cotes et tirets."""
     doc = ezdxf.new("R2010", units=units.MM)
     doc.header["$MEASUREMENT"] = 1
     equiper(doc, echelle)
+    for k in CALQUES if calques else ():
+        calque(doc, k)
     return doc
 
 
@@ -181,7 +183,7 @@ class Dessin:
         self.chemin = chemin
         self.avant: list[Operation] = []
         self.apres: list[Operation] = []
-        self.calque = "0" if doc else calque(self.doc, "PROFILES")
+        self.calque = "PROFILES" if "PROFILES" in self.doc.layers else "0" if doc else calque(self.doc, "PROFILES")
         self.couleur, self.type_ligne, self.epaisseur = 256, "BYLAYER", -1
         self.change: list[Callable] = []  # appelés avec (retirés, ajoutés) après chaque opération ; (None, None) : tout a pu changer
         self.modifie = False

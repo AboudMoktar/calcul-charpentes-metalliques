@@ -11,8 +11,10 @@ from .. import NOM_APPLICATION, __version__
 from ..paths import ressource
 from .composants import Tache, erreur, information, libelle, occupe
 from .pages.assemblages import PageAssemblages
+from .pages.cao import PageCAO
 from .pages.catalogues import PageCatalogues
 from .pages.elements import PageElements
+from .pages.execution import PageExecution
 from .pages.hypotheses import PageHypotheses
 from .pages.maquette import PageMaquette
 from .pages.moteurs import PageMoteurs
@@ -29,8 +31,8 @@ from .pages.verifications import PageVerifications
 
 NAVIGATION = [
     ("", [("Tableau de bord", PageTableauBord), ("Projets", PageProjets)]),
-    ("Projet ouvert", [("Plans", PagePlans), ("Hypothèses", PageHypotheses), ("Structure", PageStructure), ("Maquette 3D", PageMaquette), ("Vérification EC3", PageVerifications), ("Assemblages", PageAssemblages), ("Éléments structurels", PageElements),
-                       ("Résultats", PageResultats), ("Optimisation", PageOptimisation), ("Rapports", PageRapports)]),
+    ("Projet ouvert", [("Plans", PagePlans), ("Dessin 2D", PageCAO), ("Hypothèses", PageHypotheses), ("Structure", PageStructure), ("Maquette 3D", PageMaquette), ("Vérification EC3", PageVerifications), ("Assemblages", PageAssemblages), ("Éléments structurels", PageElements),
+                       ("Résultats", PageResultats), ("Optimisation", PageOptimisation), ("Plans d'exécution", PageExecution), ("Rapports", PageRapports)]),
     ("Bibliothèque", [("Matériaux et profilés", PageCatalogues), ("Moteurs de calcul", PageMoteurs)]),
     ("Application", [("Sauvegardes", PageSauvegardes), ("Paramètres", PageParametres)]),
 ]

@@ -93,6 +93,10 @@ QHeaderView {{ background: #F3F6F8; border: none; }}
 QHeaderView::section {{ background: #F3F6F8; color: {ACIER}; border: none; border-bottom: 1px solid {FILET}; border-right: 1px solid #E6EBEE;
   padding: 6px 7px; font-weight: 600; }}
 QTableCornerButton::section {{ background: #F3F6F8; border: none; }}
+QToolButton {{ background: {SURFACE}; border: 1px solid {FILET}; border-radius: 4px; padding: 4px 8px; }}
+QToolButton:hover {{ background: {SURVOL}; border-color: #B7C2CA; }}
+QToolButton:checked {{ background: #FBEFE9; border-color: {MINIUM}; color: {MINIUM_FONCE}; }}
+QTableWidget {{ background: white; border: 1px solid {FILET}; gridline-color: #EBEFF1; selection-background-color: #DCE5EB; selection-color: {ENCRE}; }}
 QTabWidget::pane {{ border: none; border-top: 1px solid {FILET}; }}
 QTabBar::tab {{ background: transparent; padding: 7px 14px; color: {ACIER}; border-bottom: 2px solid transparent; }}
 QTabBar::tab:selected {{ color: {ENCRE}; border-bottom: 2px solid {MINIUM}; font-weight: 600; }}

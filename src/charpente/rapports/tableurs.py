@@ -73,6 +73,7 @@ def _structure(d: DonneesRapport) -> dict:
                       for c in m.charges_barres] + [[c.cas, c.point, "point", "global", k, v, None, None, None, "kN" if k[0] == "f" else "kN.m"]
                                                     for c in m.charges_points for k, v in zip(("fx", "fy", "fz", "mx", "my", "mz"), c.vecteur, strict=True) if v]),
          "Combinaisons": (["Combinaison", "Type", "Cas", "Coefficient", "Origine"], [[c.id, c.type, k, v, c.origine] for c in m.combinaisons for k, v in c.facteurs.items()])}
+    t |= {f"Maquette - {k}": v for k, v in d.nomenclatures.items() if v[1]}
     if r is None or d.analyse_etat != "à jour":
         t["Analyse"] = (["État"], [[f"Analyse {d.analyse_etat} : aucun effort exporté."]])
         return t
