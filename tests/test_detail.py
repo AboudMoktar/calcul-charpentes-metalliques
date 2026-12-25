@@ -162,7 +162,7 @@ def test_interferences(detail):
 def test_ifc_valide_et_exact(detail, tmp_path):
     """Contrôle indépendant : schéma et règles EXPRESS, puis géométrie recalculée par IfcOpenShell."""
     ios = pytest.importorskip("ifcopenshell")
-    from ifcopenshell import validate
+    from ifcopenshell import geom, validate
     import logging
 
     import ifcopenshell.util.shape as us
@@ -181,13 +181,13 @@ def test_ifc_valide_et_exact(detail, tmp_path):
     validate.validate(f, log, express_rules=True)
     assert messages == []
     assert f.by_type("IfcProject")[0].Name == "ÉTÉ-01"
-    s = ios.geom.settings()
+    s = geom.settings()
     s.set("use-world-coords", True)
     ps, vus = {p.id: p for p in d.pieces}, 0
     for o in f.by_type("IfcBuildingElement"):
         if o.Representation is None:
             continue
-        p, g = ps[o.Name], ios.geom.create_shape(s, o).geometry
+        p, g = ps[o.Name], geom.create_shape(s, o).geometry
         trous = sum(math.pi * h.d**2 / 4 * h.t for h in p.percages)
         assert us.get_volume(g) * 1e9 == pytest.approx(p.volume - trous, rel=1.2e-2 if p.forme == "CHS" else 4e-3), o.Name  # facettes
         v, w = us.get_vertices(g), maillage(p)[0].reshape(-1, 3) / 1000
