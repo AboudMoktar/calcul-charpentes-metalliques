@@ -20,8 +20,8 @@ from . import geometrie as g
 from .geometrie import Arc, Courbe, Seg
 
 CALQUES = {  # nom : (couleur ACI, type de ligne, épaisseur en 1/100 mm)
-    "AXES": (1, "AXES", 13), "PROFILES": (7, "CONTINUOUS", 35), "PLATINES": (30, "CONTINUOUS", 35), "BOULONS": (5, "CONTINUOUS", 18), "CACHE": (8, "CACHE", 18),
-    "SOUDURES": (6, "CONTINUOUS", 25), "COTES": (3, "CONTINUOUS", 13), "TEXTES": (7, "CONTINUOUS", 18), "HACHURES": (8, "CONTINUOUS", 9), "CARTOUCHE": (7, "CONTINUOUS", 35)}
+    "AXES": (14, "AXES", 13), "PROFILES": (7, "CONTINUOUS", 35), "PLATINES": (34, "CONTINUOUS", 35), "BOULONS": (174, "CONTINUOUS", 18), "CACHE": (8, "CACHE", 18),
+    "SOUDURES": (214, "CONTINUOUS", 25), "COTES": (96, "CONTINUOUS", 13), "TEXTES": (7, "CONTINUOUS", 18), "HACHURES": (8, "CONTINUOUS", 9), "CARTOUCHE": (7, "CONTINUOUS", 35)}
 TYPES_LIGNE = {"AXES": ("Axes ____ _ ____ _", [36.0, 24.0, -5.0, 2.0, -5.0]), "CACHE": ("Cache __ __ __", [9.0, 6.0, -3.0]), "POINTILLE": ("Pointillé . . .", [3.0, 0.5, -2.5]),
                "MIXTE2": ("Deux tirets _ .. _", [40.0, 24.0, -4.0, 2.0, -4.0, 2.0, -4.0])}
 STYLE_COTE, STYLE_TEXTE = "CHARPENTE", "CHARPENTE"
@@ -49,6 +49,7 @@ def equiper(doc, echelle: float = 10.0, etranger=False) -> None:
         s.dxf.dimtxt, s.dxf.dimasz, s.dxf.dimexe, s.dxf.dimexo, s.dxf.dimgap, s.dxf.dimtad, s.dxf.dimtih, s.dxf.dimtoh = 2.5, 2.0, 1.25, 1.0, 0.8, 1, 0, 0
         s.dxf.dimdec, s.dxf.dimzin, s.dxf.dimdsep, s.dxf.dimlfac, s.dxf.dimtsz, s.dxf.dimtix, s.dxf.dimadec = 1, 8, ord(","), 1.0, 0.0, 0, 1
         s.dxf.dimtxsty = STYLE_TEXTE
+        s.dxf.dimclrd = s.dxf.dimclre = s.dxf.dimclrt = 256  # couleur du calque
         s.set_arrows(blk="ARCHTICK", blk1="ARCHTICK", blk2="ARCHTICK")
     for s in doc.dimstyles:  # ezdxf lit « arrondi 0 » comme un arrondi à l'unité ; dans le format, 0 veut dire sans arrondi
         if s.dxf.hasattr("dimrnd") and not s.dxf.dimrnd:

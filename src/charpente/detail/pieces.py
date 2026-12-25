@@ -506,6 +506,63 @@ def signature(p: Piece) -> tuple:
     return p.genre, p.designation, p.materiau, corps, trous
 
 
+def _points(p: Piece) -> tuple[np.ndarray, np.ndarray]:
+    """Coins du contour et centres des trous d'un plat, dans son plan."""
+    b = p.corps[0].boucles
+    c = np.array([s[1] for s in b[0]])
+    t = [polygone(x) for x in b[1:]]
+    return c, np.array([(*((q.min(0) + q.max(0)) / 2), np.ptp(q[:, 0])) for q in t]).reshape(-1, 3)
+
+
+def rotations(p: Piece) -> list[tuple[int, int, int]]:
+    """Demi-tours qui ramènent la section sur elle-même : la pièce retournée est la même pièce."""
+    if p.forme in ("I", "IPN", "RHS", "CHS", "PLAT", "ROND"):
+        return [(1, 1, 1), (1, -1, -1), (-1, -1, 1), (-1, 1, -1)]
+    return [(1, 1, 1), (-1, 1, -1)] if p.forme in ("U", "UPN") else [(1, 1, 1)]
+
+
+def forme_libre(p: Piece, portees=()) -> tuple:
+    """Signature indépendante de la façon dont la pièce est posée : un poteau de gauche retourné devient un poteau de droite.
+
+    `portees` : plats soudés à un profilé, qui doivent coïncider aussi. Seules de vraies rotations sont admises, jamais une image miroir.
+    """
+    e = lambda v: tuple(int(round(float(x) * 2)) for x in v)  # noqa: E731
+    if p.genre in PLATS:
+        c, t = _points(p)
+        g = c.min(0)
+        L = np.ptp(c, axis=0)
+        r = []
+        for tourne in (False, True):
+            for sx in (1, -1):
+                for sy in (1, -1):  # un plat percé de part en part se retourne aussi
+                    def f(q, sx=sx, sy=sy, tourne=tourne):
+                        q = q - g
+                        q = np.column_stack([q[:, 0] if sx > 0 else L[0] - q[:, 0], q[:, 1] if sy > 0 else L[1] - q[:, 1]])
+                        return q[:, ::-1] if tourne else q
+                    r.append((tuple(sorted(e(q) for q in f(c))), tuple(sorted((*e(q), round(float(d), 1)) for q, d in zip(f(t[:, :2]), t[:, 2], strict=True)))))
+        return p.genre, p.materiau, round(p.dimensions["t"], 2), min(r)
+    c = p.corps[0]
+    S = c.debut[0] + c.fin[0]
+    objets = []
+    for q in portees:
+        co, t = _points(q)
+        for quoi, pts in (("c", co), ("t", t[:, :2])):
+            for x in (q.corps[0].debut[0], q.corps[0].fin[0]):
+                if len(pts):
+                    objets.append((quoi, q.materiau, (np.column_stack([np.full(len(pts), x), pts]) @ q.R + q.origine - p.origine) @ p.R.T))
+    r = []
+    for sx, sy, sz in rotations(p):
+        k = np.array([sx, sy, sz])
+        o = np.array([0 if sx > 0 else S, 0, 0])
+        bouts = [(pl[0] if sx > 0 else S - pl[0], sx * sy * pl[1], sx * sz * pl[2]) for pl in ((c.debut, c.fin) if sx > 0 else (c.fin, c.debut))]
+        x0 = bouts[0][0]
+        d = np.array([x0, 0, 0])
+        r.append((tuple((*e((b[0] - x0,)), round(b[1], 3) + 0.0, round(b[2], 3) + 0.0) for b in bouts),
+                  tuple(sorted((*e(np.array(h.centre) * k + o - d), *(int(round(abs(a) * 100)) for a in h.axe), round(h.d, 1)) for h in p.percages)),
+                  tuple(sorted((quoi, mat, *e(v)) for quoi, mat, pts in objets for v in pts * k + o - d))))
+    return p.genre, p.designation, p.materiau, min(r)
+
+
 def reperer(pieces: list[Piece]) -> None:
     """Repères de débit (toute pièce) : une lettre selon la nature pour les profilés, « pl » pour les plats. Pièces identiques, repère identique."""
     vus, n = {}, {}
@@ -515,7 +572,7 @@ def reperer(pieces: list[Piece]) -> None:
         if p.genre in BOULONS:
             p.repere = p.designation
             continue
-        k = signature(p)
+        k = forme_libre(p)
         if k not in vus:
             pre = PREFIXES.get(p.nature, "R") if p.genre in PROFILES else "pl"
             n[pre] = n.get(pre, 0) + 1
