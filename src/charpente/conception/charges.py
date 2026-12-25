@@ -284,6 +284,10 @@ def vent(c: _Charges, complet: bool = False) -> None:
                        + " ; ".join(", ".join(f"{z} {v:+.2f}".replace(".", ",") for z, v in j.items()) for j in jeux) + f" ; cpi {', '.join(_fr(v) for v in ints)}.")
     if len(p.nefs) > 1 and p.toiture == "deux_versants":
         c.notes.append("Plusieurs nefs : zones F, G et J sur la première seulement, H et I sur toutes, sans la réduction permise (7.2.7).")
+    if p.toiture == "monopente" and al >= 5:
+        c.notes.append("Vent sur un versant unique : relisez les coefficients ci-dessus dans le tableau 7.3a de votre exemplaire de la norme. Ils ont été recopiés d'une source partiellement lisible.")
+    if p.frottement and D > min(2 * L, 4 * H):
+        c.notes.append("Frottement du vent perpendiculaire au faîtage sur la toiture et les pignons : non compté, alors que la largeur du bâtiment le demanderait (7.5).")
     if not complet:
         c.notes.append("Vent : pour chaque direction, seuls les cas le plus soulevant et le plus appuyant sont gardés pendant la recherche. La vérification finale les reprend tous.")
     c.notes.append("Vent non traité : acrotères, débords, cpe,1 des petits éléments, tourbillons, bâtiments voisins. Le défaut de corrélation des façades n'est pas déduit, côté sûr.")
