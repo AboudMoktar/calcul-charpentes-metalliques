@@ -9,9 +9,10 @@ import math
 from dataclasses import dataclass, field
 
 from ..domaine.erreurs import DonneesInvalides
-from . import ancrages_beton as ab
 from ..domaine.qualification import Controle, Exigence, Methode, Statut, declarer
+from . import ancrages_beton as ab
 from .ec3_barres import Acier, Coefficients, Section
+from .platine_contact import traction_elastique
 
 NORME = "EN 1993-1-8:2005"
 NON_TRAITE = ["fatigue et séisme", "incendie", "rigidité en rotation des assemblages", "robustesse et efforts accidentels", "soudabilité et choix de la nuance",
@@ -968,6 +969,15 @@ def traction_des_tiges(p: PiedPoteau, s: Section, k: Coefficients, comp: float, 
     return T
 
 
+def traction_avant_redistribution(p: PiedPoteau, s: Section, comp: float, M: float) -> float:
+    """Traction de la file la plus chargée, platine souple sur un béton qui ne tire pas. Longueur de tige du tableau 6.11 (8 diamètres dans le béton), béton diffusant sur la largeur de la platine."""
+    h, t = s.d.get("h") or s.d["d"], s.d.get("tf") or s.d.get("t") or 0.0
+    Lb = 8.8 * p.d_tige + p.tp + 30.0
+    Ec = 22000 * ((p.fck + 8) / 10) ** 0.3
+    prof = min(p.bp, p.beton.h) if p.beton else p.bp
+    return traction_elastique(round(comp, 1), round(M, 0), p.hp, p.bp, p.tp, h - t, p.entraxe, p.tiges / 2 * BOULONS[p.d_tige][0], Lb, Ec, prof)[0]
+
+
 def pied_poteau(p: PiedPoteau, s: Section, ac: Acier, k: Coefficients, N: float, M: float = 0.0, V: float = 0.0) -> list[Controle]:
     """N > 0 : traction dans le poteau (convention du logiciel).
 
@@ -1017,7 +1027,13 @@ def pied_poteau(p: PiedPoteau, s: Section, ac: Acier, k: Coefficients, N: float,
     elif p.tiges:
         r.append(Controle("interaction_tige", "Tiges, traction et cisaillement ensemble", "tableau 3.4", None, sans_objet="les tiges ne sont pas à la fois tendues et cisaillées"))
     if p.tiges:
-        r += _ancrage(p, T, Vt, comp, M if flechi else 0.0, As)
+        Te = T
+        if flechi and p.entraxe:  # rupture fragile du béton : la répartition élastique compte aussi (EN 1992-4, 6.1)
+            try:
+                Te = max(T, traction_avant_redistribution(p, s, comp, M))
+            except DonneesInvalides as e:
+                r.append(Controle("repartition_elastique", "Traction des tiges avant redistribution", "EN 1992-4, 6.1", None, motif=str(e)))
+        r += _ancrage(p, Te, Vt, comp, M if flechi else 0.0, As)
     lg = 2 * (2 * s.d["b"] - s.d["tw"] - 2 * (s.d.get("r") or 0)) + 2 * (s.d["h"] - 2 * s.d["tf"] - 2 * (s.d.get("r") or 0)) if plein else s.c.u * 1000
     f = soudure_simplifiee(_faible(p.acier, ac), k)
     Wc = s.c.Wely / max(s.c.A, 1)
