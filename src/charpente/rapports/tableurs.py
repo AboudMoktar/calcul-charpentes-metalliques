@@ -64,14 +64,17 @@ def _structure(d: DonneesRapport) -> dict:
     m, r = d.modele, d.analyse
     if m is None:
         return {}
-    ap = {a.point: ", ".join(a.bloques) for a in m.appuis}
+    ap = {a.point: a.texte for a in m.appuis}
     t = {"Points": (["Point", "X (m)", "Y (m)", "Z (m)", "Mouvements bloqués"], [[p.id, p.x, p.y, p.z, ap.get(p.id, "")] for p in m.points]),
-         "Barres": (["Barre", "Origine", "Extrémité", "Longueur (m)", "Profilé", "Matériau", "Nature", "Rotation (°)", "Libre à l'origine", "Libre à l'extrémité"],
-                    [[b.id, b.i, b.j, m.longueur(b), b.profil, b.materiau, b.nature, b.angle, ", ".join(b.relache_i), ", ".join(b.relache_j)] for b in m.barres]),
+         "Barres": (["Barre", "Origine", "Extrémité", "Longueur (m)", "Profilé", "Matériau", "Nature", "Rotation (°)", "Libre à l'origine", "Libre à l'extrémité", "Raideurs saisies (kN.m/rad)"],
+                    [[b.id, b.i, b.j, m.longueur(b), b.profil, b.materiau, b.nature, b.angle, ", ".join(b.relache_i), ", ".join(b.relache_j),
+                      " ; ".join(f"{o} {k} {v:g}" for o, d in (("origine", b.raideur_i), ("extrémité", b.raideur_j)) for k, v in d.items())] for b in m.barres]),
          "Charges": (["Cas", "Sur", "Genre", "Repère", "Direction", "Valeur", "Valeur fin", "Début (m)", "Fin (m)", "Unité"],
                      [[c.cas, c.barre, c.genre, c.repere, c.direction, c.q1, c.q2, c.a, c.b, {"repartie": "kN/m", "ponctuelle": "kN", "moment": "kN.m", "thermique": "°C"}[c.genre]]
                       for c in m.charges_barres] + [[c.cas, c.point, "point", "global", k, v, None, None, None, "kN" if k[0] == "f" else "kN.m"]
-                                                    for c in m.charges_points for k, v in zip(("fx", "fy", "fz", "mx", "my", "mz"), c.vecteur, strict=True) if v]),
+                                                    for c in m.charges_points for k, v in zip(("fx", "fy", "fz", "mx", "my", "mz"), c.vecteur, strict=True) if v]
+                     + [[c.cas, c.point, "déplacement imposé", "global", k, v, None, None, None, "mm" if k[0] == "d" else "mrad"]
+                        for c in m.deplacements_imposes for k, v in zip(("dx", "dy", "dz", "rx", "ry", "rz"), c.vecteur, strict=True) if v]),
          "Combinaisons": (["Combinaison", "Type", "Cas", "Coefficient", "Origine"], [[c.id, c.type, k, v, c.origine] for c in m.combinaisons for k, v in c.facteurs.items()])}
     t |= {f"Maquette - {k}": v for k, v in d.nomenclatures.items() if v[1]}
     if d.bilan is not None:

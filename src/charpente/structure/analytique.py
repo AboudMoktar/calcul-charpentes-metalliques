@@ -37,6 +37,8 @@ class Section:
     Iz: float
     It: float
     masse: float  # kg/m
+    Avy: float = math.nan
+    Avz: float = math.nan
 
 
 @dataclass
@@ -57,7 +59,7 @@ class Analytique:
     debut: np.ndarray  # (t,) abscisse de début sur la barre
     longueur: np.ndarray
     rotation: np.ndarray  # (t, 3, 3) lignes = axes locaux x, y, z
-    proprietes: np.ndarray  # (t, 6) EA, EIy, EIz, GIt, A, masse
+    proprietes: np.ndarray  # (t, 8) EA, EIy, EIz, GIt, A, masse, GAvy, GAvz ; ces deux derniers infinis si la déformation d'effort tranchant est négligée
     relache: np.ndarray  # (t, 12) bool
     bloque: np.ndarray  # (n, 6) bool
     cas: list[str]
@@ -66,6 +68,9 @@ class Analytique:
     thermique: np.ndarray  # (cas, t) effort de blocage E·A·α·ΔT, kN
     troncons: dict[str, list[int]] = field(default_factory=dict)
     excentre: np.ndarray | None = None  # (t, 3) m, repère global : du nœud à l'axe de la barre, par un bras rigide
+    raideur: np.ndarray | None = None  # (t, 12) liaisons semi-rigides d'extrémité, kN.m/rad ; 0 : aucune
+    ressorts: np.ndarray | None = None  # (n, 6) appuis élastiques, kN/m et kN.m/rad
+    imposes: np.ndarray | None = None  # (cas, n, 6) déplacements d'appui, m et rad
 
 
 def axes_locaux(a, b, angle: float) -> np.ndarray:
@@ -100,7 +105,7 @@ def lire_section(nom: str, car: dict) -> Section:
         c = car.get(code)
         return convertir(float(c["valeur"]), c["unite"], unite) if c else math.nan
 
-    return Section(nom, v("A", "m²"), v("Iy", "m⁴"), v("Iz", "m⁴"), v("It", "m⁴"), v("masse", "kg/m"))
+    return Section(nom, v("A", "m²"), v("Iy", "m⁴"), v("Iz", "m⁴"), v("It", "m⁴"), v("masse", "kg/m"), v("Avy", "m²"), v("Avz", "m²"))
 
 
 def lire_matiere(nom: str, car: dict) -> Matiere:
@@ -217,6 +222,18 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
     for a in m.appuis:
         if a.point not in pts:
             bloquer(f"Appui sur un point inexistant : {a.point}.")
+    tenus = {a.point: a for a in m.appuis}
+    for x in m.deplacements_imposes:
+        if x.cas not in {c.id for c in m.cas} or x.point not in pts:
+            bloquer(f"Déplacement imposé sur un point ou un cas inexistant ({x.point}, {x.cas}).")
+        elif [d for d, v in zip(DDL, x.vecteur, strict=True) if v and (x.point not in tenus or d not in tenus[x.point].bloques)]:
+            bloquer(f"{x.point} : un déplacement ne s'impose que sur un mouvement bloqué par l'appui.", ("point", x.point))
+        elif m.type_analyse == "plan" and (x.dy or x.rx or x.rz):
+            bloquer("Analyse plane : un déplacement imposé sort du plan XZ.")
+    if m.options.cisaillement:
+        for k in sorted({b.profil for b in saines}):
+            if k in sections and not (lire_section(k, sections[k]).Avy > 0 and lire_section(k, sections[k]).Avz > 0):
+                bloquer(f"{k} : aires de cisaillement Avy et Avz absentes du catalogue, la déformation d'effort tranchant ne peut pas être calculée.")
     if len({a.point for a in m.appuis}) != len(m.appuis):
         bloquer("Un point porte deux appuis.")
     _continuite(m, saines, pts, bloquer, avertir)
@@ -249,7 +266,7 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
         bloquer("Aucun cas de charge.")
     for i in sorted(cas & {x.id for x in m.combinaisons}):
         bloquer(f"« {i} » désigne à la fois un cas de charge et une combinaison : renommez l'un des deux.")
-    charges = {x.cas for x in m.charges_points} | {x.cas for x in m.charges_barres} | {x.id for x in m.cas if x.poids_propre}
+    charges = {x.cas for x in m.charges_points} | {x.cas for x in m.charges_barres} | {x.id for x in m.cas if x.poids_propre} | {x.cas for x in m.deplacements_imposes}
     for x in m.cas:
         if x.id not in charges:
             avertir(f"Le cas {x.id} ne contient aucune charge.")
@@ -414,7 +431,7 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
     for ch in m.charges_barres:
         par_barre.setdefault(ch.barre, []).append(ch)
     icas = {c.id: k for k, c in enumerate(m.cas)}
-    conn, nom_b, debut, lgs, rot, prop, rel, exc = [], [], [], [], [], [], [], []
+    conn, nom_b, debut, lgs, rot, prop, rel, exc, raid = [], [], [], [], [], [], [], [], []
     q_troncons: list[dict[int, np.ndarray]] = []
     chauffes: list[tuple[int, list[int], float]] = []
     f_sup: list[tuple[int, int, np.ndarray]] = []
@@ -460,6 +477,7 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
             it, g = 1.0, 1.0
         else:
             iy, iz, it, g = s.Iy, s.Iz, s.It, mat.G
+        gavy, gavz = (mat.G * s.Avy, mat.G * s.Avz) if m.options.cisaillement else (math.inf, math.inf)
         premier = len(conn)
         for t0, t1 in zip(abscisses, abscisses[1:], strict=False):
             conn.append((ids[t0], ids[t1]))
@@ -468,13 +486,19 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
             lgs.append(t1 - t0)
             rot.append(R)
             exc.append(e)
-            prop.append((mat.E * s.A, mat.E * iy, mat.E * iz, g * it, s.A, s.masse))
+            prop.append((mat.E * s.A, mat.E * iy, mat.E * iz, g * it, s.A, s.masse, gavy, gavz))
             r = np.zeros(12, bool)
             if t0 == 0.0:
                 r[:6] = [x in b.relache_i for x in RELACHEMENTS]
             if t1 == lg:
                 r[6:] = [x in b.relache_j for x in RELACHEMENTS]
             rel.append(r)
+            k = np.zeros(12)
+            if t0 == 0.0:
+                k[:6] = [b.raideur_i.get(x, 0.0) for x in RELACHEMENTS]
+            if t1 == lg:
+                k[6:] = [b.raideur_j.get(x, 0.0) for x in RELACHEMENTS]
+            raid.append(k)
             q_troncons.append({})
         troncons[b.id] = list(range(premier, len(conn)))
 
@@ -516,6 +540,13 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
             bloque[de_point[ap.point]] = [d in ap.bloques for d in DDL]
     if m.type_analyse == "plan":
         bloque[:, [1, 3, 5]] = True
+    ressorts, imposes = np.zeros((n, 6)), np.zeros((nc, n, 6))
+    for ap in m.appuis:
+        if ap.point in de_point:
+            ressorts[de_point[ap.point]] = [ap.ressorts.get(d, 0.0) for d in DDL]
+    ressorts[bloque] = 0.0
+    for x in m.deplacements_imposes:
+        imposes[icas[x.cas], de_point[x.point]] += np.array(x.vecteur) / 1000
     f = np.zeros((nc, n, 6))
     perdues = []
     for ch in m.charges_points:
@@ -535,4 +566,4 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
     for c, ks, v in chauffes:
         th[c, ks] += v
     return Analytique(np.array(noeuds, float), de_point, noms, np.array(conn, int), nom_b, np.array(debut), np.array(lgs), np.array(rot),
-                      np.array(prop, float), np.array(rel), bloque, [c.id for c in m.cas], f, q, th, troncons, np.array(exc, float))
+                      np.array(prop, float), np.array(rel), bloque, [c.id for c in m.cas], f, q, th, troncons, np.array(exc, float), np.array(raid, float), ressorts, imposes)

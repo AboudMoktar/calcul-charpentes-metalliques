@@ -425,3 +425,45 @@ def test_conception_de_l_ecran_a_la_structure(app, fenetre, noyau, messages, mon
     f = noyau.rapports.generer(pid, "pdf")
     texte = "".join(p.get_textpage().get_text_range() for p in pdfium.PdfDocument(f))
     assert "Conception automatique" in texte and "NON CONFIRMÉE" in texte and "Hypothèses et limites" in texte
+
+
+def test_appui_elastique_tassement_et_liaison_semi_rigide_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
+    """Les nouvelles données du solveur se saisissent, s'affichent, se modifient et se suppriment à l'écran."""
+    from charpente.interface.pages import structure as ps
+    from charpente.structure import generateurs
+    from charpente.structure.modele import CasCharge, ModeleStructure
+
+    pid = noyau.projets.creer(reference="S9", designation="Solveur").id
+    m = generateurs.poutre_continue(ModeleStructure(), [6, 6], "S", "M")
+    m.cas = [CasCharge(id="G")]
+    noyau.structure.enregistrer(pid, m)
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Structure")
+    page = fenetre.page("Structure")
+    valeurs = {}
+
+    vus = []
+    monkeypatch.setattr(ps.Formulaire, "ajouter", lambda f, nom, w, o=ps.Formulaire.ajouter: (vus.append((nom, w)), o(f, nom, w))[1])
+
+    def executer(f):
+        for nom, w in vus:
+            for debut, v in valeurs.items():
+                if nom.startswith(debut) and hasattr(w, "setText"):
+                    w.setText(v)
+        f._valider()
+        vus.clear()
+
+    monkeypatch.setattr(ps.Formulaire, "exec", executer)
+    milieu = page.m.barres[0].j if len(page.m.barres) > 1 else page.m.points[1].id
+    monkeypatch.setattr(page, "_points", lambda: [milieu])
+    valeurs = {"dz (mm)": "-5"}
+    page.tasser_points()
+    assert page.m.deplacements_imposes[0].dz == -5
+    valeurs = {"Raideur dx": "1200"}
+    page.appui()
+    assert next(x for x in page.m.appuis if x.point == milieu).ressorts == {"dx": 1200}
+    valeurs = {"Raideur My, origine": "900"}
+    page.modifier_barres([page.m.barres[0].id])
+    assert page.m.barres[0].raideur_i == {"My": 900}
+    page.options()
+    assert not messages, messages

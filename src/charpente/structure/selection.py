@@ -168,8 +168,8 @@ def poser_aplomb(m: ModeleStructure, P: dict, M: dict, tetes: list[tuple[str, st
 
 def empreinte(m: ModeleStructure) -> str:
     """Tout ce dont dépendent les combinaisons et leur choix : géométrie, profilés, liaisons, appuis, cas, charges, options et annexe. Pas les combinaisons elles-mêmes."""
-    d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "annexe"})
-    d["options"] = m.options.model_dump(mode="json", include={"second_ordre", "excentricites"})
+    d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "deplacements_imposes", "annexe"})
+    d["options"] = m.options.model_dump(mode="json", include={"second_ordre", "excentricites", "cisaillement"})
     return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
 
 

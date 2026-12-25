@@ -197,10 +197,12 @@ class ResultatAnalyse:
         R = self.rotation[t]
         ui, uj = (np.einsum("tij,tj->ti", R, v) for v in self.deplacement_bouts(source, t))
         loc = ui[:, None] + (uj - ui)[:, None] * (x / L[:, None])[..., None]
+        gav = self.proprietes[t, 6:8] if self.proprietes.shape[1] > 6 else np.full((len(t), 2), np.inf)
         for d, mom, ei in ((1, 5, self.proprietes[t, 2]), (2, 4, self.proprietes[t, 1])):
             # EI v'' = M : double intégration, puis raccord aux déplacements des deux nœuds
             c = p[mom] / np.array([2, 6, 12, 20]) / ei[:, None]
-            f = lambda s, c=c: sum(c[:, k:k + 1] * s ** (k + 2) for k in range(4))  # noqa: E731
+            v = p[mom, :, 1:] / gav[:, d - 1:d]  # effort tranchant : la pente gagne -V/(G·Av), donc le déplacement -(M(x) - M(0))/(G·Av)
+            f = lambda s, c=c, v=v: sum(c[:, k:k + 1] * s ** (k + 2) for k in range(4)) - sum(v[:, k:k + 1] * s ** (k + 1) for k in range(3))  # noqa: E731
             loc[..., d] += f(x) - f(L[:, None]) * x / L[:, None]
         ea = self.proprietes[t, 0]
         n_ = p[0] / np.array([1, 2, 3, 4]) / ea[:, None]
@@ -339,7 +341,16 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
         hyp.append("Barres décalées reliées à leurs points par des bras rigides")
     else:
         hyp.append("Assemblages sans excentricité")
+    if o.cisaillement:
+        hyp = [h.replace("déformation d'effort tranchant négligée (Euler-Bernoulli)", "déformation d'effort tranchant comprise (Timoshenko, aires Avy et Avz du catalogue)") for h in hyp]
     non_traite = list(NON_TRAITE)
+    if a.raideur is not None and a.raideur.any():
+        non_traite.remove("assemblages semi-rigides")
+        hyp.append("Assemblages semi-rigides : raideurs en rotation saisies par l'utilisateur, linéaires. Leur valeur est à justifier (EN 1993-1-8, 6.3)")
+    if a.ressorts is not None and a.ressorts.any():
+        hyp.append("Appuis élastiques linéaires, agissant dans les deux sens : raideurs saisies par l'utilisateur, à justifier par l'étude de sol")
+    if a.imposes is not None and a.imposes.any():
+        hyp.append("Déplacements d'appui imposés")
     if any(c.poids_propre for c in m.cas):
         hyp.append(f"Poids propre : masse linéique du catalogue × g = {m.gravite:g} m/s²".replace(".", ","))
     combis = {c.id: {"type": c.type, "facteurs": c.facteurs, "nom": c.nom, "origine": c.origine} for c in m.combinaisons}

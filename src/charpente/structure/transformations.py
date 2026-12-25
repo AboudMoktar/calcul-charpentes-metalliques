@@ -11,7 +11,7 @@ import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides
 from .analytique import TOLERANCE, axes_locaux
-from .modele import Barre, ModeleStructure, Point
+from .modele import Appui, Barre, ModeleStructure, Point
 
 
 def _points_de(m: ModeleStructure, barres, points) -> list[str]:
@@ -95,6 +95,7 @@ def _copier(m, barres, f, reflechi: bool) -> tuple[ModeleStructure, list[str]]:
             r.appuis.append(a.model_copy(update={"point": corr[a.point]}, deep=True))
     r.charges_barres += [c.model_copy(update={"barre": noms[c.barre]}) for c in m.charges_barres if c.barre in noms]
     r.charges_points += [c.model_copy(update={"point": corr[c.point]}) for c in m.charges_points if c.point in touches and corr[c.point] != c.point]
+    r.deplacements_imposes += [c.model_copy(update={"point": corr[c.point]}) for c in m.deplacements_imposes if c.point in touches and corr[c.point] != c.point]
     r.verifications += [v.model_copy(update={"barre": noms[v.barre]}, deep=True) for v in m.verifications if v.barre in noms]
     for a in m.assemblages:
         if a.barre in noms and (not a.support or a.support in noms):
@@ -176,8 +177,8 @@ def couper(m, barre: str, point: str) -> tuple[ModeleStructure, str]:
         raise DonneesInvalides(f"{point} n'est pas sur {barre}, entre ses deux bouts.")
     n = r.libre(b.id.rstrip("0123456789") or "B", "barres")
     u = r.barre(barre)
-    r.barres.insert(r.barres.index(u) + 1, u.model_copy(update={"id": n, "i": point, "relache_i": []}, deep=True))
-    u.j, u.relache_j = point, []
+    r.barres.insert(r.barres.index(u) + 1, u.model_copy(update={"id": n, "i": point, "relache_i": [], "raideur_i": {}}, deep=True))
+    u.j, u.relache_j, u.raideur_j = point, [], {}
     charges = []
     for ch in r.charges_barres:
         if ch.barre != barre:
@@ -220,13 +221,14 @@ def fusionner_points(m, tolerance: float = 0.005) -> tuple[ModeleStructure, int]
     r.points = garde
     for b in r.barres:
         b.i, b.j = vers.get(b.i, b.i), vers.get(b.j, b.j)
-    for c in [*r.charges_points]:
+    for c in [*r.charges_points, *r.deplacements_imposes]:
         c.point = vers.get(c.point, c.point)
     ap = {}
     for a in r.appuis:
         a.point = vers.get(a.point, a.point)
         if a.point in ap:
-            ap[a.point].bloques = list({*ap[a.point].bloques, *a.bloques})
+            b = {*ap[a.point].bloques, *a.bloques}
+            ap[a.point] = Appui(point=a.point, bloques=list(b), ressorts={d: v for d, v in {**a.ressorts, **ap[a.point].ressorts}.items() if d not in b})
         else:
             ap[a.point] = a
     r.appuis = list(ap.values())
