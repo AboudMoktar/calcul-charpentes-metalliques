@@ -1,0 +1,1137 @@
+"""Écran Structure : modélisation, charges, combinaisons, contrôles, analyse et lecture des résultats."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QLineEdit, QMenu, QSpinBox, QSplitter, QTabWidget, QVBoxLayout, QWidget
+from pydantic import ValidationError
+
+from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
+from ...rapports.donnees import nombre_fr
+from ...structure import climat, generateurs, transformations
+from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, generer, reglages
+from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
+                                 ChargeBarre, ChargePoint, Combinaison, ModeleStructure, Point)
+from ...structure.resultats import EFFORTS, UNITE_EFFORT
+from ...structure.solveur import Instabilite
+from ...structure.verification import section_du_catalogue
+from ..composants import (Formulaire, Page, Tableau, bloc, bouton, confirmer, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, tenter)
+from ..explorateur import Explorateur
+from ..vue3d import DIAGRAMMES, VUES, Vue3D
+from .elements import NATURES
+
+ANNULATIONS = 100
+
+
+def _clair(e: ValidationError) -> str:
+    noms = {"string_pattern_mismatch": "l'identifiant ne contient ni espace, ni virgule, ni point-virgule",
+            "string_too_short": "une valeur obligatoire est vide", "finite_number": "nombre non valide"}
+    return " ; ".join(dict.fromkeys(noms.get(x["type"], x["msg"].removeprefix("Value error, ")) for x in e.errors()))
+
+
+def _nb(w: QLineEdit, nom: str, defaut: float | None = 0.0) -> float | None:
+    v = lire_nombre(w.text(), nom)
+    return defaut if v is None else v
+
+
+class PageStructure(Page):
+    titre = "Structure"
+    soustitre = "Géométrie, liaisons, charges et analyse. Coordonnées en m, forces en kN, moments en kN.m, Z vers le haut."
+    exige_projet = True
+
+    # ------------------------------------------------------------------ construction
+
+    def construire(self):
+        gen, menu = bouton("Générer     "), QMenu(self)
+        for nom, a in (("Portiques", self.gen_portiques), ("Poutre continue", self.gen_poutre), ("Ferme à treillis", self.gen_ferme),
+                       ("Répéter la sélection", self.repeter), ("Charge de surface sur la sélection", self.surface), ("Neige et vent", self.climat)):
+            menu.addAction(nom).triggered.connect(lambda _=False, a=a: a())
+        gen.setMenu(menu)
+        mod, menu2 = bouton("Transformer     "), QMenu(self)
+        for nom, a in (("Déplacer", self.tr_deplacer), ("Tourner", self.tr_tourner), ("Copie symétrique", self.tr_symetrie), ("Copie tournante", self.tr_copie), ("Aligner des points", self.tr_aligner), (None, None),
+                       ("Diviser une barre", self.tr_diviser), ("Couper une barre en un point", self.tr_couper), ("Réunir les points voisins", self.tr_fusion), (None, None),
+                       ("Grouper", self.tr_grouper), ("Poser sur les barres porteuses", self.tr_poser)):
+            menu2.addAction(nom).triggered.connect(lambda _=False, a=a: a()) if nom else menu2.addSeparator()
+        mod.setMenu(menu2)
+        self.b_annuler = bouton("Annuler", self.annuler, aide="Ctrl+Z")
+        self.b_refaire = bouton("Rétablir", self.refaire, aide="Ctrl+Y")
+        for w in (self.b_annuler, self.b_refaire, gen, mod, bouton("Contrôler", self.controler),
+                  bouton("Options", self.options, aide="Second ordre, défaut d'aplomb, charge critique, modes propres"),
+                  bouton("Créer les éléments", self.elements, aide="Crée ou met à jour un élément du projet par barre"),
+                  bouton("Analyser", self.analyser, "principal")):
+            self.actions.addWidget(w)
+        for seq, a in (("Ctrl+Z", self.annuler), ("Ctrl+Y", self.refaire), ("Delete", self.supprimer_selection)):
+            QShortcut(QKeySequence(seq), self, a, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        s = QSplitter(Qt.Orientation.Horizontal)
+        s.setHandleWidth(12)
+        s.setChildrenCollapsible(False)
+        self.onglets = QTabWidget()
+        self.onglets.setObjectName("serre")
+        self.t: dict[str, Tableau] = {}
+        for cle, nom, cols, etirer in (
+                ("points", "Points", ["Point", "X (m)", "Y (m)", "Z (m)", "Appui"], 4),
+                ("barres", "Barres", ["Barre", "De", "À", "L (m)", "Profilé", "Matériau", "Nature", "Liaisons"], 7),
+                ("charges", "Charges", ["Cas", "Sur", "Genre", "Direction", "Valeur"], 4),
+                ("cas", "Cas", ["Cas", "Nom", "Nature", "Poids propre"], 1),
+                ("combinaisons", "Combinaisons", ["Nom", "Type", "Coefficients", "Origine"], 2),
+                ("resultats", "Résultats", ["Barre", "N min", "N max", "|Vz|", "My min", "My max", "|Mz|", "f (mm)"], 0)):
+            t = Tableau(cols, multiple=cle in ("points", "barres", "charges"), etirer=etirer)
+            w = QWidget()
+            v = QVBoxLayout(w)
+            v.setContentsMargins(0, 10, 0, 0)
+            v.setSpacing(8)
+            v.addWidget(t, 1)
+            v.addLayout(self._boutons(cle))
+            self.t[cle] = t
+            self.onglets.addTab(w, nom)
+        self.explorateur = Explorateur()
+        self.explorateur.choisi.connect(self._depuis_explorateur)
+        self.explorateur.ouvrir.connect(self.f.aller)
+        self.onglets.addTab(self.explorateur, "Explorateur")
+        self.onglets.currentChanged.connect(lambda i: i == 6 and self._explorer())
+        self.note_resultats = libelle("", "note")
+        self.onglets.widget(5).layout().insertWidget(0, self.note_resultats)
+        self.t["points"].choisi.connect(lambda _: self._depuis_tableau())
+        self.t["barres"].choisi.connect(lambda _: self._depuis_tableau())
+        self.t["cas"].choisi.connect(lambda i: (setattr(self.vue, "cas_visible", i or ""), self.vue.update()))
+        self.t["resultats"].choisi.connect(lambda i: i and self._montrer_barre(i))
+        for cle, a in (("points", self.modifier_point), ("barres", self.modifier_barres), ("cas", self.modifier_cas),
+                       ("combinaisons", self.modifier_combinaison), ("charges", self.modifier_charge)):
+            self.t[cle].active.connect(lambda _, a=a: a())
+        s.addWidget(self.onglets)
+
+        self.vue = Vue3D()
+        self.vue.selection_changee.connect(self._depuis_vue)
+        self.vue.double_clic.connect(lambda g, i: self.modifier_point(i) if g == "point" else self.modifier_barres([i]))
+        self.vue.point_choisi.connect(self._dessiner)
+        self.c_vue = liste(list(VUES), "Face XZ")
+        self.c_vue.activated.connect(lambda _: self.vue.definir_vue(self.c_vue.currentData()))
+        self.k_dessin = QCheckBox("Dessiner des barres")
+        self.k_dessin.setToolTip("Cliquez un point de départ puis d'arrivée. Dans une vue à plat, un clic dans le vide crée un point sur la grille.")
+        self.k_dessin.toggled.connect(self._mode_dessin)
+        self.pas = QDoubleSpinBox()
+        self.pas.setRange(0.01, 10)
+        self.pas.setValue(0.5)
+        self.pas.setSuffix(" m")
+        self.pas.setToolTip("Pas d'accrochage du dessin")
+        self.pas.valueChanged.connect(lambda v: setattr(self.vue, "pas", v))
+        self.k_noms, self.k_sections = QCheckBox("Noms"), QCheckBox("Profilés")
+        self.k_noms.setChecked(True)
+        for k, a in ((self.k_noms, "noms"), (self.k_sections, "sections")):
+            k.toggled.connect(lambda v, a=a: (setattr(self.vue, a, v), self.vue.update()))
+        self.c_source, self.c_diag, self.c_amp = liste([]), liste(list(DIAGRAMMES.items())), liste([("× 0,5", .5), ("× 1", 1.), ("× 2", 2.), ("× 4", 4.)], 1.)
+        self.c_source.setMinimumWidth(140)
+        for c in (self.c_source, self.c_diag, self.c_amp):
+            c.currentIndexChanged.connect(lambda _: self._tracer())
+        self.info = libelle("", "info")
+        f, v = bloc("", ligne(self.c_vue, bouton("Ajuster", self.vue.ajuster), self.k_dessin, self.pas, self.k_noms, self.k_sections), self.vue,
+                    ligne(libelle("Afficher", retour=False), self.c_source, self.c_diag, self.c_amp), self.info)
+        v.setStretch(1, 1)
+        s.addWidget(f)
+        s.setSizes([560, 600])
+        self.corps_l.addWidget(s, 1)
+
+        self.m, self._pid, self._avant, self._apres, self.sale = ModeleStructure(), None, [], [], False
+        self.minuterie = QTimer(self)
+        self.minuterie.setSingleShot(True)
+        self.minuterie.setInterval(20000)
+        self.minuterie.timeout.connect(self.quitter)
+
+    def _boutons(self, cle):
+        b = {"points": [("Ajouter", self.ajouter_point), ("Modifier", self.modifier_point), ("Appui", self.appui), ("Charger", self.charger_points)],
+             "barres": [("Ajouter", self.ajouter_barre), ("Modifier", self.modifier_barres), ("Charger", self.charger_barres)],
+             "charges": [("Modifier", self.modifier_charge)], "cas": [("Ajouter", self.ajouter_cas), ("Modifier", self.modifier_cas)],
+             "combinaisons": [("Générer EN 1990", self.generer_en1990), ("Ajouter", self.ajouter_combinaison), ("Modifier", self.modifier_combinaison)], "resultats": []}[cle]
+        w = [bouton(n, a) for n, a in b]
+        if cle == "resultats":
+            return ligne(bouton("Réactions d'appui", self.reactions), bouton("Hypothèses et qualité", self.qualite))
+        return ligne(*w, bouton("Supprimer", lambda: self.supprimer(cle), "danger"))
+
+    # ------------------------------------------------------------------ état, annulation, enregistrement
+
+    def charger(self):
+        if self._pid != self.pid:
+            self.quitter()
+            self._pid, self._avant, self._apres, self.sale = self.pid, [], [], False
+            self.m = self.n.structure.charger(self.pid)
+            self.vue.alertes = set()
+            self.vue.vue = "Face XZ" if self.m.type_analyse == "plan" else "3D"
+            self.c_vue.setCurrentIndex(max(0, self.c_vue.findData(self.vue.vue)))
+            self.vue._cadre()
+            self._afficher(neuf=True)
+        else:
+            self._afficher()
+
+    def quitter(self) -> None:
+        """Enregistre le travail en cours : appelé en changeant d'écran, à la fermeture et 20 s après une modification."""
+        self.minuterie.stop()
+        if self._pid and self.sale:
+            self.n.structure.enregistrer(self._pid, self.m)
+            self.sale = False
+
+    def changer(self, neuf: ModeleStructure) -> None:
+        self._avant = [*self._avant[-ANNULATIONS + 1:], self.m]
+        self._apres = []
+        self._poser(neuf)
+
+    def _poser(self, m):
+        self.m, self.sale = m, True
+        self.vue.alertes = set()
+        self.minuterie.start()
+        self._afficher()
+
+    @tenter
+    def annuler(self):
+        if self._avant:
+            self._apres.append(self.m)
+            self._poser(self._avant.pop())
+
+    @tenter
+    def refaire(self):
+        if self._apres:
+            self._avant.append(self.m)
+            self._poser(self._apres.pop())
+
+    def copie(self) -> ModeleStructure:
+        return self.m.model_copy(deep=True)
+
+    def _afficher(self, neuf=False):
+        m = self.m
+        self.b_annuler.setEnabled(bool(self._avant))
+        self.b_refaire.setEnabled(bool(self._apres))
+        ap = {a.point: a for a in m.appuis}
+        noms_ap = {tuple(v): k for k, v in APPUIS_USUELS.items()}
+        self._bloque = True
+        self.t["points"].remplir((p.id, [p.id, p.x, p.y, p.z, noms_ap.get(tuple(ap[p.id].bloques), ", ".join(ap[p.id].bloques)) if p.id in ap else "—"])
+                                 for p in m.points)
+        noms_l = {tuple(v): k for k, v in LIAISONS_USUELLES.items()}
+        li = lambda r: noms_l.get(tuple(r), "libre " + "/".join(r))  # noqa: E731
+        self.t["barres"].remplir((b.id, [b.id, b.i, b.j, round(m.longueur(b), 4), b.profil or "À définir", b.materiau or "À définir", b.nature,
+                                         li(b.relache_i) + (f" – {li(b.relache_j)}" if b.relache_i != b.relache_j else "")]) for b in m.barres)
+        lignes = []
+        for k, c in enumerate(m.charges_barres):
+            v = nombre_fr(c.q1) + (f" à {nombre_fr(c.q2)}" if c.q2 is not None else "") + {"repartie": " kN/m", "ponctuelle": " kN", "moment": " kN.m", "thermique": " °C"}[c.genre]
+            ou = f", à {nombre_fr(c.a)} m" if c.genre != "repartie" else f", de {nombre_fr(c.a)} m à {nombre_fr(c.b) + ' m' if c.b is not None else 'la fin'}" \
+                if c.a or c.b is not None else ""
+            lignes.append((("b", k), [c.cas, c.barre, {"repartie": "Répartie", "ponctuelle": "Ponctuelle", "moment": "Moment", "thermique": "Température"}[c.genre],
+                                      f"{c.direction.upper() if c.repere != 'local' else c.direction} {({'global': 'global', 'local': 'local', 'projete': 'projeté'})[c.repere]}",
+                                      v + ou]))
+        for k, c in enumerate(m.charges_points):
+            v = " ; ".join(f"{n} {nombre_fr(x)}" for n, x in zip(("Fx", "Fy", "Fz", "Mx", "My", "Mz"), c.vecteur, strict=True) if x)
+            lignes.append((("p", k), [c.cas, c.point, "Sur un point", "global", v or "Nulle"]))
+        self.t["charges"].remplir(lignes)
+        self.t["cas"].remplir((c.id, [c.id, c.nom, c.nature, "Oui" if c.poids_propre else ""]) for c in m.cas)
+        self.t["combinaisons"].remplir((c.id, [c.id, c.type, " + ".join(f"{nombre_fr(v)} {k}" for k, v in c.facteurs.items()), c.origine]) for c in m.combinaisons)
+        self._bloque = False
+        self.vue.definir(m, garder=not neuf)
+        self._resultats()
+        if self.onglets.currentIndex() == 6:
+            self._explorer()
+
+    def _explorer(self):
+        """Arborescence à jour : modèle à l'écran, constats de contrôle, derniers résultats encore valables, révisions."""
+        s, pid = self.n.structure, self._pid
+        if not pid:
+            return
+        a_jour = not self.sale
+        self.explorateur.remplir(self.m, s.controler(self.m) if self.m.barres else (), s.etat(pid) if a_jour else "à refaire, modèle modifié", s.verifications_connues(pid) if a_jour else None,
+                                 s.assemblages_connus(pid) if a_jour else None, [(r.revision, f"{r.date:%d/%m/%Y %H:%M}", r.auteur) for r in s.revisions(pid)])
+
+    def _depuis_explorateur(self, barres, points):
+        self._bloque = True
+        self.vue.choisir(barres, points)
+        self._bloque = False
+        self._detail()
+
+    # ------------------------------------------------------------------ sélection
+
+    def _depuis_tableau(self):
+        if getattr(self, "_bloque", False):
+            return
+        self._bloque = True
+        i = self.onglets.currentIndex()
+        self.vue.choisir(self.t["barres"].cles() if i == 1 else (), self.t["points"].cles() if i == 0 else ())
+        self._bloque = False
+        self._detail()
+
+    def _depuis_vue(self):
+        if getattr(self, "_bloque", False):
+            return
+        self._bloque = True
+        if self.vue.barres_sel:
+            i = next(iter(self.vue.barres_sel))
+            cible = "resultats" if self.onglets.currentIndex() == 5 else "barres"
+            self.onglets.setCurrentIndex(5 if cible == "resultats" else 1)
+            self.t[cible].selectionner(i)
+        elif self.vue.points_sel:
+            self.onglets.setCurrentIndex(0)
+            self.t["points"].selectionner(next(iter(self.vue.points_sel)))
+        self._bloque = False
+        self._detail()
+
+    def _montrer_barre(self, i):
+        if not getattr(self, "_bloque", False):
+            self._bloque = True
+            self.vue.choisir([i])
+            self._bloque = False
+        self._detail()
+
+    def _barres(self) -> list[str]:
+        r = [b.id for b in self.m.barres if b.id in self.vue.barres_sel]
+        if not r:
+            raise DonneesInvalides("Choisissez d'abord une ou plusieurs barres, dans la vue (Ctrl pour en ajouter) ou dans le tableau.")
+        return r
+
+    def _points(self) -> list[str]:
+        r = [p.id for p in self.m.points if p.id in self.vue.points_sel]
+        if not r:
+            raise DonneesInvalides("Choisissez d'abord un ou plusieurs points, dans la vue ou dans le tableau.")
+        return r
+
+    def _detail(self):
+        r = self.resultat
+        t = []
+        if r and len(self.vue.barres_sel) == 1:
+            i = next(iter(self.vue.barres_sel))
+            src = self.c_source.currentData()
+            if src and src not in r.formes and i in r._t:
+                e = r.enveloppe(i, [src])
+                t = [f"{i}, {src} : " + ", ".join(f"{k} de {nombre_fr(e[k][0].valeur, 4)} à {nombre_fr(e[k][1].valeur, 4)} {UNITE_EFFORT[k]}"
+                                                  for k in EFFORTS if max(abs(e[k][0].valeur), abs(e[k][1].valeur)) > 1e-6)]
+        elif self.vue.barres_sel:
+            t = [f"{len(self.vue.barres_sel)} barre(s) choisie(s), {nombre_fr(sum(self.m.longueur(self.m.barre(i)) for i in self.vue.barres_sel), 5)} m"]
+        self.info.setText(t[0] if t else self.etat_texte)
+
+    # ------------------------------------------------------------------ saisie : outils
+
+    def _former(self, titre, valider, **k) -> Formulaire:
+        def ok():
+            try:
+                valider()
+            except ValidationError as e:
+                raise DonneesInvalides(_clair(e).capitalize() + ".") from None
+
+        return Formulaire(self, titre, ok, **k)
+
+    def _catalogue(self, f, nom, genre, courant=""):
+        x = self.n.catalogues.lister(genre)
+        v = [(f"{p.designation}" + (f"  ({p.famille})" if genre == "profil" else ""), p.cle) for p in x]
+        return f.ajouter(nom, liste([("À définir", ""), *v], courant))
+
+    def _angles(self, f, nom, courant):
+        inv = {tuple(v): k for k, v in LIAISONS_USUELLES.items()}
+        c = liste([(k, v) for k, v in LIAISONS_USUELLES.items()], None)
+        if tuple(courant) not in inv:
+            c.addItem("Libre " + "/".join(courant), list(courant))
+        c.setCurrentIndex(next(i for i in range(c.count()) if tuple(c.itemData(i)) == tuple(courant)))
+        return f.ajouter(nom, c)
+
+    # ------------------------------------------------------------------ points et appuis
+
+    def _point(self, p: Point | None):
+        def ok():
+            m = self.copie()
+            c = {k: _nb(w, k.upper()) for k, w in xyz.items()}
+            if p:
+                m.renommer("point", p.id, nom.text().strip())
+                q = m.point(nom.text().strip())
+                for k, v in c.items():
+                    setattr(q, k, v)
+            else:
+                m.points.append(Point(id=nom.text().strip(), **c))
+                if [x.id for x in m.points].count(nom.text().strip()) > 1:
+                    raise DonneesInvalides(f"« {nom.text().strip()} » existe déjà.")
+            Point(id=nom.text().strip(), **c)
+            self.changer(m)
+
+        f = self._former(f"Point {p.id}" if p else "Nouveau point", ok)
+        nom = f.ajouter("Nom *", QLineEdit(p.id if p else self.m.libre("N", "points")))
+        xyz = {k: f.ajouter(f"{k.upper()} (m)", QLineEdit(ecrire_nombre(getattr(p, k)) if p else "0")) for k in "xyz"}
+        f.exec()
+
+    @tenter
+    def ajouter_point(self):
+        self._point(None)
+
+    def modifier_point(self, i=None):
+        i = i if isinstance(i, str) else self.t["points"].cle()
+        if i:
+            self._point(self.m.point(i))
+
+    @tenter
+    def appui(self):
+        ids = self._points()
+        actuel = next((a for a in self.m.appuis if a.point == ids[0]), None)
+
+        def ok():
+            m = self.copie()
+            m.appuis = [a for a in m.appuis if a.point not in ids]
+            b = [d for d, k in cases.items() if k.isChecked()]
+            m.appuis += [Appui(point=i, bloques=b) for i in ids] if b else []
+            self.changer(m)
+
+        f = self._former("Appui en " + ", ".join(ids[:6]) + ("…" if len(ids) > 6 else ""), ok, intro="Cochez les mouvements bloqués, dans le repère global. Rien de coché : appui retiré.")
+        usuel = f.ajouter("Appui usuel", liste([("Personnalisé", None), *APPUIS_USUELS.items()]))
+        noms = {"dx": "Déplacement X", "dy": "Déplacement Y", "dz": "Déplacement Z", "rx": "Rotation autour de X", "ry": "Rotation autour de Y", "rz": "Rotation autour de Z"}
+        cases = {d: f.ajouter("", QCheckBox(noms[d])) for d in DDL}
+        for d, k in cases.items():
+            k.setChecked(bool(actuel and d in actuel.bloques))
+        usuel.activated.connect(lambda _: usuel.currentData() and [k.setChecked(d in usuel.currentData()) for d, k in cases.items()])
+        f.exec()
+
+    # ------------------------------------------------------------------ barres
+
+    @tenter
+    def ajouter_barre(self):
+        def ok():
+            m = self.copie()
+            b = Barre(id=nom.text().strip(), i=i.currentData(), j=j.currentData(), profil=profil.currentData(), materiau=mat.currentData(),
+                      nature=nature.currentText().strip(), angle=_nb(angle, "Angle"), relache_i=li.currentData(), relache_j=lj.currentData())
+            if b.i == b.j:
+                raise DonneesInvalides("Choisissez deux points différents.")
+            if any(x.id == b.id for x in m.barres):
+                raise DonneesInvalides(f"« {b.id} » existe déjà.")
+            m.barres.append(b)
+            self.changer(m)
+
+        if len(self.m.points) < 2:
+            raise DonneesInvalides("Créez d'abord au moins deux points.")
+        pts = [p.id for p in self.m.points]
+        sel = [p for p in pts if p in self.vue.points_sel]
+        d = self.m.barres[-1] if self.m.barres else None
+        f = self._former("Nouvelle barre", ok)
+        nom = f.ajouter("Nom *", QLineEdit(self.m.libre("B", "barres")))
+        i = f.ajouter("Origine", liste(pts, sel[0] if sel else pts[0]))
+        j = f.ajouter("Extrémité", liste(pts, sel[1] if len(sel) > 1 else pts[-1]))
+        profil = self._catalogue(f, "Profilé", "profil", d.profil if d else "")
+        mat = self._catalogue(f, "Matériau", "materiau", d.materiau if d else "")
+        nature = f.ajouter("Nature", liste(NATURES, "", libre=True))
+        angle = f.ajouter("Rotation de la section (°)", QLineEdit("0"))
+        li, lj = self._angles(f, "Liaison à l'origine", []), self._angles(f, "Liaison à l'extrémité", [])
+        f.exec()
+
+    def modifier_barres(self, ids=None):
+        try:
+            ids = ids if isinstance(ids, list) else self._barres()
+        except ErreurCharpente as e:
+            information(self, str(e))
+            return
+        bs = [self.m.barre(i) for i in ids]
+        b, seul = bs[0], len(bs) == 1
+
+        def ok():
+            m = self.copie()
+            if seul:
+                m.renommer("barre", b.id, nom.text().strip())
+            for x in bs:
+                y = m.barre(nom.text().strip() if seul else x.id)
+                y.profil, y.materiau, y.angle = profil.currentData(), mat.currentData(), _nb(angle, "Angle")
+                y.traction_seule = ts.isChecked()
+                y.decalage_y, y.decalage_z = _nb(dy, "Décalage y"), _nb(dz, "Décalage z")
+                y.relache_i, y.relache_j, y.nature = li.currentData(), lj.currentData(), nature.currentText().strip()
+                if seul:
+                    y.i, y.j = i.currentData(), j.currentData()
+                    if y.i == y.j:
+                        raise DonneesInvalides("Choisissez deux points différents.")
+            if seul:
+                Barre.model_validate(m.barre(nom.text().strip()).model_dump())
+            self.changer(m)
+
+        f = self._former(f"Barre {b.id}" if seul else f"{len(bs)} barres", ok, intro="" if seul else "Ces valeurs seront appliquées à toutes les barres choisies.")
+        if seul:
+            nom = f.ajouter("Nom *", QLineEdit(b.id))
+            pts = [p.id for p in self.m.points]
+            i, j = f.ajouter("Origine", liste(pts, b.i)), f.ajouter("Extrémité", liste(pts, b.j))
+        profil, mat = self._catalogue(f, "Profilé", "profil", b.profil), self._catalogue(f, "Matériau", "materiau", b.materiau)
+        nature = f.ajouter("Nature", liste(NATURES, b.nature, libre=True))
+        angle = f.ajouter("Rotation de la section (°)", QLineEdit(ecrire_nombre(b.angle)))
+        li, lj = self._angles(f, "Liaison à l'origine", b.relache_i), self._angles(f, "Liaison à l'extrémité", b.relache_j)
+        dy = f.ajouter("Décalage de l'axe, y local (mm)", QLineEdit(ecrire_nombre(b.decalage_y)))
+        dz = f.ajouter("Décalage de l'axe, z local (mm)", QLineEdit(ecrire_nombre(b.decalage_z)))
+        ts = f.ajouter("", QCheckBox("Travaille en traction seule (contreventement souple)"))
+        ts.setChecked(b.traction_seule)
+        f.exec()
+
+    def _mode_dessin(self, actif):
+        self.vue.dessin, self.vue.depart = actif, None
+        if actif and self.vue.vue not in VUES:
+            self.vue.definir_vue(self.c_vue.currentData())
+        self.vue.update()
+
+    def _dessiner(self, s):
+        m, neuf = self.copie(), False
+        if not isinstance(s, str):
+            p = Point(id=m.libre("N", "points"), x=s[0], y=s[1], z=s[2])
+            m.points.append(p)
+            s, neuf = p.id, True
+        d = self.vue.depart
+        if d is None or d == s:
+            self.vue.depart = s
+            if neuf:
+                self.changer(m)
+            self.vue.depart = s
+            self.vue.update()
+            return
+        if not any({b.i, b.j} == {d, s} for b in m.barres):
+            x = m.barres[-1] if m.barres else None
+            m.barres.append(Barre(id=m.libre("B", "barres"), i=d, j=s, profil=x.profil if x else "", materiau=x.materiau if x else ""))
+            neuf = True
+        if neuf:
+            self.changer(m)
+        self.vue.depart = s
+        self.vue.update()
+
+    # ------------------------------------------------------------------ transformations
+
+    def _choix(self):
+        if not (self.vue.barres_sel or self.vue.points_sel):
+            raise DonneesInvalides("Choisissez d'abord des barres ou des points, dans la vue ou dans le tableau.")
+        return dict(barres=set(self.vue.barres_sel), points=[p.id for p in self.m.points if p.id in self.vue.points_sel])
+
+    def _transformer(self, titre, fn, champs, intro="", action="Appliquer"):
+        """champs : (clé, libellé, valeur initiale ou liste). fn reçoit les valeurs lues et rend un modèle, ou un modèle et une précision."""
+        def ok():
+            v = {k: (w.currentData() if hasattr(w, "currentData") else w.text().strip() if isinstance(d, str) else _nb(w, n, None)) for (k, n, d), w in zip(champs, ws, strict=True)}
+            r = fn(**v)
+            self.changer(r[0] if isinstance(r, tuple) else r)
+
+        f = self._former(titre, ok, action=action, intro=intro)
+        ws = [f.ajouter(n, liste(d) if isinstance(d, list) else QLineEdit(d if isinstance(d, str) else ecrire_nombre(d))) for _, n, d in champs]
+        f.exec()
+
+    AXES = [("X", "x"), ("Y", "y"), ("Z", "z")]
+
+    @tenter
+    def tr_deplacer(self):
+        c = self._choix()
+        self._transformer("Déplacer", lambda x, y, z: transformations.deplacer(self.m, **c, dx=x or 0, dy=y or 0, dz=z or 0), [(k, f"Déplacement {k.upper()} (m)", 0.0) for k in "xyz"],
+                          "Les barres reliées aux points déplacés suivent.")
+
+    def _centre(self):
+        ids = self._choix()
+        pts = [self.m.point(p) for p in ids["points"]] or [self.m.point(p) for b in self.m.barres if b.id in ids["barres"] for p in (b.i, b.j)]
+        return [("cx", "Centre X (m)", pts[0].x), ("cy", "Centre Y (m)", pts[0].y), ("cz", "Centre Z (m)", pts[0].z)]
+
+    @tenter
+    def tr_tourner(self):
+        c = self._choix()
+        self._transformer("Tourner", lambda axe, a, cx, cy, cz: transformations.tourner(self.m, **c, axe=axe, degres=a or 0, centre=(cx or 0, cy or 0, cz or 0)),
+                          [("axe", "Autour de", [("Z", "z"), ("Y", "y"), ("X", "x")]), ("a", "Angle (°)", 90.0), *self._centre()], "Les charges gardent leur direction globale.")
+
+    @tenter
+    def tr_symetrie(self):
+        ids = self._barres()
+        x = max(self.m.point(p).x for i in ids for p in (self.m.barre(i).i, self.m.barre(i).j))
+        self._transformer("Copie symétrique", lambda axe, pos: transformations.symetrie(self.m, ids, axe, pos or 0), [("axe", "Plan perpendiculaire à", self.AXES), ("pos", "Position du plan (m)", x)],
+                          "Copie aussi appuis, charges et assemblages. Le sens des charges n'est pas inversé : contrôlez-les.", "Copier")
+
+    @tenter
+    def tr_copie(self):
+        ids = self._barres()
+        self._transformer("Copie tournante", lambda axe, a, n, cx, cy, cz: transformations.copie_tournante(self.m, ids, axe, a or 0, (cx or 0, cy or 0, cz or 0), int(n or 1)),
+                          [("axe", "Autour de", [("Z", "z"), ("Y", "y"), ("X", "x")]), ("a", "Angle entre copies (°)", 90.0), ("n", "Nombre de copies", 3.0), *self._centre()], "", "Copier")
+
+    @tenter
+    def tr_aligner(self):
+        ids = self._points()
+        self._transformer("Aligner des points", lambda axe, v: transformations.aligner(self.m, ids, axe, v), [("axe", "Même coordonnée", self.AXES), ("v", f"Valeur (m), vide : celle de {ids[0]}", None)])
+
+    @tenter
+    def tr_diviser(self):
+        i = self._barres()[0]
+
+        def f(n, d):
+            ds = [lire_nombre(x, "Distance") for x in d.split(";") if x.strip()]
+            return transformations.diviser(self.m, i, int(n or 0), ds or None)
+
+        self._transformer(f"Diviser {i}", f, [("n", "Parts égales", 2.0), ("d", "Ou distances depuis l'origine (m), séparées par ;", "")], "Pose des points sur la barre, qui reste d'une seule pièce.")
+
+    @tenter
+    def tr_couper(self):
+        i = self._barres()[0]
+        b = self.m.barre(i)
+        sur = []
+        for p in self.m.points:
+            if p.id not in (b.i, b.j):
+                try:
+                    transformations.couper(self.m, i, p.id)
+                    sur.append(p.id)
+                except DonneesInvalides:
+                    pass
+        if not sur:
+            raise DonneesInvalides(f"Aucun point entre les deux bouts de {i}. Posez-en un avec « Diviser une barre ».")
+        self._transformer(f"Couper {i}", lambda p: transformations.couper(self.m, i, p), [("p", "Au point", sur)], "Deux pièces encastrées l'une à l'autre. Leurs maintiens latéraux sont à redéfinir.", "Couper")
+
+    @tenter
+    def tr_fusion(self):
+        self._transformer("Réunir les points voisins", lambda t: transformations.fusionner_points(self.m, (t or 0) / 1000), [("t", "Écart maximal (mm)", 5.0)])
+
+    @tenter
+    def tr_grouper(self):
+        ids = self._barres()
+        self._transformer("Grouper", lambda nom: transformations.grouper(self.m, set(ids), nom), [("nom", "Nom du groupe, vide : retirer du groupe", self.m.barre(ids[0]).groupe)],
+                          "Un groupe sert à choisir des barres ensemble et à leur imposer un même profilé dans l'optimisation.")
+
+    @tenter
+    def tr_poser(self):
+        ids = self._barres()
+        cat = self.n.structure.catalogues(self.m)[0]
+        s = {}
+        for c, x in cat.items():
+            try:
+                s[c] = section_du_catalogue(c, x)
+            except ErreurCharpente:
+                pass
+        m, n = transformations.poser(self.m, ids, s)
+        self.changer(m)
+        information(self, f"{n} barre(s) décalée(s) au-dessus de leur support. L'analyse n'en tient compte que si l'option « barres décalées » est cochée.")
+
+    # ------------------------------------------------------------------ suppression
+
+    @tenter
+    def supprimer_selection(self):
+        if self.vue.barres_sel or self.vue.points_sel:
+            m = self.copie()
+            for b in self.vue.barres_sel:
+                m.supprimer_barre(b)
+            for p in self.vue.points_sel:
+                m.supprimer_point(p)
+            self.changer(m)
+
+    def supprimer(self, cle):
+        ids = self.t[cle].cles()
+        if not ids:
+            return
+        m = self.copie()
+        if cle == "points":
+            liees = {b.id for b in m.barres if b.i in ids or b.j in ids}
+            if liees and not confirmer(self, f"{len(liees)} barre(s) reliée(s) à ces points seront aussi supprimées.", "Supprimer", danger=True):
+                return
+            for i in ids:
+                m.supprimer_point(i)
+        elif cle == "barres":
+            for i in ids:
+                m.supprimer_barre(i)
+        elif cle == "cas":
+            if not confirmer(self, f"Supprimer le cas {ids[0]}, ses charges et ses coefficients dans les combinaisons ?", "Supprimer", danger=True):
+                return
+            m.supprimer_cas(ids[0])
+        elif cle == "combinaisons":
+            m.combinaisons = [c for c in m.combinaisons if c.id not in ids]
+        else:
+            m.charges_barres = [c for k, c in enumerate(m.charges_barres) if ("b", k) not in ids]
+            m.charges_points = [c for k, c in enumerate(m.charges_points) if ("p", k) not in ids]
+        self.changer(m)
+
+    # ------------------------------------------------------------------ charges, cas, combinaisons
+
+    def _exiger_cas(self):
+        if not self.m.cas:
+            raise DonneesInvalides("Créez d'abord un cas de charge (onglet Cas).")
+        return [(f"{c.id} {c.nom}".strip(), c.id) for c in self.m.cas]
+
+    def _charge_barre(self, ids, c: ChargeBarre | None = None, rang=None):
+        cas = self._exiger_cas()
+
+        def ok():
+            m = self.copie()
+            r = g.currentData() == "repartie"
+            d = dict(cas=kc.currentData(), genre=g.currentData(), repere=rep.currentData(), direction=di.currentData(), q1=_nb(q1, "Valeur", None),
+                     q2=_nb(q2, "Valeur à la fin", None) if r else None, a=_nb(a, "Début"), b=_nb(b, "Fin", None) if r else None)
+            if d["q1"] is None:
+                raise DonneesInvalides("La valeur est obligatoire.")
+            for i in ids:
+                lg = m.longueur(m.barre(i))
+                if d["a"] > lg + 1e-3 or (d["b"] or 0) > lg + 1e-3:
+                    raise DonneesInvalides(f"{i} ne mesure que {nombre_fr(lg, 5)} m.")
+            neuves = [ChargeBarre(barre=i, **d) for i in ids]
+            if rang is None:
+                m.charges_barres += neuves
+            else:
+                m.charges_barres[rang] = neuves[0]
+            self.changer(m)
+
+        f = self._former("Charge sur " + ", ".join(ids[:5]) + ("…" if len(ids) > 5 else ""), ok, intro="Direction Z global : une charge vers le bas est négative.")
+        kc = f.ajouter("Cas de charge", liste(cas, c.cas if c else cas[0][1]))
+        g = f.ajouter("Genre", liste([("Répartie (kN/m)", "repartie"), ("Ponctuelle (kN)", "ponctuelle"), ("Moment (kN.m)", "moment"), ("Température (°C)", "thermique")], c.genre if c else "repartie"))
+        rep = f.ajouter("Repère", liste([("Global", "global"), ("Global, sur la longueur projetée (neige)", "projete"), ("Local de la barre (pression)", "local")],
+                                        c.repere if c else "global"))
+        di = f.ajouter("Direction", liste([("X", "x"), ("Y", "y"), ("Z", "z")], c.direction if c else "z"))
+        q1 = f.ajouter("Valeur *", QLineEdit(ecrire_nombre(c.q1) if c else ""))
+        q2 = f.ajouter("Valeur à la fin", QLineEdit(ecrire_nombre(c.q2) if c else ""))
+        q2.setPlaceholderText("Vide : charge constante")
+        a = f.ajouter("Début ou position (m)", QLineEdit(ecrire_nombre(c.a) if c else "0"))
+        b = f.ajouter("Fin (m)", QLineEdit(ecrire_nombre(c.b) if c else ""))
+        b.setPlaceholderText("Vide : jusqu'au bout")
+        maj = lambda *_: [f.form.setRowVisible(w, g.currentData() == "repartie") for w in (q2, b)]  # noqa: E731
+        g.currentIndexChanged.connect(maj)
+        maj()
+        f.exec()
+
+    def _charge_point(self, ids, c: ChargePoint | None = None, rang=None):
+        cas = self._exiger_cas()
+
+        def ok():
+            m = self.copie()
+            v = {k: _nb(w, k) for k, w in w6.items()}
+            if not any(v.values()):
+                raise DonneesInvalides("Indiquez au moins une force ou un moment.")
+            neuves = [ChargePoint(cas=kc.currentData(), point=i, **v) for i in ids]
+            if rang is None:
+                m.charges_points += neuves
+            else:
+                m.charges_points[rang] = neuves[0]
+            self.changer(m)
+
+        f = self._former("Charge en " + ", ".join(ids[:5]) + ("…" if len(ids) > 5 else ""), ok, intro="Repère global. Vers le bas : Fz négatif.")
+        kc = f.ajouter("Cas de charge", liste(cas, c.cas if c else cas[0][1]))
+        w6 = {k: f.ajouter(f"{k.capitalize()} ({'kN' if k[0] == 'f' else 'kN.m'})", QLineEdit(ecrire_nombre(getattr(c, k)) if c else ""))
+              for k in ("fx", "fy", "fz", "mx", "my", "mz")}
+        f.exec()
+
+    @tenter
+    def charger_barres(self):
+        self._charge_barre(self._barres())
+
+    @tenter
+    def charger_points(self):
+        self._charge_point(self._points())
+
+    @tenter
+    def modifier_charge(self):
+        k = self.t["charges"].cle()
+        if k and k[0] == "b":
+            c = self.m.charges_barres[k[1]]
+            self._charge_barre([c.barre], c, k[1])
+        elif k:
+            c = self.m.charges_points[k[1]]
+            self._charge_point([c.point], c, k[1])
+
+    def _cas(self, c: CasCharge | None):
+        def ok():
+            m = self.copie()
+            ident = code.text().strip()
+            x = CasCharge(id=ident, nom=nom.text().strip(), nature=nature.currentData(), poids_propre=pp.isChecked(), origine=origine.text().strip(), categorie=cat.currentData())
+            if c:
+                m.renommer("cas", c.id, ident)
+                m.cas = [x if y.id == ident else y for y in m.cas]
+            elif any(y.id == ident for y in m.cas):
+                raise DonneesInvalides(f"« {ident} » existe déjà.")
+            else:
+                m.cas.append(x)
+            self.changer(m)
+
+        f = self._former(f"Cas {c.id}" if c else "Nouveau cas de charge", ok)
+        code = f.ajouter("Code *", QLineEdit(c.id if c else ""))
+        code.setPlaceholderText("Court : G, Q, S, W1")
+        nom = f.ajouter("Nom", QLineEdit(c.nom if c else ""))
+        nature = f.ajouter("Nature", liste(NATURES_CAS, c.nature if c else "Permanente"))
+        cat = f.ajouter("Catégorie EN 1990", liste([("Non précisée", ""), *((k, k) for k in PSI)], c.categorie if c else ""))
+        pp = f.ajouter("", QCheckBox("Ajouter le poids propre des barres"))
+        pp.setChecked(bool(c and c.poids_propre))
+        origine = f.ajouter("Origine des valeurs", QLineEdit(c.origine if c else ""))
+        f.exec()
+
+    @tenter
+    def ajouter_cas(self):
+        self._cas(None)
+
+    @tenter
+    def modifier_cas(self):
+        if self.t["cas"].cle():
+            self._cas(next(c for c in self.m.cas if c.id == self.t["cas"].cle()))
+
+    def _combinaison(self, c: Combinaison | None):
+        self._exiger_cas()
+
+        def ok():
+            m = self.copie()
+            fact = {k: v for k, w in coef.items() if (v := _nb(w, f"Coefficient de {k}", None))}
+            if not fact:
+                raise DonneesInvalides("Indiquez au moins un coefficient non nul.")
+            if not origine.text().strip():
+                raise DonneesInvalides("L'origine des coefficients est obligatoire (norme, article, édition).")
+            x = Combinaison(id=code.text().strip(), nom=nom.text().strip(), type=typ.currentData(), facteurs=fact, origine=origine.text().strip())
+            if x.id in {y.id for y in m.cas} or any(y.id == x.id and (c is None or y.id != c.id) for y in m.combinaisons):
+                raise DonneesInvalides(f"« {x.id} » est déjà utilisé par un cas ou une combinaison.")
+            m.combinaisons = [x if c and y.id == c.id else y for y in m.combinaisons] + ([] if c else [x])
+            self.changer(m)
+
+        f = self._former(f"Combinaison {c.id}" if c else "Nouvelle combinaison", ok,
+                         intro="Le logiciel ne propose aucun coefficient : reprenez ceux de la norme et de l'édition retenues dans le projet.")
+        code = f.ajouter("Code *", QLineEdit(c.id if c else self.m.libre("ELU", "combinaisons")))
+        nom = f.ajouter("Nom", QLineEdit(c.nom if c else ""))
+        typ = f.ajouter("Type", liste(TYPES_COMBINAISON, c.type if c else "ELU"))
+        if not c:
+            typ.currentIndexChanged.connect(lambda _: code.setText(self.m.libre(typ.currentData() if typ.currentData() != "Autre" else "C", "combinaisons")))
+        coef = {x.id: f.ajouter(f"Coefficient de {x.id}", QLineEdit(ecrire_nombre(c.facteurs.get(x.id)) if c else "")) for x in self.m.cas}
+        origine = f.ajouter("Origine *", QLineEdit(c.origine if c else (self.m.combinaisons[-1].origine if self.m.combinaisons else "")))
+        origine.setPlaceholderText("Norme, article, édition")
+        f.exec()
+
+    @tenter
+    def ajouter_combinaison(self):
+        self._combinaison(None)
+
+    @tenter
+    def modifier_combinaison(self):
+        if self.t["combinaisons"].cle():
+            self._combinaison(next(c for c in self.m.combinaisons if c.id == self.t["combinaisons"].cle()))
+
+    # ------------------------------------------------------------------ générateurs
+
+    def _generer(self, titre, fabriquer, intro=""):
+        f = self._former(titre, lambda: (self.changer(fabriquer()), setattr(self, "_neuf", True)), action="Générer", intro=intro)
+        self._neuf = False
+        return f
+
+    def _apres_generation(self, f):
+        if f.exec() and self._neuf:
+            v = "3D" if self.m.type_analyse == "espace" else "Face XZ"
+            self.c_vue.setCurrentIndex(self.c_vue.findData(v))
+            self.vue.definir_vue(v)
+
+    def _espace(self):
+        """Décalage proposé pour ne pas superposer une nouvelle structure à l'existante."""
+        return max((p.x for p in self.m.points), default=-2.0) + 2.0
+
+    @tenter
+    def gen_portiques(self):
+        f = self._generer("Portiques", lambda: generateurs.portiques(
+            self.m, _nb(l, "Portée"), _nb(h, "Hauteur"), _nb(fa, "Faîtage"), po.currentData(), tr.currentData(), ma.currentData(), pied.currentData(),
+            nb.value(), _nb(en, "Entraxe"), pa.currentData(), np_.value(), _nb(x0, "Position X")), "Deux versants. Pour une traverse horizontale, faîtage = hauteur des poteaux.")
+        l, h = f.ajouter("Portée (m)", QLineEdit("12")), f.ajouter("Hauteur des poteaux (m)", QLineEdit("5"))
+        fa = f.ajouter("Hauteur au faîtage (m)", QLineEdit("6"))
+        po, tr = self._catalogue(f, "Profilé des poteaux", "profil"), self._catalogue(f, "Profilé des traverses", "profil")
+        ma = self._catalogue(f, "Matériau", "materiau")
+        pied = f.ajouter("Pieds de poteaux", liste(["Articulation", "Encastrement", "Articulation, torsion bloquée"], "Articulation"))
+        nb = f.ajouter("Nombre de portiques", QSpinBox())
+        nb.setRange(1, 200)
+        en = f.ajouter("Entraxe selon Y (m)", QLineEdit("6"))
+        pa = self._catalogue(f, "Profilé des pannes", "profil")
+        np_ = f.ajouter("Pannes par versant", QSpinBox())
+        np_.setRange(0, 40)
+        np_.setValue(4)
+        x0 = f.ajouter("Position X de départ (m)", QLineEdit(ecrire_nombre(self._espace())))
+        maj = lambda *_: [f.form.setRowVisible(w, nb.value() > 1) for w in (en, pa, np_)]  # noqa: E731
+        nb.valueChanged.connect(maj)
+        maj()
+        self._apres_generation(f)
+
+    @tenter
+    def gen_poutre(self):
+        f = self._generer("Poutre continue", lambda: generateurs.poutre_continue(
+            self.m, [lire_nombre(x, "Travée") for x in tr.text().split(";") if x.strip()], pr.currentData(), ma.currentData(), _nb(x0, "Position X")))
+        tr = f.ajouter("Travées (m)", QLineEdit("6 ; 6"))
+        tr.setToolTip("Séparées par un point-virgule")
+        pr, ma = self._catalogue(f, "Profilé", "profil"), self._catalogue(f, "Matériau", "materiau")
+        x0 = f.ajouter("Position X de départ (m)", QLineEdit(ecrire_nombre(self._espace())))
+        self._apres_generation(f)
+
+    @tenter
+    def gen_ferme(self):
+        f = self._generer("Ferme à treillis", lambda: generateurs.ferme(
+            self.m, _nb(l, "Portée"), _nb(h, "Hauteur"), n.value(), g.currentData(), me.currentData(), am.currentData(), ma.currentData(), _nb(x0, "Position X")),
+            "Membrures parallèles continues, montants et diagonales articulés.")
+        l, h = f.ajouter("Portée (m)", QLineEdit("18")), f.ajouter("Hauteur (m)", QLineEdit("1,5"))
+        n = f.ajouter("Panneaux", QSpinBox())
+        n.setRange(2, 60)
+        n.setSingleStep(2)
+        n.setValue(8)
+        g = f.ajouter("Type", liste(["Pratt", "Howe", "Warren"], "Pratt"))
+        me, am = self._catalogue(f, "Profilé des membrures", "profil"), self._catalogue(f, "Profilé de l'âme", "profil")
+        ma = self._catalogue(f, "Matériau", "materiau")
+        x0 = f.ajouter("Position X de départ (m)", QLineEdit(ecrire_nombre(self._espace())))
+        self._apres_generation(f)
+
+    @tenter
+    def repeter(self):
+        ids = self._barres()
+        f = self._generer("Répéter la sélection", lambda: generateurs.repeter(self.m, ids, *(_nb(w, k) for k, w in d.items()), n.value()),
+                          "Copie les barres choisies avec leurs appuis et leurs charges. Aux points communs à deux copies, les charges sur points s'ajoutent : contrôlez-les.")
+        d = {k: f.ajouter(f"Décalage {k} (m)", QLineEdit("0")) for k in "XYZ"}
+        n = f.ajouter("Nombre de copies", QSpinBox())
+        n.setRange(1, 200)
+        self._apres_generation(f)
+
+    @tenter
+    def surface(self):
+        ids, cas = self._barres(), self._exiger_cas()
+        f = self._generer("Charge de surface", lambda: generateurs.charge_surfacique(
+            self.m, ids, _nb(q, "Charge", None) or 0.0, kc.currentData(), *rep.currentData()),
+            f"Répartie sur les {len(ids)} barres parallèles choisies : chacune reçoit la moitié de l'écart avec ses voisines.")
+        kc = f.ajouter("Cas de charge", liste(cas, cas[0][1]))
+        q = f.ajouter("Charge (kN/m²) *", QLineEdit())
+        q.setPlaceholderText("Vers le bas : négative")
+        rep = f.ajouter("Direction", liste([("Verticale, par surface réelle", ("z", "global")), ("Verticale, par surface horizontale (neige)", ("z", "projete")),
+                                            ("Perpendiculaire à la surface (vent), axe z local", ("z", "local"))]))
+        f.exec()
+
+    @tenter
+    def climat(self):
+        if not self.m.barres:
+            raise DonneesInvalides("Créez d'abord le bâtiment.")
+        seul = len({round(self.m.point(p).y, 3) for b in self.m.barres if b.nature == "Poteau" for p in (b.i, b.j)}) < 2
+        pannes = any(b.nature == "Panne" for b in self.m.barres)
+
+        def ok():
+            r = climat.Reglages(vb=_nb(vb, "vb") or 0.0, terrain=te.currentData(), rho=_nb(rho, "ρ"), c0=_nb(c0, "c0"), directions=tuple(k for k, w in di.items() if w.isChecked()),
+                                cpi=tuple(dict.fromkeys(v for w, t in ((ci1, "cpi 1"), (ci2, "cpi 2")) if (v := _nb(w, t, None)) is not None)), sk=_nb(sk, "sk") or 0.0, ce=_nb(ce, "Ce"), ct=_nb(ct, "Ct"),
+                                retenue=ret.isChecked(), altitude_haute=alt.isChecked(), porteurs=po.currentData() if pannes else "arbaletriers",
+                                longueur=_nb(lo, "Longueur") if seul else None, entraxe=_nb(en, "Entraxe") if seul else None, origine=org.text().strip())
+            x = climat.generer(self.m, r, remp.isChecked())
+            self.changer(x.modele)
+            self._notes_climat = [f"{len(x.cas)} cas de charge créés. Régénérez les combinaisons.", *x.notes]
+
+        f = self._former("Neige et vent, EN 1991-1-3 et 1-4", ok, action="Générer", largeur=640,
+                         intro="Bâtiment fermé, deux versants symétriques ou toiture-terrasse, faîtage selon Y. Coefficients recommandés : votre annexe nationale peut en fixer d'autres. vb et sk se lisent sur la carte de votre pays ; rien n'est proposé.")
+        vb = f.ajouter("Vent, vitesse de référence vb (m/s)", QLineEdit())
+        te = f.ajouter("Terrain (tableau 4.1)", liste(list(climat.ec1.TERRAINS), list(climat.ec1.TERRAINS)[2]))
+        di = {k: QCheckBox(k) for k in ("+X", "-X", "+Y", "-Y")}
+        w = QWidget()
+        w.setLayout(ligne(*di.values()))
+        f.ajouter("Directions du vent", w)
+        for k in di.values():
+            k.setChecked(True)
+        ci1, ci2 = QLineEdit("0,2"), QLineEdit("-0,3")
+        w = QWidget()
+        w.setLayout(ligne(ci1, ci2, etirer_fin=False))
+        f.ajouter("Pression intérieure cpi (7.2.9)", w)
+        rho, c0 = QLineEdit("1,25"), QLineEdit("1")
+        w = QWidget()
+        w.setLayout(ligne(rho, c0, etirer_fin=False))
+        f.ajouter("ρ (kg/m³) et orographie c0", w)
+        sk = f.ajouter("Neige au sol sk (kN/m²)", QLineEdit())
+        ce, ct = QLineEdit("1"), QLineEdit("1")
+        w = QWidget()
+        w.setLayout(ligne(ce, ct, etirer_fin=False))
+        f.ajouter("Ce et Ct (5.2)", w)
+        ret, alt = f.ajouter("", QCheckBox("Glissement de la neige empêché")), f.ajouter("", QCheckBox("Site à plus de 1000 m d'altitude"))
+        if seul:
+            lo, en = f.ajouter("Longueur du bâtiment (m) *", QLineEdit()), f.ajouter("Entraxe des portiques (m) *", QLineEdit())
+        if pannes:
+            po = f.ajouter("Charges de toiture portées par", liste([("Les pannes", "pannes"), ("Les arbalétriers", "arbaletriers")], "pannes"))
+        org = f.ajouter("Origine de vb et sk *", QLineEdit())
+        org.setPlaceholderText("Carte, annexe nationale, étude…")
+        remp = f.ajouter("", QCheckBox("Remplacer les cas déjà générés"))
+        remp.setChecked(True)
+        if f.exec():
+            information(self, "\n\n".join(self._notes_climat), "Neige et vent")
+
+    @tenter
+    def options(self):
+        o = self.m.options
+
+        def ok():
+            m = self.copie()
+            n = m.options
+            n.second_ordre, n.charge_critique, n.modes, n.excentricites = so.isChecked(), cc.isChecked(), mo.value(), ex.isChecked()
+            n.defaut_aplomb, n.direction_aplomb, n.origine_aplomb = _nb(phi, "φ"), di.currentData(), org.text().strip()
+            n.masses = {k: v for k, w in ma.items() if (v := _nb(w, f"Masse de {k}"))}
+            if n.defaut_aplomb and not n.origine_aplomb:
+                raise DonneesInvalides("Indiquez l'origine du défaut d'aplomb.")
+            self.changer(m)
+
+        f = self._former("Options d'analyse", ok, largeur=600, intro="Au second ordre, chaque combinaison est calculée séparément sur la structure déformée.")
+        so, cc = f.ajouter("", QCheckBox("Second ordre (P-Δ et P-δ)")), f.ajouter("", QCheckBox("Multiplicateur critique αcr de chaque combinaison"))
+        so.setChecked(o.second_ordre)
+        cc.setChecked(o.charge_critique)
+        ex = f.ajouter("", QCheckBox("Prendre en compte les barres décalées (bras rigides)"))
+        ex.setChecked(o.excentricites)
+        phi = f.ajouter("Défaut d'aplomb φ (rad)", QLineEdit(ecrire_nombre(o.defaut_aplomb)))
+        di = f.ajouter("Direction du défaut", liste(["+X", "-X", "+Y", "-Y"], o.direction_aplomb))
+        org = f.ajouter("Origine du défaut", QLineEdit(o.origine_aplomb))
+
+        def proposer():
+            h = max((p.z for p in self.m.points), default=0) - min((p.z for p in self.m.points), default=0)
+            v, t = defaut_aplomb(h, max(1, len(self.m.appuis)))
+            phi.setText(ecrire_nombre(round(v, 6)))
+            org.setText(t + f" ; h = {nombre_fr(h, 4)} m, m = {max(1, len(self.m.appuis))} poteaux, à ajuster")
+
+        f.ajouter("", bouton("Calculer φ selon EN 1993-1-1, 5.3.2", proposer))
+        mo = f.ajouter("Modes propres", QSpinBox())
+        mo.setRange(0, 50)
+        mo.setValue(o.modes)
+        ma = {c.id: f.ajouter(f"Part de {c.id} prise comme masse", QLineEdit(ecrire_nombre(o.masses.get(c.id)))) for c in self.m.cas}
+        f.exec()
+
+    @tenter
+    def generer_en1990(self):
+        self._exiger_cas()
+
+        def ok():
+            r = Reglages(_nb(gs, "γG,sup"), _nb(gi, "γG,inf"), _nb(gq, "γQ"), psi={k: tuple(_nb(w, k) for w in ws) for k, ws in ps.items()} | {k: v for k, v in PSI.items() if k not in ps},
+                         elu=elu.isChecked(), els_caracteristique=car.isChecked(), els_frequente=fr.isChecked(), els_quasi_permanente=qp.isChecked(), origine=origine.text().strip(), gamma_pont=r0.gamma_pont)
+            if not r.origine:
+                raise DonneesInvalides("L'origine des coefficients est obligatoire.")
+            m = self.copie()
+            c = generer(m, r)
+            m.combinaisons = c if remp.isChecked() else [*m.combinaisons, *(x for x in c if x.id not in {y.id for y in m.combinaisons})]
+            self.changer(m)
+
+        f = self._former("Combinaisons EN 1990", ok, action="Générer", largeur=620,
+                         intro="Coefficients recommandés par la norme : votre annexe nationale peut en fixer d'autres. Vérifiez-les avant de générer.")
+        r0 = reglages(self.m)  # valeurs de l'annexe nationale du projet, ou recommandées
+        gs, gi, gq = f.ajouter("γG défavorable", QLineEdit(ecrire_nombre(r0.gamma_g_sup))), f.ajouter("γG favorable", QLineEdit(ecrire_nombre(r0.gamma_g_inf))), f.ajouter("γQ", QLineEdit(ecrire_nombre(r0.gamma_q)))
+        ps = {}
+        for k in dict.fromkeys(categorie_probable(c) for c in self.m.cas if c.nature != "Permanente"):
+            if k in PSI:
+                ps[k] = [QLineEdit(ecrire_nombre(v)) for v in r0.psi[k]]
+                w = QWidget()
+                w.setLayout(ligne(*ps[k], etirer_fin=False))
+                f.ajouter(f"ψ0, ψ1, ψ2 — {k}", w)
+        elu, car = f.ajouter("", QCheckBox("ELU fondamentales (6.10)")), f.ajouter("", QCheckBox("ELS caractéristiques"))
+        fr, qp = f.ajouter("", QCheckBox("ELS fréquentes")), f.ajouter("", QCheckBox("ELS quasi permanentes"))
+        elu.setChecked(True)
+        car.setChecked(True)
+        remp = f.ajouter("", QCheckBox("Remplacer les combinaisons existantes"))
+        remp.setChecked(not self.m.combinaisons)
+        origine = f.ajouter("Origine *", QLineEdit(r0.origine))
+        f.exec()
+
+    # ------------------------------------------------------------------ contrôle et analyse
+
+    @tenter
+    def controler(self):
+        c = self.n.structure.controler(self.m)
+        self.vue.alertes = {x.objet for x in c if x.objet}
+        self.vue.update()
+        b, a = [x.texte for x in c if x.gravite == "bloquant"], [x.texte for x in c if x.gravite != "bloquant"]
+        t = (["À corriger avant l'analyse :", *("• " + x for x in b[:15])] if b else ["Aucun point bloquant."]) + \
+            (["", "À vérifier :", *("• " + x for x in a[:15])] if a else [])
+        information(self, "\n".join(t), "Contrôle du modèle")
+
+    @tenter
+    def analyser(self):
+        self.quitter()
+        self.n.structure.enregistrer(self.pid, self.m)
+        n, pid = self.n, self.pid
+
+        def fini(_):
+            self.vue.alertes = set()
+            self.onglets.setCurrentIndex(5)
+            if self.c_diag.currentData() is None:
+                self.c_diag.setCurrentIndex(self.c_diag.findData("My"))
+            self._resultats()
+
+        def echec(e):
+            if isinstance(e, Instabilite):
+                self.vue.alertes = set()
+            else:
+                self.vue.alertes = {x.objet for x in n.structure.controler(self.m) if x.objet and x.gravite == "bloquant"} if isinstance(e, ErreurCharpente) else set()
+            self.vue.update()
+            from ..composants import erreur
+
+            erreur(self, e, "Analyse impossible")
+
+        self.f.lancer("Analyse de la structure", lambda _: n.structure.analyser(pid), fini, echec)
+
+    @tenter
+    def elements(self):
+        if not self.m.barres:
+            raise DonneesInvalides("Le modèle ne contient aucune barre.")
+        self.quitter()
+        self.n.structure.enregistrer(self.pid, self.m)
+        b = self.n.structure.synchroniser_elements(self.pid)
+        t = [f"{len(b['crees'])} élément(s) créé(s), {len(b['modifies'])} mis à jour. Ils restent à valider dans « Éléments structurels »."]
+        if b["conflits"]:
+            t.append("Repères déjà utilisés par des éléments saisis à la main, non modifiés : " + ", ".join(b["conflits"][:20]) + ".")
+        if b["orphelins"]:
+            t.append("Éléments dont la barre n'existe plus, à supprimer vous-même si besoin : " + ", ".join(b["orphelins"][:20]) + ".")
+        information(self, "\n\n".join(t))
+
+    # ------------------------------------------------------------------ résultats
+
+    def _resultats(self):
+        s = self.n.structure
+        d = s.derniere(self.pid) if self.pid else None
+        etat = "absente"
+        if d:
+            etat = s.etat(self.pid)
+            if self.sale:
+                etat = etat if s._empreinte(self.m) == d[0].empreinte else "périmée"
+        self.resultat = d[1] if d and etat == "à jour" else None  # un résultat périmé n'est jamais dessiné sur le modèle actuel
+        m = self.m
+        self.etat_texte = f"{len(m.points)} point(s), {len(m.barres)} barre(s), analyse {'plane' if m.type_analyse == 'plan' else 'dans l’espace'}. " + {
+            "absente": "Pas encore analysé.", "périmée": "Le modèle a changé : relancez l'analyse.", "à jour": "Analyse à jour.",
+            "inexploitable": next(iter(d[1].avertissements), "") if d else ""}[etat]
+        r = self.resultat
+        self.c_source.blockSignals(True)
+        garde = self.c_source.currentData()
+        self.c_source.clear()
+        for x in r.formes if r else []:
+            self.c_source.addItem(x, x)
+        for x in r.sources() if r else []:
+            self.c_source.addItem(x if x in r.cas else f"{x} ({r.combinaisons[x]['type']})", x)
+        elu = r.sources("ELU") if r else []
+        self.c_source.setCurrentIndex(max(0, self.c_source.findData(garde if self.c_source.findData(garde) >= 0 else (elu[0] if elu else None))))
+        self.c_source.blockSignals(False)
+        for w in (self.c_source, self.c_diag, self.c_amp):
+            w.setEnabled(r is not None)
+        if r:
+            els = r.sources("ELS")
+            sources = elu or r.cas_reels
+            if len(r._t) <= 400:
+                lignes = []
+                for b, e in r.enveloppes(sources).items():
+                    ab = lambda k, e=e: max(abs(e[k][0].valeur), abs(e[k][1].valeur))  # noqa: E731
+                    fl = abs(r.fleches(b, els)["fleche_z"].valeur) * 1000 if els else None
+                    lignes.append((b, [b, *(round(x, 2) + 0.0 for x in (e["N"][0].valeur, e["N"][1].valeur, ab("Vz"), e["My"][0].valeur, e["My"][1].valeur, ab("Mz"))),
+                                       None if fl is None else round(fl, 2)]))
+                self.t["resultats"].remplir(lignes)
+                t = ("Enveloppe des combinaisons ELU" if elu else "Enveloppe des cas de charge (aucune combinaison ELU)") + ", en kN et kN.m. Traction positive. " \
+                    "Les extrêmes d'une ligne peuvent venir de combinaisons différentes." + (" f : flèche z par rapport à la corde de la barre, combinaisons ELS." if els else "")
+            else:
+                self.t["resultats"].remplir([])
+                t = "Structure de plus de 400 barres : choisissez une barre dans la vue pour lire ses efforts, ou générez le rapport Excel."
+            self.note_resultats.setText(t + ("\nÀ lire : " + " ".join(r.avertissements) if r.avertissements else ""))
+        else:
+            self.t["resultats"].remplir([])
+            self.note_resultats.setText(self.etat_texte)
+        self._tracer()
+        self._detail()
+
+    def _tracer(self):
+        r = self.resultat
+        src = self.c_source.currentData() if r else None
+        self.vue.cas_visible = src if r and src in r.cas else (self.t["cas"].cle() or "") if self.onglets.currentIndex() == 3 else ""
+        self.vue.montrer_resultat(r, self.c_source.currentData() if r else None, ("u" if self.c_source.currentData() in r.formes else self.c_diag.currentData()) if r and self.c_source.currentData() else None,
+                                  self.c_amp.currentData() or 1.0)
+        if r:
+            self._detail()
+
+    @tenter
+    def reactions(self):
+        from ..dialogues import _Dialogue
+
+        r, src = self.resultat, self.c_source.currentData()
+        if r is None:
+            raise DonneesInvalides("Lancez d'abord l'analyse.")
+        d = _Dialogue(self, f"Réactions d'appui — {src}", 760, 420)
+        t = Tableau(["Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], etirer=0)
+        if src in r.formes:
+            raise DonneesInvalides("Une forme propre n'a pas de réactions : choisissez un cas ou une combinaison.")
+        R = r.reactions_noeuds(src)
+        ap = {a.point for a in self.m.appuis}
+        lignes = [(p, [p, *(round(float(v), 4) + 0.0 for v in R[k])]) for k, p in enumerate(r.points) if p in ap]
+        lignes.append(("t", ["Somme", *(round(sum(x[1][c] for x in lignes), 4) + 0.0 for c in (1, 2, 3)), None, None, None]))
+        t.remplir(lignes)
+        d.v.addWidget(t, 1)
+        d.v.addWidget(libelle("Action de l'appui sur la structure, repère global. Rz positif : l'appui pousse vers le haut.", "note"))
+        d.v.addLayout(ligne(None, bouton("Fermer", d.accept), etirer_fin=False))
+        d.exec()
+
+    @tenter
+    def qualite(self):
+        r = self.resultat
+        if r is None:
+            raise DonneesInvalides("Lancez d'abord l'analyse.")
+        q = r.qualite
+        information(self, "\n".join([
+            f"{r.solveur}, {r.date.replace('T', ' à ')}", f"{q['noeuds']} nœuds, {q['troncons']} tronçons", f"Écart d'équilibre global : {q['equilibre']:.1e} (admis 1e-6)",
+            f"Résidu : {q['residu']:.1e}", f"Conditionnement réciproque : {q['rcond']:.1e}", "", "Hypothèses :", *("• " + x for x in r.hypotheses), "",
+            "Non traité :", *("• " + x for x in r.non_traite), *(["", "Avertissements :", *("• " + x for x in r.avertissements)] if r.avertissements else [])]),
+            "Hypothèses et qualité numérique")
+
+

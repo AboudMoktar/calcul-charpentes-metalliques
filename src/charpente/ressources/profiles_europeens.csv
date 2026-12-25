@@ -1,0 +1,774 @@
+famille;designation;forme;h;b;tw;tf;t;d;r;ri;r2
+HEA;HEA 100;I;96;100;5;8;;;12;;
+HEA;HEA 1000;I;990;300;16.5;31;;;30;;
+HEA;HEA 120;I;114;120;5;8;;;12;;
+HEA;HEA 140;I;133;140;5.5;8.5;;;12;;
+HEA;HEA 160;I;152;160;6;9;;;15;;
+HEA;HEA 180;I;171;180;6;9.5;;;15;;
+HEA;HEA 200;I;190;200;6.5;10;;;18;;
+HEA;HEA 220;I;210;220;7;11;;;18;;
+HEA;HEA 240;I;230;240;7.5;12;;;21;;
+HEA;HEA 260;I;250;260;7.5;12.5;;;24;;
+HEA;HEA 280;I;270;280;8;13;;;24;;
+HEA;HEA 300;I;290;300;8.5;14;;;27;;
+HEA;HEA 320;I;310;300;9;15.5;;;27;;
+HEA;HEA 340;I;330;300;9.5;16.5;;;27;;
+HEA;HEA 360;I;350;300;10;17.5;;;27;;
+HEA;HEA 400;I;390;300;11;19;;;27;;
+HEA;HEA 450;I;440;300;11.5;21;;;27;;
+HEA;HEA 500;I;490;300;12;23;;;27;;
+HEA;HEA 550;I;540;300;12.5;24;;;27;;
+HEA;HEA 600;I;590;300;13;25;;;27;;
+HEA;HEA 650;I;640;300;13.5;26;;;27;;
+HEA;HEA 700;I;690;300;14.5;27;;;27;;
+HEA;HEA 800;I;790;300;15;28;;;30;;
+HEA;HEA 900;I;890;300;16;30;;;30;;
+HEB;HEB 100;I;100;100;6;10;;;12;;
+HEB;HEB 1000;I;1000;300;19;36;;;30;;
+HEB;HEB 120;I;120;120;6.5;11;;;12;;
+HEB;HEB 140;I;140;140;7;12;;;12;;
+HEB;HEB 160;I;160;160;8;13;;;15;;
+HEB;HEB 180;I;180;180;8.5;14;;;15;;
+HEB;HEB 200;I;200;200;9;15;;;18;;
+HEB;HEB 220;I;220;220;9.5;16;;;18;;
+HEB;HEB 240;I;240;240;10;17;;;21;;
+HEB;HEB 260;I;260;260;10;17.5;;;24;;
+HEB;HEB 280;I;280;280;10.5;18;;;24;;
+HEB;HEB 300;I;300;300;11;19;;;27;;
+HEB;HEB 320;I;320;300;11.5;20.5;;;27;;
+HEB;HEB 340;I;340;300;12;21.5;;;27;;
+HEB;HEB 360;I;360;300;12.5;22.5;;;27;;
+HEB;HEB 400;I;400;300;13.5;24;;;27;;
+HEB;HEB 450;I;450;300;14;26;;;27;;
+HEB;HEB 500;I;500;300;14.5;28;;;27;;
+HEB;HEB 550;I;550;300;15;29;;;27;;
+HEB;HEB 600;I;600;300;15.5;30;;;27;;
+HEB;HEB 650;I;650;300;16;31;;;27;;
+HEB;HEB 700;I;700;300;17;32;;;27;;
+HEB;HEB 800;I;800;300;17.5;33;;;30;;
+HEB;HEB 900;I;900;300;18.5;35;;;30;;
+HEM;HEM 100;I;120;106;12;20;;;12;;
+HEM;HEM 1000;I;1008;302;21;40;;;30;;
+HEM;HEM 120;I;140;126;12.5;21;;;12;;
+HEM;HEM 140;I;160;146;13;22;;;12;;
+HEM;HEM 160;I;180;166;14;23;;;15;;
+HEM;HEM 180;I;200;186;14.5;24;;;15;;
+HEM;HEM 200;I;220;206;15;25;;;18;;
+HEM;HEM 220;I;240;226;15.5;26;;;18;;
+HEM;HEM 240;I;270;248;18;32;;;21;;
+HEM;HEM 260;I;290;268;18;32.5;;;24;;
+HEM;HEM 280;I;310;288;18.5;33;;;24;;
+HEM;HEM 300;I;340;310;21;39;;;27;;
+HEM;HEM 320;I;359;309;21;40;;;27;;
+HEM;HEM 340;I;377;309;21;40;;;27;;
+HEM;HEM 360;I;395;308;21;40;;;27;;
+HEM;HEM 400;I;432;307;21;40;;;27;;
+HEM;HEM 450;I;478;307;21;40;;;27;;
+HEM;HEM 500;I;524;306;21;40;;;27;;
+HEM;HEM 550;I;572;306;21;40;;;27;;
+HEM;HEM 600;I;620;305;21;40;;;27;;
+HEM;HEM 650;I;668;305;21;40;;;27;;
+HEM;HEM 700;I;716;304;21;40;;;27;;
+HEM;HEM 800;I;814;303;21;40;;;30;;
+HEM;HEM 900;I;910;302;21;40;;;30;;
+IPE;IPE 100;I;100;55;4.1;5.7;;;7;;
+IPE;IPE 120;I;120;64;4.4;6.3;;;7;;
+IPE;IPE 140;I;140;73;4.7;6.9;;;7;;
+IPE;IPE 160;I;160;82;5;7.4;;;9;;
+IPE;IPE 180;I;180;91;5.3;8;;;9;;
+IPE;IPE 200;I;200;100;5.6;8.5;;;12;;
+IPE;IPE 220;I;220;110;5.9;9.2;;;12;;
+IPE;IPE 240;I;240;120;6.2;9.8;;;15;;
+IPE;IPE 270;I;270;135;6.6;10.2;;;15;;
+IPE;IPE 300;I;300;150;7.1;10.7;;;15;;
+IPE;IPE 330;I;330;160;7.5;11.5;;;18;;
+IPE;IPE 360;I;360;170;8;12.7;;;18;;
+IPE;IPE 400;I;400;180;8.6;13.5;;;21;;
+IPE;IPE 450;I;450;190;9.4;14.6;;;21;;
+IPE;IPE 500;I;500;200;10.2;16;;;21;;
+IPE;IPE 550;I;550;210;11.1;17.2;;;24;;
+IPE;IPE 600;I;600;220;12;19;;;24;;
+IPE;IPE 80;I;80;46;3.8;5.2;;;5;;
+HD;HD 260 x 54.1;I;244;260;6.5;9.5;;;24;;
+HD;HD 260 x 68.2;I;250;260;7.5;12.5;;;24;;
+HD;HD 260 x 93.0;I;260;260;10;17.5;;;24;;
+HD;HD 260 x 114;I;268;262;12.5;21.5;;;24;;
+HD;HD 260 x 142;I;278;265;15.5;26.5;;;24;;
+HD;HD 260 x 172;I;290;268;18;32.5;;;24;;
+HD;HD 320 x 74.2;I;301;300;8;11;;;27;;
+HD;HD 320 x 97.6;I;310;300;9;15.5;;;27;;
+HD;HD 320 x 127;I;320;300;11.5;20.5;;;27;;
+HD;HD 320 x 158;I;330;303;14.5;25.5;;;27;;
+HD;HD 320 x 198;I;343;306;18;32;;;27;;
+HD;HD 320 x 245;I;359;309;21;40;;;27;;
+HD;HD 320 x 300;I;375;313;27;48;;;27;;
+HD;HD 360 x 134;I;356;369;11.2;18;;;15;;
+HD;HD 360 x 147;I;360;370;12.3;19.8;;;15;;
+HD;HD 360 x 162;I;364;371;13.3;21.8;;;15;;
+HD;HD 360 x 179;I;368;373;15;23.9;;;15;;
+HD;HD 360 x 196;I;372;374;16.4;26.2;;;15;;
+HD;HD 400 x 187;I;368;391;15;24;;;15;;
+HD;HD 400 x 216;I;375;394;17.3;27.7;;;15;;
+HD;HD 400 x 237;I;380;395;18.9;30.2;;;15;;
+HD;HD 400 x 262;I;387;398;21.1;33.3;;;15;;
+HD;HD 400 x 287;I;393;399;22.6;36.6;;;15;;
+HD;HD 400 x 314;I;399;401;24.9;39.6;;;15;;
+HD;HD 400 x 347;I;407;404;27.2;43.7;;;15;;
+HD;HD 400 x 382;I;416;406;29.8;48;;;15;;
+HD;HD 400 x 421;I;425;409;32.8;52.6;;;15;;
+HD;HD 400 x 463;I;435;412;35.8;57.4;;;15;;
+HD;HD 400 x 509;I;446;416;39.1;62.7;;;15;;
+HD;HD 400 x 551;I;455;418;42;67.6;;;15;;
+HD;HD 400 x 592;I;465;421;45;72.3;;;15;;
+HD;HD 400 x 634;I;474;424;47.6;77.1;;;15;;
+HD;HD 400 x 677;I;483;428;51.2;81.5;;;15;;
+HD;HD 400 x 744;I;498;432;55.6;88.9;;;15;;
+HD;HD 400 x 818;I;514;437;60.5;97;;;15;;
+HD;HD 400 x 900;I;531;442;65.9;106;;;15;;
+HD;HD 400 x 990;I;550;448;71.9;115;;;15;;
+HD;HD 400 x 1086;I;569;454;78;125;;;15;;
+HL;HL 920 x 342;I;912;418;19.3;32;;;24;;
+HL;HL 920 x 365;I;916;419;20.3;34.3;;;24;;
+HL;HL 920 x 387;I;921;420;21.3;36.6;;;24;;
+HL;HL 920 x 417;I;928;422;22.5;39.9;;;24;;
+HL;HL 920 x 446;I;933;423;24;42.7;;;24;;
+HL;HL 920 x 488;I;942;422;25.9;47;;;24;;
+HL;HL 920 x 534;I;950;425;28.4;51.1;;;24;;
+HL;HL 920 x 585;I;960;427;31;55.9;;;24;;
+HL;HL 920 x 653;I;972;431;34.5;62;;;24;;
+HL;HL 920 x 784;I;996;437;40.9;73.9;;;24;;
+HL;HL 920 x 967;I;1028;446;50;89.9;;;24;;
+HL;HL 920 x 344;I;927;418;19.3;32;;;19;;
+HL;HL 920 x 368;I;931;419;20.3;34.3;;;19;;
+HL;HL 920 x 390;I;936;420;21.3;36.6;;;19;;
+HL;HL 920 x 420;I;943;422;22.5;39.9;;;19;;
+HL;HL 920 x 449;I;948;423;24;42.7;;;19;;
+HL;HL 920 x 491;I;957;422;25.9;47;;;19;;
+HL;HL 920 x 537;I;965;425;28.4;51.1;;;19;;
+HL;HL 920 x 588;I;975;427;31;55.9;;;19;;
+HL;HL 920 x 656;I;987;431;34.5;62;;;19;;
+HL;HL 920 x 725;I;999;434;38.1;68.1;;;19;;
+HL;HL 920 x 787;I;1011;437;40.9;73.9;;;19;;
+HL;HL 920 x 970;I;1043;446;50;89.9;;;19;;
+HL;HL 1000AA;I;982;400;16.5;27.1;;;30;;
+HL;HL 1000A;I;990;400;16.5;31;;;30;;
+HL;HL 1000B;I;1000;400;19;36.1;;;30;;
+HL;HL 1000M;I;1008;402;21.1;40;;;30;;
+HL;HL 1000 x 443;I;1012;402;23.6;41.9;;;30;;
+HL;HL 1000 x 483;I;1020;404;25.4;46;;;30;;
+HL;HL 1000 x 539;I;1030;407;28.4;51.1;;;30;;
+HL;HL 1000 x 554;I;1032;408;29.5;52;;;30;;
+HL;HL 1000 x 591;I;1040;409;31;55.9;;;30;;
+HL;HL 1000 x 642;I;1048;412;34;60;;;30;;
+HL;HL 1000 x 748;I;1068;417;39;70;;;30;;
+HL;HL 1000 x 883;I;1092;424;45.5;82;;;30;;
+HL;HL 1100A;I;1090;400;18;31;;;20;;
+HL;HL 1100B;I;1100;400;20;36;;;20;;
+HL;HL 1100M;I;1108;402;22;40;;;20;;
+HL;HL 1100R;I;1118;405;26;45;;;20;;
+IPN;IPN 80;IPN;80;42;3.9;5.9;;;3.9;;2.3
+IPN;IPN 100;IPN;100;50;4.5;6.8;;;4.5;;2.7
+IPN;IPN 120;IPN;120;58;5.1;7.7;;;5.1;;3.1
+IPN;IPN 140;IPN;140;66;5.7;8.6;;;5.7;;3.4
+IPN;IPN 160;IPN;160;74;6.3;9.5;;;6.3;;3.8
+IPN;IPN 180;IPN;180;82;6.9;10.4;;;6.9;;4.1
+IPN;IPN 200;IPN;200;90;7.5;11.3;;;7.5;;4.5
+IPN;IPN 220;IPN;220;98;8.1;12.2;;;8.1;;4.9
+IPN;IPN 240;IPN;240;106;8.7;13.1;;;8.7;;5.2
+IPN;IPN 260;IPN;260;113;9.4;14.1;;;9.4;;5.6
+IPN;IPN 280;IPN;280;119;10.1;15.2;;;10.1;;6.1
+IPN;IPN 300;IPN;300;125;10.8;16.2;;;10.8;;6.5
+IPN;IPN 320;IPN;320;131;11.5;17.3;;;11.5;;6.9
+IPN;IPN 340;IPN;340;137;12.2;18.3;;;12.2;;7.3
+IPN;IPN 360;IPN;360;143;13;19.5;;;13;;7.8
+IPN;IPN 380;IPN;380;149;13.7;20.5;;;13.7;;8.2
+IPN;IPN 400;IPN;400;155;14.4;21.6;;;14.4;;8.6
+IPN;IPN 450;IPN;450;170;16.2;24.3;;;16.2;;9.7
+IPN;IPN 500;IPN;500;185;18;27;;;18;;10.8
+IPN;IPN 550;IPN;550;200;19;30;;;19;;11.9
+IPN;IPN 600;IPN;600;215;21.6;32.4;;;21.6;;13
+UPE;UPE 80;U;80;50;4;7;;;10;;
+UPE;UPE 100;U;100;55;4.5;7.5;;;10;;
+UPE;UPE 120;U;120;60;5;8;;;12;;
+UPE;UPE 140;U;140;65;5;9;;;12;;
+UPE;UPE 160;U;160;70;5.5;9.5;;;12;;
+UPE;UPE 180;U;180;75;5.5;10.5;;;12;;
+UPE;UPE 200;U;200;80;6;11;;;13;;
+UPE;UPE 220;U;220;85;6.5;12;;;13;;
+UPE;UPE 240;U;240;90;7;12.5;;;15;;
+UPE;UPE 270;U;270;95;7.5;13.5;;;15;;
+UPE;UPE 300;U;300;100;9.5;15;;;15;;
+UPE;UPE 330;U;330;105;11;16;;;18;;
+UPE;UPE 360;U;360;110;12;17;;;18;;
+UPE;UPE 400;U;400;115;13.5;18;;;18;;
+UPN;UPN 50;UPN;50;38;5;7;;;7;;3.5
+UPN;UPN 65;UPN;65;42;5.5;7.5;;;7.5;;4
+UPN;UPN 80;UPN;80;45;6;8;;;8;;4
+UPN;UPN 100;UPN;100;50;6;8.5;;;8.5;;4.5
+UPN;UPN 120;UPN;120;55;7;9;;;9;;4.5
+UPN;UPN 140;UPN;140;60;7;10;;;10;;5
+UPN;UPN 160;UPN;160;65;7.5;10.5;;;10.5;;5.5
+UPN;UPN 180;UPN;180;70;8;11;;;11;;5.5
+UPN;UPN 200;UPN;200;75;8.5;11.5;;;11.5;;6
+UPN;UPN 220;UPN;220;80;9;12.5;;;12.5;;6.5
+UPN;UPN 240;UPN;240;85;9.5;13;;;13;;6.5
+UPN;UPN 260;UPN;260;90;10;14;;;14;;7
+UPN;UPN 280;UPN;280;95;10;15;;;15;;7.5
+UPN;UPN 300;UPN;300;100;10;16;;;16;;8
+UPN;UPN 320;UPN;320;100;14;17.5;;;17.5;;8.8
+UPN;UPN 350;UPN;350;100;14;16;;;16;;8
+UPN;UPN 380;UPN;380;102;13.5;16;;;16;;8
+UPN;UPN 400;UPN;400;110;14;18;;;18;;9
+L à ailes égales;L 20 x 20 x 3;L;20;20;;;3;;3.5;;2
+L à ailes égales;L 25 x 25 x 3;L;25;25;;;3;;3.5;;2
+L à ailes égales;L 25 x 25 x 4;L;25;25;;;4;;3.5;;2
+L à ailes égales;L 30 x 30 x 3;L;30;30;;;3;;5;;2.5
+L à ailes égales;L 30 x 30 x 4;L;30;30;;;4;;5;;2.5
+L à ailes égales;L 35 x 35 x 4;L;35;35;;;4;;5;;2.5
+L à ailes égales;L 40 x 40 x 4;L;40;40;;;4;;6;;3
+L à ailes égales;L 40 x 40 x 5;L;40;40;;;5;;6;;3
+L à ailes égales;L 45 x 45 x 4;L;45;45;;;4;;7;;3.5
+L à ailes égales;L 45 x 45 x 4.5;L;45;45;;;4.5;;7;;3.5
+L à ailes égales;L 45 x 45 x 5;L;45;45;;;5;;7;;3.5
+L à ailes égales;L 50 x 50 x 4;L;50;50;;;4;;7;;3.5
+L à ailes égales;L 50 x 50 x 5;L;50;50;;;5;;7;;3.5
+L à ailes égales;L 50 x 50 x 6;L;50;50;;;6;;7;;3.5
+L à ailes égales;L 50 x 50 x 7;L;50;50;;;7;;7;;3.5
+L à ailes égales;L 55 x 55 x 5;L;55;55;;;5;;8;;4
+L à ailes égales;L 55 x 55 x 6;L;55;55;;;6;;8;;4
+L à ailes égales;L 60 x 60 x 4;L;60;60;;;4;;8;;4
+L à ailes égales;L 60 x 60 x 5;L;60;60;;;5;;8;;4
+L à ailes égales;L 60 x 60 x 6;L;60;60;;;6;;8;;4
+L à ailes égales;L 60 x 60 x 8;L;60;60;;;8;;8;;4
+L à ailes égales;L 65 x 65 x 6;L;65;65;;;6;;9;;4.5
+L à ailes égales;L 65 x 65 x 7;L;65;65;;;7;;9;;4.5
+L à ailes égales;L 65 x 65 x 8;L;65;65;;;8;;9;;4.5
+L à ailes égales;L 70 x 70 x 6;L;70;70;;;6;;9;;4.5
+L à ailes égales;L 70 x 70 x 7;L;70;70;;;7;;9;;4.5
+L à ailes égales;L 70 x 70 x 8;L;70;70;;;8;;10;;5
+L à ailes égales;L 70 x 70 x 9;L;70;70;;;9;;9;;4.5
+L à ailes égales;L 75 x 75 x 4;L;75;75;;;4;;9;;4.5
+L à ailes égales;L 75 x 75 x 5;L;75;75;;;5;;9;;4.5
+L à ailes égales;L 75 x 75 x 6;L;75;75;;;6;;9;;4.5
+L à ailes égales;L 75 x 75 x 7;L;75;75;;;7;;9;;4.5
+L à ailes égales;L 75 x 75 x 8;L;75;75;;;8;;9;;4.5
+L à ailes égales;L 75 x 75 x 10;L;75;75;;;10;;9;;4.5
+L à ailes égales;L 80 x 80 x 5;L;80;80;;;5;;10;;5
+L à ailes égales;L 80 x 80 x 6;L;80;80;;;6;;10;;5
+L à ailes égales;L 80 x 80 x 7;L;80;80;;;7;;10;;5
+L à ailes égales;L 80 x 80 x 8;L;80;80;;;8;;10;;5
+L à ailes égales;L 80 x 80 x 10;L;80;80;;;10;;10;;5
+L à ailes égales;L 90 x 90 x 6;L;90;90;;;6;;10;;5
+L à ailes égales;L 90 x 90 x 7;L;90;90;;;7;;11;;5.5
+L à ailes égales;L 90 x 90 x 8;L;90;90;;;8;;11;;5.5
+L à ailes égales;L 90 x 90 x 9;L;90;90;;;9;;11;;5.5
+L à ailes égales;L 90 x 90 x 10;L;90;90;;;10;;11;;5.5
+L à ailes égales;L 90 x 90 x 11;L;90;90;;;11;;11;;5.5
+L à ailes égales;L 100 x 100 x 6;L;100;100;;;6;;12;;6
+L à ailes égales;L 100 x 100 x 7;L;100;100;;;7;;12;;6
+L à ailes égales;L 100 x 100 x 8;L;100;100;;;8;;12;;6
+L à ailes égales;L 100 x 100 x 10;L;100;100;;;10;;12;;6
+L à ailes égales;L 100 x 100 x 12;L;100;100;;;12;;12;;6
+L à ailes égales;L 110 x 110 x 8;L;110;110;;;8;;12;;6
+L à ailes égales;L 110 x 110 x 10;L;110;110;;;10;;13;;6.5
+L à ailes égales;L 110 x 110 x 12;L;110;110;;;12;;13;;6.5
+L à ailes égales;L 120 x 120 x 8;L;120;120;;;8;;13;;6.5
+L à ailes égales;L 120 x 120 x 10;L;120;120;;;10;;13;;6.5
+L à ailes égales;L 120 x 120 x 11;L;120;120;;;11;;13;;6.5
+L à ailes égales;L 120 x 120 x 12;L;120;120;;;12;;13;;6.5
+L à ailes égales;L 120 x 120 x 13;L;120;120;;;13;;13;;6.5
+L à ailes égales;L 120 x 120 x 15;L;120;120;;;15;;13;;6.5
+L à ailes égales;L 120 x 120 x 16;L;120;120;;;16;;13;;6.5
+L à ailes égales;L 130 x 130 x 10;L;130;130;;;10;;14;;7
+L à ailes égales;L 130 x 130 x 12;L;130;130;;;12;;14;;7
+L à ailes égales;L 130 x 130 x 13;L;130;130;;;13;;14;;7
+L à ailes égales;L 130 x 130 x 14;L;130;130;;;14;;14;;7
+L à ailes égales;L 130 x 130 x 16;L;130;130;;;16;;14;;7
+L à ailes égales;L 150 x 150 x 10;L;150;150;;;10;;16;;8
+L à ailes égales;L 150 x 150 x 12;L;150;150;;;12;;16;;8
+L à ailes égales;L 150 x 150 x 13;L;150;150;;;13;;16;;8
+L à ailes égales;L 150 x 150 x 14;L;150;150;;;14;;16;;8
+L à ailes égales;L 150 x 150 x 15;L;150;150;;;15;;16;;8
+L à ailes égales;L 150 x 150 x 16;L;150;150;;;16;;16;;8
+L à ailes égales;L 150 x 150 x 18;L;150;150;;;18;;16;;8
+L à ailes égales;L 150 x 150 x 20;L;150;150;;;20;;16;;8
+L à ailes égales;L 160 x 160 x 14;L;160;160;;;14;;17;;8.5
+L à ailes égales;L 160 x 160 x 15;L;160;160;;;15;;17;;8.5
+L à ailes égales;L 160 x 160 x 16;L;160;160;;;16;;17;;8.5
+L à ailes égales;L 160 x 160 x 17;L;160;160;;;17;;17;;8.5
+L à ailes égales;L 180 x 180 x 13;L;180;180;;;13;;18;;9
+L à ailes égales;L 180 x 180 x 14;L;180;180;;;14;;18;;9
+L à ailes égales;L 180 x 180 x 15;L;180;180;;;15;;18;;9
+L à ailes égales;L 180 x 180 x 16;L;180;180;;;16;;18;;9
+L à ailes égales;L 180 x 180 x 17;L;180;180;;;17;;18;;9
+L à ailes égales;L 180 x 180 x 18;L;180;180;;;18;;18;;9
+L à ailes égales;L 180 x 180 x 19;L;180;180;;;19;;18;;9
+L à ailes égales;L 180 x 180 x 20;L;180;180;;;20;;18;;9
+L à ailes égales;L 200 x 200 x 15;L;200;200;;;15;;18;;9
+L à ailes égales;L 200 x 200 x 16;L;200;200;;;16;;18;;9
+L à ailes égales;L 200 x 200 x 17;L;200;200;;;17;;18;;9
+L à ailes égales;L 200 x 200 x 18;L;200;200;;;18;;18;;9
+L à ailes égales;L 200 x 200 x 19;L;200;200;;;19;;18;;9
+L à ailes égales;L 200 x 200 x 20;L;200;200;;;20;;18;;9
+L à ailes égales;L 200 x 200 x 21;L;200;200;;;21;;18;;9
+L à ailes égales;L 200 x 200 x 22;L;200;200;;;22;;18;;9
+L à ailes égales;L 200 x 200 x 23;L;200;200;;;23;;18;;9
+L à ailes égales;L 200 x 200 x 24;L;200;200;;;24;;18;;9
+L à ailes égales;L 200 x 200 x 25;L;200;200;;;25;;18;;9
+L à ailes égales;L 200 x 200 x 26;L;200;200;;;26;;18;;9
+L à ailes égales;L 250 x 250 x 20;L;250;250;;;20;;18;;9
+L à ailes égales;L 250 x 250 x 21;L;250;250;;;21;;18;;9
+L à ailes égales;L 250 x 250 x 22;L;250;250;;;22;;18;;9
+L à ailes égales;L 250 x 250 x 23;L;250;250;;;23;;18;;9
+L à ailes égales;L 250 x 250 x 24;L;250;250;;;24;;18;;9
+L à ailes égales;L 250 x 250 x 25;L;250;250;;;25;;18;;9
+L à ailes égales;L 250 x 250 x 26;L;250;250;;;26;;18;;9
+L à ailes égales;L 250 x 250 x 27;L;250;250;;;27;;18;;9
+L à ailes égales;L 250 x 250 x 28;L;250;250;;;28;;18;;9
+L à ailes égales;L 250 x 250 x 35;L;250;250;;;35;;18;;9
+L à ailes inégales;L 100 x 65 x 7;L;100;65;;;7;;10;;5
+L à ailes inégales;L 100 x 65 x 8;L;100;65;;;8;;10;;5
+L à ailes inégales;L 100 x 65 x 9;L;100;65;;;9;;10;;5
+L à ailes inégales;L 100 x 65 x 10;L;100;65;;;10;;10;;5
+L à ailes inégales;L 100 x 65 x 12;L;100;65;;;12;;10;;5
+L à ailes inégales;L 110 x 70 x 10;L;110;70;;;10;;10;;5
+L à ailes inégales;L 110 x 70 x 12;L;110;70;;;12;;10;;5
+L à ailes inégales;L 120 x 80 x 8;L;120;80;;;8;;11;;5.5
+L à ailes inégales;L 120 x 80 x 10;L;120;80;;;10;;11;;5.5
+L à ailes inégales;L 120 x 80 x 12;L;120;80;;;12;;11;;5.5
+L à ailes inégales;L 125 x 75 x 8;L;125;75;;;8;;11;;5.5
+L à ailes inégales;L 125 x 75 x 9;L;125;75;;;9;;11;;5.5
+L à ailes inégales;L 125 x 75 x 10;L;125;75;;;10;;11;;5.5
+L à ailes inégales;L 125 x 75 x 12;L;125;75;;;12;;11;;5.5
+L à ailes inégales;L 130 x 90 x 10;L;130;90;;;10;;11;;5
+L à ailes inégales;L 130 x 90 x 12;L;130;90;;;12;;12;;6
+L à ailes inégales;L 130 x 90 x 14;L;130;90;;;14;;11;;5
+L à ailes inégales;L 140 x 90 x 8;L;140;90;;;8;;11;;5.5
+L à ailes inégales;L 140 x 90 x 10;L;140;90;;;10;;11;;5.5
+L à ailes inégales;L 140 x 90 x 12;L;140;90;;;12;;11;;5.5
+L à ailes inégales;L 140 x 90 x 14;L;140;90;;;14;;11;;5.5
+L à ailes inégales;L 150 x 75 x 9;L;150;75;;;9;;12;;6
+L à ailes inégales;L 150 x 75 x 10;L;150;75;;;10;;12;;6
+L à ailes inégales;L 150 x 75 x 11;L;150;75;;;11;;12;;6
+L à ailes inégales;L 150 x 75 x 12;L;150;75;;;12;;12;;6
+L à ailes inégales;L 150 x 90 x 10;L;150;90;;;10;;12;;6
+L à ailes inégales;L 150 x 90 x 11;L;150;90;;;11;;12;;6
+L à ailes inégales;L 150 x 90 x 12;L;150;90;;;12;;12;;6
+L à ailes inégales;L 150 x 90 x 15;L;150;90;;;15;;12;;6
+L à ailes inégales;L 150 x 100 x 10;L;150;100;;;10;;12;;6
+L à ailes inégales;L 150 x 100 x 12;L;150;100;;;12;;12;;6
+L à ailes inégales;L 150 x 100 x 14;L;150;100;;;14;;12;;6
+L à ailes inégales;L 200 x 100 x 10;L;200;100;;;10;;15;;7.5
+L à ailes inégales;L 200 x 100 x 12;L;200;100;;;12;;15;;7.5
+L à ailes inégales;L 200 x 100 x 14;L;200;100;;;14;;15;;7.5
+L à ailes inégales;L 200 x 100 x 15;L;200;100;;;15;;15;;7.5
+Tubes carrés laminés à chaud;SHS 40 x 40 x 2.5 H;RHS;40;40;;;2.5;;3.75;2.5;
+Tubes carrés laminés à chaud;SHS 40 x 40 x 3 H;RHS;40;40;;;3;;4.5;3;
+Tubes carrés laminés à chaud;SHS 40 x 40 x 3.2 H;RHS;40;40;;;3.2;;4.8;3.2;
+Tubes carrés laminés à chaud;SHS 40 x 40 x 3.6 H;RHS;40;40;;;3.6;;5.4;3.6;
+Tubes carrés laminés à chaud;SHS 40 x 40 x 4 H;RHS;40;40;;;4;;6;4;
+Tubes carrés laminés à chaud;SHS 40 x 40 x 5 H;RHS;40;40;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 50 x 50 x 2.5 H;RHS;50;50;;;2.5;;3.75;2.5;
+Tubes carrés laminés à chaud;SHS 50 x 50 x 3 H;RHS;50;50;;;3;;4.5;3;
+Tubes carrés laminés à chaud;SHS 50 x 50 x 3.2 H;RHS;50;50;;;3.2;;4.8;3.2;
+Tubes carrés laminés à chaud;SHS 50 x 50 x 3.6 H;RHS;50;50;;;3.6;;5.4;3.6;
+Tubes carrés laminés à chaud;SHS 50 x 50 x 4 H;RHS;50;50;;;4;;6;4;
+Tubes carrés laminés à chaud;SHS 50 x 50 x 5 H;RHS;50;50;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 50 x 50 x 6 H;RHS;50;50;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 50 x 50 x 6.3 H;RHS;50;50;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 60 x 60 x 3 H;RHS;60;60;;;3;;4.5;3;
+Tubes carrés laminés à chaud;SHS 60 x 60 x 3.2 H;RHS;60;60;;;3.2;;4.8;3.2;
+Tubes carrés laminés à chaud;SHS 60 x 60 x 3.6 H;RHS;60;60;;;3.6;;5.4;3.6;
+Tubes carrés laminés à chaud;SHS 60 x 60 x 4 H;RHS;60;60;;;4;;6;4;
+Tubes carrés laminés à chaud;SHS 60 x 60 x 5 H;RHS;60;60;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 60 x 60 x 6 H;RHS;60;60;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 60 x 60 x 6.3 H;RHS;60;60;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 60 x 60 x 8 H;RHS;60;60;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 70 x 70 x 3 H;RHS;70;70;;;3;;4.5;3;
+Tubes carrés laminés à chaud;SHS 70 x 70 x 3.2 H;RHS;70;70;;;3.2;;4.8;3.2;
+Tubes carrés laminés à chaud;SHS 70 x 70 x 3.6 H;RHS;70;70;;;3.6;;5.4;3.6;
+Tubes carrés laminés à chaud;SHS 70 x 70 x 4 H;RHS;70;70;;;4;;6;4;
+Tubes carrés laminés à chaud;SHS 70 x 70 x 5 H;RHS;70;70;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 70 x 70 x 6 H;RHS;70;70;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 70 x 70 x 6.3 H;RHS;70;70;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 70 x 70 x 8 H;RHS;70;70;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 80 x 80 x 3.2 H;RHS;80;80;;;3.2;;4.8;3.2;
+Tubes carrés laminés à chaud;SHS 80 x 80 x 3.6 H;RHS;80;80;;;3.6;;5.4;3.6;
+Tubes carrés laminés à chaud;SHS 80 x 80 x 4 H;RHS;80;80;;;4;;6;4;
+Tubes carrés laminés à chaud;SHS 80 x 80 x 5 H;RHS;80;80;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 80 x 80 x 6 H;RHS;80;80;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 80 x 80 x 6.3 H;RHS;80;80;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 80 x 80 x 8 H;RHS;80;80;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 90 x 90 x 3.6 H;RHS;90;90;;;3.6;;5.4;3.6;
+Tubes carrés laminés à chaud;SHS 90 x 90 x 4 H;RHS;90;90;;;4;;6;4;
+Tubes carrés laminés à chaud;SHS 90 x 90 x 5 H;RHS;90;90;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 90 x 90 x 6 H;RHS;90;90;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 90 x 90 x 6.3 H;RHS;90;90;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 90 x 90 x 8 H;RHS;90;90;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 100 x 100 x 3.6 H;RHS;100;100;;;3.6;;5.4;3.6;
+Tubes carrés laminés à chaud;SHS 100 x 100 x 4 H;RHS;100;100;;;4;;6;4;
+Tubes carrés laminés à chaud;SHS 100 x 100 x 5 H;RHS;100;100;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 100 x 100 x 6 H;RHS;100;100;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 100 x 100 x 6.3 H;RHS;100;100;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 100 x 100 x 8 H;RHS;100;100;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 100 x 100 x 10 H;RHS;100;100;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 120 x 120 x 4 H;RHS;120;120;;;4;;6;4;
+Tubes carrés laminés à chaud;SHS 120 x 120 x 5 H;RHS;120;120;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 120 x 120 x 6 H;RHS;120;120;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 120 x 120 x 6.3 H;RHS;120;120;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 120 x 120 x 8 H;RHS;120;120;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 120 x 120 x 10 H;RHS;120;120;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 120 x 120 x 12 H;RHS;120;120;;;12;;18;12;
+Tubes carrés laminés à chaud;SHS 120 x 120 x 12.5 H;RHS;120;120;;;12.5;;18.75;12.5;
+Tubes carrés laminés à chaud;SHS 140 x 140 x 5 H;RHS;140;140;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 140 x 140 x 6 H;RHS;140;140;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 140 x 140 x 6.3 H;RHS;140;140;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 140 x 140 x 8 H;RHS;140;140;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 140 x 140 x 10 H;RHS;140;140;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 140 x 140 x 12 H;RHS;140;140;;;12;;18;12;
+Tubes carrés laminés à chaud;SHS 140 x 140 x 12.5 H;RHS;140;140;;;12.5;;18.75;12.5;
+Tubes carrés laminés à chaud;SHS 150 x 150 x 5 H;RHS;150;150;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 150 x 150 x 6 H;RHS;150;150;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 150 x 150 x 6.3 H;RHS;150;150;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 150 x 150 x 8 H;RHS;150;150;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 150 x 150 x 10 H;RHS;150;150;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 150 x 150 x 12 H;RHS;150;150;;;12;;18;12;
+Tubes carrés laminés à chaud;SHS 150 x 150 x 12.5 H;RHS;150;150;;;12.5;;18.75;12.5;
+Tubes carrés laminés à chaud;SHS 150 x 150 x 16 H;RHS;150;150;;;16;;24;16;
+Tubes carrés laminés à chaud;SHS 160 x 160 x 5 H;RHS;160;160;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 160 x 160 x 6 H;RHS;160;160;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 160 x 160 x 6.3 H;RHS;160;160;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 160 x 160 x 8 H;RHS;160;160;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 160 x 160 x 10 H;RHS;160;160;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 160 x 160 x 12 H;RHS;160;160;;;12;;18;12;
+Tubes carrés laminés à chaud;SHS 160 x 160 x 12.5 H;RHS;160;160;;;12.5;;18.75;12.5;
+Tubes carrés laminés à chaud;SHS 160 x 160 x 16 H;RHS;160;160;;;16;;24;16;
+Tubes carrés laminés à chaud;SHS 180 x 180 x 5 H;RHS;180;180;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 180 x 180 x 6 H;RHS;180;180;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 180 x 180 x 6.3 H;RHS;180;180;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 180 x 180 x 8 H;RHS;180;180;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 180 x 180 x 10 H;RHS;180;180;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 180 x 180 x 12 H;RHS;180;180;;;12;;18;12;
+Tubes carrés laminés à chaud;SHS 180 x 180 x 12.5 H;RHS;180;180;;;12.5;;18.75;12.5;
+Tubes carrés laminés à chaud;SHS 180 x 180 x 16 H;RHS;180;180;;;16;;24;16;
+Tubes carrés laminés à chaud;SHS 200 x 200 x 5 H;RHS;200;200;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 200 x 200 x 6 H;RHS;200;200;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 200 x 200 x 6.3 H;RHS;200;200;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 200 x 200 x 8 H;RHS;200;200;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 200 x 200 x 10 H;RHS;200;200;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 200 x 200 x 12 H;RHS;200;200;;;12;;18;12;
+Tubes carrés laminés à chaud;SHS 200 x 200 x 12.5 H;RHS;200;200;;;12.5;;18.75;12.5;
+Tubes carrés laminés à chaud;SHS 200 x 200 x 16 H;RHS;200;200;;;16;;24;16;
+Tubes carrés laminés à chaud;SHS 250 x 250 x 5 H;RHS;250;250;;;5;;7.5;5;
+Tubes carrés laminés à chaud;SHS 250 x 250 x 6 H;RHS;250;250;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 250 x 250 x 6.3 H;RHS;250;250;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 250 x 250 x 8 H;RHS;250;250;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 250 x 250 x 10 H;RHS;250;250;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 250 x 250 x 12 H;RHS;250;250;;;12;;18;12;
+Tubes carrés laminés à chaud;SHS 250 x 250 x 12.5 H;RHS;250;250;;;12.5;;18.75;12.5;
+Tubes carrés laminés à chaud;SHS 250 x 250 x 16 H;RHS;250;250;;;16;;24;16;
+Tubes carrés laminés à chaud;SHS 300 x 300 x 6 H;RHS;300;300;;;6;;9;6;
+Tubes carrés laminés à chaud;SHS 300 x 300 x 6.3 H;RHS;300;300;;;6.3;;9.45;6.3;
+Tubes carrés laminés à chaud;SHS 300 x 300 x 8 H;RHS;300;300;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 300 x 300 x 10 H;RHS;300;300;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 300 x 300 x 12 H;RHS;300;300;;;12;;18;12;
+Tubes carrés laminés à chaud;SHS 300 x 300 x 12.5 H;RHS;300;300;;;12.5;;18.75;12.5;
+Tubes carrés laminés à chaud;SHS 300 x 300 x 16 H;RHS;300;300;;;16;;24;16;
+Tubes carrés laminés à chaud;SHS 350 x 350 x 8 H;RHS;350;350;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 350 x 350 x 10 H;RHS;350;350;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 350 x 350 x 12 H;RHS;350;350;;;12;;18;12;
+Tubes carrés laminés à chaud;SHS 350 x 350 x 12.5 H;RHS;350;350;;;12.5;;18.75;12.5;
+Tubes carrés laminés à chaud;SHS 350 x 350 x 16 H;RHS;350;350;;;16;;24;16;
+Tubes carrés laminés à chaud;SHS 400 x 400 x 8 H;RHS;400;400;;;8;;12;8;
+Tubes carrés laminés à chaud;SHS 400 x 400 x 10 H;RHS;400;400;;;10;;15;10;
+Tubes carrés laminés à chaud;SHS 400 x 400 x 12 H;RHS;400;400;;;12;;18;12;
+Tubes carrés laminés à chaud;SHS 400 x 400 x 12.5 H;RHS;400;400;;;12.5;;18.75;12.5;
+Tubes carrés laminés à chaud;SHS 400 x 400 x 16 H;RHS;400;400;;;16;;24;16;
+Tubes carrés laminés à chaud;SHS 400 x 400 x 20 H;RHS;400;400;;;20;;30;20;
+Tubes rectangulaires laminés à chaud;RHS 50 x 30 x 2.5 H;RHS;50;30;;;2.5;;3.75;2.5;
+Tubes rectangulaires laminés à chaud;RHS 50 x 30 x 3 H;RHS;50;30;;;3;;4.5;3;
+Tubes rectangulaires laminés à chaud;RHS 50 x 30 x 3.2 H;RHS;50;30;;;3.2;;4.8;3.2;
+Tubes rectangulaires laminés à chaud;RHS 50 x 30 x 3.6 H;RHS;50;30;;;3.6;;5.4;3.6;
+Tubes rectangulaires laminés à chaud;RHS 50 x 30 x 4 H;RHS;50;30;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 50 x 30 x 5 H;RHS;50;30;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 60 x 40 x 2.5 H;RHS;60;40;;;2.5;;3.75;2.5;
+Tubes rectangulaires laminés à chaud;RHS 60 x 40 x 3 H;RHS;60;40;;;3;;4.5;3;
+Tubes rectangulaires laminés à chaud;RHS 60 x 40 x 3.2 H;RHS;60;40;;;3.2;;4.8;3.2;
+Tubes rectangulaires laminés à chaud;RHS 60 x 40 x 3.6 H;RHS;60;40;;;3.6;;5.4;3.6;
+Tubes rectangulaires laminés à chaud;RHS 60 x 40 x 4 H;RHS;60;40;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 60 x 40 x 5 H;RHS;60;40;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 60 x 40 x 6 H;RHS;60;40;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 60 x 40 x 6.3 H;RHS;60;40;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 80 x 40 x 3 H;RHS;80;40;;;3;;4.5;3;
+Tubes rectangulaires laminés à chaud;RHS 80 x 40 x 3.2 H;RHS;80;40;;;3.2;;4.8;3.2;
+Tubes rectangulaires laminés à chaud;RHS 80 x 40 x 3.6 H;RHS;80;40;;;3.6;;5.4;3.6;
+Tubes rectangulaires laminés à chaud;RHS 80 x 40 x 4 H;RHS;80;40;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 80 x 40 x 5 H;RHS;80;40;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 80 x 40 x 6 H;RHS;80;40;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 80 x 40 x 6.3 H;RHS;80;40;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 80 x 40 x 8 H;RHS;80;40;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 76.2 x 50.8 x 3 H;RHS;76.2;50.8;;;3;;4.5;3;
+Tubes rectangulaires laminés à chaud;RHS 76.2 x 50.8 x 3.2 H;RHS;76.2;50.8;;;3.2;;4.8;3.2;
+Tubes rectangulaires laminés à chaud;RHS 76.2 x 50.8 x 3.6 H;RHS;76.2;50.8;;;3.6;;5.4;3.6;
+Tubes rectangulaires laminés à chaud;RHS 76.2 x 50.8 x 4 H;RHS;76.2;50.8;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 76.2 x 50.8 x 5 H;RHS;76.2;50.8;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 76.2 x 50.8 x 6 H;RHS;76.2;50.8;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 76.2 x 50.8 x 6.3 H;RHS;76.2;50.8;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 76.2 x 50.8 x 8 H;RHS;76.2;50.8;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 90 x 50 x 3 H;RHS;90;50;;;3;;4.5;3;
+Tubes rectangulaires laminés à chaud;RHS 90 x 50 x 3.2 H;RHS;90;50;;;3.2;;4.8;3.2;
+Tubes rectangulaires laminés à chaud;RHS 90 x 50 x 3.6 H;RHS;90;50;;;3.6;;5.4;3.6;
+Tubes rectangulaires laminés à chaud;RHS 90 x 50 x 4 H;RHS;90;50;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 90 x 50 x 5 H;RHS;90;50;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 90 x 50 x 6 H;RHS;90;50;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 90 x 50 x 6.3 H;RHS;90;50;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 90 x 50 x 8 H;RHS;90;50;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 100 x 50 x 3 H;RHS;100;50;;;3;;4.5;3;
+Tubes rectangulaires laminés à chaud;RHS 100 x 50 x 3.2 H;RHS;100;50;;;3.2;;4.8;3.2;
+Tubes rectangulaires laminés à chaud;RHS 100 x 50 x 3.6 H;RHS;100;50;;;3.6;;5.4;3.6;
+Tubes rectangulaires laminés à chaud;RHS 100 x 50 x 4 H;RHS;100;50;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 100 x 50 x 5 H;RHS;100;50;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 100 x 50 x 6 H;RHS;100;50;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 100 x 50 x 6.3 H;RHS;100;50;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 100 x 50 x 8 H;RHS;100;50;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 100 x 60 x 3 H;RHS;100;60;;;3;;4.5;3;
+Tubes rectangulaires laminés à chaud;RHS 100 x 60 x 3.2 H;RHS;100;60;;;3.2;;4.8;3.2;
+Tubes rectangulaires laminés à chaud;RHS 100 x 60 x 3.6 H;RHS;100;60;;;3.6;;5.4;3.6;
+Tubes rectangulaires laminés à chaud;RHS 100 x 60 x 4 H;RHS;100;60;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 100 x 60 x 5 H;RHS;100;60;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 100 x 60 x 6 H;RHS;100;60;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 100 x 60 x 6.3 H;RHS;100;60;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 100 x 60 x 8 H;RHS;100;60;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 120 x 60 x 3.6 H;RHS;120;60;;;3.6;;5.4;3.6;
+Tubes rectangulaires laminés à chaud;RHS 120 x 60 x 4 H;RHS;120;60;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 120 x 60 x 5 H;RHS;120;60;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 120 x 60 x 6 H;RHS;120;60;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 120 x 60 x 6.3 H;RHS;120;60;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 120 x 60 x 8 H;RHS;120;60;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 120 x 80 x 3.6 H;RHS;120;80;;;3.6;;5.4;3.6;
+Tubes rectangulaires laminés à chaud;RHS 120 x 80 x 4 H;RHS;120;80;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 120 x 80 x 5 H;RHS;120;80;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 120 x 80 x 6 H;RHS;120;80;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 120 x 80 x 6.3 H;RHS;120;80;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 120 x 80 x 8 H;RHS;120;80;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 120 x 80 x 10 H;RHS;120;80;;;10;;15;10;
+Tubes rectangulaires laminés à chaud;RHS 150 x 100 x 4 H;RHS;150;100;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 150 x 100 x 5 H;RHS;150;100;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 150 x 100 x 6 H;RHS;150;100;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 150 x 100 x 6.3 H;RHS;150;100;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 150 x 100 x 8 H;RHS;150;100;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 150 x 100 x 10 H;RHS;150;100;;;10;;15;10;
+Tubes rectangulaires laminés à chaud;RHS 150 x 100 x 12 H;RHS;150;100;;;12;;18;12;
+Tubes rectangulaires laminés à chaud;RHS 150 x 100 x 12.5 H;RHS;150;100;;;12.5;;18.75;12.5;
+Tubes rectangulaires laminés à chaud;RHS 160 x 80 x 4 H;RHS;160;80;;;4;;6;4;
+Tubes rectangulaires laminés à chaud;RHS 160 x 80 x 5 H;RHS;160;80;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 160 x 80 x 6 H;RHS;160;80;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 160 x 80 x 6.3 H;RHS;160;80;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 160 x 80 x 8 H;RHS;160;80;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 160 x 80 x 10 H;RHS;160;80;;;10;;15;10;
+Tubes rectangulaires laminés à chaud;RHS 160 x 80 x 12 H;RHS;160;80;;;12;;18;12;
+Tubes rectangulaires laminés à chaud;RHS 160 x 80 x 12.5 H;RHS;160;80;;;12.5;;18.75;12.5;
+Tubes rectangulaires laminés à chaud;RHS 200 x 100 x 5 H;RHS;200;100;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 200 x 100 x 6 H;RHS;200;100;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 200 x 100 x 6.3 H;RHS;200;100;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 200 x 100 x 8 H;RHS;200;100;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 200 x 100 x 10 H;RHS;200;100;;;10;;15;10;
+Tubes rectangulaires laminés à chaud;RHS 200 x 100 x 12 H;RHS;200;100;;;12;;18;12;
+Tubes rectangulaires laminés à chaud;RHS 200 x 100 x 12.5 H;RHS;200;100;;;12.5;;18.75;12.5;
+Tubes rectangulaires laminés à chaud;RHS 200 x 100 x 16 H;RHS;200;100;;;16;;24;16;
+Tubes rectangulaires laminés à chaud;RHS 250 x 150 x 5 H;RHS;250;150;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 250 x 150 x 6 H;RHS;250;150;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 250 x 150 x 6.3 H;RHS;250;150;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 250 x 150 x 8 H;RHS;250;150;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 250 x 150 x 10 H;RHS;250;150;;;10;;15;10;
+Tubes rectangulaires laminés à chaud;RHS 250 x 150 x 12 H;RHS;250;150;;;12;;18;12;
+Tubes rectangulaires laminés à chaud;RHS 250 x 150 x 12.5 H;RHS;250;150;;;12.5;;18.75;12.5;
+Tubes rectangulaires laminés à chaud;RHS 250 x 150 x 16 H;RHS;250;150;;;16;;24;16;
+Tubes rectangulaires laminés à chaud;RHS 300 x 200 x 5 H;RHS;300;200;;;5;;7.5;5;
+Tubes rectangulaires laminés à chaud;RHS 300 x 200 x 6 H;RHS;300;200;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 300 x 200 x 6.3 H;RHS;300;200;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 300 x 200 x 8 H;RHS;300;200;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 300 x 200 x 10 H;RHS;300;200;;;10;;15;10;
+Tubes rectangulaires laminés à chaud;RHS 300 x 200 x 12 H;RHS;300;200;;;12;;18;12;
+Tubes rectangulaires laminés à chaud;RHS 300 x 200 x 12.5 H;RHS;300;200;;;12.5;;18.75;12.5;
+Tubes rectangulaires laminés à chaud;RHS 300 x 200 x 16 H;RHS;300;200;;;16;;24;16;
+Tubes rectangulaires laminés à chaud;RHS 400 x 200 x 6 H;RHS;400;200;;;6;;9;6;
+Tubes rectangulaires laminés à chaud;RHS 400 x 200 x 6.3 H;RHS;400;200;;;6.3;;9.45;6.3;
+Tubes rectangulaires laminés à chaud;RHS 400 x 200 x 8 H;RHS;400;200;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 400 x 200 x 10 H;RHS;400;200;;;10;;15;10;
+Tubes rectangulaires laminés à chaud;RHS 400 x 200 x 12 H;RHS;400;200;;;12;;18;12;
+Tubes rectangulaires laminés à chaud;RHS 400 x 200 x 12.5 H;RHS;400;200;;;12.5;;18.75;12.5;
+Tubes rectangulaires laminés à chaud;RHS 400 x 200 x 16 H;RHS;400;200;;;16;;24;16;
+Tubes rectangulaires laminés à chaud;RHS 450 x 250 x 8 H;RHS;450;250;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 450 x 250 x 10 H;RHS;450;250;;;10;;15;10;
+Tubes rectangulaires laminés à chaud;RHS 450 x 250 x 12 H;RHS;450;250;;;12;;18;12;
+Tubes rectangulaires laminés à chaud;RHS 450 x 250 x 12.5 H;RHS;450;250;;;12.5;;18.75;12.5;
+Tubes rectangulaires laminés à chaud;RHS 450 x 250 x 16 H;RHS;450;250;;;16;;24;16;
+Tubes rectangulaires laminés à chaud;RHS 500 x 300 x 8 H;RHS;500;300;;;8;;12;8;
+Tubes rectangulaires laminés à chaud;RHS 500 x 300 x 10 H;RHS;500;300;;;10;;15;10;
+Tubes rectangulaires laminés à chaud;RHS 500 x 300 x 12 H;RHS;500;300;;;12;;18;12;
+Tubes rectangulaires laminés à chaud;RHS 500 x 300 x 12.5 H;RHS;500;300;;;12.5;;18.75;12.5;
+Tubes rectangulaires laminés à chaud;RHS 500 x 300 x 16 H;RHS;500;300;;;16;;24;16;
+Tubes rectangulaires laminés à chaud;RHS 500 x 300 x 20 H;RHS;500;300;;;20;;30;20;
+Tubes ronds laminés à chaud;CHS 26.9 x 3.2 H;CHS;;;;;3.2;26.9;;;
+Tubes ronds laminés à chaud;CHS 33.7 x 3 H;CHS;;;;;3;33.7;;;
+Tubes ronds laminés à chaud;CHS 33.7 x 3.2 H;CHS;;;;;3.2;33.7;;;
+Tubes ronds laminés à chaud;CHS 33.7 x 3.6 H;CHS;;;;;3.6;33.7;;;
+Tubes ronds laminés à chaud;CHS 33.7 x 4 H;CHS;;;;;4;33.7;;;
+Tubes ronds laminés à chaud;CHS 42.4 x 3 H;CHS;;;;;3;42.4;;;
+Tubes ronds laminés à chaud;CHS 42.4 x 3.2 H;CHS;;;;;3.2;42.4;;;
+Tubes ronds laminés à chaud;CHS 42.4 x 3.6 H;CHS;;;;;3.6;42.4;;;
+Tubes ronds laminés à chaud;CHS 42.4 x 4 H;CHS;;;;;4;42.4;;;
+Tubes ronds laminés à chaud;CHS 48.3 x 2.5 H;CHS;;;;;2.5;48.3;;;
+Tubes ronds laminés à chaud;CHS 48.3 x 3 H;CHS;;;;;3;48.3;;;
+Tubes ronds laminés à chaud;CHS 48.3 x 3.2 H;CHS;;;;;3.2;48.3;;;
+Tubes ronds laminés à chaud;CHS 48.3 x 3.6 H;CHS;;;;;3.6;48.3;;;
+Tubes ronds laminés à chaud;CHS 48.3 x 4 H;CHS;;;;;4;48.3;;;
+Tubes ronds laminés à chaud;CHS 48.3 x 5 H;CHS;;;;;5;48.3;;;
+Tubes ronds laminés à chaud;CHS 60.3 x 2.5 H;CHS;;;;;2.5;60.3;;;
+Tubes ronds laminés à chaud;CHS 60.3 x 3 H;CHS;;;;;3;60.3;;;
+Tubes ronds laminés à chaud;CHS 60.3 x 3.2 H;CHS;;;;;3.2;60.3;;;
+Tubes ronds laminés à chaud;CHS 60.3 x 3.6 H;CHS;;;;;3.6;60.3;;;
+Tubes ronds laminés à chaud;CHS 60.3 x 4 H;CHS;;;;;4;60.3;;;
+Tubes ronds laminés à chaud;CHS 60.3 x 5 H;CHS;;;;;5;60.3;;;
+Tubes ronds laminés à chaud;CHS 76.1 x 2.5 H;CHS;;;;;2.5;76.1;;;
+Tubes ronds laminés à chaud;CHS 76.1 x 3 H;CHS;;;;;3;76.1;;;
+Tubes ronds laminés à chaud;CHS 76.1 x 3.2 H;CHS;;;;;3.2;76.1;;;
+Tubes ronds laminés à chaud;CHS 76.1 x 3.6 H;CHS;;;;;3.6;76.1;;;
+Tubes ronds laminés à chaud;CHS 76.1 x 4 H;CHS;;;;;4;76.1;;;
+Tubes ronds laminés à chaud;CHS 76.1 x 5 H;CHS;;;;;5;76.1;;;
+Tubes ronds laminés à chaud;CHS 76.1 x 6 H;CHS;;;;;6;76.1;;;
+Tubes ronds laminés à chaud;CHS 76.1 x 6.3 H;CHS;;;;;6.3;76.1;;;
+Tubes ronds laminés à chaud;CHS 88.9 x 2.5 H;CHS;;;;;2.5;88.9;;;
+Tubes ronds laminés à chaud;CHS 88.9 x 3 H;CHS;;;;;3;88.9;;;
+Tubes ronds laminés à chaud;CHS 88.9 x 3.2 H;CHS;;;;;3.2;88.9;;;
+Tubes ronds laminés à chaud;CHS 88.9 x 3.6 H;CHS;;;;;3.6;88.9;;;
+Tubes ronds laminés à chaud;CHS 88.9 x 4 H;CHS;;;;;4;88.9;;;
+Tubes ronds laminés à chaud;CHS 88.9 x 5 H;CHS;;;;;5;88.9;;;
+Tubes ronds laminés à chaud;CHS 88.9 x 6 H;CHS;;;;;6;88.9;;;
+Tubes ronds laminés à chaud;CHS 88.9 x 6.3 H;CHS;;;;;6.3;88.9;;;
+Tubes ronds laminés à chaud;CHS 114.3 x 3 H;CHS;;;;;3;114.3;;;
+Tubes ronds laminés à chaud;CHS 114.3 x 3.2 H;CHS;;;;;3.2;114.3;;;
+Tubes ronds laminés à chaud;CHS 114.3 x 3.6 H;CHS;;;;;3.6;114.3;;;
+Tubes ronds laminés à chaud;CHS 114.3 x 4 H;CHS;;;;;4;114.3;;;
+Tubes ronds laminés à chaud;CHS 114.3 x 5 H;CHS;;;;;5;114.3;;;
+Tubes ronds laminés à chaud;CHS 114.3 x 6 H;CHS;;;;;6;114.3;;;
+Tubes ronds laminés à chaud;CHS 114.3 x 6.3 H;CHS;;;;;6.3;114.3;;;
+Tubes ronds laminés à chaud;CHS 139.7 x 3.2 H;CHS;;;;;3.2;139.7;;;
+Tubes ronds laminés à chaud;CHS 139.7 x 3.6 H;CHS;;;;;3.6;139.7;;;
+Tubes ronds laminés à chaud;CHS 139.7 x 4 H;CHS;;;;;4;139.7;;;
+Tubes ronds laminés à chaud;CHS 139.7 x 5 H;CHS;;;;;5;139.7;;;
+Tubes ronds laminés à chaud;CHS 139.7 x 6 H;CHS;;;;;6;139.7;;;
+Tubes ronds laminés à chaud;CHS 139.7 x 6.3 H;CHS;;;;;6.3;139.7;;;
+Tubes ronds laminés à chaud;CHS 139.7 x 8 H;CHS;;;;;8;139.7;;;
+Tubes ronds laminés à chaud;CHS 139.7 x 10 H;CHS;;;;;10;139.7;;;
+Tubes ronds laminés à chaud;CHS 168.3 x 3.2 H;CHS;;;;;3.2;168.3;;;
+Tubes ronds laminés à chaud;CHS 168.3 x 3.6 H;CHS;;;;;3.6;168.3;;;
+Tubes ronds laminés à chaud;CHS 168.3 x 4 H;CHS;;;;;4;168.3;;;
+Tubes ronds laminés à chaud;CHS 168.3 x 5 H;CHS;;;;;5;168.3;;;
+Tubes ronds laminés à chaud;CHS 168.3 x 6 H;CHS;;;;;6;168.3;;;
+Tubes ronds laminés à chaud;CHS 168.3 x 6.3 H;CHS;;;;;6.3;168.3;;;
+Tubes ronds laminés à chaud;CHS 168.3 x 8 H;CHS;;;;;8;168.3;;;
+Tubes ronds laminés à chaud;CHS 168.3 x 10 H;CHS;;;;;10;168.3;;;
+Tubes ronds laminés à chaud;CHS 168.3 x 12 H;CHS;;;;;12;168.3;;;
+Tubes ronds laminés à chaud;CHS 168.3 x 12.5 H;CHS;;;;;12.5;168.3;;;
+Tubes ronds laminés à chaud;CHS 193.7 x 5 H;CHS;;;;;5;193.7;;;
+Tubes ronds laminés à chaud;CHS 193.7 x 6 H;CHS;;;;;6;193.7;;;
+Tubes ronds laminés à chaud;CHS 193.7 x 6.3 H;CHS;;;;;6.3;193.7;;;
+Tubes ronds laminés à chaud;CHS 193.7 x 8 H;CHS;;;;;8;193.7;;;
+Tubes ronds laminés à chaud;CHS 193.7 x 10 H;CHS;;;;;10;193.7;;;
+Tubes ronds laminés à chaud;CHS 193.7 x 12 H;CHS;;;;;12;193.7;;;
+Tubes ronds laminés à chaud;CHS 193.7 x 12.5 H;CHS;;;;;12.5;193.7;;;
+Tubes ronds laminés à chaud;CHS 219.1 x 5 H;CHS;;;;;5;219.1;;;
+Tubes ronds laminés à chaud;CHS 219.1 x 6 H;CHS;;;;;6;219.1;;;
+Tubes ronds laminés à chaud;CHS 219.1 x 6.3 H;CHS;;;;;6.3;219.1;;;
+Tubes ronds laminés à chaud;CHS 219.1 x 8 H;CHS;;;;;8;219.1;;;
+Tubes ronds laminés à chaud;CHS 219.1 x 10 H;CHS;;;;;10;219.1;;;
+Tubes ronds laminés à chaud;CHS 219.1 x 12 H;CHS;;;;;12;219.1;;;
+Tubes ronds laminés à chaud;CHS 219.1 x 12.5 H;CHS;;;;;12.5;219.1;;;
+Tubes ronds laminés à chaud;CHS 219.1 x 16 H;CHS;;;;;16;219.1;;;
+Tubes ronds laminés à chaud;CHS 244.5 x 5 H;CHS;;;;;5;244.5;;;
+Tubes ronds laminés à chaud;CHS 244.5 x 6 H;CHS;;;;;6;244.5;;;
+Tubes ronds laminés à chaud;CHS 244.5 x 6.3 H;CHS;;;;;6.3;244.5;;;
+Tubes ronds laminés à chaud;CHS 244.5 x 8 H;CHS;;;;;8;244.5;;;
+Tubes ronds laminés à chaud;CHS 244.5 x 10 H;CHS;;;;;10;244.5;;;
+Tubes ronds laminés à chaud;CHS 244.5 x 12 H;CHS;;;;;12;244.5;;;
+Tubes ronds laminés à chaud;CHS 244.5 x 12.5 H;CHS;;;;;12.5;244.5;;;
+Tubes ronds laminés à chaud;CHS 244.5 x 16 H;CHS;;;;;16;244.5;;;
+Tubes ronds laminés à chaud;CHS 273 x 5 H;CHS;;;;;5;273;;;
+Tubes ronds laminés à chaud;CHS 273 x 6 H;CHS;;;;;6;273;;;
+Tubes ronds laminés à chaud;CHS 273 x 6.3 H;CHS;;;;;6.3;273;;;
+Tubes ronds laminés à chaud;CHS 273 x 8 H;CHS;;;;;8;273;;;
+Tubes ronds laminés à chaud;CHS 273 x 10 H;CHS;;;;;10;273;;;
+Tubes ronds laminés à chaud;CHS 273 x 12 H;CHS;;;;;12;273;;;
+Tubes ronds laminés à chaud;CHS 273 x 12.5 H;CHS;;;;;12.5;273;;;
+Tubes ronds laminés à chaud;CHS 273 x 16 H;CHS;;;;;16;273;;;
+Tubes ronds laminés à chaud;CHS 323.9 x 5 H;CHS;;;;;5;323.9;;;
+Tubes ronds laminés à chaud;CHS 323.9 x 6 H;CHS;;;;;6;323.9;;;
+Tubes ronds laminés à chaud;CHS 323.9 x 6.3 H;CHS;;;;;6.3;323.9;;;
+Tubes ronds laminés à chaud;CHS 323.9 x 8 H;CHS;;;;;8;323.9;;;
+Tubes ronds laminés à chaud;CHS 323.9 x 10 H;CHS;;;;;10;323.9;;;
+Tubes ronds laminés à chaud;CHS 323.9 x 12 H;CHS;;;;;12;323.9;;;
+Tubes ronds laminés à chaud;CHS 323.9 x 12.5 H;CHS;;;;;12.5;323.9;;;
+Tubes ronds laminés à chaud;CHS 323.9 x 16 H;CHS;;;;;16;323.9;;;
+Tubes ronds laminés à chaud;CHS 355.6 x 6.3 H;CHS;;;;;6.3;355.6;;;
+Tubes ronds laminés à chaud;CHS 355.6 x 8 H;CHS;;;;;8;355.6;;;
+Tubes ronds laminés à chaud;CHS 355.6 x 10 H;CHS;;;;;10;355.6;;;
+Tubes ronds laminés à chaud;CHS 355.6 x 12 H;CHS;;;;;12;355.6;;;
+Tubes ronds laminés à chaud;CHS 355.6 x 12.5 H;CHS;;;;;12.5;355.6;;;
+Tubes ronds laminés à chaud;CHS 355.6 x 16 H;CHS;;;;;16;355.6;;;
+Tubes ronds laminés à chaud;CHS 406.4 x 6.3 H;CHS;;;;;6.3;406.4;;;
+Tubes ronds laminés à chaud;CHS 406.4 x 8 H;CHS;;;;;8;406.4;;;
+Tubes ronds laminés à chaud;CHS 406.4 x 10 H;CHS;;;;;10;406.4;;;
+Tubes ronds laminés à chaud;CHS 406.4 x 12 H;CHS;;;;;12;406.4;;;
+Tubes ronds laminés à chaud;CHS 406.4 x 12.5 H;CHS;;;;;12.5;406.4;;;
+Tubes ronds laminés à chaud;CHS 406.4 x 16 H;CHS;;;;;16;406.4;;;
+Tubes ronds laminés à chaud;CHS 457 x 6.3 H;CHS;;;;;6.3;457;;;
+Tubes ronds laminés à chaud;CHS 457 x 8 H;CHS;;;;;8;457;;;
+Tubes ronds laminés à chaud;CHS 457 x 10 H;CHS;;;;;10;457;;;
+Tubes ronds laminés à chaud;CHS 457 x 12 H;CHS;;;;;12;457;;;
+Tubes ronds laminés à chaud;CHS 457 x 12.5 H;CHS;;;;;12.5;457;;;
+Tubes ronds laminés à chaud;CHS 457 x 16 H;CHS;;;;;16;457;;;
+Tubes ronds laminés à chaud;CHS 508 x 6.3 H;CHS;;;;;6.3;508;;;
+Tubes ronds laminés à chaud;CHS 508 x 8 H;CHS;;;;;8;508;;;
+Tubes ronds laminés à chaud;CHS 508 x 10 H;CHS;;;;;10;508;;;
+Tubes ronds laminés à chaud;CHS 508 x 12 H;CHS;;;;;12;508;;;
+Tubes ronds laminés à chaud;CHS 508 x 12.5 H;CHS;;;;;12.5;508;;;
+Tubes ronds laminés à chaud;CHS 508 x 16 H;CHS;;;;;16;508;;;
+Tubes ronds laminés à chaud;CHS 193.7 x 16 H;CHS;;;;;16;193.7;;;
+Tubes ronds laminés à chaud;CHS 219.1 x 20 H;CHS;;;;;20;219.1;;;
+Tubes ronds laminés à chaud;CHS 244.5 x 20 H;CHS;;;;;20;244.5;;;
+Tubes ronds laminés à chaud;CHS 244.5 x 25 H;CHS;;;;;25;244.5;;;
+Tubes ronds laminés à chaud;CHS 273 x 20 H;CHS;;;;;20;273;;;
+Tubes ronds laminés à chaud;CHS 273 x 25 H;CHS;;;;;25;273;;;
+Tubes ronds laminés à chaud;CHS 323.9 x 20 H;CHS;;;;;20;323.9;;;
+Tubes ronds laminés à chaud;CHS 323.9 x 25 H;CHS;;;;;25;323.9;;;
+Tubes ronds laminés à chaud;CHS 355.6 x 20 H;CHS;;;;;20;355.6;;;
+Tubes ronds laminés à chaud;CHS 355.6 x 25 H;CHS;;;;;25;355.6;;;
+Tubes ronds laminés à chaud;CHS 406.4 x 20 H;CHS;;;;;20;406.4;;;
+Tubes ronds laminés à chaud;CHS 406.4 x 25 H;CHS;;;;;25;406.4;;;
+Tubes ronds laminés à chaud;CHS 406.4 x 32 H;CHS;;;;;32;406.4;;;
+Tubes ronds laminés à chaud;CHS 457 x 20 H;CHS;;;;;20;457;;;
+Tubes ronds laminés à chaud;CHS 457 x 25 H;CHS;;;;;25;457;;;
+Tubes ronds laminés à chaud;CHS 457 x 32 H;CHS;;;;;32;457;;;
+Tubes ronds laminés à chaud;CHS 457 x 40 H;CHS;;;;;40;457;;;
+Tubes ronds laminés à chaud;CHS 508 x 20 H;CHS;;;;;20;508;;;
+Tubes ronds laminés à chaud;CHS 508 x 25 H;CHS;;;;;25;508;;;
+Tubes ronds laminés à chaud;CHS 508 x 32 H;CHS;;;;;32;508;;;
+Tubes ronds laminés à chaud;CHS 508 x 40 H;CHS;;;;;40;508;;;
+Tubes ronds laminés à chaud;CHS 508 x 50 H;CHS;;;;;50;508;;;
+Tubes ronds laminés à chaud;CHS 559 x 20 H;CHS;;;;;20;559;;;
+Tubes ronds laminés à chaud;CHS 559 x 25 H;CHS;;;;;25;559;;;
+Tubes ronds laminés à chaud;CHS 559 x 32 H;CHS;;;;;32;559;;;
+Tubes ronds laminés à chaud;CHS 559 x 40 H;CHS;;;;;40;559;;;
+Tubes ronds laminés à chaud;CHS 559 x 50 H;CHS;;;;;50;559;;;
+Tubes ronds laminés à chaud;CHS 610 x 20 H;CHS;;;;;20;610;;;
+Tubes ronds laminés à chaud;CHS 610 x 25 H;CHS;;;;;25;610;;;
+Tubes ronds laminés à chaud;CHS 610 x 32 H;CHS;;;;;32;610;;;
+Tubes ronds laminés à chaud;CHS 610 x 40 H;CHS;;;;;40;610;;;
+Tubes ronds laminés à chaud;CHS 610 x 50 H;CHS;;;;;50;610;;;
+Tubes ronds laminés à chaud;CHS 660 x 20 H;CHS;;;;;20;660;;;
+Tubes ronds laminés à chaud;CHS 660 x 25 H;CHS;;;;;25;660;;;
+Tubes ronds laminés à chaud;CHS 660 x 32 H;CHS;;;;;32;660;;;
+Tubes ronds laminés à chaud;CHS 660 x 40 H;CHS;;;;;40;660;;;
+Tubes ronds laminés à chaud;CHS 660 x 50 H;CHS;;;;;50;660;;;

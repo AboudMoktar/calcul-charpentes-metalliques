@@ -1,0 +1,65 @@
+[
+ {
+  "nom": "Cas 0",
+  "entrees": {
+   "x": 3.0,
+   "y": 4.0,
+   "mode": "A"
+  },
+  "sorties": {
+   "R": 22.0,
+   "taux": 0.88,
+   "verdict": "OK"
+  },
+  "intermediaires": {
+   "Calcul!B8": 6.0,
+   "Calcul!B9": 22.0,
+   "Calcul!B10": 0.88,
+   "Calcul!B11": "OK"
+  },
+  "origine": "Valeurs calculées par Excel (empreinte 7d184433ca40)",
+  "date": "2026-12-24T22:53:17.775861+01:00"
+ },
+ {
+  "nom": "Cas 1",
+  "entrees": {
+   "x": 1.5,
+   "y": 2.0,
+   "mode": "B"
+  },
+  "sorties": {
+   "R": 17.0,
+   "taux": 0.68,
+   "verdict": "OK"
+  },
+  "intermediaires": {
+   "Calcul!B8": 13.0,
+   "Calcul!B9": 17.0,
+   "Calcul!B10": 0.68,
+   "Calcul!B11": "OK"
+  },
+  "origine": "Valeurs calculées par Excel (empreinte 6a93b436637f)",
+  "date": "2026-12-24T22:53:17.783893+01:00"
+ },
+ {
+  "nom": "Cas 2",
+  "entrees": {
+   "x": 12.25,
+   "y": 0.0,
+   "mode": "A"
+  },
+  "sorties": {
+   "R": 24.5,
+   "taux": 0.98,
+   "verdict": "OK"
+  },
+  "intermediaires": {
+   "Calcul!B8": 24.5,
+   "Calcul!B9": 24.5,
+   "Calcul!B10": 0.98,
+   "Calcul!B11": "OK"
+  },
+  "origine": "Valeurs calculées par Excel (empreinte fd59991067be)",
+  "date": "2026-12-24T22:53:17.792553+01:00"
+ }
+]

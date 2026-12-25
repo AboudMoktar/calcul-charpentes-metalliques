@@ -38,7 +38,7 @@ class PageRapports(Page):
         self.corps_l.addWidget(g, 1)
 
     def charger(self):
-        self.constat.setText("\n".join("• " + x for x in rassembler(self.n.projets, self.n.calculs, self.pid).conclusion))
+        self.constat.setText("\n".join("• " + x for x in rassembler(self.n.projets, self.n.calculs, self.n.structure, self.pid).conclusion))
         self.r = {x.id: x for x in self.n.rapports.lister(self.pid)}
         self.t.remplir((i, [x.type, Path(x.fichier).name, x.date, x.empreinte[:12]]) for i, x in self.r.items())
 

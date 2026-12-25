@@ -12,11 +12,13 @@ COURTS = {"profil": ["h", "b", "tw", "tf", "A", "masse", "Iy", "Iz", "Wely", "Wp
 
 class PageCatalogues(Page):
     titre = "Matériaux et profilés"
-    soustitre = "Catalogue vide à l'installation : importez le vôtre. Le logiciel n'invente aucune caractéristique."
+    soustitre = "Importez votre catalogue, ou installez la bibliothèque européenne : dimensions normalisées, caractéristiques calculées."
 
     def construire(self):
         self.actions.addWidget(bouton("Modèle à compléter", self.modele, aide="Fichier CSV vide avec les colonnes attendues"))
         self.actions.addWidget(bouton("Ajouter", self.ajouter))
+        self.actions.addWidget(bouton("Section calculée", self.section, aide="Calcule les caractéristiques à partir des dimensions"))
+        self.actions.addWidget(bouton("Bibliothèque européenne", self.bibliotheque))
         self.actions.addWidget(bouton("Importer un catalogue", self.importer, "principal"))
         self.onglets, self.t = QTabWidget(), {}
         for genre, nom in (("profil", "Profilés"), ("materiau", "Matériaux")):
@@ -64,6 +66,78 @@ class PageCatalogues(Page):
         self.compte.setText(f"{self.t['profil'].modele.rowCount()} profilé(s), {self.t['materiau'].modele.rowCount()} matériau(x).")
 
     @tenter
+    def bibliotheque(self):
+        from ...donnees.catalogues import ApercuImport
+        from ...sections import bibliotheque as bib
+
+        def ok():
+            fam = [k for k, w in cases.items() if w.isChecked()]
+            if not fam and not acier.isChecked():
+                raise DonneesInvalides("Choisissez au moins une famille.")
+            c, r = self.n.catalogues, []
+            if fam:
+                r.append("Profilés : %d ajouté(s), %d déjà présent(s) et laissés inchangés." % c.importer("profil", ApercuImport(bib.lignes(fam)), bib.SOURCE))
+            if acier.isChecked():
+                r.append("Aciers : %d ajouté(s), %d déjà présent(s) et laissés inchangés." % c.importer("materiau", ApercuImport(bib.lignes_aciers()), bib.SOURCE_ACIERS))
+            self.bilan = "\n".join(r)
+
+        f = Formulaire(self, "Bibliothèque européenne", ok, "Installer", 560, bib.SOURCE)
+        cases = {}
+        for k, n in bib.familles().items():
+            cases[k] = f.ajouter("", QCheckBox(f"{k} ({n})"))
+            cases[k].setChecked(k in ("IPE", "HEA", "HEB", "UPE", "L à ailes égales", "Tubes carrés laminés à chaud"))
+        acier = f.ajouter("", QCheckBox("Aciers S235, S275, S355, S450 (EN 1993-1-1, tableau 3.1)"))
+        acier.setChecked(True)
+        if f.exec():
+            self.charger()
+            information(self, self.bilan)
+
+    @tenter
+    def section(self):
+        from ...sections.geometrie import FORMES, calculer, pour_catalogue
+
+        noms = {"h": "Hauteur h", "b": "Largeur b", "tw": "Âme tw", "tf": "Aile tf", "r": "Congé ou rayon r", "r2": "Second rayon r2", "ri": "Rayon intérieur ri", "t": "Épaisseur t",
+                "d": "Diamètre d", "b2": "Aile inférieure b2", "tf2": "Aile inférieure tf2"}
+
+        def dims():
+            return {k: v for k in FORMES[forme.currentData()][1] if (v := lire_nombre(w[k].text(), noms[k])) is not None}
+
+        def apercu():
+            try:
+                c = calculer(forme.currentData(), dims())
+                res.setText("A = %s cm² ; Iy = %s cm⁴ ; Iz = %s cm⁴ ; Wel,y = %s cm³ ; Wpl,y = %s cm³ ; It = %s cm⁴" % tuple(
+                    ecrire_nombre(float(f"{x:.5g}")) for x in (c.A / 1e2, c.Iy / 1e4, c.Iz / 1e4, c.Wely / 1e3, c.Wply / 1e3, c.It / 1e4)))
+            except Exception:  # noqa: BLE001 — dimensions encore incomplètes
+                res.setText("Complétez les dimensions.")
+
+        def ok():
+            if not des.text().strip():
+                raise DonneesInvalides("La désignation est obligatoire.")
+            if self.n.catalogues.trouver("profil", des.text()):
+                raise DonneesInvalides("Cette désignation existe déjà.")
+            c = {**pour_catalogue(forme.currentData(), dims()), "forme": {"valeur": forme.currentData(), "unite": "-"}}
+            self.n.catalogues.enregistrer("profil", des.text(), c, "Caractéristiques calculées par le logiciel à partir des dimensions saisies", fam.text() or "Sections calculées")
+
+        f = Formulaire(self, "Section calculée", ok, "Ajouter au catalogue", 560, "Dimensions en mm.")
+        des, fam = f.ajouter("Désignation *", QLineEdit()), f.ajouter("Famille", QLineEdit("Sections calculées"))
+        forme = f.ajouter("Forme", liste([(v[0], k) for k, v in FORMES.items()], "PRS"))
+        w = {k: f.ajouter(n, QLineEdit()) for k, n in noms.items()}
+        res = libelle("Complétez les dimensions.", "info")
+        f.form.addRow(res)
+
+        def maj():
+            for k, e in w.items():
+                f.form.setRowVisible(e, k in FORMES[forme.currentData()][1])
+            apercu()
+
+        forme.currentIndexChanged.connect(lambda _: maj())
+        for e in w.values():
+            e.textChanged.connect(lambda _: apercu())
+        maj()
+        if f.exec():
+            self.charger()
+
+    @tenter
     def modele(self):
         f, _ = QFileDialog.getSaveFileName(self, "Enregistrer le modèle", f"modele_{self.genre}.csv", "CSV (*.csv)")
         if f:
@@ -106,6 +180,8 @@ class PageCatalogues(Page):
                     if v < 0:
                         raise DonneesInvalides(f"{ref[k][0]} : valeur négative.")
                     c[k] = {"valeur": v, "unite": u}
+            if forme is not None and forme.currentData():
+                c["forme"] = {"valeur": forme.currentData(), "unite": "-"}
             if not source.text().strip():
                 raise DonneesInvalides("La source est obligatoire.")
             if not x and self.n.catalogues.trouver(genre, des.text()):
@@ -119,7 +195,11 @@ class PageCatalogues(Page):
         source = f.ajouter("Source *", QLineEdit(x.source if x else ""))
         from PySide6.QtWidgets import QFormLayout
 
+        from ...sections.geometrie import FORMES
         from ..composants import defilant
+
+        actuelle = (x.caracteristiques.get("forme") or {}).get("valeur", "") if x else ""
+        forme = f.ajouter("Forme de la section", liste([("Non précisée", ""), *((v[0], k) for k, v in FORMES.items())], actuelle)) if genre == "profil" else None
 
         z = QWidget()
         g = QFormLayout(z)

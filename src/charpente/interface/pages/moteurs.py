@@ -8,11 +8,11 @@ from ...domaine.statuts import StatutMoteur as S
 from ...moteurs import classeur as cl
 from ...moteurs import fiche, paquet as pq
 from ...moteurs.concordance import CAS_MINIMUM, cas_depuis_contenu
-from ...moteurs.contrat import IDENTIFIANTS
+from ...moteurs.contrat import identifiant_valide
 from ...rapports.donnees import ecart_fr, nombre_fr
 from ...rapports.tableurs import excel
 from ...repartition.dispatcher import CRITERES, Regle, dependances_declarees
-from ..composants import (Formulaire, Page, Tableau, bouton, confirmer, information, libelle, ligne, liste, tenter, zone_texte)
+from ..composants import (Formulaire, Page, Tableau, bouton, confirmer, information, libelle, ligne, liste, recherche, tenter, zone_texte)
 from ..dialogues import _Dialogue
 from ..integration import Assistant
 from .elements import NATURES, SOLLICITATIONS
@@ -20,9 +20,10 @@ from .elements import NATURES, SOLLICITATIONS
 
 class PageMoteurs(Page):
     titre = "Moteurs de calcul"
-    soustitre = "17 emplacements. Un moteur n'est utilisable en production qu'après intégration, concordance avec Excel et validation nominative."
+    soustitre = "Bibliothèque sans limite de nombre. Un moteur n'est utilisable en production qu'après intégration, concordance avec Excel et validation nominative."
 
     def construire(self):
+        self.actions.addWidget(bouton("Nouveau moteur", self.nouveau, "principal"))
         o = QTabWidget()
         self.corps_l.addWidget(o, 1)
         w = QWidget()
@@ -30,21 +31,32 @@ class PageMoteurs(Page):
         v.setContentsMargins(0, 12, 0, 0)
         s = QSplitter(Qt.Orientation.Horizontal)
         s.setHandleWidth(12)
-        self.t = Tableau(["Moteur", "Nom", "Statut", "Version", "Concordance"], etirer=1)
+        self.t = Tableau(["Moteur", "Nom", "Catégorie", "Statut", "Version", "Concordance"], etirer=1)
         self.t.choisi.connect(self._montrer)
         self.t.active.connect(lambda _: self.integrer())
-        s.addWidget(self.t)
+        g = QWidget()
+        vg = QVBoxLayout(g)
+        vg.setContentsMargins(0, 0, 0, 0)
+        vg.setSpacing(8)
+        self.categorie = liste([])
+        self.categorie.setMinimumWidth(170)
+        self.categorie.currentIndexChanged.connect(lambda _: self.t.filtre.definir_colonne(2, self.categorie.currentData()))
+        vg.addLayout(ligne(recherche(self.t, "Rechercher un moteur"), self.categorie))
+        vg.addWidget(self.t, 1)
+        s.addWidget(g)
         self.detail = QTextBrowser()
         s.addWidget(self.detail)
         s.setSizes([720, 370])
         s.setChildrenCollapsible(False)
         v.addWidget(s, 1)
         self.b = {k: bouton(n, a, g) for k, n, a, g in [
-            ("integrer", "Intégrer un classeur", self.integrer, "principal"), ("cas", "Ajouter des cas Excel", self.ajouter_cas, ""),
+            ("integrer", "Intégrer un classeur", self.integrer, ""), ("cas", "Ajouter des cas Excel", self.ajouter_cas, ""),
             ("controler", "Contrôler la concordance", self.controler, ""), ("valider", "Valider", self.valider, ""),
             ("suspendre", "Suspendre", self.suspendre, ""), ("reprendre", "Lever la suspension", self.reprendre, ""),
             ("fiche", "Fiche technique", self.fiche, ""), ("versions", "Versions", self.versions, ""),
-            ("python", "Moteur Python", self.python, ""), ("retirer", "Retirer", self.retirer, "danger")]}
+            ("python", "Module local (Python, C++, programme)", self.python, ""), ("decrire", "Modifier la description", self.decrire, ""),
+            ("obsolete", "Déclarer obsolète", self.obsolete, ""), ("retirer", "Retirer", self.retirer, "danger"),
+            ("supprimer", "Supprimer l'emplacement", self.supprimer, "danger")]}
         premiers = ("integrer", "cas", "controler", "valider", "suspendre", "reprendre")
         plus, menu = bouton("Plus     "), QMenu(self)
         for k in [k for k in self.b if k not in premiers]:
@@ -56,7 +68,7 @@ class PageMoteurs(Page):
             b.hide()
         plus.setMenu(menu)
         v.addLayout(ligne(*(self.b[k] for k in premiers), None, plus, etirer_fin=False))
-        o.addTab(w, "Emplacements M01 à M17")
+        o.addTab(w, "Bibliothèque")
 
         w = QWidget()
         v = QVBoxLayout(w)
@@ -86,9 +98,15 @@ class PageMoteurs(Page):
     def charger(self):
         r = self.n.registre
         self.et = {e.identifiant: e for e in r.etats()}
-        self.t.remplir((i, [i, r.moteur(i).metadonnees.nom or "Emplacement réservé", e.statut, e.version or "—", self._conc(e)]) for i, e in self.et.items())
-        if self.t.cle() is None:
-            self.t.selectionner("M01")
+        self.t.remplir((i, [i, r.moteur(i).metadonnees.nom or e.nom or "Sans nom", e.categorie or "—", e.statut, e.version or "—", self._conc(e)]) for i, e in self.et.items())
+        if self.t.cle() is None and self.et:
+            self.t.selectionner(next(iter(self.et)))
+        cat = self.categorie.currentData()
+        self.categorie.clear()
+        self.categorie.addItem("Toutes catégories", "")
+        for c in sorted({e.categorie or "—" for e in self.et.values()}):
+            self.categorie.addItem(c, c)
+        self.categorie.setCurrentIndex(max(0, self.categorie.findData(cat)))
         self.regles = {x.id: x for x in self.n.calculs.regles()}
         self.tr.remplir((k, [x.ordre, x.moteur_id, " ; ".join(f"{CRITERES[c]} : {', '.join(v)}" for c, v in x.conditions.items()) or "Tous les éléments",
                              ", ".join(dict.fromkeys(x.depend_de + dependances_declarees(r, x.moteur_id))) or "—", x.active, x.commentaire])
@@ -120,18 +138,24 @@ class PageMoteurs(Page):
         for b in self.b.values():
             b.setEnabled(i is not None)
         if i is None:
-            self.detail.setHtml("")
+            self.detail.setHtml("" if self.et else "<h3>Aucun moteur</h3><p>La bibliothèque est vide et n'a pas de taille maximale. Cliquez sur « Nouveau moteur » "
+                                "pour réserver un emplacement par calcul, au rythme de vos besoins : l'identifiant M0001, M0002… est attribué automatiquement.</p>"
+                                "<p>Vos classeurs Excel restent sur ce poste : l'intégration se fait ici, sans aucun envoi.</p>")
             return
         e, m = self.et[i], self.n.registre.moteur(i)
         st, md = S(e.statut), m.metadonnees
         a = bool(e.version) and st != S.ERREUR
         self.b["integrer"].setText("Reprendre l'intégration" if st == S.EN_PREPARATION else "Mettre à jour" if a else "Intégrer un classeur")
+        self.b["obsolete"].setEnabled(st not in (S.OBSOLETE, S.EN_PREPARATION, S.ERREUR))
+        self.b["decrire"].setEnabled(not e.version)
+        self.b["supprimer"].setEnabled(not e.version)
         for k, ok in (("cas", a), ("controler", a), ("valider", st == S.EN_VALIDATION), ("fiche", a), ("versions", bool(e.version)),
                       ("retirer", st != S.EN_ATTENTE), ("suspendre", st in (S.INTEGRE, S.EN_VALIDATION, S.VALIDE))):
             self.b[k].setEnabled(ok)
         self.b["suspendre"].setVisible(st != S.SUSPENDU)
-        self.b["reprendre"].setVisible(st == S.SUSPENDU)
-        t = [f"<h3>{i} — {h(md.nom or 'Emplacement réservé')}</h3><p><b>{h(st.value)}</b></p>"]
+        self.b["reprendre"].setVisible(st in (S.SUSPENDU, S.OBSOLETE))
+        self.b["reprendre"].setText("Remettre en service" if st == S.OBSOLETE else "Lever la suspension")
+        t = [f"<h3>{i} — {h(md.nom or e.nom or 'Sans nom')}</h3><p><b>{h(st.value)}</b></p>"]
         if st == S.EN_ATTENTE:
             t.append("<p>Aucune formule n'est présente dans cet emplacement : il ne produit aucun résultat.</p><h4>Pour l'intégrer</h4><ol>"
                      "<li>Ouvrez le classeur dans Excel, vérifiez-le, enregistrez-le et fermez-le.</li><li>Cliquez sur « Intégrer un classeur » : "
@@ -164,6 +188,51 @@ class PageMoteurs(Page):
             self.charger()
             if self.n.registre.etat(i).statut == S.INTEGRE.value:
                 self.controler()
+
+    def _identite(self, titre, action, enregistrer, e=None, nombre=False):
+        f = Formulaire(self, titre, lambda: enregistrer(nom.text(), cat.currentText(), des.toPlainText(), nb.value() if nombre else 1), action)
+        nom = f.ajouter("Nom *", QLineEdit(e.nom if e else ""))
+        cat = f.ajouter("Catégorie", liste(sorted({x.categorie for x in self.et.values() if x.categorie}), e.categorie if e else "", libre=True))
+        des = f.ajouter("Description", zone_texte(e.description if e else "", 70))
+        if nombre:
+            nb = f.ajouter("Nombre d'emplacements", QSpinBox())
+            nb.setRange(1, 500)
+            nb.setToolTip("Au-delà d'un, les noms sont numérotés ; vous les modifierez ensuite")
+        return f.exec()
+
+    @tenter
+    def nouveau(self):
+        cree = []
+
+        def ok(nom, cat, des, n):
+            for k in range(n):
+                cree.append(self.n.registre.creer(nom if n == 1 else f"{nom} {k + 1}", cat, des))
+
+        if self._identite("Nouveau moteur", "Créer", ok, nombre=True):
+            self.charger()
+            self.t.selectionner(cree[0])
+
+    @tenter
+    def decrire(self):
+        i = self.t.cle()
+        if self._identite(f"Description de {i}", "Enregistrer", lambda n, c, d, _: self.n.registre.decrire(i, n, c, d), self.et[i]):
+            self.charger()
+
+    @tenter
+    def obsolete(self):
+        i = self.t.cle()
+        f = Formulaire(self, f"Déclarer {i} obsolète", lambda: self.n.registre.declarer_obsolete(i, m.toPlainText()), "Déclarer obsolète",
+                       intro="Le moteur ne pourra plus être utilisé. Ses résultats passés restent consultables.")
+        m = f.ajouter("Motif et remplaçant *", zone_texte("", 80))
+        if f.exec():
+            self.charger()
+
+    @tenter
+    def supprimer(self):
+        i = self.t.cle()
+        if confirmer(self, f"Supprimer l'emplacement {i} ? Il n'a jamais servi.", "Supprimer", danger=True):
+            self.n.registre.supprimer(i)
+            self.charger()
 
     @tenter
     def ajouter_cas(self):
@@ -235,12 +304,11 @@ class PageMoteurs(Page):
 
     @tenter
     def fiche(self):
-        from ...moteurs.concordance import controler as c
         from .rapports import ouvrir
 
         i, r = self.t.cle(), self.n.registre
         p = r.paquet(i)
-        ouvrir(fiche.ecrire(pq.dossier(r.dossier, i, p.metadonnees.version) / "fiche.html", p, r.moteur(i), c(p, r.cas(i))))
+        ouvrir(fiche.ecrire(pq.dossier(r.dossier, i, p.metadonnees.version) / "fiche.html", p, r.moteur(i), r.comparer(i)))
 
     @tenter
     def versions(self):
@@ -254,14 +322,16 @@ class PageMoteurs(Page):
 
     @tenter
     def python(self):
-        from ..moteur_python import AssistantPython
+        from ..module_local import AssistantModule
 
-        if AssistantPython(self, self.n, self.t.cle()).exec():
+        if AssistantModule(self, self.n, self.t.cle()).exec():
             self.charger()
 
     # -- routage
 
     def _regle(self, x=None):
+        if not self.et:
+            raise DonneesInvalides("Créez d'abord un moteur.")
         w = {}
         sugg = {"nature": NATURES, "sollicitation": SOLLICITATIONS, "famille": self.n.catalogues.familles(),
                 "norme": [z.code for z in self.n.projets.normes()]}
@@ -269,13 +339,13 @@ class PageMoteurs(Page):
         def ok():
             sep = lambda t: [z.strip() for z in t.split(",") if z.strip()]  # noqa: E731
             dep = sep(d.text().upper())
-            if any(z not in IDENTIFIANTS for z in dep):
-                raise DonneesInvalides("Dépendances attendues sous la forme M01, M02.")
+            if any(not identifiant_valide(z) for z in dep):
+                raise DonneesInvalides("Dépendances attendues sous la forme M0001, M0002.")
             self.n.calculs.enregistrer_regle(Regle(m.currentData(), {k: sep(c.currentText()) for k, c in w.items()}, dep, o.value(),
                                                    act.currentData(), com.text(), x.id if x else None))
 
         f = Formulaire(self, "Règle de routage", ok, intro="Plusieurs valeurs possibles : séparez-les par une virgule.")
-        m = f.ajouter("Moteur *", liste([(f"{i} {self.n.registre.moteur(i).metadonnees.nom}".strip(), i) for i in IDENTIFIANTS], x.moteur_id if x else None))
+        m = f.ajouter("Moteur *", liste([(f"{i} {self.n.registre.moteur(i).metadonnees.nom}".strip(), i) for i in self.et], x.moteur_id if x else None))
         for k, nom in CRITERES.items():
             w[k] = f.ajouter(nom, liste(sugg.get(k, []), ", ".join(x.conditions.get(k, [])) if x else "", libre=True))
         d = f.ajouter("Dépend aussi de", QLineEdit(", ".join(x.depend_de) if x else ""))

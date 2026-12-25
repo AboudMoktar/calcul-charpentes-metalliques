@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -94,6 +95,8 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
         PageTemplate("garde", [Frame(18 * mm, 20 * mm, larg, A4[1] - 95 * mm, 0, 0, 0, 0)], onPage=garde),
         PageTemplate("corps", [Frame(18 * mm, 20 * mm, larg, A4[1] - 38 * mm, 0, 0, 0, 0)], onPage=pied)])
     P = lambda t, s="b": Paragraph(escape(str(t)), st[s])  # noqa: E731
+    numeros = itertools.count(1)
+    titre = lambda t: P(f"{next(numeros)}. {t}", "h1")  # noqa: E731
     f = [NextPageTemplate("corps"), P(p.designation, "titre"), Spacer(1, 8 * mm)]
     ident = [("Référence", p.reference), ("Client", p.client), ("Localisation", p.localisation),
              ("Responsable", p.responsable), ("Créé le", f"{p.cree_le:%d/%m/%Y}"), ("Structure", p.statique),
@@ -106,14 +109,14 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
                                  ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]))
     f += [t, Spacer(1, 8 * mm), encadre, PageBreak()]
 
-    f += [P("1. Synthèse", "h1")] + [P("• " + x, "alerte" if any(m in x for m in ("NON SATISF", "SANS", "ESSAI", "périmé")) else "b")
+    f += [titre("Synthèse")] + [P("• " + x, "alerte" if any(m in x for m in ("NON SATISF", "SANS", "ESSAI", "périmé", "NON RÉALISÉE", "INCOMPLÈTE", "IMPOSSIBLE", "EXCLUES", "NON TRAITÉ", "PAS VÉRIFIÉS")) else "b")
                                      for x in d.conclusion]
     if p.description:
-        f += [P("2. Description de la structure", "h1"), P(p.description)]
+        f += [titre("Description de la structure"), P(p.description)]
     else:
-        f += [P("2. Description de la structure", "h1"), P("Aucune description renseignée.")]
+        f += [titre("Description de la structure"), P("Aucune description renseignée.")]
 
-    f += [P("3. Normes et hypothèses", "h1")]
+    f += [titre("Normes et hypothèses")]
     if p.normes:
         f.append(_tableau(["Norme", "Intitulé", "Édition"], [(n.norme.code, n.norme.intitule, n.norme.edition) for n in p.normes],
                           [28, 100, 46], st))
@@ -127,7 +130,13 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     else:
         f.append(P("Aucune hypothèse enregistrée."))
 
-    f += [P("4. Éléments étudiés", "h1")]
+    f += _conception(d, st, P, titre)
+    f += _structure(d, st, P, titre)
+    f += _eurocode(d, st, P, titre)
+    f += _assemblages(d, st, P, titre)
+    f += _nomenclatures(d, st, P, titre)
+
+    f += [titre("Éléments étudiés")]
     if d.elements:
         f.append(_tableau(["Repère", "Nature", "Profilé", "Matériau", "Longueur", "Qté", "Données"],
                           [(e.repere, e.nature or "—", e.profil.designation if e.profil else "—",
@@ -141,22 +150,198 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     else:
         f.append(P("Aucun élément défini."))
 
-    f += [P("5. Résultats et vérifications", "h1")]
+    f += [titre("Résultats et vérifications")]
     if not d.resultats:
         f.append(P("Aucun calcul réalisé.", "alerte"))
     for r in d.resultats:
         f += _resultat(r, st, P)
 
     sans = [e for e in d.elements if e.id not in {r.execution.element_id for r in d.resultats}]
-    f += [P("6. Vérifications non effectuées et réserves", "h1")]
+    f += [titre("Vérifications non effectuées et réserves")]
     res = [f"{e.repere} : aucun calcul." for e in sans]
     res += [f"{e.repere} : {x}" for e in d.elements for x in d.problemes[e.id]]
     nc = sorted({x for r in d.resultats for x in r.resultat.non_couvert})
     res += [f"Non traité par les moteurs utilisés : {x}." for x in nc]
     f += [P("• " + x) for x in res] or [P("Aucune réserve automatique. La revue indépendante reste nécessaire.")]
-    f += [P("7. Conclusion", "h1")] + [P("• " + x) for x in d.conclusion] + [Spacer(1, 3 * mm), P(REVUE)]
+    f += [titre("Conclusion")] + [P("• " + x) for x in d.conclusion] + [Spacer(1, 3 * mm), P(REVUE)]
     doc.build(f)
     return cible
+
+
+def _conception(d, st, P, titre):
+    """Origine du modèle quand le logiciel l'a proposé : programme, critères, cheminement et hypothèses."""
+    c = getattr(d.modele, "conception", None) if d.modele else None
+    if not c:
+        return []
+    f, n, p = [titre("Conception automatique")], nombre_fr, d.modele.programme or {}
+    if c["empreinte"] != d.modele.empreinte_analyse():
+        f.append(P("La structure a été modifiée depuis cette conception : ce chapitre décrit la solution d'origine, non le modèle actuel.", "alerte"))
+    f += [P(f"Solution proposée par le logiciel (version {c['version']}, {c['date']}) à partir du programme saisi, {c['combinaisons']} combinaisons étudiées. " + ("Tous les contrôles programmés étaient satisfaits." if c["abouti"] else "")),
+          *([] if c["abouti"] else [P("Cette solution NE SATISFAIT PAS tous les contrôles.", "alerte")]), P("Une proposition calculée n'est pas une validation : la décision et la responsabilité restent celles de l'ingénieur.", "alerte")]
+    if p:
+        noms = (("usage", "Usage"), ("longueur", "Longueur (m)"), ("nefs", "Portées des nefs (m)"), ("hauteur", "Hauteur à l'égout (m)"), ("pente", "Pente (%)"), ("toiture", "Toiture"), ("ossature", "Ossature"), ("portiques", "Portiques"),
+                ("pied", "Pieds de poteaux"), ("couverture", "Couverture (kN/m²)"), ("bardage", "Bardage (kN/m²)"), ("equipements", "Équipements (kN/m²)"), ("entretien", "Entretien (kN/m²)"), ("origine_charges", "Origine des charges"),
+                ("vb", "Vent, vb (m/s)"), ("terrain", "Terrain"), ("sk", "Neige, sk (kN/m²)"), ("origine_site", "Origine de vb et sk"))
+        ecrire = lambda v: " ; ".join(n(x) for x in v) if isinstance(v, list) else n(v) if isinstance(v, (int, float)) else str(v).replace("_", " ")  # noqa: E731
+        f.append(_tableau(["Donnée du programme", "Valeur"], [(t, ecrire(p.get(k))) for k, t in noms if p.get(k) not in (None, "", 0.0)], [70, 104], st))
+    f += [Spacer(1, 2 * mm), P("Profilés retenus", "h2"), _tableau(["Élément", "Profilé", "Masse (kg)", "Taux", "Barre", "Contrôle dominant"], [(a, b, n(m), "—" if t is None else n(t, 3), i, x) for a, b, m, t, i, x in c["profils"]], [38, 32, 22, 16, 18, 48], st),
+          P("Critères d'ensemble", "h2"), _tableau(["Critère", "Taux", "Détail"], [(a, "—" if t is None else n(t, 3), x) for a, t, x in c["criteres"]], [66, 16, 92], st),
+          P("Cheminement", "h2"), _tableau(["Étape", "Masse (kg)", "Bilan"], [(a, n(b), x) for a, b, x in c["etapes"]], [16, 24, 134], st), P("Hypothèses et limites", "h2")]
+    return f + [P("• " + x, "alerte" if any(k in x for k in ("NON CONFIRMÉE", "non justifiés")) else "b") for x in c["notes"]]
+
+
+def _structure(d, st, P, titre):
+    """Modèle, charges, combinaisons et analyse. Les efforts ne sont imprimés que s'ils correspondent au modèle actuel."""
+    m, r = d.modele, d.analyse
+    if m is None:
+        return []
+    f = [titre("Modèle de structure et charges"),
+         P(f"{len(m.points)} points, {len(m.barres)} barres, {len(m.appuis)} appuis. Analyse {'dans le plan XZ' if m.type_analyse == 'plan' else 'dans l’espace'}. "
+           "Coordonnées en m, Z vers le haut.")]
+    n = nombre_fr
+    f += [P("Cas de charge", "h2"), _tableau(["Cas", "Nom", "Nature", "Poids propre", "Origine"],
+                                             [(c.id, c.nom or "—", c.nature, "Oui" if c.poids_propre else "Non", c.origine or "Non renseignée") for c in m.cas], [20, 46, 28, 24, 56], st)]
+    lignes = [(c.cas, c.barre, {"repartie": "Répartie", "ponctuelle": "Ponctuelle", "moment": "Moment", "thermique": "Température"}[c.genre],
+               f"{c.direction.upper()} {({'global': 'global', 'local': 'local', 'projete': 'projeté'})[c.repere]}",
+               n(c.q1) + (f" à {n(c.q2)}" if c.q2 is not None else "") + {"repartie": " kN/m", "ponctuelle": " kN", "moment": " kN.m", "thermique": " °C"}[c.genre]
+               + (f" (de {n(c.a)} m" + (f" à {n(c.b)} m)" if c.b is not None else ")") if c.a or c.b is not None else "")) for c in m.charges_barres]
+    lignes += [(c.cas, c.point, "Sur un point", "global", " ; ".join(f"{k} {n(v)} {u}" for k, v, u in zip(
+        ("Fx", "Fy", "Fz", "Mx", "My", "Mz"), c.vecteur, ["kN"] * 3 + ["kN.m"] * 3, strict=True) if v)) for c in m.charges_points]
+    if lignes:
+        f += [P("Charges", "h2"), _tableau(["Cas", "Sur", "Genre", "Direction", "Valeur"], lignes[:400], [20, 26, 30, 32, 66], st)]
+        if len(lignes) > 400:
+            f.append(P(f"{len(lignes) - 400} autres charges figurent dans l'export Excel."))
+    if m.combinaisons:
+        f += [P("Combinaisons", "h2"), _tableau(["Nom", "Type", "Coefficients", "Origine"], [
+            (c.id, c.type, " + ".join(f"{n(v)} {k}" for k, v in c.facteurs.items()), c.origine) for c in m.combinaisons], [22, 16, 72, 64], st)]
+    f.append(P("Analyse de structure", "h2"))
+    if r is None or d.analyse_etat != "à jour":
+        return [*f, P(f"Analyse {d.analyse_etat} : aucun effort n'est imprimé.", "alerte")]
+    q = r.qualite
+    f += [P(f"{r.solveur}, révision {d.analyse_info.revision} du modèle, {d.analyse_info.date:%d/%m/%Y %H:%M}. {q['noeuds']} nœuds, {q['troncons']} tronçons. "
+            f"Écart d'équilibre {q['equilibre']:.0e} (admis 1e-06), conditionnement réciproque {q['rcond']:.0e}."),
+          P("Hypothèses : " + " ; ".join(r.hypotheses) + ".", "p"), P("Non traité par l'analyse : " + ", ".join(r.non_traite) + ".", "alerte")]
+    f += [P("Avertissement : " + a, "alerte" if a.startswith("αcr") else "p") for a in r.avertissements]
+    c = r.complements
+    if c.get("alpha_cr"):
+        f += [P("Multiplicateurs critiques", "h2"), _tableau(["Combinaison", "αcr"], [(k, "Aucun flambement (traction)" if v is None else n(v, 4)) for k, v in c["alpha_cr"].items()][:200], [60, 60], st)]
+    if c.get("modes"):
+        f += [P("Modes propres", "h2"), _tableau(["Mode", "Fréquence (Hz)", "Période (s)", "Masse X (%)", "Masse Y (%)", "Masse Z (%)"], [
+            (i, n(x["frequence"], 4), n(1 / x["frequence"], 4), *(n(round(100 * y, 1)) for y in x["masses"])) for i, x in enumerate(c["modes"], 1)], [20, 32, 30, 30, 30, 30], st)]
+    if c.get("detendues"):
+        f.append(P("Barres en traction seule détendues : " + " ; ".join(f"{k} : {', '.join(v)}" for k, v in c["detendues"].items()) + ".", "p"))
+    elu, els = r.sources("ELU"), r.sources("ELS")
+    sources = elu or r.cas_reels
+    barres = list(r._t)[:300]
+    lignes = []
+    for b, e in r.enveloppes(sources, barres).items():
+        fl = r.fleches(b, els)["fleche_z"] if els else None
+        v = lambda x: n(round(x.valeur, 3) + 0.0, 5)  # noqa: E731
+        ab = lambda k, e=e: max(e[k], key=lambda z: abs(z.valeur))  # noqa: E731
+        lignes.append((b, v(e["N"][0]), v(e["N"][1]), n(abs(round(ab("Vz").valeur, 3)), 5), v(e["My"][0]), v(e["My"][1]), n(abs(round(ab("Mz").valeur, 3)), 5),
+                       "—" if fl is None else n(abs(fl.valeur) * 1000, 4)))
+    f += [P("Enveloppe " + ("des combinaisons ELU" if elu else "des cas de charge, aucune combinaison ELU définie") + (", flèche des combinaisons ELS" if els else ""), "h2"),
+          _tableau(["Barre", "N min (kN)", "N max (kN)", "|Vz| (kN)", "My min (kN.m)", "My max (kN.m)", "|Mz| (kN.m)", "Flèche z (mm)"], lignes, [22, 21, 21, 20, 23, 23, 22, 22], st),
+          P("Traction positive. My positif : face inférieure tendue. Les extrêmes d'une ligne peuvent provenir de combinaisons différentes.", "p")]
+    if len(r._t) > 300:
+        f.append(P("Tableau limité à 300 barres ; la suite figure dans l'export Excel."))
+    lignes = []
+    ap = {a.point for a in m.appuis}
+    for s in (elu + els) or r.cas_reels:
+        R = r.reactions_noeuds(s)
+        lignes += [(s, p, *(n(round(float(x), 3) + 0.0, 5) for x in R[k])) for k, p in enumerate(r.points) if p in ap]
+    f += [P("Réactions d'appui", "h2"), _tableau(["Combinaison", "Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], lignes[:300],
+                                                 [28, 20, 21, 21, 21, 21, 21, 21], st)]
+    if len(lignes) > 300:
+        f.append(P("Tableau limité à 300 lignes ; la suite figure dans l'export Excel."))
+    return f
+
+
+def _eurocode(d, st, P, titre):
+    """Contrôles Eurocode 3 : tableau de synthèse, puis détail des barres les plus sollicitées."""
+    from ..normes import ec3_barres as ec
+
+    v = d.verifications
+    if d.modele is None:
+        return []
+    f = [titre("Vérification des barres, Eurocode 3")]
+    if not v:
+        return [*f, P("Non réalisée. " + d.verifications_motif, "alerte")]
+    g, n = d.modele.reglages, nombre_fr
+    f.append(P(d.modele.annexe.avertissement(), "p" if d.modele.annexe.confirmee else "alerte"))
+    f += [P(f"{ec.NORME}. γM0 = {n(g.gamma_m0)}, γM1 = {n(g.gamma_m1)}, γM2 = {n(g.gamma_m2)}. Origine : {g.origine}"),
+          P("Déversement : " + ("cas général, 6.3.2.2" if g.courbes_lt == "generale" else "profilés laminés, 6.3.2.3" + (", facteur f" if g.facteur_f else ""))
+            + ". Moment critique calculé numériquement sur le diagramme de moment réel. Interactions : annexe B.", "p"),
+          P("Non traité : " + ", ".join(ec.NON_TRAITE) + ".", "alerte")]
+    coul = {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Impossible": MINIUM}
+    ordre = sorted(v.values(), key=lambda x: -(x.taux if x.taux is not None else 99))
+    etat = lambda x: Paragraph(f'<font color="{coul.get(x.etat, ACIER).hexval().replace("0x", "#")}"><b>{escape(x.etat)}</b></font>', st["p"])  # noqa: E731
+    f.append(_tableau(["Barre", "Profilé", "Taux", "Contrôle dominant", "Article", "Combinaison", "État"], [
+        (x.barre, x.profil, "—" if x.taux is None else n(x.taux, 3), x.dominant.libelle if x.dominant else x.motif, x.dominant.article if x.dominant else "",
+         x.dominant.source if x.dominant else "", etat(x)) for x in ordre[:400]], [18, 26, 15, 46, 25, 20, 24], st))
+    if len(ordre) > 400:
+        f.append(P("Tableau limité à 400 barres ; la suite figure dans l'export Excel."))
+    detail, vus = [], set()
+    for x in ordre:  # une barre par profilé et par contrôle dominant, puis toutes celles qui ne sont pas satisfaites
+        cle = (x.profil, x.dominant.code if x.dominant else x.motif)
+        if x.controles and (cle not in vus or x.etat != "Contrôles satisfaits") and len(detail) < 40:
+            vus.add(cle)
+            detail.append(x)
+    for x in detail:
+        f += [P(f"{x.barre} — {x.profil}, classe {x.classe}, taux {'—' if x.taux is None else n(x.taux, 3)}", "h2"),
+              _tableau(["Contrôle", "Taux", "Calcul"], [
+                  (f"{c.libelle} ({c.article})", "Non traité" if c.taux is None else n(c.taux, 3),
+                   " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(a, 4)}{'' if u == '-' else ' ' + u}" for k, (a, u) in c.valeurs.items()),
+                                          c.source + (f", x = {n(c.x / 1000, 3)} m" if c.x is not None else ""), c.motif) if z)) for c in x.controles], [48, 18, 108], st)]
+        f += [P("• " + r, "p") for r in x.reserves]
+    if len(detail) < sum(bool(x.controles) for x in ordre):
+        f.append(P("Détail donné pour les barres représentatives de chaque profilé et de chaque contrôle dominant. Le détail de toutes les barres figure dans l'export Excel."))
+    return f
+
+
+def _nomenclatures(d, st, P, titre):
+    if not d.nomenclatures:
+        return []
+    f = [titre("Nomenclature et métré de la structure"), P("Tirés de la maquette 3D. Masse des profilés : masse linéique du catalogue sur la longueur à l'axe, trous non déduits.", "p"), Spacer(1, 1.5 * mm)]
+    choix = {"Métré": ([0, 1, 2, 3, 4], [56, 26, 26, 34, 32]), "Ensembles": ([0, 1, 2, 3, 5, 7, 8], [18, 20, 40, 22, 26, 24, 24]), "Plats": ([0, 1, 2, 3, 4, 8], [18, 20, 26, 54, 26, 30]), "Boulonnerie": ([0, 1, 2], [40, 90, 44])}
+    for nom, (cols, larg) in choix.items():
+        c, l = d.nomenclatures.get(nom, ([], []))
+        if l:
+            f += [P(nom, "h2"), _tableau([c[i] for i in cols], [["" if x[i] is None else nombre_fr(x[i], 5) if isinstance(x[i], (int, float)) else x[i] for i in cols] for x in l], larg, st), Spacer(1, 2 * mm)]
+    f.append(P("Débit complet et liste des barres : export Excel du rapport.", "p"))
+    return f
+
+
+def _assemblages(d, st, P, titre):
+    from ..normes import ec3_assemblages as ea
+    from ..structure.assemblages import COTES
+
+    if d.modele is None or (not d.assemblages and not d.modele.assemblages):
+        return []
+    f, n = [titre("Vérification des assemblages")], nombre_fr
+    if d.assemblages is None:
+        return [*f, P("Non réalisée. " + d.verifications_motif, "alerte")]
+    f.append(P(d.modele.annexe.avertissement(), "p" if d.modele.annexe.confirmee else "alerte"))
+    f += [P(f"{ea.NORME}. γM2 = {n(d.modele.reglages.gamma_m2)}."), P("Non traité : " + ", ".join(ea.NON_TRAITE) + ".", "alerte")]
+    par_id, coul = {a.id: a for a in d.modele.assemblages}, {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Impossible": MINIUM}
+    fini = lambda t: "—" if t is None else "∞" if t == float("inf") else n(t, 3)  # noqa: E731
+    f.append(_tableau(["Nom", "Type", "Barre", "Boulons", "Taux", "Contrôle dominant", "État"], [
+        (x.id, x.type, par_id[x.id].barre, f"M{par_id[x.id].diametre} {par_id[x.id].classe}", fini(x.taux), x.dominant.libelle if x.dominant else x.motif,
+         Paragraph(f'<font color="{coul.get(x.etat, ACIER).hexval().replace("0x", "#")}"><b>{escape(x.etat)}</b></font>', st["p"])) for x in d.assemblages.values()], [16, 34, 18, 20, 14, 46, 26], st))
+    vus = set()
+    for x in sorted(d.assemblages.values(), key=lambda z: -(z.taux or 0)):
+        a = par_id[x.id]
+        cle = (a.type, d.modele.barre(a.barre).profil, a.diametre, a.classe, tuple(sorted(a.cotes.items())))
+        if not x.controles or cle in vus or len(vus) >= 30:
+            continue
+        vus.add(cle)
+        f += [P(f"{x.id} — {x.type}, {a.barre}" + (f" sur {a.support}" if a.support else ""), "h2"),
+              P(" ; ".join(f"{COTES[a.type][k][0]} {n(v)} {COTES[a.type][k][1]}".strip() for k, v in a.cotes.items() if k in COTES[a.type] and v) + ".", "p"), Spacer(1, 1.5 * mm),
+              _tableau(["Contrôle", "Taux", "Calcul"], [
+                  (f"{c.libelle} ({c.article})", "Non traité" if c.taux is None else fini(c.taux),
+                   " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(v, 4)}{'' if u in ('-', '') else ' ' + u}" for k, (v, u) in c.valeurs.items()), c.source, c.motif) if z)) for c in x.controles], [52, 18, 104], st)]
+        f += [P("• " + r, "p") for r in x.reserves]
+    return f
 
 
 def _resultat(r, st, P):

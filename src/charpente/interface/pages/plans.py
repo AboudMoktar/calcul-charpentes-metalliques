@@ -2,11 +2,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QFileDialog, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QLineEdit, QSpinBox, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QGraphicsPathItem, QGraphicsScene, QGraphicsView, QLineEdit, QSpinBox, QSplitter, QVBoxLayout, QWidget
 
 from ...domaine.erreurs import DonneesInvalides
-from ...plans import dxf, ifc, pdf
-from ..composants import Formulaire, Page, Tableau, bloc, bouton, confirmer, libelle, ligne, liste, recherche, tenter
+from ...plans import dxf, fond, ifc, ocr, pdf
+from ..composants import Formulaire, Page, Tableau, bloc, bouton, confirmer, libelle, ligne, lire_nombre, liste, recherche, tenter
 from ..style import ACIER, ENCRE, MINIUM
 from .elements import NATURES
 
@@ -115,9 +115,10 @@ class PagePlans(Page):
         self.t = Tableau(["Plan", "Format", "Unité", "État"], etirer=0)
         self.t.choisi.connect(self._ouvrir)
         self.notes = libelle("", "note")
+        self.b_conv = bouton("Convertir en dessin", self.convertir)
         self.unite = liste([("Non définie", ""), "mm", "cm", "m", "inch", "ft"], "")
         g, _ = bloc("Plans du projet", self.t, self.notes, ligne(libelle("Unité du dessin", retour=False), self.unite, bouton("Appliquer", self.appliquer)),
-                    ligne(bouton("Valider le plan", self.valider, "principal"), bouton("Supprimer", self.supprimer, "danger")))
+                    ligne(bouton("Valider le plan", self.valider, "principal"), self.b_conv, bouton("Supprimer", self.supprimer, "danger")))
         self.vue = Vue(self._depuis_vue)
         self.page = QSpinBox()
         self.page.setPrefix("Page ")
@@ -167,9 +168,10 @@ class PagePlans(Page):
         self.page.setVisible(False)
         if self.plan is None:
             self.vue.vider()
-            self.notes.setText("Formats acceptés : DXF, PDF, DWG avec convertisseur ODA.")
+            self.notes.setText("Formats acceptés : DXF, IFC, PDF, images, et DWG avec le convertisseur ODA.")
             return
         p = self.plan
+        self.b_conv.setVisible(p.format in ("PDF", "Image"))
         self.notes.setText("\n".join("• " + x for x in p.notes) or "Aucune anomalie détectée.")
         self.unite.setCurrentIndex(max(0, self.unite.findData(p.unite)))
         try:
@@ -185,6 +187,10 @@ class PagePlans(Page):
                 self.page.setRange(1, len(pages))
                 self.page.setVisible(len(pages) > 1)
                 self._page_pdf()
+            elif p.format == "Image":
+                im, _ = fond.ouvrir_image(self.n.plans.chemin(p))
+                im.thumbnail((2400, 2400))
+                self.vue.image(im.tobytes(), im.width, im.height)
             else:
                 self.vue.vider()
                 self.barres = {i: (b.nature, b.longueur, b.profil_lu) for i, b in enumerate(ifc.lire(self.n.plans.chemin(p)))}
@@ -207,10 +213,27 @@ class PagePlans(Page):
 
     @tenter
     def importer(self):
-        f, _ = QFileDialog.getOpenFileName(self, "Importer un plan", "", "Plans (*.dxf *.dwg *.pdf *.ifc)")
+        f, _ = QFileDialog.getOpenFileName(self, "Importer un plan", "", "Plans (*.dxf *.dwg *.pdf *.ifc *.png *.jpg *.jpeg *.tif *.tiff *.bmp)")
         if f:
             n, pid = self.n, self.pid
             self.f.lancer("Lecture du plan", lambda _: n.plans.importer(pid, Path(f)), lambda p: (self.charger(), self.t.selectionner(p.id)))
+
+    @tenter
+    def convertir(self):
+        p, page = self.plan, self.page.value() if self.plan.format == "PDF" else 1
+
+        def ok():
+            e = lire_nombre(w.text(), "Échelle")
+            self._demande = (e, lire.isChecked())
+
+        f = Formulaire(self, "Convertir en dessin", ok, "Convertir", intro="Donnez l'échelle écrite sur le plan. Un plan photocopié ou photographié n'est plus à l'échelle : calez ensuite le dessin sur une cote connue.")
+        w = f.ajouter("Échelle 1 :", QLineEdit("50"))
+        lire = f.ajouter("", QCheckBox("Reconnaître les textes de l'image"))
+        lire.setEnabled(ocr.disponible())
+        lire.setToolTip("Pour une image ou une page numérisée. Les textes lus vont sur un calque à part et sont à vérifier un par un." if ocr.disponible() else "Non installé sur ce poste.")
+        if f.exec():
+            (e, textes), n = self._demande, self.n
+            self.f.lancer("Conversion du plan", lambda a: n.plans.convertir(p.id, page, e, textes, a), self.f.page("Dessin 2D").ouvrir_plan)
 
     @tenter
     def appliquer(self):

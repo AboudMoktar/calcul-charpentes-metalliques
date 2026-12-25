@@ -15,9 +15,11 @@ from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..donnees.catalogues import CARACTERISTIQUES_MATERIAU, CARACTERISTIQUES_PROFIL
 from ..moteurs import classeur as cl
 from ..moteurs import paquet as pq
+from ..moteurs import tableur
 from ..moteurs.concordance import cas_depuis_contenu
-from ..moteurs.contrat import IDENTIFIANTS, Metadonnees, SpecEntree, SpecSortie
+from ..moteurs.contrat import Metadonnees, SpecEntree, SpecSortie
 from ..rapports.donnees import nombre_fr
+from ..structure.resultats import GRANDEURS_ANALYSE
 from .composants import (Tache, bloc, bouton, confirmer, defilant, ecrire_nombre, erreur, libelle, ligne, lire_nombre, liste, liste_unites,
                          zone_texte)
 
@@ -63,8 +65,9 @@ def _en_haut(w: QWidget) -> QWidget:
 class Editeur(QWidget):
     """Liste de cellules à cocher à gauche, réglages de la cellule choisie à droite."""
 
-    def __init__(self, sorties: bool):
+    def __init__(self, sorties: bool, moteurs: tuple[str, ...] = ()):
         super().__init__()
+        self.moteurs = moteurs
         self.sorties, self.fiches, self.courant, self._bloque = sorties, [], None, False
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
@@ -131,10 +134,11 @@ class Editeur(QWidget):
             c("role", "Rôle", liste(ROLES))
             sources = ["", "element.longueur", "element.nature", "element.fonction", "element.appuis", "profil.designation"]
             sources += [f"profil.{k}" for k in CARACTERISTIQUES_PROFIL] + ["materiau.designation"] + [f"materiau.{k}" for k in CARACTERISTIQUES_MATERIAU]
-            sources += ["hypothese.", "charge."] + [f"moteur.{i}.sortie." for i in IDENTIFIANTS]
+            sources += ["hypothese.", "charge."] + [f"analyse.{k}" for k in GRANDEURS_ANALYSE] + [f"moteur.{i}.sortie." for i in self.moteurs]
             c("source", "Liaison", liste(sources, "", libre=True))
             self.w["source"].setToolTip("Où le logiciel trouve la valeur. Vide : elle est saisie sur l'élément.\n"
-                                        "hypothese.CODE : hypothèse du projet. moteur.M03.sortie.CODE : résultat d'un autre moteur.")
+                                        "hypothese.CODE : hypothèse du projet. moteur.M0003.sortie.CODE : résultat d'un autre moteur.\n"
+                                        "analyse.… : effort ou flèche enveloppe de l'analyse de structure.")
             c("obligatoire", "", QCheckBox("Donnée obligatoire"))
             c("minimum", "Minimum admis", QLineEdit())
             c("maximum", "Maximum admis", QLineEdit())
@@ -257,7 +261,7 @@ class Editeur(QWidget):
                 else:
                     nb, src = d["type"] == "nombre", d["source"]
                     if src.endswith(".") or (src and not re.fullmatch(
-                            r"(element|profil|materiau|hypothese|charge)\.\w+|moteur\.M(0[1-9]|1[0-7])\.sortie\.\w+", src)):
+                            r"(element|profil|materiau|hypothese|charge|analyse)\.\w+|moteur\.M\d{2,}\.sortie\.\w+", src)):
                         raise DonneesInvalides(f"liaison incomplète « {src} »")
                     s = SpecEntree(code=d["code"], libelle=d["libelle"], type=d["type"], unite=(d["unite"] or "-") if nb else "-", role=d["role"],
                                    source=src, obligatoire=d["obligatoire"], description=d["description"],
@@ -299,10 +303,14 @@ class Assistant(QDialog):
         self.b_suiv = bouton("Suivant", self.suivant, "principal")
         v.addLayout(ligne(bouton("Annuler", self.reject), self.b_brouillon, None, self.b_prec, self.b_suiv, etirer_fin=False))
         self._page_classeur()
-        self.e, self.s = Editeur(False), Editeur(True)
+        self.e, self.s = Editeur(False, tuple(i for i in noyau.registre.identifiants() if i != ident)), Editeur(True)
         self.pile.addWidget(self.e)
         self.pile.addWidget(self.s)
         self._page_identite()
+        e = noyau.registre.etat(ident)
+        self.i["nom"].setText(e.nom)
+        self.i["categorie"].setText(e.categorie)
+        self.i["description"].setPlainText(e.description)
         self.anciens = self._reprise()
         self.aller(0)
 
@@ -314,7 +322,12 @@ class Assistant(QDialog):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(12)
         self.b_choisir = bouton("Choisir le classeur Excel", self.choisir, "principal")
-        v.addLayout(ligne(self.b_choisir))
+        self.execution = liste([("Formules reprises par le logiciel, sans Excel (conseillé)", ""), *((f"Classeur exécuté par {n} sur ce poste" + ("" if tableur.chercher(h) else " (introuvable)"), h) for h, n in tableur.HOTES.items())])
+        self.macros = QCheckBox("Autoriser les macros du classeur")
+        self.macros.setVisible(False)
+        self.execution.currentIndexChanged.connect(lambda _: self.macros.setVisible(self.execution.currentData() == "excel"))
+        self.execution.setToolTip("L'exécution par un tableur convient aux classeurs dont certaines formules ne peuvent pas être reprises. Elle est plus lente et exige que ce tableur reste installé.")
+        v.addLayout(ligne(self.b_choisir, self.execution, self.macros))
         self.resume = libelle("Le classeur est lu sur ce poste, en lecture seule. Aucune donnée n'est envoyée.\n"
                               "Conseil : ouvrez-le d'abord dans Excel, vérifiez que les résultats sont justes, puis enregistrez-le et fermez-le.")
         z = QWidget()
@@ -347,7 +360,7 @@ class Assistant(QDialog):
         self.pile.setCurrentIndex(i)
         self.titre.setText(f"{self.ident} — étape {i + 1} sur 4 : {self.ETAPES[i]}")
         self.aide.setText([
-            "Le fichier d'origine n'est jamais modifié ni copié : seules les formules utiles aux résultats choisis sont reprises.",
+            "Le fichier d'origine n'est jamais modifié. Formules reprises : il n'est pas copié. Exécution par un tableur : une copie est gardée dans votre dossier local des moteurs.",
             "Cochez les cellules que l'utilisateur doit renseigner. Une cellule non cochée garde sa valeur actuelle comme constante du moteur.",
             "Cochez les résultats à restituer. Un taux de travail exige un seuil ; une vérification exige la réponse qui signifie « satisfait ».",
             "Ces informations figurent dans les rapports : ce qui n'est pas traité doit être dit."][i])
@@ -383,6 +396,7 @@ class Assistant(QDialog):
             self.lire(Path(f))
 
     def lire(self, chemin: Path):
+        self.chemin = chemin
         self.b_choisir.setEnabled(False)
         self.resume.setText("Lecture du classeur…")
 
@@ -436,8 +450,10 @@ class Assistant(QDialog):
                 p = self.n.registre.paquet(self.ident)
             except ErreurCharpente:
                 return {}
-            if p.genre != "classeur":
+            if p.genre not in ("classeur", "tableur"):
                 return {}
+            self.execution.setCurrentIndex(max(0, self.execution.findData(p.hote)))
+            self.macros.setChecked(p.macros)
             m = p.metadonnees
             t = lambda v: ecrire_nombre(v)  # noqa: E731
             d = {"source": p.source_empreinte,
@@ -485,10 +501,15 @@ class Assistant(QDialog):
         meta = Metadonnees(identifiant=self.ident, nom=t("nom"), categorie=t("categorie"), description=t("description"),
                            version=self.n.registre.prochaine_version(self.ident), domaine_validite=t("domaine_validite"), non_couvert=non,
                            normes=[x.strip() for x in t("normes").split(",") if x.strip()])
-        p = pq.construire(self.contenu, meta, self.e.liaisons(), self.s.liaisons(), self.n.utilisateur())
+        hote, module = self.execution.currentData(), None
+        if hote:
+            module = self.chemin
+            p = pq.construire_tableur(self.contenu, module, hote, meta, self.e.liaisons(), self.s.liaisons(), self.macros.isVisible() and self.macros.isChecked(), self.n.utilisateur())
+        else:
+            p = pq.construire(self.contenu, meta, self.e.liaisons(), self.s.liaisons(), self.n.utilisateur())
         try:
             cas = [cas_depuis_contenu(p, self.contenu, "Classeur d'origine")]
         except ErreurCharpente:
             cas = []  # classeur jamais recalculé par Excel : le contrôle demandera des cas
-        self.n.registre.integrer(p, cas)
+        self.n.registre.integrer(p, cas, module)
         self.accept()

@@ -5,27 +5,34 @@ from enum import StrEnum
 
 class StatutMoteur(StrEnum):
     EN_ATTENTE = "En attente d'intégration"
-    EN_PREPARATION = "En préparation"
+    EN_PREPARATION = "Préparé"
     INTEGRE = "Intégré"
-    EN_VALIDATION = "En cours de validation"
+    EN_VALIDATION = "En validation"
     VALIDE = "Validé"
     SUSPENDU = "Suspendu"
-    ERREUR = "Erreur"
+    OBSOLETE = "Obsolète"
+    ERREUR = "En erreur"
+
+    @classmethod
+    def _missing_(cls, valeur):
+        """Libellés de la version 0.1.0, encore présents dans les résultats historiques (qui ne sont jamais réécrits)."""
+        return {"En préparation": cls.EN_PREPARATION, "En cours de validation": cls.EN_VALIDATION, "Erreur": cls.ERREUR}.get(valeur)
 
 
-# Passages autorisés. « Validé » ne s'atteint que depuis « En cours de validation »
+# Passages autorisés. « Validé » ne s'atteint que depuis « En validation »
 # (concordance réussie) ou en levant une suspension.
 TRANSITIONS_MOTEUR: dict[StatutMoteur, set[StatutMoteur]] = {
-    StatutMoteur.EN_ATTENTE: {StatutMoteur.EN_PREPARATION, StatutMoteur.INTEGRE},
+    StatutMoteur.EN_ATTENTE: {StatutMoteur.EN_PREPARATION, StatutMoteur.INTEGRE, StatutMoteur.OBSOLETE},
     StatutMoteur.EN_PREPARATION: {StatutMoteur.INTEGRE, StatutMoteur.EN_ATTENTE, StatutMoteur.ERREUR},
     StatutMoteur.INTEGRE: {StatutMoteur.EN_VALIDATION, StatutMoteur.EN_PREPARATION, StatutMoteur.INTEGRE,
-                           StatutMoteur.SUSPENDU, StatutMoteur.ERREUR, StatutMoteur.EN_ATTENTE},
+                           StatutMoteur.SUSPENDU, StatutMoteur.ERREUR, StatutMoteur.EN_ATTENTE, StatutMoteur.OBSOLETE},
     StatutMoteur.EN_VALIDATION: {StatutMoteur.VALIDE, StatutMoteur.INTEGRE, StatutMoteur.EN_VALIDATION,
-                                 StatutMoteur.SUSPENDU, StatutMoteur.ERREUR, StatutMoteur.EN_ATTENTE},
+                                 StatutMoteur.SUSPENDU, StatutMoteur.ERREUR, StatutMoteur.EN_ATTENTE, StatutMoteur.OBSOLETE},
     StatutMoteur.VALIDE: {StatutMoteur.SUSPENDU, StatutMoteur.INTEGRE, StatutMoteur.EN_VALIDATION,
-                          StatutMoteur.ERREUR, StatutMoteur.EN_ATTENTE},
+                          StatutMoteur.ERREUR, StatutMoteur.EN_ATTENTE, StatutMoteur.OBSOLETE},
     StatutMoteur.SUSPENDU: {StatutMoteur.EN_VALIDATION, StatutMoteur.INTEGRE, StatutMoteur.ERREUR,
-                            StatutMoteur.EN_ATTENTE},
+                            StatutMoteur.EN_ATTENTE, StatutMoteur.OBSOLETE},
+    StatutMoteur.OBSOLETE: {StatutMoteur.EN_VALIDATION, StatutMoteur.EN_ATTENTE, StatutMoteur.ERREUR},
     StatutMoteur.ERREUR: {StatutMoteur.INTEGRE, StatutMoteur.EN_ATTENTE, StatutMoteur.SUSPENDU},
 }
 

@@ -13,7 +13,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship,
 
 from ..domaine.erreurs import IntegriteCompromise
 
-VERSION_SCHEMA = 1
+VERSION_SCHEMA = 4
 
 
 def maintenant() -> datetime:
@@ -141,14 +141,45 @@ class Materiau(Base):
 
 class EtatMoteur(Base):
     __tablename__ = "moteurs"
-    identifiant: Mapped[str] = mapped_column(String(3), primary_key=True)
+    identifiant: Mapped[str] = mapped_column(String(12), primary_key=True)
     statut: Mapped[str] = mapped_column(String(40))
     version: Mapped[str] = mapped_column(String(20), default="")
     empreinte: Mapped[str] = mapped_column(String(64), default="")
+    nom: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    categorie: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
     concordance: Mapped[dict] = mapped_column(JSON, default=dict)
     valide_par: Mapped[str] = mapped_column(String(120), default="")
     valide_le: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     commentaire: Mapped[str] = mapped_column(Text, default="")
+
+
+class ModeleEnregistre(Base):
+    """Modèle de structure d'un projet. Chaque enregistrement est une nouvelle révision ; aucune n'est écrasée."""
+
+    __tablename__ = "modeles_structure"
+    __table_args__ = (UniqueConstraint("projet_id", "revision"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    projet_id: Mapped[str] = mapped_column(ForeignKey("projets.id", ondelete="CASCADE"), index=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    contenu: Mapped[dict] = mapped_column(JSON)
+    empreinte: Mapped[str] = mapped_column(String(64))
+    date: Mapped[datetime] = mapped_column(DateTime, default=maintenant)
+    auteur: Mapped[str] = mapped_column(String(120), default="")
+
+
+class AnalyseEnregistree(Base):
+    """Résultat d'une analyse de structure, figé comme les autres résultats."""
+
+    __tablename__ = "analyses"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=nouvel_id)
+    projet_id: Mapped[str] = mapped_column(String(32), index=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    empreinte: Mapped[str] = mapped_column(String(64))
+    solveur: Mapped[str] = mapped_column(String(80))
+    resultat: Mapped[dict] = mapped_column(JSON)
+    date: Mapped[datetime] = mapped_column(DateTime, default=maintenant)
+    auteur: Mapped[str] = mapped_column(String(120), default="")
 
 
 class RegleRoutage(Base):
@@ -172,7 +203,7 @@ class Execution(Base):
     element_repere: Mapped[str] = mapped_column(String(60), default="")
     lot: Mapped[str] = mapped_column(String(32), index=True)
     ordre: Mapped[int] = mapped_column(Integer, default=1)
-    moteur_id: Mapped[str] = mapped_column(String(3))
+    moteur_id: Mapped[str] = mapped_column(String(12))
     moteur_version: Mapped[str] = mapped_column(String(20))
     moteur_empreinte: Mapped[str] = mapped_column(String(64))
     niveau: Mapped[str] = mapped_column(String(60))
@@ -240,12 +271,33 @@ _DECLENCHEURS = [
     "CREATE TRIGGER IF NOT EXISTS executions_conservees BEFORE DELETE ON executions "
     "WHEN EXISTS (SELECT 1 FROM projets WHERE id = OLD.projet_id) "
     "BEGIN SELECT RAISE(ABORT, 'Un résultat enregistré ne peut pas être supprimé.'); END",
+    "CREATE TRIGGER IF NOT EXISTS analyses_figees BEFORE UPDATE ON analyses "
+    "BEGIN SELECT RAISE(ABORT, 'Une analyse enregistrée ne peut pas être modifiée.'); END",
+    "CREATE TRIGGER IF NOT EXISTS analyses_conservees BEFORE DELETE ON analyses "
+    "WHEN EXISTS (SELECT 1 FROM projets WHERE id = OLD.projet_id) "
+    "BEGIN SELECT RAISE(ABORT, 'Une analyse enregistrée ne peut pas être supprimée.'); END",
     "CREATE TRIGGER IF NOT EXISTS journal_fige BEFORE UPDATE ON journal "
     "BEGIN SELECT RAISE(ABORT, 'Le journal ne peut pas être modifié.'); END",
 ]
 
-# Migrations futures : {version d'arrivée: [instructions SQL]}. Une sauvegarde est faite avant chaque migration.
-MIGRATIONS: dict[int, list[str]] = {}
+# Migrations : {version d'arrivée: [instructions SQL]}. Une sauvegarde est faite avant chaque migration.
+MIGRATIONS: dict[int, list[str]] = {
+    4: [],  # 0.10.0 : programme de conception et nouveaux assemblages dans le modèle
+    3: [],  # 0.3.0 : le modèle de structure porte de nouvelles données ; une version antérieure ne doit pas ouvrir cette base
+    2: [  # 0.2.0 : nombre de moteurs illimité, nouveaux libellés de statut
+        "ALTER TABLE moteurs ADD COLUMN nom VARCHAR(200) NOT NULL DEFAULT ''",
+        "ALTER TABLE moteurs ADD COLUMN categorie VARCHAR(120) NOT NULL DEFAULT ''",
+        "ALTER TABLE moteurs ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+        "UPDATE moteurs SET statut = 'Préparé' WHERE statut = 'En préparation'",
+        "UPDATE moteurs SET statut = 'En validation' WHERE statut = 'En cours de validation'",
+        "UPDATE moteurs SET statut = 'En erreur' WHERE statut = 'Erreur'",
+        # Les 17 emplacements vides créés d'office disparaissent. Tout emplacement ayant servi est conservé tel quel.
+        "DELETE FROM moteurs WHERE version = '' AND statut = 'En attente d''intégration' "
+        "AND NOT EXISTS (SELECT 1 FROM regles_routage r WHERE r.moteur_id = identifiant OR r.depend_de LIKE '%' || identifiant || '%') "
+        "AND NOT EXISTS (SELECT 1 FROM executions e WHERE e.moteur_id = identifiant) "
+        "AND NOT EXISTS (SELECT 1 FROM journal j WHERE j.categorie = 'Moteurs' AND j.action LIKE identifiant || ' %')",
+    ],
+}
 
 
 def ouvrir(chemin: Path, avant_migration=None) -> tuple[Engine, sessionmaker]:
@@ -270,6 +322,7 @@ def ouvrir(chemin: Path, avant_migration=None) -> tuple[Engine, sessionmaker]:
     if 0 < version < VERSION_SCHEMA and avant_migration:
         avant_migration()
     with moteur.begin() as cx:
+        cx.exec_driver_sql("BEGIN IMMEDIATE")  # sans cela, SQLite valide chaque ALTER TABLE aussitôt : une panne laisserait la base à moitié migrée
         for v in range(version + 1, VERSION_SCHEMA + 1):
             if version > 0:
                 for sql in MIGRATIONS.get(v, []):

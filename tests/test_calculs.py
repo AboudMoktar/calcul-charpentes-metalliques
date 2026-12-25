@@ -14,6 +14,8 @@ def _python(noyau, ident, source=""):
                   entrees=[pq.LiaisonEntree(spec=SpecEntree(code="a", libelle="A", unite="mm", source=source))],
                   sorties=[pq.LiaisonSortie(spec=SpecSortie(code="b", libelle="B", unite="mm"))],
                   code_python="def calculer(e):\n    return {'b': e['a'] * 2}\n")
+    if ident not in noyau.registre.identifiants():
+        noyau.registre.creer("Fictif", identifiant=ident)
     noyau.registre.integrer(p, [pq.CasReference(nom=str(i), entrees={"a": float(i)}, sorties={"b": 2.0 * i}) for i in range(3)])
     noyau.registre.controler(ident)
     noyau.registre.valider(ident, "T", "fictif")
@@ -51,7 +53,9 @@ def test_historique_conserve_et_resultat_perime(noyau, projet, classeurs):
 
 def test_moteur_en_attente_ne_calcule_rien(noyau, projet):
     p, eid = projet
-    noyau.calculs.enregistrer_regle(Regle("M01"))
+    m = noyau.registre.creer("À venir")
+    assert m == "M0001"
+    noyau.calculs.enregistrer_regle(Regle(m))
     plan, res = noyau.calculs.calculer(p.id, eid)
     assert not plan.executable and "En attente d'intégration" in plan.etapes[0].raison
     assert res[0].niveau == NiveauResultat.CALCUL_IMPOSSIBLE and res[0].sorties == {}
@@ -92,6 +96,8 @@ def test_dependances_ordonnees_et_transmises(noyau, projet):
 
 
 def test_cycle_de_dependances(noyau):
+    for i in ("M01", "M02"):
+        noyau.registre.creer("Fictif", identifiant=i)
     d = Dispatcher(noyau.registre)
     with pytest.raises(CycleDependances, match="M01"):
         d.planifier({}, [Regle("M01", depend_de=["M02"]), Regle("M02", depend_de=["M01"])], ModeCalcul.PRODUCTION)

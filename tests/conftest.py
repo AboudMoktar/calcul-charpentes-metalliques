@@ -29,11 +29,12 @@ def noyau(tmp_path):
 
 def recalculer(chemin: Path) -> Path:
     """Fait calculer le classeur par LibreOffice : une référence indépendante de notre interpréteur."""
-    if not shutil.which("soffice"):
+    soffice = os.environ.get("SOFFICE") or shutil.which("soffice")
+    if not soffice:
         pytest.skip("LibreOffice absent : référence de calcul indépendante indisponible")
     sortie = chemin.parent / "calcule"
     sortie.mkdir(exist_ok=True)
-    subprocess.run(["soffice", "--headless", f"-env:UserInstallation=file://{chemin.parent}/lo", "--convert-to", "xlsx",
+    subprocess.run([soffice, "--headless", f"-env:UserInstallation={(chemin.parent / 'lo').as_uri()}", "--convert-to", "xlsx",
                     "--outdir", str(sortie), str(chemin)], check=True, capture_output=True, timeout=180)
     return sortie / chemin.name
 
@@ -91,6 +92,8 @@ def classeurs(tmp_path_factory):
 
 
 def integrer(noyau, classeurs, ident="M05", sources=None, bornes=None, valider=True, normes=()):
+    if ident not in noyau.registre.identifiants():
+        noyau.registre.creer("Moteur fictif de test", identifiant=ident)
     ct = cl.lire(classeurs[0])
     e, s = specs(sources, bornes)
     meta = Metadonnees(identifiant=ident, nom="Moteur fictif de test", version=noyau.registre.prochaine_version(ident),

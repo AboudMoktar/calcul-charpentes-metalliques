@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QTableView, QVBoxLayout, QWidget)
 
-from ..domaine.erreurs import ErreurCharpente
+from ..domaine.erreurs import ErreurCharpente, Interrompu
 from ..domaine.unites import UNITES_COURANTES
 from ..donnees.journalisation import erreur_inattendue
 from ..rapports.donnees import nombre_fr
@@ -441,7 +441,7 @@ class Tache(QRunnable):
     def __init__(self, fn, fini, echec, progres=None):
         super().__init__()
         self.setAutoDelete(False)
-        self.fn, self.s = fn, _Signaux()
+        self.fn, self.s, self.arret = fn, _Signaux(), False
         self.s.fini.connect(fini)
         self.s.echec.connect(echec)
         if progres:
@@ -453,10 +453,15 @@ class Tache(QRunnable):
         Tache._vivantes.add(self)
         QThreadPool.globalInstance().start(self)
 
+    def _avance(self, i, n):
+        if self.arret:
+            raise Interrompu("Travail interrompu.")
+        self.s.progres.emit(i, n)
+
     def run(self):
         try:
-            r = self.fn(lambda i, n: self.s.progres.emit(i, n))
-        except Exception as e:  # noqa: BLE001
+            r = self.fn(self._avance)
+        except (Exception, Interrompu) as e:  # noqa: BLE001
             self.s.echec.emit(e)
         else:
             self.s.fini.emit(r)

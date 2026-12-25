@@ -1,0 +1,198 @@
+"""Service structure : révisions du modèle, analyses figées, lien avec les éléments du projet."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import sessionmaker
+
+from ..domaine.erreurs import DonneesInvalides
+from ..domaine.unites import convertir
+from ..donnees.base import AnalyseEnregistree, Journal, Materiau, ModeleEnregistre, Profil, nouvel_id
+from .analytique import Constat, controler
+from .assemblages import verifier_assemblages
+from .modele import ModeleStructure
+from .resultats import INEXPLOITABLE, ResultatAnalyse, analyser
+from .solveur import NOM, VERSION
+from .verification import verifier_modele
+
+NATURE_ELEMENT = "Barre"
+
+
+class ServiceStructure:
+    def __init__(self, sessions: sessionmaker, projets, auteur=lambda: ""):
+        self._s, self.projets, self._auteur = sessions, projets, auteur
+        self._cache: tuple[str, ResultatAnalyse] | None = None
+        self._etat_connu: tuple = (None, "absente")
+        self._verif: tuple | None = None
+        self._assem: tuple | None = None
+
+    # -- modèle
+
+    def revision(self, pid: str) -> int:
+        with self._s() as s:
+            return s.scalar(select(func.max(ModeleEnregistre.revision)).where(ModeleEnregistre.projet_id == pid)) or 0
+
+    def charger(self, pid: str, revision: int | None = None) -> ModeleStructure:
+        with self._s() as s:
+            q = select(ModeleEnregistre).where(ModeleEnregistre.projet_id == pid)
+            q = q.where(ModeleEnregistre.revision == revision) if revision else q.order_by(ModeleEnregistre.revision.desc()).limit(1)
+            x = s.scalar(q)
+        return ModeleStructure.model_validate(x.contenu) if x else ModeleStructure()
+
+    def enregistrer(self, pid: str, m: ModeleStructure, action: str = "Modèle de structure enregistré") -> int:
+        """Nouvelle révision, seulement si le modèle a changé. Les précédentes restent consultables."""
+        emp = m.empreinte()
+        with self._s.begin() as s:
+            d = s.scalar(select(ModeleEnregistre).where(ModeleEnregistre.projet_id == pid).order_by(ModeleEnregistre.revision.desc()).limit(1))
+            if d is not None and d.empreinte == emp:
+                return d.revision
+            n = (d.revision if d else 0) + 1
+            s.add(ModeleEnregistre(projet_id=pid, revision=n, contenu=m.model_dump(mode="json"), empreinte=emp, auteur=self._auteur()))
+            s.add(Journal(auteur=self._auteur(), projet_id=pid, categorie="Structure", action=f"{action} (révision {n})",
+                          detail={"points": len(m.points), "barres": len(m.barres)}))
+            return n
+
+    def revisions(self, pid: str) -> list[ModeleEnregistre]:
+        with self._s() as s:
+            return list(s.scalars(select(ModeleEnregistre).where(ModeleEnregistre.projet_id == pid).order_by(ModeleEnregistre.revision.desc())))
+
+    # -- catalogues utiles au modèle
+
+    def catalogues(self, m: ModeleStructure) -> tuple[dict[str, dict], dict[str, dict]]:
+        with self._s() as s:
+            p = {x.cle: x.caracteristiques for x in s.scalars(select(Profil).where(Profil.cle.in_({b.profil for b in m.barres})))}
+            t = {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({b.materiau for b in m.barres})))}
+        return p, t
+
+    def controler(self, m: ModeleStructure) -> list[Constat]:
+        return controler(m, *self.catalogues(m))
+
+    # -- analyse
+
+    def _empreinte(self, m: ModeleStructure) -> str:
+        """Modèle et valeurs de catalogue : si l'un change, l'analyse est périmée."""
+        return hashlib.sha256((m.empreinte_analyse() + json.dumps(self.catalogues(m), sort_keys=True)).encode()).hexdigest()
+
+    def analyser(self, pid: str) -> ResultatAnalyse:
+        m = self.charger(pid)
+        r = analyser(m, *self.catalogues(m))
+        ident, rev = nouvel_id(), self.revision(pid)
+        with self._s.begin() as s:
+            s.add(AnalyseEnregistree(id=ident, projet_id=pid, revision=rev, empreinte=self._empreinte(m), solveur=r.solveur,
+                                     resultat=r.en_json(), auteur=self._auteur()))
+            s.add(Journal(auteur=self._auteur(), projet_id=pid, categorie="Structure", action=f"Analyse de la révision {rev}",
+                          detail={"solveur": r.solveur, **r.qualite}))
+        self._cache = (ident, r)
+        return r
+
+    def derniere(self, pid: str) -> tuple[AnalyseEnregistree, ResultatAnalyse] | None:
+        with self._s() as s:
+            x = s.scalar(select(AnalyseEnregistree).where(AnalyseEnregistree.projet_id == pid).order_by(AnalyseEnregistree.date.desc()).limit(1))
+        if x is None:
+            return None
+        if self._cache is None or self._cache[0] != x.id:
+            self._cache = (x.id, ResultatAnalyse.depuis_json(x.resultat))
+        return x, self._cache[1]
+
+    def etat(self, pid: str) -> str:
+        """« absente », « à jour », « périmée » ou « inexploitable ». Seule une analyse « à jour » alimente calculs et rapports.
+
+        Toute modification de modèle ou de catalogue écrit une ligne au journal : son dernier numéro sert de clé de cache.
+        """
+        with self._s() as s:
+            cle = (pid, s.scalar(select(func.max(Journal.id))))
+        if self._etat_connu[0] != cle:
+            d = self.derniere(pid)
+            e = "absente" if d is None else "à jour" if d[0].solveur == f"{NOM} {VERSION}" and d[0].empreinte == self._empreinte(self.charger(pid)) else "périmée"
+            if e == "à jour" and any(a.startswith(INEXPLOITABLE) for a in d[1].avertissements):
+                e = "inexploitable"
+            self._etat_connu = (cle, e)
+        return self._etat_connu[1]
+
+    # -- lien avec les éléments du projet
+
+    def synchroniser_elements(self, pid: str) -> dict[str, list[str]]:
+        """Crée ou met à jour un élément par barre. Un élément modifié est à valider de nouveau ; aucun n'est supprimé."""
+        m = self.charger(pid)
+        p = self.projets.obtenir(pid)
+        with self._s() as s:
+            prof = {x.cle: x.id for x in s.scalars(select(Profil))}
+            mat = {x.cle: x.id for x in s.scalars(select(Materiau))}
+        existants = {e.repere: e for e in p.elements}
+        bilan: dict[str, list[str]] = {"crees": [], "modifies": [], "orphelins": [], "conflits": []}
+        for b in m.barres:
+            e = existants.get(b.id)
+            if e is not None and (e.geometrie or {}).get("barre") != b.id:
+                bilan["conflits"].append(b.id)  # même repère saisi à la main : on n'y touche pas
+                continue
+            d = {"repere": b.id, "longueur": round(m.longueur(b), 9), "longueur_unite": "m", "geometrie": {"barre": b.id},
+                 "profil_id": prof.get(b.profil), "materiau_id": mat.get(b.materiau)}
+            if e is None:
+                self.projets.enregistrer_element(pid, nature=b.nature or NATURE_ELEMENT, source="Modèle de structure", **d)
+                bilan["crees"].append(b.id)
+            elif any(getattr(e, k) != v for k, v in d.items()):
+                self.projets.enregistrer_element(pid, e.id, **d)
+                bilan["modifies"].append(b.id)
+        barres = {b.id for b in m.barres}
+        bilan["orphelins"] = [e.repere for e in p.elements if (e.geometrie or {}).get("barre") not in (None, *barres)]
+        return bilan
+
+    def ecart_element(self, m: ModeleStructure, e) -> str:
+        """Un élément tiré d'une barre doit lui rester identique, sinon les efforts et la section calculée ne correspondent plus."""
+        barre = (e.geometrie or {}).get("barre")
+        if not isinstance(barre, str):
+            return ""
+        b = next((x for x in m.barres if x.id == barre), None)
+        if b is None:
+            return f"la barre {barre} n'existe plus dans le modèle de structure"
+        d = []
+        if (e.profil.cle if e.profil else "") != b.profil:
+            d.append("profilé")
+        if (e.materiau.cle if e.materiau else "") != b.materiau:
+            d.append("matériau")
+        if e.longueur is None or abs(convertir(e.longueur, e.longueur_unite, "m") - m.longueur(b)) > 1e-6:
+            d.append("longueur")
+        return f"{', '.join(d)} différent(s) du modèle de structure" if d else ""
+
+    def verifications(self, pid: str, progres=None) -> dict:
+        """Contrôles Eurocode 3 de toutes les barres. Refusé si l'analyse n'est pas à jour ; gardé en mémoire tant que rien ne change."""
+        self.verifier_pret(pid)
+        m = self.charger(pid)
+        d = self.derniere(pid)
+        cle = (d[0].id, m.empreinte())
+        if self._verif is None or self._verif[0] != cle:
+            self._verif = (cle, verifier_modele(m, d[1], *self.catalogues(m), progres=progres))
+        return self._verif[1]
+
+    def verifications_connues(self, pid: str) -> dict | None:
+        """Derniers contrôles des barres, seulement s'ils correspondent au modèle et à l'analyse actuels."""
+        d = self.derniere(pid)
+        if d and self._verif and self.etat(pid) == "à jour" and self._verif[0] == (d[0].id, self.charger(pid).empreinte()):
+            return self._verif[1]
+        return None
+
+    def assemblages(self, pid: str) -> dict:
+        """Contrôles EN 1993-1-8 des assemblages définis."""
+        self.verifier_pret(pid)
+        m, d = self.charger(pid), self.derniere(pid)
+        cle = (d[0].id, m.empreinte())
+        if self._assem is None or self._assem[0] != cle:
+            profils, materiaux = self.catalogues(m)
+            with self._s() as s:
+                materiaux |= {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({a.acier for a in m.assemblages if a.acier})))}
+            self._assem = (cle, verifier_assemblages(m, d[1], profils, materiaux))
+        return self._assem[1]
+
+    def assemblages_connus(self, pid: str) -> dict | None:
+        """Derniers contrôles, seulement s'ils correspondent au modèle et à l'analyse actuels."""
+        d = self.derniere(pid)
+        if d and self._assem and self.etat(pid) == "à jour" and self._assem[0] == (d[0].id, self.charger(pid).empreinte()):
+            return self._assem[1]
+        return None
+
+    def verifier_pret(self, pid: str) -> None:
+        if self.etat(pid) != "à jour":
+            raise DonneesInvalides(f"L'analyse de structure est {self.etat(pid)}.")

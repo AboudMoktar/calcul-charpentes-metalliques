@@ -1,0 +1,148 @@
+{
+ "format": 1,
+ "genre": "classeur",
+ "metadonnees": {
+  "identifiant": "M07",
+  "nom": "Moteur fictif de test",
+  "description": "",
+  "version": "1",
+  "categorie": "",
+  "normes": [],
+  "domaine_validite": "",
+  "non_couvert": [
+   "Flambement (fictif)"
+  ]
+ },
+ "entrees": [
+  {
+   "spec": {
+    "code": "x",
+    "libelle": "Grandeur X",
+    "type": "nombre",
+    "unite": "mm",
+    "role": "parametre",
+    "obligatoire": true,
+    "minimum": null,
+    "maximum": null,
+    "choix": [],
+    "source": "",
+    "description": ""
+   },
+   "cellule": "Calcul!B3"
+  },
+  {
+   "spec": {
+    "code": "y",
+    "libelle": "Grandeur Y",
+    "type": "nombre",
+    "unite": "mm",
+    "role": "parametre",
+    "obligatoire": true,
+    "minimum": null,
+    "maximum": null,
+    "choix": [],
+    "source": "",
+    "description": ""
+   },
+   "cellule": "Calcul!B4"
+  },
+  {
+   "spec": {
+    "code": "mode",
+    "libelle": "Mode",
+    "type": "texte",
+    "unite": "-",
+    "role": "parametre",
+    "obligatoire": true,
+    "minimum": null,
+    "maximum": null,
+    "choix": [
+     "A",
+     "B"
+    ],
+    "source": "",
+    "description": ""
+   },
+   "cellule": "Calcul!B5"
+  }
+ ],
+ "sorties": [
+  {
+   "spec": {
+    "code": "R",
+    "libelle": "Résultat R",
+    "unite": "mm",
+    "nature": "resultat",
+    "seuil": null,
+    "valeurs_ok": [],
+    "valeurs_nok": [],
+    "portee": "structurelle",
+    "reference": "",
+    "tolerance_absolue": 1e-9
+   },
+   "cellule": "Calcul!B9"
+  },
+  {
+   "spec": {
+    "code": "taux",
+    "libelle": "Taux fictif",
+    "unite": "-",
+    "nature": "taux_travail",
+    "seuil": 1.0,
+    "valeurs_ok": [],
+    "valeurs_nok": [],
+    "portee": "structurelle",
+    "reference": "",
+    "tolerance_absolue": 1e-9
+   },
+   "cellule": "Calcul!B10"
+  },
+  {
+   "spec": {
+    "code": "verdict",
+    "libelle": "Verdict",
+    "unite": "-",
+    "nature": "verification",
+    "seuil": null,
+    "valeurs_ok": [
+     "OK"
+    ],
+    "valeurs_nok": [
+     "KO"
+    ],
+    "portee": "structurelle",
+    "reference": "",
+    "tolerance_absolue": 1e-9
+   },
+   "cellule": "Calcul!B11"
+  }
+ ],
+ "cellules": {
+  "Calcul!B6": 2.0,
+  "Calcul!B8": "=B6*B3+VLOOKUP(B5,Table!A2:B3,2,FALSE())",
+  "Calcul!B9": "=B8+B4^2",
+  "Calcul!B10": "=B9/25",
+  "Calcul!B11": "=IF(B10<=1,\"OK\",\"KO\")",
+  "Table!A2": "A",
+  "Table!B2": 0.0,
+  "Table!A3": "B",
+  "Table!B3": 10.0
+ },
+ "noms": {},
+ "matrices": {},
+ "dimensions": {
+  "Calcul": [
+   11,
+   3
+  ],
+  "Table": [
+   3,
+   2
+  ]
+ },
+ "langue": "fr",
+ "source_empreinte": "7d184433ca405483e9341ec69fd77ed65da6bcf339590d187bb6768700ca7a32",
+ "code_python": "",
+ "cree_le": "2026-12-24T22:53:17.766892+01:00",
+ "integre_par": "Testeur"
+}

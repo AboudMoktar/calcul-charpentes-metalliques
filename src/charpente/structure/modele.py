@@ -1,0 +1,330 @@
+"""Modèle de structure (géométrie, liaisons, appuis, charges). Aucun calcul ici.
+
+Unités fixes du modèle : m, kN, kN.m, kN/m, degrés. Repère global direct, Z vertical vers le haut.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from ..domaine.erreurs import DonneesInvalides
+from ..normes.referentiels import Annexe
+
+FORMAT = 1
+DDL = ("dx", "dy", "dz", "rx", "ry", "rz")
+RELACHEMENTS = ("N", "Vy", "Vz", "Mt", "My", "Mz")
+NATURES_CAS = ("Permanente", "Exploitation", "Neige", "Vent", "Thermique", "Accidentelle", "Autre")
+TYPES_COMBINAISON = ("ELU", "ELS", "Autre")
+UNITES = {"longueur": "m", "force": "kN", "moment": "kN.m", "repartie": "kN/m", "angle": "°"}
+
+
+class _M(BaseModel):
+    model_config = ConfigDict(extra="forbid", validate_assignment=True, allow_inf_nan=False)
+
+
+Nom = Field(pattern=r"^[^\s;,=][^\s;,]{0,39}$")
+
+
+class Point(_M):
+    id: str = Nom
+    x: float
+    y: float = 0.0
+    z: float = 0.0
+
+    @property
+    def xyz(self) -> tuple[float, float, float]:
+        return self.x, self.y, self.z
+
+
+class Barre(_M):
+    """Pièce physique d'un seul tenant. Elle peut passer sur plusieurs points : le modèle analytique la découpe."""
+
+    id: str = Nom
+    i: str
+    j: str
+    profil: str = ""  # clé du catalogue
+    materiau: str = ""
+    angle: float = 0.0  # rotation de la section autour de l'axe de la barre, en degrés
+    relache_i: list[str] = Field(default_factory=list)
+    relache_j: list[str] = Field(default_factory=list)
+    nature: str = ""
+    groupe: str = ""
+    decalage_y: float = 0.0  # mm, de l'axe de la barre par rapport à la ligne des points, dans le repère local
+    decalage_z: float = 0.0
+    guid: str = ""  # identifiant IFC d'origine, conservé à l'export
+    traction_seule: bool = False  # contreventement souple : exige l'analyse par combinaison
+
+    @field_validator("relache_i", "relache_j")
+    @classmethod
+    def _relachements(cls, v):
+        if set(v) - set(RELACHEMENTS):
+            raise ValueError("relâchement inconnu")
+        return [r for r in RELACHEMENTS if r in v]
+
+
+class Appui(_M):
+    point: str
+    bloques: list[str]
+
+    @field_validator("bloques")
+    @classmethod
+    def _bloques(cls, v):
+        if not v or set(v) - set(DDL):
+            raise ValueError("un appui bloque au moins un déplacement ou une rotation connus")
+        return [d for d in DDL if d in v]
+
+
+APPUIS_USUELS = {
+    "Encastrement": list(DDL), "Articulation": ["dx", "dy", "dz"], "Articulation, torsion bloquée": ["dx", "dy", "dz", "rz"],
+    "Appui simple vertical": ["dz"], "Appui glissant selon X": ["dy", "dz"], "Appui glissant selon Y": ["dx", "dz"],
+}
+LIAISONS_USUELLES = {"Encastrée": [], "Articulée": ["My", "Mz"], "Rotule complète": ["Mt", "My", "Mz"]}
+
+
+class CasCharge(_M):
+    id: str = Nom
+    nom: str = ""
+    nature: Literal["Permanente", "Exploitation", "Neige", "Vent", "Thermique", "Accidentelle", "Autre"] = "Permanente"
+    poids_propre: bool = False
+    origine: str = ""
+    categorie: str = ""  # catégorie EN 1990, tableau A1.1, pour la génération des combinaisons
+
+
+class ChargePoint(_M):
+    cas: str
+    point: str
+    fx: float = 0.0
+    fy: float = 0.0
+    fz: float = 0.0
+    mx: float = 0.0
+    my: float = 0.0
+    mz: float = 0.0
+
+    @property
+    def vecteur(self):
+        return [self.fx, self.fy, self.fz, self.mx, self.my, self.mz]
+
+
+class ChargeBarre(_M):
+    """Charge sur une barre.
+
+    repartie   : de q1 (en a) à q2 (en b), kN/m. a et b en m depuis l'origine ; b vide = extrémité.
+    ponctuelle : q1 en a, kN.   moment : q1 en a, kN.m (vecteur moment).   thermique : q1 = variation uniforme de température, °C.
+    repere « projete » : charge globale rapportée à la longueur projetée, perpendiculairement à sa direction (neige).
+    """
+
+    cas: str
+    barre: str
+    genre: Literal["repartie", "ponctuelle", "moment", "thermique"] = "repartie"
+    repere: Literal["global", "local", "projete"] = "global"
+    direction: Literal["x", "y", "z"] = "z"
+    q1: float
+    q2: float | None = None
+    a: float = Field(0.0, ge=0)
+    b: float | None = None
+
+    @model_validator(mode="after")
+    def _coherence(self):
+        if self.genre != "repartie" and self.repere == "projete":
+            raise ValueError("seule une charge répartie peut être projetée")
+        if self.genre == "repartie" and self.b is not None and self.b <= self.a:
+            raise ValueError("la fin de la charge doit dépasser son début")
+        return self
+
+
+class Combinaison(_M):
+    id: str = Nom
+    nom: str = ""
+    type: Literal["ELU", "ELS", "Autre"] = "ELU"
+    facteurs: dict[str, float]
+    origine: str = Field(min_length=1, description="Article de norme, note de calcul… Le logiciel ne propose aucun coefficient.")
+
+
+class OptionsAnalyse(_M):
+    """Linéaire par défaut. Au second ordre ou avec des barres en traction seule, chaque combinaison est calculée séparément."""
+
+    second_ordre: bool = False
+    defaut_aplomb: float = Field(0.0, ge=0, le=0.05)  # φ, rad ; forces horizontales équivalentes φ × charges verticales
+    direction_aplomb: Literal["+X", "-X", "+Y", "-Y"] = "+X"
+    origine_aplomb: str = ""
+    charge_critique: bool = False
+    excentricites: bool = False  # décalages des barres pris en compte par des bras rigides
+    modes: int = Field(0, ge=0, le=50)
+    masses: dict[str, float] = Field(default_factory=dict)  # part de chaque cas prise comme masse, en plus de celle des barres
+
+
+class MaintienLateral(_M):
+    x: float = Field(ge=0)  # m depuis l'origine de la barre
+    position: Literal["superieure", "inferieure", "axe", "section"] = "superieure"  # semelle tenue, ou section entière
+
+
+class ParametresBarre(_M):
+    """Données de vérification d'une barre. Longueurs en m ; vide : longueur de la barre."""
+
+    barre: str
+    exclue: bool = False
+    Lcr_y: float | None = Field(None, gt=0)
+    Lcr_z: float | None = Field(None, gt=0)
+    Lcr_T: float | None = Field(None, gt=0)
+    deplacable_y: bool = False
+    deplacable_z: bool = False
+    deversement: Literal["fourches", "encastree", "debut_libre", "fin_libre", "empeche"] = "fourches"
+    maintiens: list[MaintienLateral] = Field(default_factory=list)
+    charge: Literal["haut", "centre", "bas"] = "haut"
+    aire_nette: float | None = Field(None, gt=0)  # cm²
+    flexion_negligee: str = ""
+    semelle_seule: bool = False  # poutre de roulement : l'effort horizontal est repris par la semelle supérieure seule, Mz est compté deux fois
+    fleche_z: float | None = Field(None, gt=0)  # limite L/valeur
+    fleche_y: float | None = Field(None, gt=0)
+    origine_fleche: str = ""
+
+
+TYPES_ASSEMBLAGE = {"platine_articulee": "Platine articulée", "plat_ame": "Plat d'âme", "gousset": "Gousset boulonné", "encastrement": "Encastrement par platine",
+                    "continuite": "Joint de continuité par platines", "pied": "Pied de poteau",
+                    "soude": "Barre soudée sur son support", "eclisse": "Éclissage boulonné", "noeud_tube": "Barre de treillis soudée sur sa membrure"}
+
+
+class Assemblage(_M):
+    """Assemblage d'un bout de barre. Dimensions en mm dans `cotes` ; leur signification dépend du type (structure.assemblages.COTES)."""
+
+    id: str = Nom
+    type: Literal["platine_articulee", "plat_ame", "gousset", "encastrement", "continuite", "pied", "soude", "eclisse", "noeud_tube"]
+    barre: str
+    bout: Literal["i", "j"] = "i"
+    support: str = ""  # barre qui reçoit l'assemblage
+    face: Literal["aile", "ame"] = "aile"  # face du support
+    diametre: int = 20
+    classe: str = "8.8"
+    acier: str = ""  # matériau des platines ; vide : celui de la barre
+    cotes: dict[str, float] = Field(default_factory=dict)
+
+
+class ReglagesEC3(_M):
+    gamma_m0: float = Field(1.0, gt=0)
+    gamma_m1: float = Field(1.0, gt=0)
+    gamma_m2: float = Field(1.25, gt=0)
+    origine: str = "Valeurs recommandées de l'EN 1993-1-1, 6.1(1). À confirmer avec l'annexe nationale applicable."
+    courbes_lt: Literal["generale", "laminee"] = "generale"
+    facteur_f: bool = False
+
+
+class ModeleStructure(_M):
+    format: int = FORMAT
+    type_analyse: Literal["plan", "espace"] = "plan"  # plan : tout dans un plan vertical XZ
+    gravite: float = Field(9.81, gt=0)  # m/s², pour convertir les masses linéiques en poids propre
+    points: list[Point] = Field(default_factory=list)
+    barres: list[Barre] = Field(default_factory=list)
+    appuis: list[Appui] = Field(default_factory=list)
+    cas: list[CasCharge] = Field(default_factory=list)
+    charges_points: list[ChargePoint] = Field(default_factory=list)
+    charges_barres: list[ChargeBarre] = Field(default_factory=list)
+    combinaisons: list[Combinaison] = Field(default_factory=list)
+    options: OptionsAnalyse = Field(default_factory=OptionsAnalyse)
+    reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
+    verifications: list[ParametresBarre] = Field(default_factory=list)
+    assemblages: list[Assemblage] = Field(default_factory=list)
+    annexe: Annexe = Field(default_factory=Annexe)  # paramètres nationaux retenus
+    programme: dict | None = None  # données de conception dont ce modèle est issu (conception.programme)
+    conception: dict | None = None  # compte rendu de cette conception : critères, étapes, hypothèses, empreinte du modèle proposé
+
+    # -- accès
+
+    def point(self, i: str) -> Point:
+        return _trouver(self.points, i, "Point")
+
+    def barre(self, i: str) -> Barre:
+        return _trouver(self.barres, i, "Barre")
+
+    def longueur(self, b: Barre) -> float:
+        return math.dist(self.point(b.i).xyz, self.point(b.j).xyz)
+
+    def libre(self, prefixe: str, liste: str) -> str:
+        """Premier identifiant libre : N1, N2…"""
+        pris = {x.id for x in getattr(self, liste)}
+        n = 1
+        while f"{prefixe}{n}" in pris:
+            n += 1
+        return f"{prefixe}{n}"
+
+    def empreinte(self) -> str:
+        return hashlib.sha256(json.dumps(self.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
+
+    def empreinte_analyse(self) -> str:
+        """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception"})
+        for b in d["barres"]:
+            b.pop("groupe"), b.pop("guid")
+            if not self.options.excentricites:  # un décalage ignoré par l'analyse ne la périme pas
+                b.pop("decalage_y"), b.pop("decalage_z")
+        return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
+
+    def parametres(self, barre: str) -> ParametresBarre:
+        return next((v for v in self.verifications if v.barre == barre), None) or ParametresBarre(barre=barre)
+
+    # -- modifications cohérentes : une suppression ou un renommage suit toutes les références
+
+    def supprimer_point(self, i: str) -> None:
+        for b in [b for b in self.barres if i in (b.i, b.j)]:
+            self.supprimer_barre(b.id)
+        self.points = [p for p in self.points if p.id != i]
+        self.appuis = [a for a in self.appuis if a.point != i]
+        self.charges_points = [c for c in self.charges_points if c.point != i]
+
+    def supprimer_barre(self, i: str) -> None:
+        self.barres = [b for b in self.barres if b.id != i]
+        self.charges_barres = [c for c in self.charges_barres if c.barre != i]
+        self.verifications = [v for v in self.verifications if v.barre != i]
+        self.assemblages = [a for a in self.assemblages if i not in (a.barre, a.support)]
+
+    def supprimer_cas(self, i: str) -> None:
+        self.cas = [c for c in self.cas if c.id != i]
+        self.charges_points = [c for c in self.charges_points if c.cas != i]
+        self.charges_barres = [c for c in self.charges_barres if c.cas != i]
+        self.options.masses = {k: v for k, v in self.options.masses.items() if k != i}
+        gardees = []
+        for c in self.combinaisons:
+            f = {k: v for k, v in c.facteurs.items() if k != i}
+            if f:
+                gardees.append(c.model_copy(update={"facteurs": f}))
+        self.combinaisons = gardees
+
+    def renommer(self, genre: str, ancien: str, neuf: str) -> None:
+        listes = {"point": "points", "barre": "barres", "cas": "cas", "combinaison": "combinaisons"}
+        objets = getattr(self, listes[genre])
+        if ancien == neuf:
+            return
+        if any(o.id == neuf for o in objets):
+            raise DonneesInvalides(f"« {neuf} » existe déjà.")
+        _trouver(objets, ancien, genre.capitalize()).id = neuf
+        if genre == "point":
+            for b in self.barres:
+                b.i, b.j = (neuf if b.i == ancien else b.i), (neuf if b.j == ancien else b.j)
+            for x in [*self.appuis, *self.charges_points]:
+                if x.point == ancien:
+                    x.point = neuf
+        elif genre == "barre":
+            for c in [*self.charges_barres, *self.verifications, *self.assemblages]:
+                if c.barre == ancien:
+                    c.barre = neuf
+            for c in self.assemblages:
+                if c.support == ancien:
+                    c.support = neuf
+        elif genre == "cas":
+            for x in [*self.charges_points, *self.charges_barres]:
+                if x.cas == ancien:
+                    x.cas = neuf
+            self.options.masses = {(neuf if k == ancien else k): v for k, v in self.options.masses.items()}
+            for c in self.combinaisons:
+                c.facteurs = {(neuf if k == ancien else k): v for k, v in c.facteurs.items()}
+
+
+def _trouver(objets, i, quoi):
+    for o in objets:
+        if o.id == i:
+            return o
+    raise DonneesInvalides(f"{quoi} introuvable : {i}.")

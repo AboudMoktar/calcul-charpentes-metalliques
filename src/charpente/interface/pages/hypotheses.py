@@ -1,8 +1,12 @@
-from PySide6.QtWidgets import QAbstractItemView, QLineEdit
+from datetime import date
+
+from PySide6.QtWidgets import QAbstractItemView, QCheckBox, QFormLayout, QLineEdit, QWidget
 
 from ...domaine.erreurs import DonneesInvalides
 from ...donnees.projets import CATEGORIES
-from ..composants import (Formulaire, Page, Tableau, bloc, bouton, confirmer, ecrire_nombre, libelle, ligne, lire_nombre, liste,
+from ...normes.referentiels import DOMAINES, PARAMETRES, Annexe
+from ...structure.combinaisons import PSI
+from ..composants import (Formulaire, Page, Tableau, bloc, bouton, confirmer, defilant, ecrire_nombre, information, libelle, ligne, lire_nombre, liste,
                           liste_unites, recherche, tenter)
 
 
@@ -12,9 +16,13 @@ class PageHypotheses(Page):
     exige_projet = True
 
     def construire(self):
+        self.actions.addWidget(bouton("Référentiels", self.referentiels))
+        self.actions.addWidget(bouton("Annexe nationale", self.annexe))
         self.actions.addWidget(bouton("Ajouter une hypothèse", self.ajouter, "principal"))
         self.alerte = libelle("", "alerte")
         self.corps_l.addWidget(self.alerte)
+        self.l_annexe = libelle("", "info")
+        self.corps_l.addWidget(self.l_annexe)
         self.t = Tableau(["Catégorie", "Code", "Libellé", "Valeur", "Unité", "Norme", "Origine"], etirer=6)
         self.t.active.connect(lambda _: self.modifier())
         f, _ = bloc("Hypothèses de calcul", ligne(recherche(self.t)), self.t,
@@ -29,6 +37,7 @@ class PageHypotheses(Page):
 
     def charger(self):
         self.p = self.n.projets.obtenir(self.pid)
+        self.l_annexe.setText(self.n.structure.charger(self.pid).annexe.avertissement())
         a = self.n.projets.alertes_normes(self.pid)
         self.alerte.setText("\n".join(a))
         self.alerte.setVisible(bool(a))
@@ -36,6 +45,76 @@ class PageHypotheses(Page):
                        for h in self.p.hypotheses)
         self.retenues = {x.norme_code for x in self.p.normes}
         self.tn.remplir((x.code, [x.code, x.edition, "Oui" if x.code in self.retenues else ""]) for x in self.n.projets.normes())
+
+    @tenter
+    def referentiels(self):
+        """Ce que le logiciel sait calculer, texte par texte, et ce qui reste à écrire."""
+        f = Formulaire(self, "Référentiels réglementaires", lambda: None, "Fermer", 1120,
+                       "Les textes ne se mélangent jamais. « Opérationnel » vaut dans les limites écrites en face. « Non réalisé » : aucun calcul n'existe, l'emplacement est seulement prévu.")
+        t = Tableau(["Référentiel", "Domaine", "Texte", "État", "Limites"], etirer=4)
+        t.setMinimumHeight(380)
+        t.remplir((d.cle, [d.referentiel, d.nom, d.texte, d.statut, d.limites]) for d in DOMAINES.values())
+        f.form.addRow(t)
+        f.exec()
+
+    @tenter
+    def annexe(self):
+        s = self.n.structure
+        m = s.charger(self.pid)
+        a, w = m.annexe, {}
+
+        def ok():
+            v = {}
+            for k, p in PARAMETRES.items():
+                x = lire_nombre(w[k].text(), p.nom)
+                if x is not None and abs(x - p.recommande) > 1e-9:
+                    v[k] = x
+            psi = {}
+            for k, ws in wp.items():
+                x = tuple(lire_nombre(z.text(), k) for z in ws)
+                if None in x:
+                    raise DonneesInvalides(f"{k} : trois valeurs ψ attendues.")
+                if x != tuple(map(float, PSI[k])):
+                    psi[k] = x
+            if conf.isChecked() and not (nom.text().strip() and self.n.utilisateur()):
+                raise DonneesInvalides("Pour confirmer, nommez l'annexe et renseignez votre nom dans « Paramètres ».")
+            try:
+                neuf = Annexe(nom=nom.text().strip(), edition=ed.text().strip(), confirmee=conf.isChecked(), par=self.n.utilisateur() if conf.isChecked() else "", le=f"{date.today():%d/%m/%Y}" if conf.isChecked() else "", valeurs=v, psi=psi)
+            except ValueError as e:
+                raise DonneesInvalides(str(e.errors()[0]["msg"]).removeprefix("Value error, ") + ".") from None
+            change = any(neuf.v(k) != a.v(k) for k in ("gamma_g_sup", "gamma_g_inf", "gamma_q", "gamma_pont")) or neuf.psi != a.psi
+            m.annexe = neuf
+            m.reglages = m.reglages.model_copy(update={"gamma_m0": neuf.v("gamma_m0"), "gamma_m1": neuf.v("gamma_m1"), "gamma_m2": neuf.v("gamma_m2"), "origine": neuf.origine("EN 1993-1-1, 6.1(1)")})
+            s.enregistrer(self.pid, m, "Annexe nationale modifiée")
+            self.f.page("Structure")._pid = None
+            self._a_regenerer = change and bool(m.combinaisons)
+
+        f = Formulaire(self, "Annexe nationale et paramètres", ok, largeur=640,
+                       intro="Valeurs affichées : recommandations des Eurocodes, sauf celles que vous avez changées. Relevez chaque valeur dans l'annexe applicable. Le logiciel n'en connaît aucune.")
+        nom, ed = f.ajouter("Annexe nationale", QLineEdit(a.nom)), f.ajouter("Édition", QLineEdit(a.edition))
+        nom.setPlaceholderText("Titre exact du document")
+        z = QWidget()
+        g = QFormLayout(z)
+        for k, p in PARAMETRES.items():
+            w[k] = QLineEdit(ecrire_nombre(round(a.v(k), 6)))
+            w[k].setToolTip(p.clause)
+            g.addRow(p.nom, w[k])
+        wp = {}
+        for k, t in PSI.items():
+            wp[k] = [QLineEdit(ecrire_nombre(x)) for x in a.psi.get(k, t)]
+            c = QWidget()
+            c.setLayout(ligne(*wp[k], etirer_fin=False))
+            g.addRow(f"ψ0, ψ1, ψ2 — {k}", c)
+        d = defilant(z)
+        d.setMinimumHeight(320)
+        f.form.addRow(d)
+        conf = f.ajouter("", QCheckBox("J'ai contrôlé ces valeurs dans l'annexe nationale applicable au projet"))
+        conf.setChecked(a.confirmee)
+        self._a_regenerer = False
+        if f.exec():
+            self.charger()
+            if self._a_regenerer:
+                information(self, "Les coefficients des combinaisons ont changé : régénérez les combinaisons dans « Structure », ou relancez la conception.")
 
     def _formulaire(self, h=None):
         def ok():

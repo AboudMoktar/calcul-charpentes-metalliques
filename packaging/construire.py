@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import licences
+
 ICI = Path(__file__).parent
 RACINE = ICI.parent
 VERSION = re.search(r'__version__ = "([\d.]+)"', (RACINE / "src/charpente/__init__.py").read_text("utf-8")).group(1)
@@ -29,6 +31,7 @@ def fichier_version() -> None:
 
 def executable() -> None:
     fichier_version()
+    licences.rassembler()
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(ICI / "sortie"),
                     "--workpath", str(ICI / "construction"), str(ICI / "CalculCharpentes.spec")], check=True, cwd=RACINE)
 
@@ -45,7 +48,9 @@ if __name__ == "__main__":
             subprocess.run([sys.executable, "-m", "pytest", "-q"], check=True, cwd=RACINE)
         executable()
         essai = ICI / "construction" / "essai.txt"
-        subprocess.run([str(ICI / "sortie" / "CalculCharpentes" / "CalculCharpentes.exe"), "--essai", str(essai)], check=True)
-        print(essai.read_text("utf-8"))
+        code = subprocess.run([str(ICI / "sortie" / "CalculCharpentes" / "CalculCharpentes.exe"), "--essai", str(essai)]).returncode
+        print(essai.read_text("utf-8") if essai.exists() else "Aucun rapport : l'exécutable n'a pas démarré", flush=True)
+        if code:
+            sys.exit(f"Contrôle de l'exécutable en échec (code {code})")
     if "--executable-seul" not in sys.argv:
         print("Installateur :", installateur())

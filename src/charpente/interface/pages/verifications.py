@@ -1,0 +1,176 @@
+"""Écran Vérification Eurocode 3 : taux de travail des barres, détail de chaque contrôle, paramètres de stabilité."""
+
+from html import escape
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QCheckBox, QLineEdit, QSplitter, QTextBrowser
+
+from ...domaine.erreurs import DonneesInvalides
+from ...normes.ec3_barres import NON_TRAITE, NORME
+from ...rapports.donnees import nombre_fr
+from ...structure.modele import MaintienLateral, ParametresBarre, ReglagesEC3
+from ...structure.verification import bilan
+from ..composants import Formulaire, Page, Tableau, bouton, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, recherche, tenter
+
+COULEUR = {"satisfait": "#2B6E4F", "non_satisfait": "#A8261C", "non_traite": "#8A5A00"}
+DEVERSEMENT = [("Appuis latéraux aux deux bouts", "fourches"), ("Bouts encastrés latéralement et en gauchissement", "encastree"), ("Console, début libre", "debut_libre"),
+               ("Console, fin libre", "fin_libre"), ("Empêché sur toute la longueur", "empeche")]
+POSITIONS = {"s": "superieure", "i": "inferieure", "a": "axe", "t": "section"}
+
+
+def html_verification(x) -> str:
+    h = [f"<h3 style='margin:0'>{escape(x.barre)} — {escape(x.profil)}</h3><p><b>{escape(x.etat)}</b>"
+         + (f", taux maximal {nombre_fr(x.taux, 3)}, classe {x.classe}" if x.taux is not None else "") + "</p>"]
+    if x.motif:
+        h.append(f"<p>{escape(x.motif)}</p>")
+    for c in x.controles:
+        t = "Non traité" if c.taux is None else nombre_fr(c.taux, 4)
+        v = " ; ".join(f"{escape(k)} = {nombre_fr(a, 4)}{'' if u == '-' else ' ' + u}" for k, (a, u) in c.valeurs.items())
+        ou = ", ".join(z for z in (escape(c.source), f"x = {nombre_fr(c.x / 1000, 4)} m" if c.x is not None else "") if z)
+        h.append(f"<p style='margin:9px 0 0 0'><b style='color:{COULEUR[c.etat]}'>{t}</b> &nbsp; <b>{escape(c.libelle)}</b>, {escape(c.article)}"
+                 + (f"<br><span style='color:#4C6070'>{ou}</span>" if ou else "") + (f"<br>{escape(c.formule)}" if c.formule else "")
+                 + (f"<br>{v}" if v else "") + (f"<br>{escape(c.motif)}" if c.motif else "") + "</p>")
+    if x.reserves:
+        h.append("<p style='margin-top:12px'><b>Réserves</b></p>" + "".join(f"<p style='margin:3px 0'>• {escape(r)}</p>" for r in x.reserves))
+    return "".join(h)
+
+
+class PageVerifications(Page):
+    titre = "Vérification EC3"
+    soustitre = f"Barres du modèle selon l'{NORME}, efforts de l'analyse à jour. Contrôle de barres : il ne vaut pas justification de l'ouvrage."
+    exige_projet = True
+
+    def construire(self):
+        self.actions.addWidget(bouton("Coefficients", self.reglages))
+        self.actions.addWidget(bouton("Vérifier", self.verifier, "principal"))
+        self.t = Tableau(["Barre", "Profilé", "Taux max.", "Contrôle dominant", "Combinaison", "Classe", "État"], multiple=True, etirer=3)
+        self.t.choisi.connect(self._montrer)
+        self.t.active.connect(lambda _: self.parametres())
+        self.filtre = liste([("Toutes les barres", ""), ("Non satisfait", "Non satisfait"), ("Incomplet", "Incomplet"), ("Impossible", "Impossible"),
+                             ("Contrôles satisfaits", "Contrôles satisfaits"), ("Exclue", "Exclue")])
+        self.filtre.currentIndexChanged.connect(lambda _: self.t.filtre.definir_colonne(6, self.filtre.currentData()))
+        self.corps_l.addLayout(ligne(recherche(self.t, "Rechercher une barre"), self.filtre))
+        s = QSplitter(Qt.Orientation.Horizontal)
+        s.setHandleWidth(12)
+        s.setChildrenCollapsible(False)
+        s.addWidget(self.t)
+        self.detail = QTextBrowser()
+        self.detail.setOpenLinks(False)
+        s.addWidget(self.detail)
+        s.setSizes([640, 460])
+        self.corps_l.addWidget(s, 1)
+        self.resume = libelle("", "info")
+        self.corps_l.addWidget(self.resume)
+        self.corps_l.addLayout(ligne(bouton("Paramètres des barres choisies", self.parametres, aide="Longueurs de flambement, maintiens, flèche admissible")))
+        self.v = {}
+
+    def charger(self):
+        """N'affiche que des résultats correspondant au modèle et à l'analyse actuels."""
+        s = self.n.structure
+        d, e = s.derniere(self.pid), s.etat(self.pid)
+        if d and e == "à jour" and s._verif and s._verif[0] == (d[0].id, s.charger(self.pid).empreinte()):
+            self._afficher(s._verif[1])
+        else:
+            m = s.charger(self.pid)
+            self.v = {}
+            self.t.remplir((b.id, [b.id, b.profil or "À définir", None, "", "", "", "À vérifier"]) for b in m.barres)
+            self.resume.setText("Le modèle ne contient aucune barre." if not m.barres else
+                                "Lancez la vérification." if e == "à jour" else f"Analyse de structure {e} : passez d'abord par l'écran Structure.")
+            self._montrer(self.t.cle())
+
+    def _afficher(self, v):
+        self.v = v
+        self.t.remplir((k, [x.barre, x.profil, None if x.taux is None else round(x.taux, 3), x.dominant.libelle if x.dominant else x.motif, x.dominant.source if x.dominant else "",
+                            x.classe or "", x.etat]) for k, x in sorted(v.items(), key=lambda z: -(z[1].taux if z[1].taux is not None else 99)))
+        self.resume.setText("\n".join([self.n.structure.charger(self.pid).annexe.avertissement(), *bilan(v)]))
+        self._montrer(self.t.cle())
+
+    def _montrer(self, cle):
+        x = self.v.get(cle)
+        self.detail.setHtml(html_verification(x) if x else "<p style='color:#4C6070'>Choisissez une barre pour lire ses contrôles, article par article.</p>")
+
+    @tenter
+    def verifier(self):
+        n, pid = self.n, self.pid
+        n.structure.verifier_pret(pid)
+        self.f.lancer("Vérification des barres", lambda p: n.structure.verifications(pid, p), self._afficher)
+
+    def _enregistrer(self, m, action):
+        self.n.structure.enregistrer(self.pid, m, action)
+        p = self.f.page("Structure")
+        if p._pid == self.pid:  # l'écran Structure garde sa copie : elle doit suivre
+            p._pid = None
+        self.charger()
+
+    @tenter
+    def reglages(self):
+        m = self.n.structure.charger(self.pid)
+        g = m.reglages
+
+        def ok():
+            v = {k: lire_nombre(w.text(), k) for k, w in ga.items()}
+            if any(x is None or x <= 0 for x in v.values()) or not origine.text().strip():
+                raise DonneesInvalides("Les trois coefficients et leur origine sont obligatoires.")
+            m.reglages = ReglagesEC3(**v, origine=origine.text().strip(), courbes_lt=lt.currentData(), facteur_f=f_.isChecked())
+            self._enregistrer(m, "Coefficients Eurocode 3 modifiés")
+
+        f = Formulaire(self, "Coefficients et options", ok, intro="Ces choix relèvent de l'annexe nationale. Les valeurs proposées sont celles recommandées par la norme.")
+        ga = {k: f.ajouter(n, QLineEdit(ecrire_nombre(getattr(g, k)))) for k, n in (("gamma_m0", "γM0, sections"), ("gamma_m1", "γM1, stabilité"), ("gamma_m2", "γM2, sections nettes"))}
+        origine = f.ajouter("Origine *", QLineEdit(g.origine))
+        lt = f.ajouter("Courbes de déversement", liste([("Cas général, 6.3.2.2", "generale"), ("Profilés laminés, 6.3.2.3", "laminee")], g.courbes_lt))
+        f_ = f.ajouter("", QCheckBox("Facteur f de 6.3.2.3(2), avec kc = 1/√C1"))
+        f_.setChecked(g.facteur_f)
+        f.exec()
+
+    @tenter
+    def parametres(self):
+        ids = self.t.cles()
+        if not ids:
+            raise DonneesInvalides("Choisissez au moins une barre.")
+        m = self.n.structure.charger(self.pid)
+        v = m.parametres(ids[0])
+        num = lambda w, nom: lire_nombre(w.text(), nom)  # noqa: E731
+
+        def lire_maintiens(t):
+            r = []
+            for x in t.replace(";", " ").split():
+                pos = x[-1].lower() if x[-1].isalpha() else "s"
+                if pos not in POSITIONS:
+                    raise DonneesInvalides("Maintiens : après la position, écrivez s (semelle supérieure), i (inférieure), a (axe) ou t (section entière).")
+                r.append(MaintienLateral(x=lire_nombre(x.rstrip("siatSIAT"), "Maintien"), position=POSITIONS[pos]))
+            return r
+
+        def ok():
+            if flz.text().strip() + fly.text().strip() and not ofl.text().strip():
+                raise DonneesInvalides("Indiquez l'origine de la limite de flèche (norme, annexe nationale, cahier des charges).")
+            d = dict(exclue=exclue.isChecked(), Lcr_y=num(ly, "Lcr,y"), Lcr_z=num(lz, "Lcr,z"), Lcr_T=num(lt, "Lcr,T"), deplacable_y=dy.isChecked(), deplacable_z=dz.isChecked(),
+                     deversement=dev.currentData(), maintiens=lire_maintiens(mt.text()), charge=ch.currentData(), aire_nette=num(an, "Aire nette"),
+                     flexion_negligee=fn.text().strip(), fleche_z=num(flz, "Flèche z"), fleche_y=num(fly, "Flèche y"), origine_fleche=ofl.text().strip())
+            if any(x is not None and x <= 0 for x in (d["Lcr_y"], d["Lcr_z"], d["Lcr_T"], d["aire_nette"], d["fleche_z"], d["fleche_y"])):
+                raise DonneesInvalides("Les longueurs, aires et limites doivent être strictement positives.")
+            m.verifications = [x for x in m.verifications if x.barre not in ids] + [ParametresBarre(barre=i, **d) for i in ids]
+            self._enregistrer(m, "Paramètres de vérification modifiés")
+
+        f = Formulaire(self, f"Barre {ids[0]}" if len(ids) == 1 else f"{len(ids)} barres", ok, largeur=600,
+                       intro="Laissez une longueur vide pour prendre celle de la barre. " + ("" if len(ids) == 1 else "Ces valeurs seront appliquées à toutes les barres choisies."))
+        w = lambda nom, val, aide="": (lambda e: (e.setPlaceholderText(aide), f.ajouter(nom, e))[1])(QLineEdit(ecrire_nombre(val) if not isinstance(val, str) else val))  # noqa: E731
+        ly, lz = w("Lcr,y, dans le plan fort (m)", v.Lcr_y), w("Lcr,z, dans le plan faible (m)", v.Lcr_z)
+        lt = w("Lcr,T, torsion (m)", v.Lcr_T, "Vide : Lcr,z")
+        dy, dz = f.ajouter("Nœuds déplaçables", QCheckBox("selon y (Cmy = 0,9)")), f.ajouter("", QCheckBox("selon z (Cmz = 0,9)"))
+        dy.setChecked(v.deplacable_y)
+        dz.setChecked(v.deplacable_z)
+        dev = f.ajouter("Déversement", liste(DEVERSEMENT, v.deversement))
+        inv = {b: a for a, b in POSITIONS.items()}
+        mt = w("Maintiens latéraux (m)", " ; ".join(ecrire_nombre(x.x) + inv[x.position] for x in v.maintiens), "Exemple : 2s ; 4s  (s, i, a ou t)")
+        ch = f.ajouter("Charges appliquées", liste([("Sur la semelle supérieure", "haut"), ("À mi-hauteur", "centre"), ("Sur la semelle inférieure", "bas")], v.charge))
+        an = w("Aire nette (cm²)", v.aire_nette, "Vide : aucun trou")
+        fn = w("Flexion négligée en stabilité", v.flexion_negligee, "Justification, pour une barre de treillis")
+        flz, fly = w("Flèche z limitée à L /", v.fleche_z, "Exemple : 200"), w("Flèche y limitée à L /", v.fleche_y)
+        ofl = w("Origine de la limite", v.origine_fleche)
+        exclue = f.ajouter("", QCheckBox("Exclure de la vérification"))
+        exclue.setChecked(v.exclue)
+        f.exec()
+
+    @tenter
+    def limites(self):
+        information(self, "Non traité : " + ", ".join(NON_TRAITE) + ".")

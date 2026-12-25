@@ -46,20 +46,23 @@ def fenetre(app, noyau, messages):
 
 
 def test_tous_les_ecrans_sans_projet(app, fenetre, messages):
-    assert len(fenetre.boutons) == 12
+    assert len(fenetre.boutons) == 20
     for nom in fenetre.boutons:
         fenetre.aller(nom)
         app.processEvents()
     assert messages == []
 
 
-def test_statut_en_attente_affiche(app, fenetre):
+def test_bibliotheque_vide_puis_en_attente(app, fenetre):
     fenetre.aller("Moteurs de calcul")
     p = fenetre.page("Moteurs de calcul")
-    statuts = [p.t.modele.item(r, 2).text() for r in range(p.t.modele.rowCount())]
-    assert statuts == ["En attente d'intégration"] * 17
+    assert p.t.modele.rowCount() == 0 and "Aucun moteur" in p.detail.toPlainText()
+    for k in range(25):
+        fenetre.noyau.registre.creer(f"Calcul {k}", "Fictif")
+    p.charger()
+    assert [p.t.modele.item(r, 3).text() for r in range(p.t.modele.rowCount())] == ["En attente d'intégration"] * 25
     assert "Aucune formule n'est présente" in p.detail.toPlainText()
-    assert not p.b["valider"].isEnabled() and not p.b["controler"].isEnabled()
+    assert not p.b["valider"].isEnabled() and not p.b["controler"].isEnabled() and p.b["supprimer"].isEnabled()
 
 
 def test_ecrans_avec_donnees_et_calcul(app, fenetre, projet, classeurs, messages, monkeypatch):
@@ -67,6 +70,7 @@ def test_ecrans_avec_donnees_et_calcul(app, fenetre, projet, classeurs, messages
     integrer(n, classeurs, sources=SOURCES)
     n.calculs.enregistrer_regle(Regle("M05"))
     fenetre.ouvrir_projet(p.id)
+    fenetre.aller("Éléments structurels")
     e = fenetre.page("Éléments structurels")
     e.t.selectionner(eid)
     assert "M05" in e.detail.text()
@@ -95,6 +99,7 @@ def test_ecrans_avec_donnees_et_calcul(app, fenetre, projet, classeurs, messages
 
 def test_assistant_complet(app, fenetre, classeurs, messages, tmp_path):
     n = fenetre.noyau
+    n.registre.creer("Moteur M04", identifiant="M04")
     a = Assistant(fenetre, n, "M04")
     a.lire(classeurs[0])
     attendre(app)
@@ -132,7 +137,7 @@ def test_assistant_complet(app, fenetre, classeurs, messages, tmp_path):
     a.suivant()
     assert "domaine de validité" in a.alerte.text()
     a.garder()
-    assert n.registre.etat("M04").statut == "En préparation"
+    assert n.registre.etat("M04").statut == "Préparé"
 
     b = Assistant(fenetre, n, "M04")  # reprise du brouillon
     b.lire(classeurs[0])
@@ -191,3 +196,232 @@ def test_tri_et_filtre(app):
     assert [t.filtre.index(r, 0).data() for r in range(3)] == ["y", "x", "z"]
     t.filtre.definir("Z")
     assert t.filtre.rowCount() == 1
+
+
+def test_ecran_structure(app, fenetre, projet, messages):
+    from charpente.structure import generateurs
+    from charpente.structure.modele import CasCharge, ChargeBarre, Combinaison
+
+    n, (p, _) = fenetre.noyau, projet
+    v = lambda a, u: {"valeur": a, "unite": u}  # noqa: E731
+    prof = n.catalogues.trouver("profil", "TEST 100")
+    n.catalogues.enregistrer("profil", "TEST 100", {**prof.caracteristiques, "A": v(50, "cm²"), "Iy": v(4000, "cm⁴")}, "Fictif", "TEST")
+    n.catalogues.enregistrer("materiau", "ACIER-TEST", {"E": v(210000, "MPa")}, "Fictif")
+    fenetre.ouvrir_projet(p.id)
+    s = fenetre.page("Structure")
+    assert fenetre.pages.currentWidget() is s
+    s.changer(generateurs.portiques(s.m, 12, 5, 6, "TEST100", "TEST100", "ACIERTEST"))
+    assert s.t["barres"].modele.rowCount() == 4 and len(s.m.appuis) == 2
+    s.annuler()
+    assert s.m.barres == [] and s.b_refaire.isEnabled()
+    s.refaire()
+    m = s.copie()
+    m.cas = [CasCharge(id="G", poids_propre=True)]
+    m.charges_barres = [ChargeBarre(cas="G", barre=b.id, q1=-5) for b in m.barres if b.nature == "Arbalétrier"]
+    m.combinaisons = [Combinaison(id="ELU1", facteurs={"G": 1.2}, origine="Fictif"), Combinaison(id="ELS1", type="ELS", facteurs={"G": 1}, origine="Fictif")]
+    s.changer(m)
+    s.analyser()
+    attendre(app)
+    assert messages == [] and s.resultat is not None and s.t["resultats"].modele.rowCount() == 4
+    for k in range(s.c_diag.count()):
+        s.c_diag.setCurrentIndex(k)
+        s.vue.grab()
+    for vue in ("3D", "Dessus XY", "Côté YZ", "Face XZ"):
+        s.vue.definir_vue(vue)
+        s.vue.grab()
+    s.vue.choisir([m.barres[0].id])
+    assert "ELU1" in s.info.text()
+    s.elements()
+    assert {e.repere for e in n.projets.obtenir(p.id).elements} == {"P1", *(b.id for b in m.barres)} and "créé" in messages.pop()
+    # dessin : du haut d'un poteau à un point nouveau sur la grille
+    s.k_dessin.setChecked(True)
+    s._dessiner(m.barres[0].j)
+    s._dessiner((-2.0, 0.0, 5.0))
+    assert len(s.m.barres) == 5 and s.resultat is None and "relancez" in s.etat_texte
+    fenetre.aller("Projets")  # quitter l'écran enregistre
+    assert len(n.structure.charger(p.id).barres) == 5 and n.structure.etat(p.id) == "périmée"
+    fenetre.aller("Structure")
+    s.vue.choisir()
+    s.supprimer_selection()  # rien de choisi : rien n'est supprimé
+    s.t["barres"].selectionner(s.m.barres[-1].id)
+    s.supprimer("barres")
+    s.analyser()
+    attendre(app)
+    assert "point" in s.etat_texte and messages == []
+    m = s.copie()
+    m.appuis = m.appuis[:1]
+    m.appuis[0].bloques = ["dz"]
+    s.changer(m)
+    s.analyser()
+    attendre(app)
+    assert "instable" in messages.pop() and s.resultat is None
+
+
+def test_espace_de_travail_memorise(app, noyau, messages):
+    from PySide6.QtWidgets import QSplitter
+
+    f = Fenetre(noyau)
+    f.show()
+    f.aller("Plaques")
+    app.processEvents()
+    s = f.page("Plaques").findChildren(QSplitter)[0]
+    s.setSizes([600, 400])
+    app.processEvents()
+    attendu = s.sizes()
+    f.basculer_menu()
+    fermer = noyau.fermer
+    noyau.fermer = lambda: None
+    f.close()
+    noyau.fermer = fermer
+    g = Fenetre(noyau)
+    g.show()
+    assert g.nav.isHidden()
+    g.aller("Plaques")
+    app.processEvents()
+    a, b = g.page("Plaques").findChildren(QSplitter)[0].sizes(), attendu
+    assert a[0] / sum(a) == pytest.approx(b[0] / sum(b), abs=0.03)
+    noyau.definir_parametre("disposition", "{abîmée")
+    Fenetre(noyau)  # une disposition illisible n'empêche pas l'ouverture
+
+
+def test_neige_et_vent_a_l_ecran(app, fenetre, messages, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QFormLayout, QLineEdit
+
+    from charpente.interface.pages import structure as ps
+    from charpente.structure import generateurs
+    from charpente.structure.modele import ModeleStructure
+
+    n = fenetre.noyau
+    p = n.projets.creer(reference="C", designation="x")
+    n.structure.enregistrer(p.id, generateurs.portiques(ModeleStructure(), 20, 6, 8, "HEA", "IPE", "S235", "Articulation", 5, 5, "IPEP", 4))
+    fenetre.ouvrir_projet(p.id, aller=False)
+    fenetre.aller("Structure")
+    page = fenetre.page("Structure")
+
+    def remplir(f):
+        champ = {f.form.itemAt(i, QFormLayout.ItemRole.LabelRole).widget().text(): f.form.itemAt(i, QFormLayout.ItemRole.FieldRole).widget()
+                 for i in range(f.form.rowCount()) if f.form.itemAt(i, QFormLayout.ItemRole.LabelRole)}
+        f._valider()
+        assert f.message.text()  # rien n'est proposé : vb et sk sont demandés
+        f.grab().save(str(tmp_path / "climat.png"))
+        for k, v in (("Vent, vitesse de référence vb (m/s)", "26"), ("Neige au sol sk (kN/m²)", "0,45"), ("Origine de vb et sk *", "Essai")):
+            assert isinstance(champ[k], QLineEdit)
+            champ[k].setText(v)
+        f._valider()
+        return f.result()
+
+    monkeypatch.setattr(ps.Formulaire, "exec", remplir)
+    dits = []
+    monkeypatch.setattr(ps, "information", lambda parent, texte, titre="": dits.append(texte))
+    page.climat()
+    assert sum(c.nature == "Vent" for c in page.m.cas) == 20 and sum(c.nature == "Neige" for c in page.m.cas) == 3
+    assert "NON APPLIQUÉ" in dits[0] and {page.m.barre(c.barre).nature for c in page.m.charges_barres} == {"Panne", "Poteau"}
+    page.annuler()
+    assert not page.m.cas and not messages
+
+
+def test_pdf_converti_a_l_ecran(app, fenetre, messages, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QFileDialog
+    from test_fond import _image, _pdf
+
+    from charpente.interface.pages import plans as pp
+
+    n = fenetre.noyau
+    p = n.projets.creer(reference="C", designation="x")
+    fenetre.ouvrir_projet(p.id, aller=False)
+    fenetre.aller("Plans")
+    page = fenetre.page("Plans")
+    _pdf(tmp_path / "p.pdf")
+    _image(tmp_path / "s.jpg")
+    monkeypatch.setattr(pp.Formulaire, "exec", lambda f: (f._valider(), f.result())[1])
+    for nom, genre in (("p.pdf", "LINE"), ("s.jpg", "IMAGE")):
+        fenetre.aller("Plans")
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, nom=nom: (str(tmp_path / nom), ""))
+        page.importer()
+        attendre(app)
+        page.t.selectionner(next(i for i, x in page.plans.items() if x.nom == nom))
+        app.processEvents()
+        assert page.b_conv.isVisible()
+        page.convertir()
+        attendre(app)
+        d = fenetre.page("Dessin 2D")
+        assert len(d.s.d.msp.query(genre)) >= 1
+    assert not messages
+
+
+def test_travail_long_interrompu(app, fenetre, messages):
+    import threading
+
+    pas, suite, finis = threading.Event(), threading.Event(), []
+
+    def travail(avance):
+        for i in range(1000):
+            try:
+                avance(i, 1000)
+            except Exception:  # noqa: BLE001 — un calcul qui rattrape ses erreurs ne doit pas avaler l'interruption
+                continue
+            pas.set()
+            suite.wait(10)
+        return "fini"
+
+    fenetre.lancer("Essai", travail, finis.append)
+    assert pas.wait(10)
+    app.processEvents()
+    assert fenetre.b_arret.isVisible() and not fenetre.pages.isEnabled()
+    fenetre.b_arret.click()
+    suite.set()
+    attendre(app)
+    assert not finis and not messages and fenetre.pages.isEnabled() and not fenetre.b_arret.isVisible() and "interrompu" in fenetre.lib_etat.text()
+
+
+def test_conception_de_l_ecran_a_la_structure(app, fenetre, noyau, messages, monkeypatch):
+    """Programme saisi, aperçu, conception, adoption : la structure enregistrée est analysée, vérifiée, et ses plans se produisent."""
+    from charpente.conception.programme import Ouverture, Programme
+    from charpente.interface.pages import conception as pc
+    from charpente.sections import bibliotheque as bib
+
+    for p in bib.lignes(["IPE", "HEA", "L à ailes égales"]):
+        noyau.catalogues.enregistrer("profil", p["designation"], p["caracteristiques"], "essai", p["famille"])
+    for p in bib.lignes_aciers():
+        noyau.catalogues.enregistrer("materiau", p["designation"], p["caracteristiques"], "essai")
+    pid = noyau.projets.creer(reference="C1", designation="Conception").id
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Conception")
+    page = fenetre.page("Conception")
+    page.concevoir()  # sans origine des charges : refus expliqué
+    assert "origine" in messages[-1]
+    prog = Programme(longueur=10, nefs=[8], portiques=3, hauteur=4, vb=24, sk=0.6, origine_site="Essai", origine_charges="Essai", ouvertures=[Ouverture(face="avant", axe=2, largeur=1.5, hauteur=2.2)])
+    page.remplir(prog)
+    assert page.programme() == prog
+    page.apercu()
+    assert "non dimensionné" in page.l_vue.text()
+    page.concevoir()
+    QThreadPool.globalInstance().waitForDone(300000)
+    attendre(app)
+    assert page.c.abouti and page.t_roles.model().rowCount() >= 7
+    monkeypatch.setattr(pc, "confirmer", lambda *a, **k: True)
+    page.adopter()
+    QThreadPool.globalInstance().waitForDone(120000)
+    attendre(app)
+    s = noyau.structure
+    assert s.etat(pid) == "à jour" and s.charger(pid).programme["portiques"] == 3
+    assert {x.etat for x in s.verifications(pid).values()} == {"Contrôles satisfaits"}
+    fenetre.aller("Projets")
+    fenetre.aller("Conception")
+    assert page.programme() == prog  # le programme est retrouvé
+    # explorateur : l'arborescence reprend le modèle, un clic choisit les barres dans la vue
+    fenetre.aller("Structure")
+    st = fenetre.page("Structure")
+    st.onglets.setCurrentIndex(6)
+    arbre = st.explorateur.arbre
+    racines = {arbre.topLevelItem(i).text(0): arbre.topLevelItem(i) for i in range(arbre.topLevelItemCount())}
+    assert set(racines) >= {"Programme de conception", "Barres", "Appuis", "Cas de charge", "Combinaisons", "Assemblages", "Résultats", "Alertes", "Historique"}
+    pannes = next(racines["Barres"].child(i) for i in range(racines["Barres"].childCount()) if racines["Barres"].child(i).text(0) == "Pannes")
+    arbre.setCurrentItem(pannes)
+    assert st.vue.barres_sel == {b.id for b in st.m.barres if b.groupe == "Pannes"}
+    # note de calcul : l'origine de la solution, ses hypothèses et l'annexe non confirmée y figurent
+    import pypdfium2 as pdfium
+
+    f = noyau.rapports.generer(pid, "pdf")
+    texte = "".join(p.get_textpage().get_text_range() for p in pdfium.PdfDocument(f))
+    assert "Conception automatique" in texte and "NON CONFIRMÉE" in texte and "Hypothèses et limites" in texte

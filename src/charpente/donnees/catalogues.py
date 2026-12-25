@@ -28,12 +28,15 @@ CARACTERISTIQUES_PROFIL = {
     "iy": ("Rayon de giration fort", "cm"), "iz": ("Rayon de giration faible", "cm"),
     "Avy": ("Aire de cisaillement y", "cm²"), "Avz": ("Aire de cisaillement z", "cm²"),
     "u": ("Surface à peindre", "m²/m"),
+    "r2": ("Second rayon", "mm"), "ri": ("Rayon intérieur (tube)", "mm"), "b2": ("Largeur de l'aile inférieure", "mm"), "tf2": ("Épaisseur de l'aile inférieure", "mm"),
+    "iv": ("Rayon de giration minimal", "cm"),
 }
 CARACTERISTIQUES_MATERIAU = {
     "fy": ("Limite d'élasticité", "MPa"), "fu": ("Résistance à la traction", "MPa"),
     "E": ("Module d'élasticité", "MPa"), "G": ("Module de cisaillement", "MPa"),
     "nu": ("Coefficient de Poisson", "-"), "rho": ("Masse volumique", "kg/m³"),
     "alpha": ("Dilatation thermique", "1/K"), "ep_max": ("Épaisseur maximale couverte", "mm"),
+    "fy_80": ("Limite d'élasticité, 40 < t ≤ 80 mm", "MPa"), "fu_80": ("Résistance à la traction, 40 < t ≤ 80 mm", "MPa"),
 }
 
 
@@ -192,6 +195,8 @@ class Catalogues:
             raise DonneesInvalides("La désignation est obligatoire.")
         ref = CARACTERISTIQUES_PROFIL if genre == "profil" else CARACTERISTIQUES_MATERIAU
         for k, v in caracteristiques.items():
+            if k == "forme":
+                continue
             if k not in ref or not compatibles(v["unite"], ref[k][1]):
                 raise DonneesInvalides(f"Unité « {v['unite']} » incompatible pour {k}.")
         self.importer(genre, a, source, remplacer=True)

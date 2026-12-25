@@ -3,7 +3,7 @@
 <Données>/
   base/          base SQLite
   projets/       plans importés et rapports, un dossier par projet
-  moteurs/       définitions des moteurs M01-M17 — CONFIDENTIEL, jamais exporté avec un projet
+  moteurs/       définitions des moteurs — CONFIDENTIEL, jamais exporté avec un projet
   sauvegardes/   sauvegardes automatiques et manuelles
   journaux/      journaux techniques (sans formule ni valeur confidentielle)
 """

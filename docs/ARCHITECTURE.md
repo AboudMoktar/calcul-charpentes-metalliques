@@ -1,0 +1,81 @@
+# Architecture cible et choix techniques (V3)
+
+## Noyaux
+
+| Noyau | Paquet | Dépend de |
+|---|---|---|
+| Domaine : unités, statuts, erreurs | `domaine` | — |
+| Modèle géométrique : points, barres, liaisons, appuis, charges, assemblages | `structure.modele`, `generateurs`, `transformations`, `climat`, `combinaisons` | domaine |
+| Modèle analytique : nœuds, tronçons, correspondances | `structure.analytique` | modèle |
+| Solveurs : barres, plaques | `structure.solveur`, `plaques` | analytique, NumPy, SciPy |
+| Sections et profilés | `sections` | domaine |
+| Normes : barres, assemblages, neige et vent, déversement | `normes` | domaine, sections |
+| Vérification, assemblages, optimisation | `structure.verification`, `assemblages`, `optimisation` | résultats, normes |
+| Conception : programme, bâtiment, charges, dimensionnement, assemblages, variantes | `conception` | structure, normes, sections |
+| Moteurs métier | `moteurs` | domaine |
+| Répartition et calculs | `repartition`, `calculs` | moteurs, structure |
+| CAO 2D | `cao` | ezdxf |
+| Maquette : pièces, solides, IFC, STEP, nomenclature, plans | `detail` | modèle, sections, cao, Open CASCADE |
+| Import de plans, DWG, textes reconnus | `plans` | cao, PDFium, ezdwg, ONNX Runtime |
+| Projets, stockage, sauvegardes, rapports | `donnees`, `rapports` | tous |
+| Interface | `interface` | services uniquement |
+
+Règles, contrôlées par un test : aucun service n'importe Qt ; le solveur ne connaît ni la base, ni les projets, ni les normes ; le modèle géométrique et le modèle
+analytique sont deux objets distincts, liés par une table de correspondance.
+
+## Langage : Python et Qt 6, C++ là où une mesure le justifie
+
+L'application utilise déjà Qt 6 (par PySide6), donc la même bibliothèque qu'en C++. Les calculs lourds passent par du code compilé (SciPy, Open CASCADE, PDFium, OpenGL).
+Un module C++ sera ajouté si une mesure montre une lenteur que Python ne peut pas corriger. Les mesures figurent dans [PERFORMANCES.md](PERFORMANCES.md).
+
+## Solveur : développé, et comparé à un outil indépendant
+
+| Solution | Licence | Décision |
+|---|---|---|
+| OpenSees, OpenSeesPy | Redistribution commerciale soumise à une licence de l'université de Berkeley | **Écartée** : compromettrait la distribution |
+| anaStruct | GPL-3.0 | **Écartée** : imposerait la GPL au logiciel |
+| PyNite | MIT | Fiable et ouverte. Utilisée comme **référence indépendante dans les tests** |
+| Solveur interne | — | **Retenu** : méthode des déplacements, second ordre, modes, plaques. Permet de nommer la barre ou le nœud fautif, de garder les unités et l'origine de chaque valeur |
+
+## Licences des composants
+
+| Composant | Version | Licence | Livré | Obligation |
+|---|---|---|---|---|
+| Python | 3.13 | PSF | Oui | Mention |
+| Qt / PySide6 Essentials | 6.8 | LGPL-3.0 | Oui | Mention, bibliothèques remplaçables (fichiers séparés) |
+| NumPy, SciPy | 2.x, 1.x | BSD-3 | Oui | Mention |
+| SQLAlchemy, Pydantic, openpyxl, ezdxf | — | MIT | Oui | Mention |
+| Pint, ReportLab | — | BSD | Oui | Mention |
+| pypdfium2 / PDFium | — | Apache-2.0, BSD-3 | Oui | Mention |
+| ezdwg | 0.24 | MIT | Oui | Mention |
+| ONNX Runtime | 1.32 | MIT | Oui | Mention |
+| Modèles PP-OCRv6 de PaddleOCR, tirés de RapidOCR | — | Apache-2.0 | Oui | Mention, texte joint |
+| LibreDWG | — | GPL-3.0 | Non, écarté : imposerait la GPL | — |
+| DejaVu (polices) | — | Licence libre DejaVu | Oui | Mention |
+| Open CASCADE (par cadquery-ocp-novtk) | 8.0 | LGPL-2.1 avec exception ; Apache-2.0 pour la liaison Python | Oui | Mention visible, bibliothèques remplaçables (fichiers séparés) |
+| VTK | 9.x | BSD-3 | Non, écarté : 130 Mo pour un rendu que Qt et OpenGL assurent | — |
+| IfcOpenShell | 0.9 | LGPL-3.0, mais ses paquets contiennent CGAL, en partie sous GPL | Non, tests seulement | — |
+| PyNite | 3.x | MIT | Non, tests seulement | — |
+| PyInstaller | 6.x | GPL-2.0 avec exception pour les programmes produits | Outil | Aucune sur le logiciel produit |
+| NSIS | 3.x | zlib | Outil | — |
+
+Cette lecture des licences n'est pas un avis juridique. À faire vérifier avant une vente.
+
+Sources : [licence OpenSees](https://openseesdocumentation.readthedocs.io/en/latest/developer/license.html),
+[FAQ Open CASCADE](https://dev.opencascade.org/resources/faq), fiches PyPI des composants.
+
+## Visualisation et géométrie
+
+- Vue filaire dessinée par Qt : axes, charges, diagrammes, déformée. Elle marche partout, y compris en bureau à distance.
+- Maquette en solides : OpenGL hors écran, avec repli logiciel de Qt. Les triangles sont produits par notre propre code, à partir du contour exact.
+- Open CASCADE sert aux opérations qui exigent de vrais solides : volumes, interférences, vues cachées des plans, STEP.
+
+## IFC : lu et écrit par notre code
+
+IfcOpenShell est la référence, mais sa distribution entraîne des composants sous GPL. Le logiciel lit et écrit lui-même le sous-ensemble utile de l'IFC2x3 et de l'IFC4. IfcOpenShell contrôle nos fichiers
+dans les essais : schéma, règles et géométrie.
+
+## Choix qui protègent la confidentialité
+
+- Une image citée par un dessin reçu n'est lue que si elle se trouve à côté de lui. Un chemin réseau écrit dans un DXF ferait sinon contacter un serveur inconnu.
+- Aucun composant n'est téléchargé à l'exécution, et toute connexion est refusée dans le processus Python.

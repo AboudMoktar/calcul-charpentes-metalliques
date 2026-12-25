@@ -3,7 +3,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QFileDialog, QFormLayout, QLineEdit
 
 from ... import NOM_APPLICATION, __version__
-from ...plans import dwg, ifc
+from ...plans import dwg, ocr
 from ...securite.reseau import est_verrouille
 from ..composants import Page, bloc, bouton, information, libelle, ligne, tenter
 
@@ -29,8 +29,20 @@ class PageParametres(Page):
         self.corps_l.addWidget(bloc("Confidentialité et composants", self.etat)[0])
         self.lieu = libelle("")
         self.corps_l.addWidget(bloc("Emplacement des données", self.lieu, ligne(
-            bouton("Ouvrir le dossier", self.dossier), bouton("Ouvrir le journal", self.journal), bouton("Historique complet", self.historique)))[0])
+            bouton("Ouvrir le dossier", self.dossier), bouton("Ouvrir le journal", self.journal), bouton("Historique complet", self.historique), bouton("Licences des composants", self.licences)))[0])
         self.corps_l.addStretch(1)
+
+    @tenter
+    def licences(self):
+        import sys
+
+        d = Path(getattr(sys, "_MEIPASS", "")) / "licences"
+        if not getattr(sys, "_MEIPASS", "") or not d.is_dir():
+            information(self, "Les textes de licence sont livrés avec l'installateur Windows, dans le dossier « licences ».")
+            return
+        from .rapports import ouvrir
+
+        ouvrir(d)
 
     def charger(self):
         self.nom.setText(self.n.utilisateur())
@@ -40,9 +52,10 @@ class PageParametres(Page):
             f"{NOM_APPLICATION}, version {__version__}",
             "Connexions réseau : " + ("bloquées par le logiciel" if est_verrouille() else "verrou inactif (mode développement)"),
             "Télémétrie : aucune",
-            "Lecture DWG : " + ("disponible" if dwg.trouver(self.n.parametre("oda", "")) else "convertisseur ODA non trouvé sur ce poste"),
-            "Lecture IFC : " + ("disponible" if ifc.disponible() else "en attente, composant non fourni dans cette version"),
-            "Reconnaissance de texte (OCR) et vision par IA : non disponibles"]))
+            "Lecture DWG : directe, de R11 à 2018 et suivantes. Écriture DWG : " + ("disponible" if dwg.trouver(self.n.parametre("oda", "")) else "demande ODA File Converter, non trouvé sur ce poste"),
+            "Lecture et écriture IFC : disponibles (barres et profilés)",
+            "Reconnaissance de texte des plans numérisés (OCR) : " + ("disponible, sur ce poste" if ocr.disponible() else "non installée"),
+            "Interprétation automatique des plans par IA : non disponible"]))
         e = self.n.emp
         self.lieu.setText(f"Dossier : {e.racine}\nbase : projets et résultats\nprojets : plans et rapports\n"
                           "moteurs : vos formules, confidentiel\nsauvegardes : sauvegardes\njournaux : journal technique")

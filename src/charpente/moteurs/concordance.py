@@ -8,6 +8,7 @@ strictement identiques. Réussir ce contrôle ne prouve PAS la conformité régl
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from ..domaine.erreurs import DonneesInvalides
 from . import formules as fx
@@ -90,8 +91,14 @@ def comparer_valeurs(excel, logiciel, absolu: float = ABSOLU_PAR_DEFAUT) -> tupl
 
 def cas_depuis_contenu(p: Paquet, contenu: Contenu, nom: str) -> CasReference:
     """Extrait un cas de référence d'une copie du classeur, après avoir vérifié que ses formules sont identiques."""
-    if p.genre != "classeur":
-        raise DonneesInvalides("Pour un moteur Python, les cas de référence se saisissent à la main.")
+    if p.genre not in ("classeur", "tableur"):
+        raise DonneesInvalides("Pour un module local, les cas de référence se saisissent à la main.")
+    if p.genre == "tableur":
+        from .tableur import empreinte_contenu
+
+        if empreinte_contenu(contenu, {cle_depuis_adresse(e.cellule) for e in p.entrees}) != p.contenu_empreinte:
+            raise DonneesInvalides("Cette copie diffère du classeur intégré ailleurs que dans les entrées déclarées. Soit une entrée a été oubliée lors de l'intégration, soit le classeur a été modifié : "
+                                   "le cas n'est pas utilisable.")
     differentes = []
     for a, v in p.cellules.items():
         k = cle_depuis_adresse(a)
@@ -113,6 +120,8 @@ def cas_depuis_contenu(p: Paquet, contenu: Contenu, nom: str) -> CasReference:
     if len(manquantes) == len(p.sorties):
         raise DonneesInvalides("Aucune valeur calculée dans ce fichier : ouvrez-le dans Excel, laissez-le calculer, "
                                "enregistrez-le, puis recommencez.")
+    if p.genre == "tableur":  # le tableur ne rend que les sorties demandées
+        return CasReference(nom=nom, entrees=entrees, sorties=sorties, origine=f"Valeurs enregistrées dans le classeur (empreinte {contenu.empreinte[:12]})")
     utiles = fermeture(contenu, [cle_depuis_adresse(s.cellule) for s in p.sorties],
                        {cle_depuis_adresse(e.cellule) for e in p.entrees})
     inter = {adresse(k): contenu.valeurs_excel[k] for k in sorted(utiles)
@@ -121,8 +130,8 @@ def cas_depuis_contenu(p: Paquet, contenu: Contenu, nom: str) -> CasReference:
                         origine=f"Valeurs calculées par Excel (empreinte {contenu.empreinte[:12]})")
 
 
-def controler(p: Paquet, cas: list[CasReference]) -> RapportConcordance:
-    m = instancier(p)
+def controler(p: Paquet, cas: list[CasReference], dossier: Path | None = None) -> RapportConcordance:
+    m = instancier(p, dossier)
     r = RapportConcordance(nb_cas=len(cas),
                            nb_cas_distincts=len({repr(sorted(c.entrees.items())) for c in cas}))
     for c in cas:

@@ -1,0 +1,185 @@
+"""Vérification des barres du modèle selon l'Eurocode 3, à partir de l'analyse à jour. Rien n'est calculé si une donnée manque : c'est dit."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
+from ..domaine.unites import convertir
+from ..normes import ec3_barres as ec
+from ..normes.deversement import Conditions, Maintien
+from ..sections.geometrie import FORMES
+from .modele import ModeleStructure, ParametresBarre, ReglagesEC3
+from .resultats import ResultatAnalyse
+
+ETAT_IMPOSSIBLE = "Impossible"
+
+
+@dataclass
+class VerificationBarre:
+    barre: str
+    profil: str
+    etat: str  # Contrôles satisfaits | Non satisfait | Incomplet | Impossible | Exclue
+    taux: float | None = None
+    classe: int = 0
+    controles: list[ec.Controle] = field(default_factory=list)
+    reserves: list[str] = field(default_factory=list)
+    motif: str = ""
+
+    @property
+    def dominant(self) -> ec.Controle | None:
+        t = [c for c in self.controles if c.taux is not None]
+        return max(t, key=lambda c: c.taux) if t else None
+
+
+def _v(car: dict, code: str, unite: str) -> float | None:
+    c = car.get(code)
+    return convertir(float(c["valeur"]), c["unite"], unite) if isinstance(c, dict) and c.get("valeur") not in (None, "") else None
+
+
+def section_du_catalogue(nom: str, car: dict) -> ec.Section:
+    """Section EC3 d'un profilé du catalogue : sa forme et ses dimensions sont indispensables, et doivent redonner ses caractéristiques."""
+    forme = (car.get("forme") or {}).get("valeur")
+    if forme not in FORMES:
+        raise DonneesInvalides(f"{nom} : forme de section inconnue. Choisissez-la au catalogue (I, U, L, tube…) et complétez les dimensions.")
+    d = {k: v for k in ("h", "b", "tw", "tf", "r", "ri", "r2", "t", "d", "b2", "tf2") if (v := _v(car, k, "mm")) is not None}
+    s = ec.Section.creer(nom, forme, d)
+    for code, unite, val in (("A", "mm²", s.c.A), ("Iy", "mm⁴", s.c.Iy), ("Iz", "mm⁴", s.c.Iz)):
+        x = _v(car, code, unite)
+        if x and abs(x / val - 1) > 0.03:
+            raise DonneesInvalides(f"{nom} : {code} au catalogue s'écarte de {abs(x / val - 1) * 100:.0f} % de la valeur calculée avec ses dimensions. Corrigez l'un ou l'autre.")
+    return s
+
+
+def acier_du_catalogue(nom: str, car: dict, t: float) -> ec.Acier:
+    """Limites selon l'épaisseur (mm) : fy, fu jusqu'à 40 mm, fy_80, fu_80 au-delà si elles sont renseignées."""
+    fin = t > 40 and "fy_80" in car
+    fy, fu, E, G = _v(car, "fy_80" if fin else "fy", "MPa"), _v(car, "fu_80" if fin else "fu", "MPa"), _v(car, "E", "MPa"), _v(car, "G", "MPa")
+    nu, ep = _v(car, "nu", "-"), _v(car, "ep_max", "mm")
+    manque = [n for n, v in (("fy", fy), ("fu", fu), ("E", E)) if not v]
+    if manque:
+        raise DonneesInvalides(f"{nom} : {', '.join(manque)} absent(s) du catalogue.")
+    if ep and t > ep:
+        raise DonneesInvalides(f"{nom} : valeurs données jusqu'à {ep:g} mm d'épaisseur, la section atteint {t:g} mm.")
+    if t > 40 and "fy_80" not in car and not ep:
+        raise DonneesInvalides(f"{nom} : épaisseur de {t:g} mm. Indiquez fy pour cette épaisseur, ou l'épaisseur maximale couverte.")
+    return ec.Acier(nom, fy, fu, E, G or E / (2 * (1 + (nu or 0.3))))
+
+
+def _efforts(r: ResultatAnalyse, barre: str, source: str, k_mz: float = 1.0) -> ec.Efforts:
+    e = r.efforts(source, barre, 7 if len(r._t[barre]) > 3 else 11)
+    o = np.argsort(e["x"], kind="stable")
+    net = lambda k: np.where(np.abs(e[k][o]) < 1e-9, 0.0, e[k][o])  # noqa: E731 — bruit numérique
+    return ec.Efforts(source, e["x"][o] * 1e3, *(net(k) * u for k, u in (("N", 1e3), ("Vy", 1e3), ("Vz", 1e3), ("Mt", 1e6), ("My", 1e6), ("Mz", 1e6 * k_mz))))
+
+
+def _parametres(v: ParametresBarre, L: float, s: ec.Section) -> ec.Parametres:
+    h = s.d.get("h") or s.d.get("d") or 0.0
+    mi = h / 2
+    tenue = {"superieure": mi, "inferieure": -mi, "axe": 0.0, "section": 0.0}
+    dev = None if v.deversement == "empeche" else Conditions(
+        debut={"debut_libre": "libre", "fin_libre": "encastre", "encastree": "encastre"}.get(v.deversement, "fourche"),
+        fin={"fin_libre": "libre", "debut_libre": "encastre", "encastree": "encastre"}.get(v.deversement, "fourche"),
+        maintiens=[Maintien(min(t.x, L) * 1e3, tenue[t.position], t.position == "section") for t in v.maintiens if 1e-3 < t.x < L - 1e-3])
+    mm = lambda x: (x or L) * 1e3  # noqa: E731
+    return ec.Parametres(L * 1e3, mm(v.Lcr_y), mm(v.Lcr_z), v.Lcr_T * 1e3 if v.Lcr_T else None, v.deplacable_y, v.deplacable_z, dev,
+                         {"haut": mi, "centre": 0.0, "bas": -mi}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee)
+
+
+def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: float) -> tuple[list[ec.Controle], list[str]]:
+    els = r.sources("ELS")
+    if not (v.fleche_z or v.fleche_y):
+        return [], ["Aucune limite de flèche fixée : flèche non vérifiée."]
+    if not els:
+        return [], ["Aucune combinaison ELS : flèche non vérifiée."]
+    if not v.origine_fleche:
+        return [], ["Origine de la limite de flèche non renseignée : flèche non vérifiée."]
+    cs, notes = [], []
+    console = v.deversement in ("debut_libre", "fin_libre")
+    for axe, lim in (("z", v.fleche_z), ("y", v.fleche_y)):
+        if not lim:
+            continue
+        if console:  # déplacement du bout libre par rapport au bout tenu
+            k = "yz".index(axe) + 1
+            t = r._t[v.barre]
+            pire = max(((abs(float((r.deplacement_bouts(s, t)[1][-1] - r.deplacement_bouts(s, t)[0][0]) @ r.rotation[t[0], k])), s) for s in els), key=lambda x: x[0])
+            f, src, x = pire[0], pire[1], None
+        else:
+            e = r.fleches(v.barre, els)[f"fleche_{axe}"]
+            f, src, x = abs(e.valeur), e.source, e.x * 1e3
+        cs.append(ec.Controle(f"fleche_{axe}", f"Flèche {axe}" + (" du bout libre" if console else " par rapport à la corde"), v.origine_fleche, f / (L / lim), src, x,
+                              f"f / (L/{lim:g})", {"f": (f * 1e3, "mm"), "limite": (L * 1e3 / lim, "mm")}))
+    return cs, notes
+
+
+def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, dict], materiaux: dict[str, dict], barres: list[str] | None = None,
+                    progres=None, combinaisons: list[str] | dict[str, set[str]] | None = None) -> dict[str, VerificationBarre]:
+    """combinaisons : ELU à considérer, pour toutes les barres ou barre par barre. Sans elle : toutes."""
+    elu = r.sources("ELU")
+    if not elu:
+        raise DonneesInvalides("Aucune combinaison ELU : la vérification Eurocode 3 a besoin de combinaisons.")
+    par_barre = combinaisons if isinstance(combinaisons, dict) else {}
+    if combinaisons is not None and not isinstance(combinaisons, dict):
+        elu = [c for c in elu if c in combinaisons]
+    g: ReglagesEC3 = m.reglages
+    k = ec.Coefficients(g.gamma_m0, g.gamma_m1, g.gamma_m2, g.origine, g.courbes_lt, facteur_f=g.facteur_f)
+    second = bool(r.complements.get("second_ordre"))
+    cache: dict = {}
+    memoires: dict = {}
+    sortie = {}
+    liste = [b for b in m.barres if barres is None or b.id in barres]
+    for n, b in enumerate(liste, 1):
+        v = m.parametres(b.id)
+        x = VerificationBarre(b.id, b.profil, "Exclue", motif="Barre exclue de la vérification par l'utilisateur.")
+        sortie[b.id] = x
+        if progres:
+            progres(n, len(liste))
+        if v.exclue:
+            continue
+        x.motif = ""
+        L = m.longueur(b)
+        try:
+            cle = (b.profil, b.materiau)
+            if cle not in cache:
+                s = section_du_catalogue(b.profil, profils[b.profil])
+                cache[cle] = (s, acier_du_catalogue(b.materiau, materiaux[b.materiau], s.t_max))
+            s, a = cache[cle]
+            p = _parametres(v, L, s)
+            e = ec.verifier(s, a, k, p, [_efforts(r, b.id, c, 2.0 if v.semelle_seule else 1.0) for c in elu if b.id not in par_barre or c in par_barre[b.id]], memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}))
+        except ErreurCharpente as exc:
+            x.etat, x.motif = ETAT_IMPOSSIBLE, str(exc)
+            continue
+        fl, notes = _fleches(m, r, v, L)
+        x.controles, x.classe = [*e.controles, *fl], e.classe
+        x.reserves = [*e.reserves, *notes]
+        if not second:
+            if not (v.Lcr_y and v.Lcr_z):
+                x.reserves.append("Longueurs de flambement non saisies : prises égales à la longueur de la barre, ce qui suppose des extrémités qui ne se déplacent pas.")
+            x.reserves.append("Analyse au premier ordre : vérifiez que αcr est au moins égal à 10 (5.2.1), ou utilisez l'analyse au second ordre.")
+        if v.semelle_seule:
+            x.reserves.append("Moment Mz compté deux fois : l'effort horizontal est supposé repris par la semelle supérieure seule. Torsion, pression des galets et fatigue non traitées.")
+        if s.forme == "L":
+            x.reserves.append("Cornière : l'analyse néglige le couplage des flexions dû au produit d'inertie.")
+        if b.traction_seule and any(b.id in d for d in r.complements.get("detendues", {}).values()):
+            x.reserves.append("Barre en traction seule, détendue dans certaines combinaisons.")
+        x.taux = max((c.taux for c in x.controles if c.taux is not None), default=None)
+        x.etat = ec.Resultat(x.controles, 0, []).etat
+        if x.taux is not None and not math.isfinite(x.taux):
+            x.taux, x.etat = None, "Non satisfait"
+    return sortie
+
+
+def bilan(v: dict[str, VerificationBarre]) -> list[str]:
+    """Phrases factuelles. Jamais « conforme » : ce sont des contrôles de barres, pas la justification de l'ouvrage."""
+    n = lambda e: [x.barre for x in v.values() if x.etat == e]  # noqa: E731
+    nom = lambda ids: ", ".join(ids[:25]) + ("…" if len(ids) > 25 else "")  # noqa: E731
+    r = [f"{len(n('Contrôles satisfaits'))} barre(s) sur {len(v)} satisfont les contrôles réalisés selon {ec.NORME}."]
+    for e, t in (("Non satisfait", "Contrôles NON SATISFAITS"), ("Incomplet", "Vérification INCOMPLÈTE, au moins un contrôle non traité"), (ETAT_IMPOSSIBLE, "Vérification IMPOSSIBLE"),
+                 ("Exclue", "Barres EXCLUES de la vérification")):
+        if n(e):
+            r.append(f"{t} : {nom(n(e))}.")
+    r.append("NON TRAITÉ par ces contrôles : " + ", ".join(ec.NON_TRAITE) + ".")
+    return r

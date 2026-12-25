@@ -15,7 +15,8 @@ y compris pour demander de l'aide. Si un point bloque, le nom de la fonction Exc
 
 ## 2. Intégrer
 
-Écran **Moteurs de calcul**, choisissez un emplacement (M01 à M17), puis **Intégrer un classeur**.
+Écran **Moteurs de calcul** : cliquez sur **Nouveau moteur** pour créer un emplacement. Son identifiant (M0001, M0002…) est attribué
+automatiquement et jamais réutilisé ; leur nombre n'est pas limité. Choisissez-le, puis **Intégrer un classeur**.
 
 | Étape | Ce que vous faites |
 |---|---|
@@ -25,7 +26,7 @@ y compris pour demander de l'aide. Si un point bloque, le nom de la fonction Exc
 | Identité et limites | Nom, normes, domaine de validité et **vérifications non traitées**. |
 
 Une cellule d'entrée non cochée garde sa valeur actuelle et devient une **constante** du moteur. Contrôlez ce point avec soin.
-« Enregistrer le brouillon et fermer » permet de reprendre plus tard ; l'emplacement affiche alors « En préparation ».
+« Enregistrer le brouillon et fermer » permet de reprendre plus tard ; l'emplacement affiche alors « Préparé ».
 
 ### Liaisons
 
@@ -36,7 +37,11 @@ Une cellule d'entrée non cochée garde sa valeur actuelle et devient une **cons
 | `profil.Iy`, `profil.A`… | Caractéristique du profilé dans le catalogue |
 | `materiau.fy`, `materiau.E`… | Caractéristique du matériau |
 | `hypothese.CODE` ou `charge.CODE` | Hypothèse du projet portant ce code |
-| `moteur.M03.sortie.CODE` | Résultat d'un autre moteur, calculé avant automatiquement |
+| `moteur.M0003.sortie.CODE` | Résultat d'un autre moteur, calculé avant automatiquement |
+| `analyse.My_abs`, `analyse.N_min`… | Effort enveloppe ELU ou flèche ELS de la barre, repris de l'analyse de structure |
+
+Les valeurs `analyse.…` d'un même élément sont des enveloppes : elles peuvent venir de combinaisons différentes. Pour un moteur qui combine N et M, vérifiez que
+cette simultanéité prudente convient.
 
 Les unités sont converties : si le classeur attend des cm⁴, déclarez `cm4`. En charpente, `ml` est lu comme « mètre linéaire ».
 
@@ -63,12 +68,13 @@ réglementaire. Prévoyez la revue d'un ingénieur structure qualifié avant tou
 | Statut | Signification |
 |---|---|
 | En attente d'intégration | Emplacement vide, aucun résultat possible |
-| En préparation | Intégration commencée |
+| Préparé | Intégration commencée |
 | Intégré | Formules reprises, pas encore comparées. Mode essai seulement |
-| En cours de validation | Comparaison faite, validation attendue. Mode essai seulement |
+| En validation | Comparaison faite, validation attendue. Mode essai seulement |
 | Validé | Utilisable en production |
 | Suspendu | Écarté volontairement |
-| Erreur | Définition absente ou modifiée sur le disque |
+| Obsolète | Remplacé ou abandonné, conservé pour l'historique |
+| En erreur | Définition absente ou modifiée sur le disque |
 
 ## 5. Dire quand utiliser le moteur
 
@@ -84,8 +90,8 @@ contrôlée et validée de nouveau.
 
 | Situation | Solution |
 |---|---|
-| Fonction non prise en charge | L'intégration est bloquée pour les résultats qui en dépendent. Remplacez-la dans une copie du classeur, ou faites ajouter la fonction au logiciel |
-| Macros VBA | Non lues. Menu **Plus > Moteur Python** : créez les modèles, écrivez le calcul sur votre poste, intégrez le dossier |
+| Fonction non prise en charge | Choisissez l'exécution par le tableur (méthode A), ou remplacez la fonction dans une copie du classeur |
+| Macros VBA | Jamais lues. La méthode A avec Excel peut les laisser agir, si vous l'acceptez. Sinon, menu **Plus > Module local** : le calcul s'écrit sur votre poste en Python, en C++ ([interface](moteur_local.h)) ou sous forme de programme |
 | `AUJOURDHUI`, `MAINTENANT`, `ALEA` | Refusées : le résultat changerait d'un jour à l'autre |
 | Calcul itératif, lien vers un autre classeur, table de données | Refusés, à remplacer par un calcul direct dans une copie |
 | Mot de passe d'ouverture | Retirez-le sur une copie locale |
@@ -95,3 +101,18 @@ contrôlée et validée de nouveau.
 Dans `%LOCALAPPDATA%\CalculCharpentes\moteurs`, et nulle part ailleurs. Elles sont exclues des sauvegardes courantes, des exports de projet, des
 rapports et du journal. Leur sauvegarde se fait à part : écran **Sauvegardes > Sauvegarder les moteurs**. Ce dossier **n'est pas chiffré** : protégez
 la session Windows et, si possible, le disque (BitLocker).
+
+## Deux méthodes
+
+| | A : faire calculer Excel ou LibreOffice | B : reprendre les formules |
+|---|---|---|
+| Principe | Le logiciel écrit vos entrées dans une copie du classeur, la fait recalculer par le tableur installé sur le poste, et relit les résultats | Le logiciel lit les formules et les calcule lui-même |
+| Avantages | Toutes les fonctions | Rapide, sans Excel, traçable cellule par cellule |
+| Limites | Tableur obligatoire, plus lent, dépend de sa version | 124 fonctions reconnues, pas de macros |
+| Macros | Désactivées par défaut. Avec Excel, vous pouvez les autoriser : elles agissent alors avec vos droits, réseau compris | Jamais |
+| État | Essayée avec LibreOffice. **Avec Excel, elle n'a pas pu l'être** : commencez par un classeur simple | Essayée sur plus de 180 formules, comparées à LibreOffice |
+
+Le choix se fait dans l'assistant, à l'étape « Classeur ». Le classeur d'origine n'est jamais modifié. Avec la méthode A, une copie du classeur est gardée dans le dossier `moteurs`, sur votre poste.
+
+Aucune des deux n'est une conversion automatique garantie : c'est le contrôle de concordance, sur vos propres cas, qui dit si un classeur est correctement repris. La validation suit les mêmes règles
+dans les deux cas.

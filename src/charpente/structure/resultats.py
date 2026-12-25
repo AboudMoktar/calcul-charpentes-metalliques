@@ -1,0 +1,393 @@
+"""Résultats d'analyse : superposition des cas, efforts et flèches le long des barres, enveloppes.
+
+Conventions : N > 0 en traction. My > 0 tend la face inférieure (z local négatif) ; dMy/dx = Vz. Mz > 0 tend la face y local négatif ;
+dMz/dx = Vy. Efforts en kN et kN.m, déplacements en m dans les tableaux internes, en mm à l'affichage.
+"""
+
+from __future__ import annotations
+
+import base64
+import zlib
+from dataclasses import dataclass, field
+from datetime import datetime
+
+import numpy as np
+
+from ..domaine.erreurs import DonneesInvalides
+from .analytique import Analytique
+from .modele import ModeleStructure
+from .solveur import HYPOTHESES, NOM, NON_TRAITE, VERSION, Solution, resoudre
+
+EFFORTS = ("N", "Vy", "Vz", "Mt", "My", "Mz")
+UNITE_EFFORT = {"N": "kN", "Vy": "kN", "Vz": "kN", "Mt": "kN.m", "My": "kN.m", "Mz": "kN.m"}
+# Valeurs offertes aux moteurs métier par la liaison « analyse.CODE » : (libellé, unité, type de combinaison)
+GRANDEURS_ANALYSE = {
+    "N_max": ("Effort normal maximal (traction positive)", "kN", "ELU"), "N_min": ("Effort normal minimal (compression négative)", "kN", "ELU"),
+    "Vy_abs": ("Effort tranchant Vy, valeur absolue maximale", "kN", "ELU"), "Vz_abs": ("Effort tranchant Vz, valeur absolue maximale", "kN", "ELU"),
+    "Mt_abs": ("Moment de torsion, valeur absolue maximale", "kN.m", "ELU"),
+    "My_max": ("Moment My maximal", "kN.m", "ELU"), "My_min": ("Moment My minimal", "kN.m", "ELU"),
+    "My_abs": ("Moment My, valeur absolue maximale", "kN.m", "ELU"), "Mz_abs": ("Moment Mz, valeur absolue maximale", "kN.m", "ELU"),
+    "fleche_z": ("Flèche locale z par rapport à la corde, valeur absolue maximale", "mm", "ELS"),
+    "fleche_y": ("Flèche locale y par rapport à la corde, valeur absolue maximale", "mm", "ELS"),
+    "deplacement": ("Déplacement total maximal", "mm", "ELS"),
+}
+
+
+@dataclass
+class Extremum:
+    valeur: float
+    source: str  # cas ou combinaison
+    x: float  # abscisse sur la barre, m
+
+
+def _coder(t: np.ndarray) -> dict:
+    t = np.asarray(t, dtype="<f8" if t.dtype.kind == "f" else "<i8")
+    return {"forme": list(t.shape), "type": t.dtype.str, "zip": base64.b64encode(zlib.compress(t.tobytes(), 6)).decode()}
+
+
+def _decoder(d: dict) -> np.ndarray:
+    return np.frombuffer(zlib.decompress(base64.b64decode(d["zip"])), dtype=d["type"]).reshape(d["forme"]).copy()
+
+
+_TABLEAUX = ("noeuds", "connexion", "debut", "longueur", "rotation", "proprietes", "q", "deplacements", "reactions", "extremites", "excentre")
+
+
+@dataclass
+class ResultatAnalyse:
+    cas: list[str]
+    combinaisons: dict[str, dict]  # id -> {"type", "facteurs", "nom", "origine"}
+    points: list[str]
+    barres: list[str]  # barre de chaque tronçon
+    noeuds: np.ndarray
+    connexion: np.ndarray
+    debut: np.ndarray
+    longueur: np.ndarray
+    rotation: np.ndarray
+    proprietes: np.ndarray
+    q: np.ndarray
+    deplacements: np.ndarray
+    reactions: np.ndarray
+    extremites: np.ndarray
+    qualite: dict
+    avertissements: list[str]
+    hypotheses: list[str]
+    non_traite: list[str]
+    solveur: str = f"{NOM} {VERSION}"
+    date: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
+    complements: dict = field(default_factory=dict)  # alpha_cr, modes, barres détendues
+    excentre: np.ndarray | None = None  # (t, 3), du nœud à l'axe de la barre
+    formes: dict = field(default_factory=dict)  # nom -> (n, 6), déformées sans échelle
+
+    def __post_init__(self):
+        if self.excentre is None:  # analyses enregistrées avant le solveur 1.3
+            self.excentre = np.zeros((len(self.longueur), 3))
+        self._t: dict[str, np.ndarray] = {}
+        for k, b in enumerate(self.barres):
+            self._t.setdefault(b, []).append(k)
+        self._t = {b: np.array(v) for b, v in self._t.items()}
+        self._combines: dict[str, tuple] = {}
+
+    # -- stockage exact (aucun arrondi)
+
+    def en_json(self) -> dict:
+        d = {k: v for k, v in self.__dict__.items() if k not in _TABLEAUX and k != "formes" and not k.startswith("_")}
+        d["formes"] = {k: _coder(v) for k, v in self.formes.items()}
+        return {**d, "format": 1, "tableaux": {k: _coder(getattr(self, k)) for k in _TABLEAUX}}
+
+    @classmethod
+    def depuis_json(cls, d: dict) -> ResultatAnalyse:
+        d = dict(d)
+        d.pop("format")
+        d["formes"] = {k: _decoder(v) for k, v in d.get("formes", {}).items()}
+        return cls(**{k: _decoder(v) for k, v in d.pop("tableaux").items()}, **d)
+
+    # -- superposition
+
+    def sources(self, type_: str | None = None) -> list[str]:
+        """Combinaisons (d'un type donné) ou, sans type, cas puis combinaisons. Les cas internes « =X » ne sont pas montrés."""
+        if type_:
+            return [c for c, d in self.combinaisons.items() if d["type"] == type_]
+        return [*(c for c in self.cas if not c.startswith("=")), *self.combinaisons]
+
+    @property
+    def cas_reels(self) -> list[str]:
+        return [c for c in self.cas if not c.startswith("=")]
+
+    def facteurs(self, source: str) -> np.ndarray:
+        if source in self.combinaisons:
+            f = self.combinaisons[source]["facteurs"]
+            return np.array([f.get(c, 0.0) for c in self.cas])
+        if source in self.cas:
+            return np.array([float(c == source) for c in self.cas])
+        raise DonneesInvalides(f"Cas ou combinaison inconnu : {source}.")
+
+    def _combiner(self, source: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(déplacements, extrémités, charges) d'une source. Une combinaison calculée à part est lue directement, les autres sont superposées une fois."""
+        k = self._combines.get(source)
+        if k is None or k[0] is not self.extremites:
+            f = self.facteurs(source)
+            i = np.nonzero(f)[0]
+            seul = len(i) == 1 and f[i[0]] == 1.0
+            k = (self.extremites, *((t[i[0]] if seul else np.tensordot(f, t, 1)) for t in (self.deplacements, self.extremites, self.q)))
+            if len(self._combines) >= 600:
+                self._combines.clear()
+            self._combines[source] = k
+        return k[1:]
+
+    def deplacement_noeuds(self, source: str) -> np.ndarray:
+        return self._combiner(source)[0].copy()
+
+    def deplacement_bouts(self, source: str, t) -> tuple[np.ndarray, np.ndarray]:
+        """Translations des deux bouts des tronçons `t`, sur l'axe de la barre, bras rigides compris (m, repère global)."""
+        u = self.deplacement_noeuds(source)
+        return tuple(u[self.connexion[t, k], :3] + np.cross(u[self.connexion[t, k], 3:], self.excentre[t]) for k in (0, 1))
+
+    def reactions_noeuds(self, source: str) -> np.ndarray:
+        return np.tensordot(self.facteurs(source), self.reactions, 1)
+
+    def _polynomes(self, source: str, t: np.ndarray) -> np.ndarray:
+        """(6, len(t), 4) coefficients croissants en x de N, Vy, Vz, Mt, My, Mz sur chaque tronçon."""
+        _, e, q = self._combiner(source)
+        e, q = e[t], q[t]
+        L = self.longueur[t]
+        q0, dq = q[..., 0], (q[..., 1] - q[..., 0]) / L[:, None]
+        p = np.zeros((6, len(t), 4))
+        p[0, :, 0], p[0, :, 1], p[0, :, 2] = -e[:, 0], -q0[:, 0], -dq[:, 0] / 2
+        p[3, :, 0] = -e[:, 3]
+        for eff, mom, d, r, s in ((1, 5, 1, 5, -1.0), (2, 4, 2, 4, 1.0)):
+            p[eff, :, 0], p[eff, :, 1], p[eff, :, 2] = e[:, d], q0[:, d], dq[:, d] / 2
+            p[mom, :, 0], p[mom, :, 1], p[mom, :, 2], p[mom, :, 3] = s * e[:, r], e[:, d], q0[:, d] / 2, dq[:, d] / 6
+        return p
+
+    def _abscisses(self, p: np.ndarray, L: np.ndarray, n: int) -> np.ndarray:
+        """Stations régulières, plus les points où un effort tranchant s'annule (extremums exacts des moments)."""
+        x = np.linspace(0, 1, n)[None] * L[:, None]
+        sup = []
+        for v in (1, 2):
+            c, b, a = p[v, :, 0], p[v, :, 1], p[v, :, 2]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                lin = np.where(np.abs(b) > 0, -c / b, 0)
+                disc = np.sqrt(np.maximum(b * b - 4 * a * c, 0))
+                quad = np.abs(a) * L > 1e-12 * (np.abs(b) + 1e-30)
+                for s in (1, -1):
+                    sup.append(np.where(quad, (-b + s * disc) / np.where(quad, 2 * a, 1), lin))
+        extra = np.clip(np.nan_to_num(np.array(sup).T), 0, L[:, None])
+        return np.sort(np.concatenate([x, extra], axis=1), axis=1)
+
+    def efforts(self, source: str, barre: str, n: int = 11) -> dict[str, np.ndarray]:
+        """Efforts le long de la barre. « x » : abscisse depuis son origine, m."""
+        t = self._troncons(barre)
+        p = self._polynomes(source, t)
+        x = self._abscisses(p, self.longueur[t], n)
+        v = _evaluer(p, x)
+        r = {e: v[k].ravel() for k, e in enumerate(EFFORTS)}
+        r["x"] = (x + self.debut[t][:, None]).ravel()
+        return r
+
+    def _troncons(self, barre):
+        if barre not in self._t:
+            raise DonneesInvalides(f"La barre {barre} ne figure pas dans cette analyse.")
+        return self._t[barre]
+
+    def deformee(self, source: str, barre: str, n: int = 11) -> dict[str, np.ndarray]:
+        """Déplacements exacts le long de la barre (m), repère global, et flèches locales par rapport à sa corde."""
+        t = self._troncons(barre)
+        p, L = self._polynomes(source, t), self.longueur[t]
+        x = np.linspace(0, 1, n)[None] * L[:, None]
+        R = self.rotation[t]
+        ui, uj = (np.einsum("tij,tj->ti", R, v) for v in self.deplacement_bouts(source, t))
+        loc = ui[:, None] + (uj - ui)[:, None] * (x / L[:, None])[..., None]
+        for d, mom, ei in ((1, 5, self.proprietes[t, 2]), (2, 4, self.proprietes[t, 1])):
+            # EI v'' = M : double intégration, puis raccord aux déplacements des deux nœuds
+            c = p[mom] / np.array([2, 6, 12, 20]) / ei[:, None]
+            f = lambda s, c=c: sum(c[:, k:k + 1] * s ** (k + 2) for k in range(4))  # noqa: E731
+            loc[..., d] += f(x) - f(L[:, None]) * x / L[:, None]
+        ea = self.proprietes[t, 0]
+        n_ = p[0] / np.array([1, 2, 3, 4]) / ea[:, None]
+        g = lambda s: sum(n_[:, k:k + 1] * s ** (k + 1) for k in range(4))  # noqa: E731
+        loc[..., 0] += g(x) - g(L[:, None]) * x / L[:, None]
+        glob = np.einsum("tji,tsj->tsi", R, loc).reshape(-1, 3)
+        s = (x + self.debut[t][:, None]).ravel()
+        locp = loc.reshape(-1, 3)
+        corde = locp[0] + (locp[-1] - locp[0]) * (s / s[-1])[:, None]
+        base = self.noeuds[self.connexion[t[0], 0]] + self.excentre[t[0]] + s[:, None] * R[0, 0]
+        return {"x": s, "position": base, "u": glob, "fleche_y": locp[:, 1] - corde[:, 1], "fleche_z": locp[:, 2] - corde[:, 2]}
+
+    def forme(self, nom: str, barre: str) -> dict[str, np.ndarray]:
+        """Forme de flambement ou mode propre, le long d'une barre (échelle arbitraire)."""
+        t = self._troncons(barre)
+        i = [*self.connexion[t, 0], self.connexion[t[-1], 1]]
+        return {"x": np.array([*self.debut[t], self.debut[t[-1]] + self.longueur[t[-1]]]), "position": self.noeuds[i], "u": self.formes[nom][i, :3]}
+
+    # -- enveloppes
+
+    def enveloppe(self, barre: str, sources: list[str]) -> dict[str, tuple[Extremum, Extremum]]:
+        """Minimum et maximum de chaque effort. Les valeurs peuvent venir de combinaisons différentes."""
+        self._troncons(barre)
+        return self.enveloppes(sources, [barre])[barre]
+
+    def enveloppes(self, sources: list[str], barres: list[str] | None = None) -> dict[str, dict[str, tuple[Extremum, Extremum]]]:
+        """Enveloppes de plusieurs barres (toutes par défaut), calculées ensemble."""
+        barres = list(self._t) if barres is None else barres
+        t = np.concatenate([self._t[b] for b in barres])
+        bornes = np.cumsum([0, *(len(self._t[b]) for b in barres)])
+        meilleur: list = [None, None]  # minimum, maximum : (valeur, abscisse, source) par effort et par barre
+        for rang, s in enumerate(sources):
+            p = self._polynomes(s, t)
+            x = self._abscisses(p, self.longueur[t], 11)
+            v, xs = _evaluer(p, x), x + self.debut[t][:, None]
+            for sens, (arg, red, mieux) in enumerate(((np.argmin, np.minimum, np.less), (np.argmax, np.maximum, np.greater))):
+                k = arg(v, axis=2)  # meilleure station de chaque tronçon
+                val = np.take_along_axis(v, k[..., None], 2)[..., 0]
+                ou = np.take_along_axis(np.broadcast_to(xs, v.shape), k[..., None], 2)[..., 0]
+                ext = red.reduceat(val, bornes[:-1], axis=1)
+                abscisse = np.empty_like(ext)
+                egal = val == np.repeat(ext, np.diff(bornes), axis=1)
+                for e in range(6):  # premier tronçon qui atteint l'extremum
+                    i = np.nonzero(egal[e])[0]
+                    b, premier = np.unique(np.searchsorted(bornes, i, side="right") - 1, return_index=True)
+                    abscisse[e, b] = ou[e, i[premier]]
+                if meilleur[sens] is None:
+                    meilleur[sens] = [ext, abscisse, np.full(ext.shape, rang)]
+                else:
+                    m = mieux(ext, meilleur[sens][0])
+                    for cible, neuf in zip(meilleur[sens], (ext, abscisse, rang), strict=True):
+                        np.copyto(cible, neuf, where=m)
+        ex = lambda q, e, b: Extremum(float(q[0][e, b]), sources[q[2][e, b]], float(q[1][e, b]))  # noqa: E731
+        return {nom: {k: (ex(meilleur[0], e, b), ex(meilleur[1], e, b)) for e, k in enumerate(EFFORTS)} for b, nom in enumerate(barres)}
+
+    def fleches(self, barre: str, sources: list[str]) -> dict[str, Extremum]:
+        r = {k: Extremum(0.0, "", 0.0) for k in ("fleche_y", "fleche_z", "deplacement")}
+        for s in sources:
+            d = self.deformee(s, barre, 21)
+            d["deplacement"] = np.linalg.norm(d["u"], axis=1)
+            for k in r:
+                v, x = _sommet(d["x"], d[k])
+                if not r[k].source or abs(v) > abs(r[k].valeur):
+                    r[k] = Extremum(v, s, x)
+        return r
+
+    def grandeur(self, code: str, barre: str) -> tuple[float, str, Extremum] | None:
+        """Valeur d'une liaison « analyse.CODE » : (valeur, unité, provenance). None si aucune combinaison du bon type n'existe."""
+        if code not in GRANDEURS_ANALYSE or barre not in self._t:
+            return None
+        _, unite, type_ = GRANDEURS_ANALYSE[code]
+        sources = self.sources(type_)
+        if not sources:
+            return None
+        if type_ == "ELS":
+            e = self.fleches(barre, sources)[code]
+            return abs(e.valeur) * 1000, unite, e
+        eff, quoi = code.rsplit("_", 1)
+        lo, hi = self.enveloppe(barre, sources)[eff]
+        e = lo if quoi == "min" else hi if quoi == "max" else max(lo, hi, key=lambda z: abs(z.valeur))
+        return (abs(e.valeur) if quoi == "abs" else e.valeur), unite, e
+
+
+def _sommet(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
+    """Maximum en valeur absolue, affiné par la parabole passant par trois stations voisines."""
+    i = int(np.argmax(np.abs(y)))
+    if 0 < i < len(x) - 1 and x[i - 1] < x[i] < x[i + 1]:
+        a, b, _ = np.polyfit(x[i - 1:i + 2] - x[i], y[i - 1:i + 2], 2)
+        if a and abs(d := -b / (2 * a)) < max(x[i + 1] - x[i], x[i] - x[i - 1]):
+            return float(y[i] - b * b / (4 * a)), float(x[i] + d)
+    return float(y[i]), float(x[i])
+
+
+INEXPLOITABLE = "Résultat inexploitable"
+GRAND_DEPLACEMENT = 0.05  # part de la dimension de la structure au-delà de laquelle l'hypothèse des petits déplacements ne tient plus
+
+
+def _deplacements_excessifs(r: ResultatAnalyse) -> list[str]:
+    taille = float(np.ptp(r.noeuds, axis=0).max())
+    pire, tous = (0.0, "", ""), np.arange(len(r.longueur))
+    for s in r.sources():
+        d = np.linalg.norm(r.deplacement_noeuds(s)[:, :3], axis=1)
+        pire = max(pire, (float(d.max()), s, r.points[int(d.argmax())]))
+        p = r._polynomes(s, tous)  # fléchissement propre de chaque tronçon entre ses deux nœuds
+        for mom, ei in ((5, r.proprietes[:, 2]), (4, r.proprietes[:, 1])):
+            c = p[mom] / np.array([2, 6, 12, 20]) / ei[:, None]
+            v = np.abs(sum(c[:, k] * r.longueur ** (k + 2) * (0.5 ** (k + 2) - 0.5) for k in range(4)))
+            pire = max(pire, (float(v.max()), s, r.barres[int(v.argmax())]))
+    if pire[0] <= GRAND_DEPLACEMENT * taille:
+        return []
+    u, t = (f"{v:.3g}".replace(".", ",") for v in (pire[0], taille))
+    return [f"{INEXPLOITABLE} : {pire[2]} se déplace de {u} m sous {pire[1]}, pour une structure de {t} m. "
+            "Elle est presque instable, beaucoup trop souple, ou une unité est fausse."]
+
+
+def _evaluer(p: np.ndarray, x: np.ndarray) -> np.ndarray:
+    return ((p[..., 3:4] * x + p[..., 2:3]) * x + p[..., 1:2]) * x + p[..., 0:1]
+
+
+def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAnalyse:
+    """Construit le modèle analytique, le résout et rend un résultat autonome.
+
+    Au second ordre ou avec des barres en traction seule, chaque combinaison devient un cas à part, nommé « =ELU1 », que la combinaison ELU1 reprend avec le
+    coefficient 1 : enveloppes, diagrammes, moteurs et rapports lisent les résultats de la même façon.
+    """
+    from . import nonlineaire as nl
+    from .analytique import construire
+
+    o = m.options
+    souples = {b.id for b in m.barres if b.traction_seule}
+    separe = o.second_ordre or bool(souples)
+    a: Analytique = construire(m, sections, materiaux, nl.DIVISIONS if o.second_ordre or o.charge_critique or o.modes else 1)
+    s: Solution = resoudre(a)
+    hyp = [*HYPOTHESES, "Structure plane : aucun mouvement hors du plan XZ" if m.type_analyse == "plan" else "Structure dans l'espace"]
+    if a.excentre is not None and a.excentre.any():
+        hyp.append("Barres décalées reliées à leurs points par des bras rigides")
+    else:
+        hyp.append("Assemblages sans excentricité")
+    non_traite = list(NON_TRAITE)
+    if any(c.poids_propre for c in m.cas):
+        hyp.append(f"Poids propre : masse linéique du catalogue × g = {m.gravite:g} m/s²".replace(".", ","))
+    combis = {c.id: {"type": c.type, "facteurs": c.facteurs, "nom": c.nom, "origine": c.origine} for c in m.combinaisons}
+    r = ResultatAnalyse(
+        cas=a.cas, combinaisons=combis, points=a.points, barres=a.barre_du_troncon, noeuds=a.noeuds, connexion=a.connexion, debut=a.debut, longueur=a.longueur,
+        excentre=a.excentre, rotation=a.rotation, proprietes=a.proprietes, q=a.q, deplacements=s.deplacements, reactions=s.reactions, extremites=s.extremites,
+        qualite={"rcond": s.rcond, "residu": s.residu, "equilibre": s.equilibre, "noeuds": len(a.noeuds), "troncons": len(a.longueur)},
+        avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
+    facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
+    if separe:
+        etats = {} if o.second_ordre else nl.premier_ordre(a, facteurs, souples)
+        for i, f in facteurs.items() if o.second_ordre else ():
+            try:
+                etats[i] = nl.combinaison(a, f, o.second_ordre, souples, o.defaut_aplomb if o.second_ordre else 0.0, o.direction_aplomb)
+            except DonneesInvalides as e:
+                raise type(e)(f"Combinaison {i} : {e}", *([e.noeuds] if hasattr(e, "noeuds") else [])) from None
+        for nom, attr in (("deplacements", "deplacements"), ("reactions", "reactions"), ("extremites", "extremites"), ("q", "q")):
+            setattr(r, nom, np.concatenate([getattr(r, nom), np.array([getattr(e, attr) for e in etats.values()])]))
+        r.cas = [*r.cas, *(f"={i}" for i in etats)]
+        r.combinaisons = {i: {**d, "facteurs": {f"={i}": 1.0}, "facteurs_origine": d["facteurs"]} for i, d in combis.items()}
+        r.qualite["equilibre"] = max(r.qualite["equilibre"], *(e.equilibre for e in etats.values()))
+        r.complements["detendues"] = {i: e.inactives for i, e in etats.items() if e.inactives}
+        if o.second_ordre:
+            r.hypotheses[0] = "Combinaisons : analyse élastique au second ordre (P-Δ et P-δ), petites rotations. Cas de charge isolés : premier ordre"
+            r.non_traite = [x for x in non_traite if x != "effets du second ordre"]
+            r.complements["second_ordre"] = True
+            if o.defaut_aplomb:
+                r.hypotheses.append(f"Défaut d'aplomb φ = {o.defaut_aplomb:.5f} rad selon {o.direction_aplomb}, par forces horizontales équivalentes. ".replace(".", ",", 1)
+                                    + (o.origine_aplomb or "Origine non renseignée"))
+        if souples:
+            r.hypotheses.append("Barres en traction seule : " + ", ".join(sorted(souples)[:30]) + ("…" if len(souples) > 30 else ""))
+            r.non_traite = [x for x in r.non_traite if x != "barres travaillant en traction seule"]
+    if o.charge_critique:
+        critique = nl.ChargeCritique(a, souples)
+        for i in facteurs:
+            e = np.tensordot(r.facteurs(i), r.extremites, 1)
+            lam, forme = critique((e[:, 6] - e[:, 0]) / 2)
+            r.complements.setdefault("alpha_cr", {})[i] = float(lam[0]) if np.isfinite(lam[0]) else None
+            r.formes[f"Flambement {i}"] = forme[0]
+        fini = [v for i, v in r.complements.get("alpha_cr", {}).items() if v is not None and combis[i]["type"] == "ELU"]
+        if fini and min(fini) < 10 and not o.second_ordre:
+            r.avertissements.append(f"αcr = {min(fini):.2f}, inférieur à 10 : les effets du second ordre ne peuvent pas être négligés (EN 1993-1-1, 5.2.1).".replace(".", ",", 1))
+        if fini and min(fini) <= 1:
+            r.avertissements.insert(0, f"{INEXPLOITABLE} : la charge critique est dépassée (αcr = {min(fini):.2f}).".replace(".", ",", 1))
+    if o.modes:
+        freq, formes, part = nl.modes_propres(a, np.array([o.masses.get(c, 0.0) for c in a.cas]), o.modes, m.gravite)
+        r.complements["modes"] = [{"frequence": float(f), "masses": [float(x) for x in p]} for f, p in zip(freq, part, strict=True) if np.isfinite(f)]
+        for k in range(len(r.complements["modes"])):
+            r.formes[f"Mode {k + 1}"] = formes[k]
+    r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
+    return r

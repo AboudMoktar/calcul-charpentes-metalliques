@@ -1,3 +1,6 @@
+from collections import Counter
+from pathlib import Path
+
 import ezdxf
 import openpyxl
 import pypdfium2 as pdfium
@@ -10,6 +13,8 @@ from charpente.plans import dwg, dxf, ifc, pdf
 from charpente.plans.reconnaissance import designations
 from charpente.rapports.donnees import nombre_fr
 from charpente.repartition.dispatcher import Regle
+
+DWG = Path(__file__).parent / "donnees_dwg"
 
 
 def _dxf(chemin, unite=4):
@@ -82,22 +87,40 @@ def test_pdf_lecture(noyau, projet, tmp_path):
     assert noyau.plans.importer(projet[0].id, tmp_path / "p.pdf").format == "PDF"
 
 
-def test_dwg_sans_convertisseur(noyau, projet, tmp_path, monkeypatch):
+def test_dwg_lu_sans_outil_exterieur(noyau, projet, tmp_path, monkeypatch):
+    """Dessin enregistré par AutoCAD (échantillon d'ACadSharp, licence MIT)."""
     monkeypatch.setattr(dwg, "trouver", lambda *_: None)
-    (tmp_path / "a.dwg").write_bytes(b"AC1032")
-    with pytest.raises(DonneesInvalides, match="ODA"):
-        noyau.plans.importer(projet[0].id, tmp_path / "a.dwg")
+    p = noyau.plans.importer(projet[0].id, DWG / "dessin_2018.dwg")
+    assert p.format == "DWG" and p.unite == "mm" and "445 objets" in p.notes[0]
+    genres = Counter(e.dxftype() for e in ezdxf.readfile(noyau.plans.chemin(p)).modelspace())
+    assert genres["LINE"] == 178 and genres["CIRCLE"] == 49
+
+
+def test_dwg_refuse_proprement(noyau, projet, tmp_path, monkeypatch):
+    monkeypatch.setattr(dwg, "trouver", lambda *_: None)
+    bon = (DWG / "dessin_2018.dwg").read_bytes()
+    for i, (contenu, motif) in enumerate(((b"AC1032", "endommagé"), (b"AC1006" + b"0" * 500, "Version"), (b"%PDF-1.4", "pas un dessin DWG"), (bon[: len(bon) // 3], "endommagé|Aucun trait"))):
+        f = tmp_path / f"{i}.dwg"
+        f.write_bytes(contenu)
+        with pytest.raises(DonneesInvalides, match=motif):
+            noyau.plans.importer(projet[0].id, f)
     assert noyau.projets.obtenir(projet[0].id).plans == []
+    assert not list(noyau.projets.dossier(projet[0].id).glob("plans/*"))
 
 
 def test_ifc(tmp_path):
-    ifcopenshell = pytest.importorskip("ifcopenshell")
-    f = ifcopenshell.file(schema="IFC4")
-    f.create_entity("IfcBeam", GlobalId=ifcopenshell.guid.new(), Name="B1", ObjectType="IPE 200")
-    f.create_entity("IfcWall", GlobalId=ifcopenshell.guid.new(), Name="Mur")
-    f.write(str(tmp_path / "a.ifc"))
-    b = ifc.lire(tmp_path / "a.ifc")
-    assert [(x.nature, x.nom, x.profil_lu, x.longueur) for x in b] == [("Poutre", "B1", "IPE 200", None)]
+    from test_detail import portique
+
+    from charpente.detail import ifc as di
+    from charpente.detail.pieces import modele_detail
+
+    m, P = portique()
+    di.exporter(modele_detail(m, P), m, tmp_path / "a.ifc", "R", "D")
+    b = {x.nom: x for x in ifc.lire(tmp_path / "a.ifc")}
+    assert set(b) == {x.id for x in m.barres} and b["PO1"].longueur == pytest.approx(5) and b["PO1"].profil_lu == "HEA 200" and b["PO1"].nature == "Poteau"
+    (tmp_path / "b.ifc").write_text("rien")
+    with pytest.raises(DonneesInvalides):
+        ifc.lire(tmp_path / "b.ifc")
 
 
 def test_nombre_fr():
