@@ -143,7 +143,7 @@ def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: b
                         continue
             eb = c5(1.7 * d0)
             z = recul + eb + (n2 - 1) * pas / 2
-            for tp in (6, 8, 10, 12, 15, 20, 25):
+            for tp in (6, 8, 10, 12, 15, 20, 25, 30):
                 if not 0.3 * d <= tp <= max(0.75 * d, 8, _plaque(0.15 * z)) or tp < 0.15 * z:
                     continue
                 r.append((n1 * n2 * d + 2 * tp, d, {"hp": hp, "bp": recul + 2 * eb + (n2 - 1) * pas, "tp": tp, "n1": n1, "n2": n2, "e1": e, "p1": pas, "p2": pas if n2 > 1 else 0, "z": z,
@@ -221,7 +221,11 @@ def _recul(m, b, q, s: ec.Section, sup: ec.Section, face: str) -> float:
     R, S, d = _axes(m, b), _axes(m, q), sup.d
     clair = d["h"] - 2 * (d["tf"] + (d.get("r") or 0))
     pris = abs(float(R[1] @ S[2])) * (s.d.get("b") or 0) + abs(float(R[2] @ S[2])) * s.d["h"]
-    return 10.0 if pris <= clair else 5.0 * math.ceil(((d["b"] - d["tw"]) / 2 + 10) / 5)
+    if pris <= clair:
+        return 10.0
+    if pris <= d["h"] - 2 * d["tf"] - 4:  # elle entre entre les semelles, mais pas dans les congés : on s'arrête avant eux
+        return 5.0 * math.ceil(((d.get("r") or 0) + 5) / 5)
+    return 5.0 * math.ceil(((d["b"] - d["tw"]) / 2 + 10) / 5)
 
 
 def _extremes(E: np.ndarray, exact: bool = True) -> list[int]:

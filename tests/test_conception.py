@@ -203,6 +203,16 @@ def test_tous_les_bouts_ont_un_assemblage(petite):
     assert not [x for x in d.anomalies if "longueur" in x]
 
 
+def test_recul_du_bout_selon_les_semelles_du_support():
+    """La barre s'arrête à 10 mm de l'âme, avant les congés, ou hors des semelles, selon la place."""
+    from charpente.conception.attaches import _recul
+
+    m = ModeleStructure(points=[Point(id="A", x=0), Point(id="B", x=0, z=6), Point(id="C", x=0, z=3), Point(id="D", x=0, y=5, z=3)], barres=[Barre(id="P", i="A", j="B", profil="HEA280", materiau="S235"),
+                        Barre(id="L", i="C", j="D", profil="IPE200", materiau="S235", angle=90)])
+    r = {n: _recul(m, m.barre("L"), m.barre("P"), section_du_catalogue(n, P[n]), section_du_catalogue("HEA280", P["HEA280"]), "ame") for n in ("IPE160", "IPE200", "IPE300")}
+    assert r == {"IPE160": 10.0, "IPE200": 30.0, "IPE300": 150.0}  # 196 mm entre congés, 244 mm entre semelles
+
+
 def test_profil_impose_et_programme_impossible():
     c = dimensionner(Programme(**{**PETIT, "profils": {"Pannes": "IPE200"}}), P, M, F, imposes={"Pannes"})
     assert {b.profil for b in c.modele.barres if b.groupe == "Pannes"} == {"IPE200"}

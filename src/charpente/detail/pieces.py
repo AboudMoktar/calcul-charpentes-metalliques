@@ -501,7 +501,7 @@ class Constructeur:
             self._percer(a.barre, p.monde((0, y, z)), e.y, d0, s["tw"])
         if a.face == "ame":  # la poutre entre-t-elle entre les semelles du support ?
             q, k = self.pieces[a.support], self.sections[self.m.barre(a.support).profil].d
-            clair = k["h"] - 2 * (k.get("tf", 0) + (k.get("r") or 0))
+            clair = k["h"] - 2 * k.get("tf", 0) - (0 if c["z"] - c["e2b"] >= (k.get("r") or 0) else 2 * (k.get("r") or 0))  # sans les congés si la poutre s'arrête avant eux
             pris = abs(float(e.y @ q.R[2])) * (s.get("b") or 0) + abs(float(e.z @ q.R[2])) * s["h"]
             recul = c["z"] - c["e2b"]  # la poutre s'arrête à cette distance de l'âme
             if pris > clair and recul < ((k.get("b") or 0) - k.get("tw", 0)) / 2:
