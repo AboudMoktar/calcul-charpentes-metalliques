@@ -30,8 +30,8 @@ Code essayé deux fois sous Windows, mêmes résultats : commit `11e6965`, puis 
 | Linux | 502 réussis, 1 non exécuté : il emploie PowerShell et passe sous Windows |
 | Windows Server 2025, processeur AMD | 479 réussis, 24 non exécutés au premier passage |
 | Même machine, comparaison avec PyNite | 67 réussis, dont 23 des 24 précédents |
-| Windows Server 2025, logiciel installé | 14 contrôles réussis, réseau coupé ; mise à jour depuis la 0.1.0 et désinstallation réussies, données conservées |
-| Windows 11 de bureau (version 10.0.26200), processeur ARM, logiciel exécuté par émulation | Mêmes 14 contrôles réussis, réseau coupé ; mise à jour et désinstallation réussies |
+| Windows Server 2025, logiciel installé | 16 contrôles réussis, réseau coupé ; mise à jour depuis la 0.1.0 et désinstallation réussies, données conservées |
+| Windows 11 de bureau (version 10.0.26200), processeur ARM, logiciel exécuté par émulation | Mêmes 16 contrôles réussis, réseau coupé ; mise à jour et désinstallation réussies |
 
 Le dernier essai non exécuté sous Windows emploie un script Unix ; il passe sous Linux.
 
