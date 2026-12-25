@@ -78,6 +78,7 @@ class Conception:
     verification: dict = field(default_factory=dict)
     attaches: object = None  # conception.attaches.Attaches
     stabilisation: dict | None = None  # efforts posés dans le cas STAB
+    finir: object = field(default=None, repr=False)  # contrôle final différé, tant que la conception est en cours
 
     @property
     def etat(self) -> str:
@@ -379,8 +380,13 @@ class Dimensionneur:
             return False
         m = self.m.model_copy(update={"barres": [b.model_copy(update={"profil": cand}) if b.id in ids else b for b in self.m.barres],
                                       "verifications": [v.model_copy(update={"fleche_z": None, "fleche_y": None}) if v.barre in ids else v for v in self.m.verifications]})
-        v = verifier_modele(m, r, self.P, self.M, barres=list(ids))
-        return all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values())
+        # Les combinaisons les plus sévères de ces barres d'abord : un profilé trop faible y échoue aussitôt. Un profilé admis l'est sous toutes.
+        severes = {i: self.par_barre.get(i, set()) for i in ids} if self.des_barres else {}
+        for cs in ([severes] if severes and all(severes.values()) else []) + [None]:
+            v = verifier_modele(m, r, self.P, self.M, barres=list(ids), combinaisons=cs)
+            if not all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
+                return False
+        return True
 
     def _domine(self, a, b) -> bool:
         x, y = self.sec[a], self.sec[b]
@@ -464,8 +470,27 @@ class Dimensionneur:
         for (i, bout), k in self.raideurs.items():
             setattr(self.barres[i], f"raideur_{bout}", {"My": k})
 
-    def dimensionner(self, reprise: bool = False) -> Conception:
-        """reprise : les profilés de départ conviennent déjà, à un renfort près ; le contrôle complet commence tout de suite."""
+    def _bilan(self, v: dict) -> tuple[dict, list[str]]:
+        """Taux le plus élevé de chaque rôle, et barres non satisfaites."""
+        taux = {}
+        for role, ids in self.roles.items():
+            pire = max((v[i] for i in ids if i in v), key=lambda z: (z.etat != SATISFAIT, z.taux or 0))
+            taux[role] = (pire.taux, pire.barre, pire.dominant.libelle if pire.dominant else pire.etat)
+        return taux, [f"{i} ({self.barres[i].groupe.lower()}, {z.profil}) : {z.etat.lower()}" + (f", {z.motif}" if z.motif else "") for i, z in v.items() if z.etat != SATISFAIT][:30]
+
+    def finir(self, c: Conception) -> bool:
+        """Contrôle final différé : toutes les barres, sous toutes les combinaisons gardées. Faux si une barre ne convient pas."""
+        if self.final:
+            return True
+        self._dire("Contrôle final de toutes les barres", len(self.etapes))
+        self.final, self.verification = True, self._verifier(self.m, self.resultat)
+        c.verification, (c.taux, c.anomalies) = self.verification, self._bilan(self.verification)
+        return all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in self.verification.values())
+
+    def dimensionner(self, reprise: bool = False, final: bool = True) -> Conception:
+        """reprise : les profilés de départ conviennent déjà, à un renfort près ; le contrôle complet commence tout de suite.
+
+        final : faux si le contrôle de toutes les barres sous toutes les combinaisons est laissé à `finir`, quand les assemblages peuvent encore changer les profilés."""
         t0 = time.monotonic()
         choix = self.depart()
         plancher = dict.fromkeys(self.roles, 0)
@@ -521,7 +546,9 @@ class Dimensionneur:
                 continue
             v = self._verifier(self.m, r, None if complet else sorted(set().union(*sensibles.values())), vite=complet)
             if complet and all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
-                v = self._verifier(self.m, r)  # contrôle final : toutes les barres, toutes les combinaisons gardées
+                self.final = final
+                if final:
+                    v = self._verifier(self.m, r)  # contrôle final : toutes les barres, toutes les combinaisons gardées
             crit = self._criteres(choix, depl, V, self.m, propre)
             taux, ko = {}, set(flambe)
             for role in self.roles:
@@ -578,6 +605,7 @@ class Dimensionneur:
         else:
             notes.append(f"Recherche arrêtée après {TOURS} tours.")
         if bon is None:
+            self.final = True
             if not complet:  # l'échec est constaté lui aussi sur le contrôle complet des barres
                 v = self._verifier(self.m, r)
             bon = (dict(choix), v, crit, r, phi, len(combis))
@@ -587,11 +615,7 @@ class Dimensionneur:
         choix, v, crit, r, phi, nb = bon
         self.poser(self.m, choix)
         self.resultat, self.verification = r, v
-        taux = {}
-        for role, ids in self.roles.items():
-            pire = max((v[i] for i in ids if i in v), key=lambda z: (z.etat != SATISFAIT, z.taux or 0))
-            taux[role] = (pire.taux, pire.barre, pire.dominant.libelle if pire.dominant else pire.etat)
-        anomalies = [f"{i} ({self.barres[i].groupe.lower()}, {z.profil}) : {z.etat.lower()}" + (f", {z.motif}" if z.motif else "") for i, z in v.items() if z.etat != SATISFAIT][:30]
+        taux, anomalies = self._bilan(v)
         p = self.p.model_copy(update={"profils": choix})
         self.m.programme = p.model_dump(mode="json")
         self.m.options.masses = {}
@@ -610,17 +634,20 @@ class Dimensionneur:
 
     raideurs: dict[tuple[str, str], float] = {}  # (barre, bout) → rigidité calculée de son assemblage, kN.m/rad
 
+    final: bool = True  # le contrôle de toutes les barres sous toutes les combinaisons a été fait
+
     fixes: set[str] = frozenset()  # rôles dont le profilé du programme est imposé
 
 
 def dimensionner(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), minimums=None, reprise: bool = False, stabilisation: dict | None = None,
-                 raideurs: dict[tuple[str, str], float] | None = None) -> Conception:
+                 raideurs: dict[tuple[str, str], float] | None = None, final: bool = True) -> Conception:
     """imposes : rôles dont le profilé donné par le programme ne doit pas changer. minimums : caractéristique à dépasser, par rôle."""
     d = Dimensionneur(p, profils, materiaux, familles_catalogue, avance, minimums)
     d.fixes = set(imposes)
     d.reprendre_stabilisation(stabilisation)
     d.raideurs = raideurs or {}
-    c = d.dimensionner(reprise)
+    c = d.dimensionner(reprise, final)
+    c.finir = lambda: d.finir(c)
     c.stabilisation = {"poses": d.stab.poses, "fleche": d.stab.fleche} if d.stab.poses else None
     c.resultat, c.verification = d.resultat, d.verification
     return c

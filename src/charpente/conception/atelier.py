@@ -59,9 +59,10 @@ def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None,
     raideurs: dict[tuple[str, str], float] = {}
     reduits: set[str] = set()
     accord = True
+    final = not assemblages  # les assemblages peuvent encore changer les profilés : le contrôle de toutes les barres sous toutes les combinaisons attend la solution retenue
     for tour in range(REPRISES):
         try:
-            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums, reprise=tour > 0, stabilisation=c.stabilisation if c else None, raideurs=raideurs)
+            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums, reprise=tour > 0, stabilisation=c.stabilisation if c else None, raideurs=raideurs, final=final)
         except DonneesInvalides:
             if c is None:
                 raise
@@ -78,11 +79,15 @@ def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None,
         besoin = {r: m for r, m in _retour(c, a, profils).items() if r not in imposes}
         if not besoin:
             if not p.rigidites:
-                break
+                if c.finir():
+                    break
+                final, q = True, p.model_copy(update={"profils": c.programme.profils})
+                continue
             neuves, reduits = _raideurs(c, profils, materiaux, reduits)
             accord = neuves.keys() == raideurs.keys() and all(abs(neuves[k] / raideurs[k] - 1) <= rg.ECART for k in neuves)
-            if accord or tour + 1 == REPRISES:
+            if accord and c.finir() or tour + 1 == REPRISES:
                 break
+            final = final or accord
             raideurs = neuves
             historique[-1].note += f" ; repris avec la rigidité calculée de {len(neuves)} assemblage(s) semi-rigide(s)"
             q = p.model_copy(update={"profils": c.programme.profils})
@@ -93,6 +98,10 @@ def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None,
         if tour + 1 < REPRISES:
             historique[-1].note += " ; repris, assemblages à justifier : " + ", ".join(sorted(besoin))
             q = p.model_copy(update={"profils": c.programme.profils})
+    if c.abouti and not c.finir():
+        c.abouti = False
+        c.notes.insert(0, "Contrôle final non satisfait : une barre dépasse la limite sous une combinaison que les tours de recherche n'avaient pas retenue pour elle.")
+    c.finir = None
     c.etapes = historique
     for i, e in enumerate(historique, 1):
         e.numero = i
