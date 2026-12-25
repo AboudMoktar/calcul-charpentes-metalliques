@@ -3,6 +3,7 @@
 À n'utiliser que sur une machine d'essai : le logiciel est désinstallé à la fin (les données ne le sont jamais).
 """
 
+import hashlib
 import os
 import sqlite3
 import subprocess
@@ -51,11 +52,17 @@ verifier(exe.exists(), "installation silencieuse")
 verifier((APP / "_internal" / "licences" / "LGPL-3.0.txt").exists() and len(list((APP / "_internal" / "licences").iterdir())) > 15, "textes de licence installés")
 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CLE) as k:
     verifier(winreg.QueryValueEx(k, "DisplayVersion")[0] in installateur.name, "inscription dans les programmes installés")
+# hors ligne : le pare-feu interdit toute sortie au programme installé, en plus du verrou interne
+REGLE = "Essai CalculCharpentes hors ligne"
+r = subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={REGLE}", "dir=out", "action=block", f"program={exe}", "enable=yes"], check=False, capture_output=True)
+verifier(r.returncode == 0, "accès au réseau coupé pour le programme installé (pare-feu de Windows)")
 lancer(exe, "--essai", SORTIE / "essai_windows.txt", f"captures={SORTIE / 'ecran_windows.png'}")
 print((SORTIE / "essai_windows.txt").read_text("utf-8"))
 p = subprocess.Popen([str(exe)])
 time.sleep(20)
 verifier(p.poll() is None and (DONNEES / "base" / "charpente.db").exists(), "lancement normal, base créée")
+connexions = [li for li in subprocess.run(["netstat", "-ano"], capture_output=True, text=True, errors="replace", check=False).stdout.splitlines() if li.split()[-1:] == [str(p.pid)]]
+verifier(not connexions, "aucune connexion ouverte par le logiciel")
 if ancien:
     cx = sqlite3.connect(DONNEES / "base" / "charpente.db")
     apres, temoin = cx.execute("PRAGMA user_version").fetchone()[0], cx.execute("SELECT valeur FROM parametres WHERE cle = 'temoin'").fetchone()
@@ -76,4 +83,6 @@ for _ in range(60):
         break
     time.sleep(1)
 verifier(not exe.exists() and (DONNEES / "projets" / "temoin.txt").exists() and (DONNEES / "base" / "charpente.db").exists(), "désinstallation, données conservées")
+subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={REGLE}"], check=False, capture_output=True)
+print(f"{installateur.name} : {installateur.stat().st_size / 1e6:.0f} Mo, SHA-256 {hashlib.sha256(installateur.read_bytes()).hexdigest()}")
 print("RESULTAT : installateur conforme")
