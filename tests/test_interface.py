@@ -549,3 +549,43 @@ def test_tous_les_plans_du_dossier_sont_proposes_a_l_ecran(app, fenetre):
 
     fenetre.aller("Plans d'exécution")
     assert set(fenetre.page("Plans d'exécution").k) == set(CONTENU) >= {"toiture", "montage", "percage", "fondations"}
+
+
+def test_seisme_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
+    from PySide6.QtCore import QTimer
+    from test_seisme import _portique
+
+    from charpente.sections import bibliotheque as bib
+
+    for p in bib.lignes():
+        if p["cle"] in ("HEA200", "IPE300"):
+            noyau.catalogues.enregistrer("profil", p["designation"], p["caracteristiques"], "b", p["famille"])
+    a = next(x for x in bib.lignes_aciers() if x["designation"].replace(" ", "") == "S235")
+    noyau.catalogues.enregistrer("materiau", a["designation"], a["caracteristiques"], "b")
+    pid = noyau.projets.creer(reference="SE", designation="Séisme").id
+    noyau.structure.enregistrer(pid, _portique())
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Structure")
+    page = fenetre.page("Structure")
+
+    def saisir(origine):
+        def go():
+            d = app.activeModalWidget()
+            e = [d.form.itemAt(i, d.form.ItemRole.FieldRole).widget() for i in range(d.form.rowCount())]
+            assert [x.text() for x in e[3:7]] == ["1,2", "0,15", "0,5", "2"]  # tableau 3.2, sol B
+            e[0].setText("2")
+            e[9].setText(origine)
+            e[10].setChecked(True)
+            d._valider()
+            if d.isVisible():
+                messages.append(d.message.text())
+                d.reject()
+        QTimer.singleShot(50, go)
+
+    saisir("")
+    page.seisme()
+    assert "origine" in messages[0] and len(page.m.cas) == 2
+    messages.clear()
+    saisir("Valeur d'essai")
+    page.seisme()
+    assert "effort à la base" in messages[0] and {"SX", "SY"} <= {c.id for c in page.m.cas}

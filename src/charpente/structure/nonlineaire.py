@@ -377,14 +377,13 @@ def _propres(a, K, B, modes, libre, garde: list | None = None):
     return lam, forme.reshape(modes, n, 6)
 
 
-def modes_propres(a: Analytique, masses_cas: np.ndarray, modes: int, gravite: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Fréquences (Hz), formes et masses modales effectives (part de la masse totale selon X, Y, Z).
+def masses_nodales(a: Analytique, masses_cas: np.ndarray, gravite: float, propre: float = 0.0) -> np.ndarray:
+    """Masse de chaque nœud, en t : barres, plus les charges verticales descendantes des cas choisis, divisées par g.
 
-    Masses concentrées aux nœuds : barres, plus les charges verticales descendantes des cas choisis, divisées par g.
-    """
+    propre : part du poids propre déjà présente dans ces cas ; la masse des barres n'est comptée qu'une fois."""
     n = len(a.noeuds)
     m = np.zeros(n)
-    demi = a.longueur * np.nan_to_num(a.proprietes[:, 5]) / 2 / 1000  # t
+    demi = a.longueur * np.nan_to_num(a.proprietes[:, 5]) / 2 / 1000 * max(0.0, 1 - propre)  # t
     for e in (0, 1):
         np.add.at(m, a.connexion[:, e], demi)
     f = np.tensordot(masses_cas, a.f_noeuds, 1)[:, 2]
@@ -392,6 +391,15 @@ def modes_propres(a: Analytique, masses_cas: np.ndarray, modes: int, gravite: fl
     m += np.maximum(-f, 0) / gravite
     np.add.at(m, a.connexion[:, 0], np.maximum(-(2 * qz[:, 0] + qz[:, 1]) / 6 * a.longueur, 0) / gravite)
     np.add.at(m, a.connexion[:, 1], np.maximum(-(qz[:, 0] + 2 * qz[:, 1]) / 6 * a.longueur, 0) / gravite)
+    return m
+
+
+def modes_propres(a: Analytique, masses_cas: np.ndarray, modes: int, gravite: float, propre: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fréquences (Hz), formes et masses modales effectives (part de la masse totale selon X, Y, Z).
+
+    Masses concentrées aux nœuds : barres, plus les charges verticales descendantes des cas choisis, divisées par g.
+    """
+    n, m = len(a.noeuds), masses_nodales(a, masses_cas, gravite, propre)
     if not m.any():
         raise DonneesInvalides("Modes propres : aucune masse. Renseignez la masse linéique des profilés ou choisissez des cas de charge.")
     k = sv._rigidites(a)

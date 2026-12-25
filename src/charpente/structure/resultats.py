@@ -421,7 +421,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
         if fini and min(fini) <= 1:
             r.avertissements.insert(0, f"{INEXPLOITABLE} : la charge critique est dépassée (αcr = {min(fini):.2f}).".replace(".", ",", 1))
     if o.modes:
-        freq, formes, part = nl.modes_propres(a, np.array([o.masses.get(c, 0.0) for c in a.cas]), o.modes, m.gravite)
+        freq, formes, part = nl.modes_propres(a, np.array([o.masses.get(c, 0.0) for c in a.cas]), o.modes, m.gravite, sum(o.masses.get(c.id, 0.0) for c in m.cas if c.poids_propre))
         r.complements["modes"] = [{"frequence": float(f), "masses": [float(x) for x in p]} for f, p in zip(freq, part, strict=True) if np.isfinite(f)]
         for k in range(len(r.complements["modes"])):
             r.formes[f"Mode {k + 1}"] = formes[k]

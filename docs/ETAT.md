@@ -25,7 +25,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Liaisons semi-rigides | [P] raideur linéaire, saisie par vous **ou calculée à partir de l'assemblage** | B |
 | Barres en traction seule, températures, excentricités | [I] | B |
 | Plaques | [P] calculées à part, sans lien avec les barres | B |
-| Gauchissement et torsion gênée, sections variables, grandes rotations, plasticité, contact, appuis non linéaires, coques, dynamique autre que modale, flambement local par éléments finis | [N] | |
+| Gauchissement et torsion gênée, sections variables, grandes rotations, plasticité, contact, appuis non linéaires, coques, analyse temporelle, flambement local par éléments finis | [N] | |
 
 ## Actions et normes
 
@@ -40,7 +40,8 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | **EN 1997-1, semelles isolées et massifs** : portance, glissement, renversement, soulèvement, excentricité, tassement élastique | [P] sol homogène, terrain horizontal, approches 2 et 3. Aucune valeur de sol n'est supposée | B, C (Dlubal, SkyCiv) |
 | **EN 1992-1-1, semelles et fûts** : flexion, effort tranchant, poinçonnement, ancrage des barres, dispositions | [P] section rectangulaire, sans étriers dans la semelle | B, C (SkyCiv) pour la flexion, l'effort tranchant et l'armature minimale |
 | Annexes nationales | [P] coefficients réglables et tracés ; aucune annexe n'est fournie | A |
-| Séisme, incendie, fatigue, AISC, ASCE, CSA, AS, IS, CM66, NV65 | [N] | |
+| **EN 1998-1, forces latérales** | [P] acier peu dissipatif (DCL, q de 1 à 2), bâtiments réguliers ; effort à la base contrôlé par la réponse modale (CQC) ; combinaisons (6.12b) | B, C (exemple du JRC) |
+| Incendie, fatigue, zones dissipatives sismiques, AISC, ASCE, CSA, AS, IS, CM66, NV65 | [N] | |
 
 ## Conception, détail et fabrication
 
@@ -93,7 +94,8 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Vent | Débords, acrotères, effets dynamiques (hauteur de plus de 15 m), petits éléments (cpe,1). Écran « Structure » : pignons et un versant non posés, passez par « Conception » |
 | Neige | Accumulation contre un obstacle, neige exceptionnelle |
 | Annexes nationales | Aucune n'est fournie |
-| Barres | Fatigue, incendie, séisme, rupture fragile, charges concentrées sur l'âme, sections variables |
+| Séisme | Composante verticale, zones dissipatives (q > 2), bâtiments irréguliers, contrôle des déplacements entre étages |
+| Barres | Fatigue, incendie, rupture fragile, charges concentrées sur l'âme, sections variables |
 | Assemblages | Tubes à recouvrement, gousset fendu dans un tube, boulons précontraints, gousset comprimé, encastrement sur l'âme d'un poteau, soulèvement d'une platine à tiges intérieures |
 | Ancrages | Armatures d'ancrage, tiges collées, chevilles, séisme |
 | Fondations | Sols stratifiés, pentes, butée, consolidation, tassements différentiels, approche 1, séisme, recouvrement des tiges avec les barres du fût, étriers de poinçonnement |
@@ -108,7 +110,7 @@ Ces points apparaissent « non traité », « incomplet » ou en note, jamais «
 |---|---|
 | **Moteurs métier** | Ils viennent de vos classeurs, intégrés par vous. La bibliothèque est vide à l'installation |
 | **CM66 et NV65** | Je ne dispose pas du texte de ces règles ; leurs formules ne seront pas écrites de mémoire. L'emplacement est prévu et refuse tout calcul |
-| **Fatigue, incendie, séisme** | Emplacements prévus dans l'architecture, sans aucun calcul. L'écran « Hypothèses », bouton **Référentiels**, le dit |
+| **Fatigue, incendie** | Emplacements prévus dans l'architecture, sans aucun calcul. L'écran « Hypothèses », bouton **Référentiels**, le dit |
 | **Signature de l'installateur** | Certificat payant, à votre nom. Sans elle, Windows affiche un avertissement |
 | **Interface en C++** | L'interface est en Python avec Qt 6 ; géométrie, matrices et rendu passent par du code compilé. Aucune mesure ne justifie une réécriture |
 | **Chiffrement du dossier des moteurs** | Protégez la session Windows et le disque (BitLocker) |

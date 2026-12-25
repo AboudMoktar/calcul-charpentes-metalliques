@@ -95,6 +95,11 @@ Pour un bâtiment fermé, à deux versants symétriques ou en terrasse, faîtage
 - **Le vent sur les pignons n'est pas posé** ici : sa résultante est donnée, à appliquer sur votre contreventement. L'écran « Conception », lui, le pose.
 - Les combinaisons déjà générées par le logiciel sont refaites à la prochaine analyse, avec les nouveaux cas. Celles que vous avez saisies sont gardées telles quelles : relisez-les.
 
+### Séisme
+
+**Générer > Séisme** : donnez **ag** (coefficient d'importance compris), la classe de sol et leur origine. Le logiciel calcule les périodes, l'effort à la base et pose les cas SX et SY ; les huit combinaisons sismiques suivent à la prochaine
+analyse, et barres, assemblages et fondations sont vérifiés avec elles. Domaine : acier peu dissipatif, q de 1 à 2, bâtiment régulier. Les charges permanentes et d'exploitation doivent être saisies avant.
+
 Si la structure peut bouger librement, l'analyse est refusée et le message nomme les points concernés. Dès que le modèle ou le catalogue change, l'analyse devient périmée et n'est plus imprimée.
 
 ## Vérifier les barres et les assemblages

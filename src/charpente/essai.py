@@ -236,8 +236,48 @@ def _controles(td: Path, etape, est_verrouille):
         L = bib.lignes()
         c = concevoir(Programme(longueur=10, nefs=[8], portiques=3, hauteur=4, vb=24, sk=0.6, origine_site="Valeurs d'essai", origine_charges="Valeurs d'essai"),
                       {p["cle"]: p["caracteristiques"] for p in L}, {p["cle"]: p["caracteristiques"] for p in bib.lignes_aciers()}, {p["cle"]: p["famille"] for p in L})
-        assert c.abouti and not c.attaches.non_definis, c.notes[:2]
-        return f"{round(c.masse)} kg, {len(c.modele.assemblages)} assemblages, {c.combinaisons_etudiees} combinaisons"
+        assert c.abouti and not c.attaches.non_definis and c.modele.bracons, c.notes[:2]
+        x["bati"] = c.modele, {p["cle"]: p["caracteristiques"] for p in L}, {p["cle"]: p["caracteristiques"] for p in bib.lignes_aciers()}
+        return f"{len(c.modele.bracons)} bracons {c.modele.bracons[0].profil}, {round(c.masse)} kg, {len(c.modele.assemblages)} assemblages, {c.combinaisons_etudiees} combinaisons"
+
+    def fondations():
+        """Séisme et semelles sous le bâtiment conçu : combinaisons refaites, dimensions proposées, vérifiées et dessinées."""
+        from .detail.plans import Options, enregistrer
+        from .detail.plans_fondations import plans_fondations
+        from .structure import fondations as fo
+        from .structure import seisme as si
+        from .structure import selection as sel
+        from .structure.modele import Fondation, Sol
+        from .structure.resultats import analyser
+
+        m, P, M = x["bati"]
+        z = si.generer(m, P, M, si.Spectre(1.5, *si.SOLS[1]["B"]), "Valeurs d'essai", True)
+        m = z.modele
+        m.sols = [Sol(id="S1", gamma=18, phi=32, c=0, delta=30, E=25, nu=0.3, origine="Valeurs d'essai")]
+        m.fondations = fo.regrouper(m, Fondation(id="F0", points=["-"], sol="S1", Bx=0.5, By=0.5, h=0.3, D=1.0, ax=0.3, ay=0.3, hf=0.5, tassement=25), P)
+        sel.regenerer(m, P, M)
+        assert sum(c.id.startswith("SIS") for c in m.combinaisons), "aucune combinaison sismique gardée"
+        r = analyser(m, P, M)
+        m.fondations = [fo.proposer(m, r, P, f) for f in m.fondations]
+        v = fo.verifier_fondations(m, r, P)
+        assert all((c.taux or 0) <= 1 for y in v.values() for c in y.controles), {k: y.etat for k, y in v.items()}
+        n = len(enregistrer(plans_fondations(m, Options()), td / "fondations"))
+        f = m.fondations[0]
+        return f"séisme {z.Fb['X']:.0f} kN, semelle {f.Bx:g} × {f.By:g} × {f.h:g} m, {n} fichiers de plans".replace(".", ",")
+
+    def isolement_():
+        """Un programme de Windows, recopié, tourne dans le conteneur : il répond, donc l'isolement se crée sur ce poste."""
+        import os
+
+        from .securite import isolement
+
+        if os.name != "nt":
+            return "sans objet hors de Windows"
+        from pathlib import Path
+
+        code, texte = isolement.executer(Path(os.environ["SystemRoot"]) / "System32" / "sort.exe", "b\na\n", 60)
+        assert code == 0 and texte.split() == ["a", "b"], (code, texte[:200])
+        return "conteneur d'application et limites actifs"
 
     def fabrication():
         from .detail import dstv
@@ -318,7 +358,7 @@ def _controles(td: Path, etape, est_verrouille):
         return f"{len(f.boutons)} écrans"
 
     for nom, fn in (("Verrou réseau", reseau), ("Base de données", base), ("Lecture de classeur et concordance", moteur),
-                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Lecture DWG et reconnaissance de texte", plans_etrangers), ("Fichiers de fabrication NC1", fabrication), ("Calcul réparti", reparti), ("Conception automatique", conception), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
+                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Lecture DWG et reconnaissance de texte", plans_etrangers), ("Fichiers de fabrication NC1", fabrication), ("Calcul réparti", reparti), ("Conception automatique", conception), ("Séisme et fondations", fondations), ("Isolement des programmes externes", isolement_), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
         etape(nom, fn)
     assert est_verrouille()
     if "n" in x:

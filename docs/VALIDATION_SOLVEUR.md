@@ -67,6 +67,26 @@ retirer de l'acier, ne fait jamais baisser un taux.
 | Plat d'âme avec effort normal, encastrement avec effort normal (6.24), **barre de treillis en tube carré** | **Calculs à la main seulement** |
 | **Barre soudée, éclissage** | **Calculs à la main seulement.** Aucun exemple publié comparé |
 
+| Rigidité d'un encastrement et d'un pied (6.3) | Weynand et Jaspart ; exemple SCIA : chaque composant et Sj,ini à 1 ou 2 % |
+| Traction des tiges d'un pied sans hypothèse de répartition | Poutre élasto-plastique sur béton, programme séparé : [étude D1](ETUDE_D1.md) |
+
+## 4 bis. Fondations, bracons, séisme
+
+| Sujet | Référence |
+|---|---|
+| Portance drainée, charge excentrée et inclinée | Dlubal 001910 : chaque facteur à 0,001, taux 0,771 (approche 2) et 1,117 (approche 3) |
+| Portance, armature minimale, effort tranchant sans armature | SkyCiv : 723 kPa, 554 mm², 169,7 kN |
+| Portance non drainée, glissement, soulèvement, renversement, massif non armé | Calculs à la main |
+| Pressions sous une base partiellement comprimée | Solution exacte du triangle ; équilibre en flexion déviée |
+| Fût en flexion composée | Calcul par fibres, écrit à part, cinq efforts normaux : 0,3 % |
+| Tassement élastique | Coefficients publiés du rectangle souple (1,122 ; 1,532 ; 2,105) |
+| Rigidité exigée d'un bracon, 4·NE/a | Valeurs propres d'une membrure sur appuis élastiques, 2 à 6 travées : 0,2 % |
+| Flexion ajoutée à la panne | Le solveur, poutre à deux appuis |
+| Spectre de calcul, effort à la base, répartition | Exemple du Centre commun de recherche (EUR 25204) : 2 676 et 3 621 kN, douze forces d'étage à 1,5 kN près |
+| Période | 2π·√(m/k), k tirée d'une analyse statique séparée |
+
+**Sans référence publiée** : poinçonnement excentré, ancrage des barres de semelle, bracon excentré sur un boulon.
+
 ## 5. Neige et vent, EN 1991-1-3 et 1-4
 
 - Pression dynamique recalculée formule par formule, et coefficient d'exposition à 10 m comparé à la figure 4.2.

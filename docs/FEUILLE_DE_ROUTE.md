@@ -33,7 +33,8 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 | Jarrets, efforts de stabilisation des butons de membrure inférieure, longrines | À faire |
 | Gauchissement (septième degré de liberté), sections variables | À faire |
 | Plaques et coques couplées aux barres | À faire |
-| Plasticité, grandes rotations, séisme, incendie, fatigue | À faire |
+| Séisme par forces latérales, structures peu dissipatives | Fait en 0.12.0 |
+| Zones dissipatives, plasticité, grandes rotations, incendie, fatigue | À faire |
 | Autres familles d'ouvrages, autres codes (AISC, CSA…), sous réserve de disposer des textes | À faire |
 
 ## Vers la 1.0.0
@@ -45,4 +46,4 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 
 ## Ensuite, selon le besoin
 
-Règles CM66 et NV65 si leur texte est fourni ; fatigue des poutres de roulement  ; gousset fendu dans un tube ; séisme ; feu ; plaques couplées aux barres.
+Règles CM66 et NV65 si leur texte est fourni ; fatigue des poutres de roulement  ; gousset fendu dans un tube ; feu ; plaques couplées aux barres.

@@ -21,7 +21,7 @@ PSI = {
     "Neige, altitude > 1000 m": (0.7, 0.5, 0.2), "Neige, altitude ≤ 1000 m": (0.5, 0.2, 0.0), "Vent": (0.6, 0.2, 0.0), "Température (hors incendie)": (0.6, 0.5, 0.0),
     "Pont roulant": (1.0, 0.9, 0.9),  # EN 1991-3:2006, tableau A.2 ; ψ2 : part permanente du pont, prise égale à ψ1 faute de donnée
 }
-TOITS, PONT, APLOMB, STABILISATION = "H : toits", "Pont roulant", "Défaut d'aplomb", "Stabilisation"
+TOITS, PONT, APLOMB, STABILISATION, SEISME = "H : toits", "Pont roulant", "Défaut d'aplomb", "Stabilisation", "Séisme"
 ORIGINE = "EN 1990:2002, (6.10) et valeurs recommandées des tableaux A1.1 et A1.2(B)"
 LIMITE = 1000
 
@@ -60,7 +60,7 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
     Ponts roulants : une position à la fois. Entretien des toitures : jamais avec la neige ou le vent."""
     r = r or reglages(m)
     G = [c.id for c in m.cas if c.nature == "Permanente"]
-    var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie not in (APLOMB, STABILISATION)]
+    var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie not in (APLOMB, STABILISATION, SEISME)]
     if not G:
         raise DonneesInvalides("Aucun cas permanent : la combinaison (6.10) n'a pas de sens sans lui.")
     sans = [c.id for c in var if categorie_probable(c) not in r.psi]
@@ -118,7 +118,31 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
                         for q in g:
                             f[q] = (1.0 if a is None else psi[q][a]) if g == tete else psi[q][b]
                     ajouter("ELS", f, titre.capitalize() + (f", {' + '.join(tete)} dominant" if tete else ""), article)
-    return _avec_aplomb(m, list(sorties.values()))
+    return [*_avec_aplomb(m, list(sorties.values())), *_sismiques(m, G, exploitation + toits + tuple(p[0] for p in ponts[:1]), psi)]
+
+
+def _sismiques(m: ModeleStructure, G: list[str], exploitation: tuple[str, ...], psi: dict) -> list[Combinaison]:
+    """G + Σψ2·Q ± E (EN 1990, (6.12b)), E = ±EX ± 0,3·EY et ±0,3·EX ± EY (EN 1998-1, 4.3.3.5.1). Neige : son ψ2, s'il n'est pas nul. Une seule position de pont. Imperfections dans le sens de E."""
+    ids = {c.id for c in m.cas if c.categorie == SEISME}
+    if not {"SX", "SY"} <= ids:
+        return []
+    aplomb, stab = {c.id for c in m.cas if c.categorie == APLOMB}, [c.id for c in m.cas if c.categorie == STABILISATION]
+    neige = max(((c.id, psi[c.id][2]) for c in m.cas if c.nature == "Neige"), key=lambda x: x[1], default=None)
+    base = {**dict.fromkeys(G, 1.0), **{q: psi[q][2] for q in exploitation if psi[q][2]}, **({neige[0]: neige[1]} if neige and neige[1] else {})}
+    r = []
+    for x, y in ((1, 0.3), (0.3, 1)):
+        for sx in (1, -1):
+            for sy in (1, -1):
+                f = {**base, "SX": x * sx, "SY": y * sy}
+                for q, v in base.items():
+                    if x == 1 and f"{q}_AX" in aplomb:
+                        f[f"{q}_AX"] = v * sx
+                    if y == 1 and f"{q}_AY" in aplomb:
+                        f[f"{q}_AY"] = v * sy
+                f |= dict.fromkeys(stab, float(sy))
+                r.append(Combinaison(id=f"SIS{len(r) + 1}", type="ELU", nom=f"Séisme {'+' if sx > 0 else '-'}{x:g} X {'+' if sy > 0 else '-'}{y:g} Y".replace(".", ","), facteurs={k: round(v, 6) for k, v in f.items()},
+                                     origine="EN 1990:2002, (6.12b) ; EN 1998-1:2004, 4.3.3.5.1"))
+    return r
 
 
 def _avec_aplomb(m: ModeleStructure, combis: list[Combinaison]) -> list[Combinaison]:

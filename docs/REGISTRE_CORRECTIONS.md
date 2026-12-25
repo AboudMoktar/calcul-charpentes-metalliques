@@ -22,6 +22,7 @@ ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Br
 | D14 | Platine mince : la traction des tiges tirée de l'EN 1993-1-8, 6.2.8 peut être inférieure à celle qui précède la redistribution plastique ; les ruptures fragiles du béton étaient vérifiées avec la plus faible des deux (relevé par l'[étude du cas D1](ETUDE_D1.md)) | Corrigé en 0.12.0 | `normes/platine_contact.py`, `normes/ec3_assemblages.py` | `dec5ceb` |
 | D15 | Plans de toiture, de montage et de perçage produits par le logiciel, mais absents des choix de l'écran « Plans d'exécution » | Corrigé en 0.12.0 | `interface/pages/execution.py` | `af1e381` |
 | D16 | Moment au milieu d'un tronçon : signe inversé dans le classement des combinaisons ; oublié dans l'effort de stabilisation des maintiens d'un modèle saisi à la main | Corrigé en 0.12.0 | `structure/selection.py`, `structure/stabilisation.py` | 0.12.0 |
+| D17 | Modes propres : la masse des barres comptée deux fois quand le cas choisi comme masse contient déjà le poids propre. Périodes trop longues | Corrigé en 0.12.0 | `structure/nonlineaire.py`, `structure/resultats.py` | 0.12.0 |
 
 ## Preuves
 
@@ -57,3 +58,5 @@ si une barre le matérialise, porte 2,5 % de l'effort de semelle et rejoint un c
 
 **D16.** Sur le bâtiment de contre-épreuve (456 combinaisons), le signe inversé ne changeait aucun taux : les combinaisons gardées suffisaient malgré lui. Pour un modèle saisi à la main, une barre chargée entre deux maintiens
 donnait un effort de maintien trop faible de 11 % dans l'essai. `tests/test_bracons.py`.
+
+**D17.** Relevé en écrivant l'action sismique. La fréquence est maintenant la même, que le poids propre soit ou non dans le cas choisi. `tests/test_seisme.py`.
