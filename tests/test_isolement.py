@@ -79,6 +79,16 @@ def test_limites_windows(pirate):
     assert "p.exe" not in subprocess.run(["tasklist"], capture_output=True, text=True, check=True).stdout
 
 
+@pytest.mark.skipif(not WINDOWS, reason="programme de Windows")
+def test_programme_de_windows_dans_le_conteneur():
+    """Le même contrôle que l'essai de l'application installée."""
+    import os
+    from pathlib import Path
+
+    code, texte = isolement.executer(Path(os.environ["SystemRoot"]) / "System32" / "sort.exe", "b\na\n", 60)
+    assert code == 0 and texte.split() == ["a", "b"], (code, texte[:200])
+
+
 @pytest.mark.skipif(WINDOWS, reason="limites Unix")
 def test_limites_unix(tmp_path):
     f = tmp_path / "m.bin"
