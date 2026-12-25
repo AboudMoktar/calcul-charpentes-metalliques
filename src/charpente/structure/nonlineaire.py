@@ -176,7 +176,6 @@ def premier_ordre(a: Analytique, facteurs: dict[str, np.ndarray], traction: set[
     M = np.zeros((len(noms), nt))
     for i, t in enumerate(ts):
         M[i, t] = a.proprietes[t[0], 0] / a.longueur[t].sum()  # allongement → effort qu'elle prendrait
-    premier = np.array([t[0] for t in ts], int)
     ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
     T, libre = sv.transformation(a), ~a.bloque.ravel()
     lignes, colonnes = np.repeat(ddl, 12, axis=1).ravel(), np.tile(ddl, (1, 12)).ravel()

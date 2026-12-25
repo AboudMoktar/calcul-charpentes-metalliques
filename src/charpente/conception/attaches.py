@@ -198,7 +198,7 @@ def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: b
             ecart = c5(max(B * 0.6, 3 * d0))
             bp = c5(max(B + 40 + x, ecart + 3 * d0))
             for a in (max(4.0, math.ceil(0.5 * tt)), max(5.0, math.ceil(0.5 * (d_.get("tf") or tt)))):
-                r.append((hp * bp * tp / 1e5 + tiges * d / 2, d, {"hp": hp, "bp": bp, "tp": float(tp), "fck": p.fck, "gamma_c": 1.5, "kj": 1.0, "tiges": tiges, "entraxe": ent, "pince": 0.0, "ecart": ecart, "a": float(a)}))
+                r.append((hp * bp * tp / 1e5 + tiges * d / 2, d, {"hp": hp, "bp": bp, "tp": float(tp), "fck": p.fck, "gamma_c": p.annexe.v("gamma_c"), "kj": 1.0, "tiges": tiges, "entraxe": ent, "pince": 0.0, "ecart": ecart, "a": float(a)}))
         yield from ((d, c) for _, d, c in sorted(r, key=lambda x: x[0]))
     elif type_ == "soude":
         if "tf" in d_:

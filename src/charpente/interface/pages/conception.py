@@ -296,7 +296,7 @@ class PageConception(Page):
                     raise DonneesInvalides(f"{r} : profilé « {t} » absent du catalogue.")
                 prof[r] = cles.get(t, t)
         try:
-            return Programme(**d, prix=prix, familles=fam, profils=prof, **self._l)
+            return Programme(**d, annexe=self.n.structure.charger(self.pid).annexe, prix=prix, familles=fam, profils=prof, **self._l)
         except ValueError as e:
             raise DonneesInvalides(_lisible(e, {a: t for a, (_, _, t) in self.w.items()})) from None
 

@@ -82,7 +82,7 @@ class PageVerifications(Page):
         self.v = v
         self.t.remplir((k, [x.barre, x.profil, None if x.taux is None else round(x.taux, 3), x.dominant.libelle if x.dominant else x.motif, x.dominant.source if x.dominant else "",
                             x.classe or "", x.etat]) for k, x in sorted(v.items(), key=lambda z: -(z[1].taux if z[1].taux is not None else 99)))
-        self.resume.setText("\n".join(bilan(v)))
+        self.resume.setText("\n".join([self.n.structure.charger(self.pid).annexe.avertissement(), *bilan(v)]))
         self._montrer(self.t.cle())
 
     def _montrer(self, cle):

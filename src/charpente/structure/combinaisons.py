@@ -40,6 +40,15 @@ class Reglages:
     origine: str = ORIGINE
 
 
+def reglages(m: ModeleStructure) -> Reglages:
+    """Coefficients de l'annexe nationale du modèle, ou valeurs recommandées."""
+    a = m.annexe
+    neuf = Reglages(a.v("gamma_g_sup"), a.v("gamma_g_inf"), a.v("gamma_q"), a.v("gamma_pont"), {**PSI, **a.psi})
+    if a.valeurs or a.psi or a.nom:
+        neuf.origine = a.origine("EN 1990:2002, (6.10)")
+    return neuf
+
+
 def categorie_probable(c: CasCharge) -> str:
     """Seules les natures sans ambiguïté sont reconnues ; une charge d'exploitation doit être classée par l'utilisateur."""
     return c.categorie or {"Vent": "Vent", "Thermique": "Température (hors incendie)"}.get(c.nature, "")
@@ -49,7 +58,7 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
     """Neiges, vents et températures : un seul cas de chaque nature à la fois. Charges d'exploitation : ensemble ou absentes.
 
     Ponts roulants : une position à la fois. Entretien des toitures : jamais avec la neige ou le vent."""
-    r = r or Reglages()
+    r = r or reglages(m)
     G = [c.id for c in m.cas if c.nature == "Permanente"]
     var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie != APLOMB]
     if not G:

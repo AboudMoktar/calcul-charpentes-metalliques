@@ -140,8 +140,8 @@ def neige(c: _Charges) -> None:
     if not p.sk:
         return
     cat = "Neige, altitude > 1000 m" if p.altitude_haute else "Neige, altitude ≤ 1000 m"
-    mu, s = ec1.mu1(p.angle, p.retenue_neige), p.sk
-    o = f"{ec1.NORME_NEIGE}, 5.3 ; sk = {_fr(s)} kN/m² ({p.origine_site})"
+    mu, s = ec1.mu1(p.angle, p.retenue_neige), p.sk * p.annexe.v("ce") * p.annexe.v("ct")
+    o = f"{ec1.NORME_NEIGE}, 5.3 ; sk = {_fr(p.sk)} kN/m² ({p.origine_site})"
     jeux = [("Neige sans accumulation", lambda k, a, b: mu * (b - a))]
     n = len(c.versants)
     if n == 2 and p.angle > 0.1:
@@ -162,7 +162,7 @@ def neige(c: _Charges) -> None:
     for i, (nom, g) in enumerate(jeux, 1):
         c.cas(f"N{i}", nom, "Neige", o, cat)
         c.toiture(f"N{i}", lambda k, a, b, g=g: [(-1e9, 1e9, g(k, a, b) * s)], normale=False, horizontal=True)
-    c.notes.append(f"Neige : μ1 = {_fr(mu)}, charge de {_fr(mu * s, 3)} kN/m² horizontal, Ce = Ct = 1. Acrotères, obstacles et neige exceptionnelle non traités.")
+    c.notes.append(f"Neige : μ1 = {_fr(mu)}, charge de {_fr(mu * s, 3)} kN/m² horizontal, Ce = {_fr(p.annexe.v('ce'))}, Ct = {_fr(p.annexe.v('ct'))}. Acrotères, obstacles et neige exceptionnelle non traités.")
 
 
 def _zones_x(c: _Charges, sens: int, e: float) -> list[tuple[int, float, float, str]]:
@@ -197,7 +197,7 @@ def vent(c: _Charges, complet: bool = False) -> None:
     if not p.vb:
         return
     H, D, L = p.faite, p.largeur, p.longueur
-    q = ec1.pression(p.vb, p.terrain, H, 1.25, p.c0)
+    q = ec1.pression(p.vb, p.terrain, H, p.annexe.v("rho"), p.c0, p.annexe.v("kl"))
     qp, al = q.qp, p.angle
     o = f"{ec1.NORME_VENT}, 7.2 ; vb = {_fr(p.vb, 1)} m/s ({p.origine_site}), terrain {p.terrain.split(' ')[0]}, qp = {_fr(qp, 3)} kN/m²"
     c.notes.append(f"Vent : qp({_fr(q.z, 1)} m) = {_fr(qp, 3)} kN/m², vm = {_fr(q.vm, 1)} m/s, Iv = {_fr(q.Iv, 3)}, cscd = 1.")

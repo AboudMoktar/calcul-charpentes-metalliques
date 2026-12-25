@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ...rapports.donnees import nombre_fr
 from ...structure import climat, generateurs, transformations
-from ...structure.combinaisons import ORIGINE, PSI, Reglages, categorie_probable, defaut_aplomb, generer
+from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, generer, reglages
 from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
                                  ChargeBarre, ChargePoint, Combinaison, ModeleStructure, Point)
 from ...structure.resultats import EFFORTS, UNITE_EFFORT
@@ -938,8 +938,8 @@ class PageStructure(Page):
         self._exiger_cas()
 
         def ok():
-            r = Reglages(_nb(gs, "γG,sup"), _nb(gi, "γG,inf"), _nb(gq, "γQ"), {k: tuple(_nb(w, k) for w in ws) for k, ws in ps.items()} | {k: v for k, v in PSI.items() if k not in ps},
-                         elu.isChecked(), car.isChecked(), fr.isChecked(), qp.isChecked(), origine.text().strip())
+            r = Reglages(_nb(gs, "γG,sup"), _nb(gi, "γG,inf"), _nb(gq, "γQ"), psi={k: tuple(_nb(w, k) for w in ws) for k, ws in ps.items()} | {k: v for k, v in PSI.items() if k not in ps},
+                         elu=elu.isChecked(), els_caracteristique=car.isChecked(), els_frequente=fr.isChecked(), els_quasi_permanente=qp.isChecked(), origine=origine.text().strip(), gamma_pont=r0.gamma_pont)
             if not r.origine:
                 raise DonneesInvalides("L'origine des coefficients est obligatoire.")
             m = self.copie()
@@ -949,11 +949,12 @@ class PageStructure(Page):
 
         f = self._former("Combinaisons EN 1990", ok, action="Générer", largeur=620,
                          intro="Coefficients recommandés par la norme : votre annexe nationale peut en fixer d'autres. Vérifiez-les avant de générer.")
-        gs, gi, gq = f.ajouter("γG défavorable", QLineEdit("1,35")), f.ajouter("γG favorable", QLineEdit("1")), f.ajouter("γQ", QLineEdit("1,5"))
+        r0 = reglages(self.m)  # valeurs de l'annexe nationale du projet, ou recommandées
+        gs, gi, gq = f.ajouter("γG défavorable", QLineEdit(ecrire_nombre(r0.gamma_g_sup))), f.ajouter("γG favorable", QLineEdit(ecrire_nombre(r0.gamma_g_inf))), f.ajouter("γQ", QLineEdit(ecrire_nombre(r0.gamma_q)))
         ps = {}
         for k in dict.fromkeys(categorie_probable(c) for c in self.m.cas if c.nature != "Permanente"):
             if k in PSI:
-                ps[k] = [QLineEdit(ecrire_nombre(v)) for v in PSI[k]]
+                ps[k] = [QLineEdit(ecrire_nombre(v)) for v in r0.psi[k]]
                 w = QWidget()
                 w.setLayout(ligne(*ps[k], etirer_fin=False))
                 f.ajouter(f"ψ0, ψ1, ψ2 — {k}", w)
@@ -963,7 +964,7 @@ class PageStructure(Page):
         car.setChecked(True)
         remp = f.ajouter("", QCheckBox("Remplacer les combinaisons existantes"))
         remp.setChecked(not self.m.combinaisons)
-        origine = f.ajouter("Origine *", QLineEdit(ORIGINE))
+        origine = f.ajouter("Origine *", QLineEdit(r0.origine))
         f.exec()
 
     # ------------------------------------------------------------------ contrôle et analyse

@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..domaine.erreurs import DonneesInvalides
+from ..normes.referentiels import Annexe
 
 TOITURES = {"deux_versants": "Deux versants par nef", "deux_versants_unique": "Deux versants sur tout le bâtiment", "monopente": "Un seul versant", "terrasse": "Toiture-terrasse"}
 OSSATURES = {"portique": "Portiques en profilés", "treillis": "Poteaux et fermes en treillis"}
@@ -137,6 +138,7 @@ class Programme(_P):
     ordre: Literal["premier", "second"] = "premier"  # premier : la raideur est augmentée jusqu'à αcr ≥ 10 ; second : analyse au second ordre, αcr ≥ 4
     origine_fleches: str = "Limites d'usage proposées par le logiciel : l'EN 1993-1-1 (7.2) renvoie au projet et à l'annexe nationale"
     fck: float = Field(25, gt=0)  # béton sous les pieds de poteaux, MPa
+    annexe: Annexe = Field(default_factory=Annexe)
     prix: dict[str, float] = Field(default_factory=dict)  # « acier » par kg, « assemblage » par pièce, « montage » par kg
 
     @model_validator(mode="after")

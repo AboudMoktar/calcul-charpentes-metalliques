@@ -59,7 +59,7 @@ class PageAssemblages(Page):
             return a.id, [a.id, taux, x.etat if x else "À vérifier", a.barre, TYPES_ASSEMBLAGE[a.type], (x.dominant.libelle if x.dominant else x.motif) if x else "",
                           {"i": "Origine", "j": "Extrémité"}[a.bout], a.support or "—", f"M{a.diametre} {a.classe}"]
         self.t.remplir(ligne_(a) for a in self.m.assemblages)
-        self.resume.setText("\n".join(bilan(self.v, self.m)) if self.v else "Aucun assemblage défini." if not self.m.assemblages else "Lancez la vérification.")
+        self.resume.setText("\n".join([self.m.annexe.avertissement(), *bilan(self.v, self.m)]) if self.v else "Aucun assemblage défini." if not self.m.assemblages else "Lancez la vérification.")
         self._montrer(self.t.cle())
 
     def _montrer(self, cle):

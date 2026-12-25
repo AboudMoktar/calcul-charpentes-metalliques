@@ -67,3 +67,30 @@ jobs:
             packaging/sortie/*.txt
             packaging/sortie/*.png
           retention-days: 90
+
+  # Windows 11 de bureau, le seul que GitHub propose à un dépôt privé. Il tourne sur processeur ARM : le logiciel, compilé pour x64, y passe par l'émulation de Windows.
+  windows-11:
+    needs: windows
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: CalculCharpentes-installation
+          path: packaging/sortie
+      - name: Installation, contrôle, mise à jour, désinstallation
+        run: python packaging/essai_installation.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Essai-Windows-11
+          path: |
+            packaging/sortie/*.txt
+            packaging/sortie/*.png
+          retention-days: 90

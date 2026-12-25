@@ -131,7 +131,7 @@ class Dimensionneur:
         self.cumul = {r: sum(self.long[i] for i in ids) for r, ids in self.roles.items()}
         self.souplesses: dict[tuple, dict[str, float]] = {}
         self.tetes = self._tetes()
-        self.seuil = 10.0 if p.ordre == "premier" else 4.0
+        self.seuil = p.annexe.v("alpha_cr") if p.ordre == "premier" else 4.0
         self.etapes: list[Etape] = []
 
     def _dire(self, texte: str, fait: int = 0):
@@ -178,7 +178,8 @@ class Dimensionneur:
         ids = {c.id for c in m.cas}
         m.combinaisons = [c for c in m.combinaisons if set(c.facteurs) <= ids]
         m.charges_points = [c for c in m.charges_points if c.cas in ids]
-        phi = {"X": defaut_aplomb(self.p.hauteur, len(self.p.files)), "Y": defaut_aplomb(self.p.hauteur, self.p.portiques)}
+        p0 = self.p.annexe.v("phi0")
+        phi = {"X": defaut_aplomb(self.p.hauteur, len(self.p.files), p0), "Y": defaut_aplomb(self.p.hauteur, self.p.portiques, p0)}
         if not m.combinaisons:
             m.combinaisons = generer(m, limite=LIMITE_COMBINAISONS)
         a = construire(m, self.P, self.M, 1)
@@ -541,9 +542,9 @@ class Dimensionneur:
         p = self.p.model_copy(update={"profils": choix})
         self.m.programme = p.model_dump(mode="json")
         self.m.options.masses = {}
-        notes = [*notes, *self.ouvrage.notes, *self.notes, f"Défaut d'aplomb par forces équivalentes en tête de poteau, {phi} (EN 1993-1-1, 5.3.2).",
+        notes = [p.annexe.avertissement(), *notes, *self.ouvrage.notes, *self.notes, f"Défaut d'aplomb par forces équivalentes en tête de poteau, {phi} (EN 1993-1-1, 5.3.2).",
                  f"{nb} combinaisons analysées ; les {len(self.m.combinaisons)} plus sévères pour au moins une barre ont servi à la vérification complète et restent dans le modèle.",
-                 "Analyse " + ("au premier ordre, admise parce que αcr atteint 10" if self.p.ordre == "premier" else "au second ordre des combinaisons gardées") + "."]
+                 "Analyse " + ("au premier ordre, admise parce que αcr atteint " + f"{self.seuil:g}" if self.p.ordre == "premier" else "au second ordre des combinaisons gardées") + "."]
         return Conception(p, self.m, abouti, {k: self.cumul[k] * self.kg[choix[k]] for k in self.roles}, taux, crit, self.etapes, notes, nb, time.monotonic() - t0, anomalies)
 
     fixes: set[str] = frozenset()  # rôles dont le profilé du programme est imposé

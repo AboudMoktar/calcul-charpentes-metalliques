@@ -12,7 +12,7 @@ import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides
 from ..structure.analytique import axes_locaux
-from ..structure.modele import APPUIS_USUELS, LIAISONS_USUELLES, Appui, Barre, MaintienLateral, ModeleStructure, ParametresBarre, Point
+from ..structure.modele import APPUIS_USUELS, LIAISONS_USUELLES, Appui, Barre, MaintienLateral, ModeleStructure, ParametresBarre, Point, ReglagesEC3
 from .programme import ROLES, Ouverture, Programme
 
 ARTICULEE = LIAISONS_USUELLES["Articulée"]
@@ -275,6 +275,9 @@ def generer(p: Programme) -> Ouvrage:
         o.notes.append(f"{2 * n} bracons supposés, un de chaque côté d'une panne sur deux : ils tiennent la semelle inférieure des arbalétriers. Ils ne sont ni modélisés ni comptés dans la masse.")
     c.m.verifications = list(c.param.values())
     c.m.programme = p.model_dump(mode="json")
+    c.m.annexe = p.annexe
+    a = p.annexe
+    c.m.reglages = ReglagesEC3(gamma_m0=a.v("gamma_m0"), gamma_m1=a.v("gamma_m1"), gamma_m2=a.v("gamma_m2"), origine=a.origine("EN 1993-1-1, 6.1(1)"))
     o.modele = c.m
     return o
 

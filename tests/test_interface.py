@@ -343,6 +343,7 @@ def test_pdf_converti_a_l_ecran(app, fenetre, messages, monkeypatch, tmp_path):
         app.processEvents()
         assert page.b_conv.isVisible()
         page.convertir()
+        attendre(app)
         d = fenetre.page("Dessin 2D")
         assert len(d.s.d.msp.query(genre)) >= 1
     assert not messages
@@ -371,3 +372,40 @@ def test_travail_long_interrompu(app, fenetre, messages):
     suite.set()
     attendre(app)
     assert not finis and not messages and fenetre.pages.isEnabled() and not fenetre.b_arret.isVisible() and "interrompu" in fenetre.lib_etat.text()
+
+
+def test_conception_de_l_ecran_a_la_structure(app, fenetre, noyau, messages, monkeypatch):
+    """Programme saisi, aperçu, conception, adoption : la structure enregistrée est analysée, vérifiée, et ses plans se produisent."""
+    from charpente.conception.programme import Ouverture, Programme
+    from charpente.interface.pages import conception as pc
+    from charpente.sections import bibliotheque as bib
+
+    for p in bib.lignes(["IPE", "HEA", "L à ailes égales"]):
+        noyau.catalogues.enregistrer("profil", p["designation"], p["caracteristiques"], "essai", p["famille"])
+    for p in bib.lignes_aciers():
+        noyau.catalogues.enregistrer("materiau", p["designation"], p["caracteristiques"], "essai")
+    pid = noyau.projets.creer(reference="C1", designation="Conception").id
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Conception")
+    page = fenetre.page("Conception")
+    page.concevoir()  # sans origine des charges : refus expliqué
+    assert "origine" in messages[-1]
+    prog = Programme(longueur=10, nefs=[8], portiques=3, hauteur=4, vb=24, sk=0.6, origine_site="Essai", origine_charges="Essai", ouvertures=[Ouverture(face="avant", axe=2, largeur=1.5, hauteur=2.2)])
+    page.remplir(prog)
+    assert page.programme() == prog
+    page.apercu()
+    assert "non dimensionné" in page.l_vue.text()
+    page.concevoir()
+    QThreadPool.globalInstance().waitForDone(300000)
+    attendre(app)
+    assert page.c.abouti and page.t_roles.model().rowCount() >= 7
+    monkeypatch.setattr(pc, "confirmer", lambda *a, **k: True)
+    page.adopter()
+    QThreadPool.globalInstance().waitForDone(120000)
+    attendre(app)
+    s = noyau.structure
+    assert s.etat(pid) == "à jour" and s.charger(pid).programme["portiques"] == 3
+    assert {x.etat for x in s.verifications(pid).values()} == {"Contrôles satisfaits"}
+    fenetre.aller("Projets")
+    fenetre.aller("Conception")
+    assert page.programme() == prog  # le programme est retrouvé

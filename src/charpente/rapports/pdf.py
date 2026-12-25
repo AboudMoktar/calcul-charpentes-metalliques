@@ -245,6 +245,7 @@ def _eurocode(d, st, P, titre):
     if not v:
         return [*f, P("Non réalisée. " + d.verifications_motif, "alerte")]
     g, n = d.modele.reglages, nombre_fr
+    f.append(P(d.modele.annexe.avertissement(), "p" if d.modele.annexe.confirmee else "alerte"))
     f += [P(f"{ec.NORME}. γM0 = {n(g.gamma_m0)}, γM1 = {n(g.gamma_m1)}, γM2 = {n(g.gamma_m2)}. Origine : {g.origine}"),
           P("Déversement : " + ("cas général, 6.3.2.2" if g.courbes_lt == "generale" else "profilés laminés, 6.3.2.3" + (", facteur f" if g.facteur_f else ""))
             + ". Moment critique calculé numériquement sur le diagramme de moment réel. Interactions : annexe B.", "p"),
@@ -297,6 +298,7 @@ def _assemblages(d, st, P, titre):
     f, n = [titre("Vérification des assemblages")], nombre_fr
     if d.assemblages is None:
         return [*f, P("Non réalisée. " + d.verifications_motif, "alerte")]
+    f.append(P(d.modele.annexe.avertissement(), "p" if d.modele.annexe.confirmee else "alerte"))
     f += [P(f"{ea.NORME}. γM2 = {n(d.modele.reglages.gamma_m2)}."), P("Non traité : " + ", ".join(ea.NON_TRAITE) + ".", "alerte")]
     par_id, coul = {a.id: a for a in d.modele.assemblages}, {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Impossible": MINIUM}
     fini = lambda t: "—" if t is None else "∞" if t == float("inf") else n(t, 3)  # noqa: E731

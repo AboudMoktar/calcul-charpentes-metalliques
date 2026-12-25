@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..domaine.erreurs import DonneesInvalides
+from ..normes.referentiels import Annexe
 
 FORMAT = 1
 DDL = ("dx", "dy", "dz", "rx", "ry", "rz")
@@ -227,6 +228,7 @@ class ModeleStructure(_M):
     reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
     verifications: list[ParametresBarre] = Field(default_factory=list)
     assemblages: list[Assemblage] = Field(default_factory=list)
+    annexe: Annexe = Field(default_factory=Annexe)  # paramètres nationaux retenus
     programme: dict | None = None  # données de conception dont ce modèle est issu (conception.programme)
 
     # -- accès
@@ -253,7 +255,7 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe"})
         for b in d["barres"]:
             b.pop("groupe"), b.pop("guid")
             if not self.options.excentricites:  # un décalage ignoré par l'analyse ne la périme pas

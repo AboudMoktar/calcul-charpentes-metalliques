@@ -282,3 +282,36 @@ def test_encastrement_avec_effort_normal():
     NR = 2 * min(v for n, v in r.composants.items() if "anneau" not in n)
     assert c["moment_normal"].taux == pytest.approx(30e6 / r.MRd + abs(N) / min(NR, s.c.A * a.fy))
     assert "moment_normal" not in {z.code for z in ea.verifier_encastrement(p, s, a, col, k, 30e6, 20e3, 0.04 * s.c.A * a.fy)}
+
+
+# ------------------------------------------------------------------------------------------ annexe nationale et référentiels
+
+
+def test_annexe_nationale_appliquee_et_signalee():
+    from charpente.normes.referentiels import Annexe
+
+    a = Annexe(nom="Annexe d'essai", valeurs={"gamma_m1": 1.1, "gamma_q": 1.6, "ce": 0.8, "phi0": 1 / 300}, psi={"Vent": (0.5, 0.2, 0.0)})
+    assert "NON CONFIRMÉE" in a.avertissement() and "NON CONFIRMÉE" in Annexe().avertissement()
+    assert "NON" not in Annexe(nom="NA", par="Ingénieur", confirmee=True).avertissement()
+    o = ouvrage(annexe=a)
+    assert o.modele.reglages.gamma_m1 == 1.1 and "Annexe d'essai" in o.modele.reglages.origine
+    m, _ = charges.charger(o)
+    assert charges.resultante(m, "N1")[2] == pytest.approx(-0.8 * 0.45 * 0.8 * 600)
+    c = combinaisons.generer(m)
+    assert {x.facteurs["N1"] for x in c if x.type == "ELU" and "N1" in x.facteurs} == {1.6, 0.8} and "Annexe d'essai" in c[0].origine
+    assert {x.facteurs["V1"] for x in c if x.type == "ELU" and "V1" in x.facteurs} == {1.6, 0.8}
+    with pytest.raises(ValueError):
+        Annexe(valeurs={"gamma_m0": 3})
+    with pytest.raises(ValueError):
+        Annexe(confirmee=True)
+
+
+def test_domaines_non_realises_refusent_de_calculer():
+    from charpente.normes import referentiels as rf
+
+    for d in rf.DOMAINES.values():
+        if d.statut == rf.NON_REALISE:
+            assert d.calcul is None
+            with pytest.raises(DonneesInvalides, match="aucun calcul"):
+                rf.calculer(d.cle)
+    assert {"cm66", "nv65", "fatigue", "incendie", "seisme", "ancrages"} <= {d.cle for d in rf.DOMAINES.values() if d.statut == rf.NON_REALISE}

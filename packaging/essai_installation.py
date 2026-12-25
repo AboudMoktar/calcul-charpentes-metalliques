@@ -33,7 +33,9 @@ def verifier(ok, quoi):
 
 
 v = sys.getwindowsversion()
-print(f"Windows {v.major}.{v.minor}.{v.build}")
+with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") as k:
+    produit = winreg.QueryValueEx(k, "ProductName")[0]
+print(f"{produit}, version {v.major}.{v.minor}.{v.build}, produit de type {'poste de travail' if v.product_type == 1 else 'serveur'}, processeur {os.environ.get('PROCESSOR_ARCHITECTURE')}", flush=True)
 if ancien:  # poste où l'ancienne version a déjà servi
     lancer(ancien, "/S")
     p = subprocess.Popen([str(APP / "CalculCharpentes.exe")])

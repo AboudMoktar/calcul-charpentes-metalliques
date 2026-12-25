@@ -89,6 +89,7 @@ class DonneesRapport:
         if self.verifications:
             from ..structure.verification import bilan
 
+            c += [self.modele.annexe.avertissement()] if self.modele else []
             c += ["Eurocode 3 : " + x for x in bilan(self.verifications)]
         if self.assemblages is not None:
             from ..structure.assemblages import bilan as bilan_a
