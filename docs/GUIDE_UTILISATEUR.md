@@ -2,65 +2,118 @@
 
 ## Installer
 
-1. Copiez `CalculCharpentes-0.2.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
-2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur
-   **Informations complémentaires**, puis **Exécuter quand même**.
-3. Suivez l'assistant. Aucun droit d'administrateur ni connexion Internet n'est nécessaire.
+1. Copiez l'installateur `CalculCharpentes-0.9.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
+3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
 Au premier lancement, renseignez votre nom dans **Paramètres** : il signe les validations et l'historique.
 
 ## Ordre de travail
 
-1. **Matériaux et profilés** : importez votre catalogue. « Modèle à compléter » donne un fichier aux bonnes colonnes.
-2. **Moteurs de calcul** : créez vos moteurs, intégrez vos classeurs ([procédure](INTEGRATION_LOCALE.md)) et complétez la matrice de routage.
-3. **Projets** : créez le projet. Précisez si la structure est isostatique ou hyperstatique.
-4. **Hypothèses** : retenez les normes, précisez leur édition, saisissez charges et coefficients avec leur origine.
-5. **Structure** : modélisez, chargez et analysez (voir ci-dessous), puis **Créer les éléments**.
-6. **Plans** (facultatif) : importez un DXF, vérifiez l'unité, choisissez des barres, créez les éléments, validez le plan.
-7. **Éléments structurels** : complétez, puis **validez les données**. Une modification annule cette validation.
-8. **Résultats** : calculez, lisez la fiche, validez le résultat si vous en prenez la responsabilité.
-9. **Rapports** : note de calcul PDF, Excel ou CSV.
+| Étape | Écran | À faire |
+|---|---|---|
+| 1 | Matériaux et profilés | **Bibliothèque européenne** installe les profilés et aciers fournis, ou importez votre catalogue |
+| 2 | Projets, Hypothèses | Créez le projet, retenez les normes et leur édition |
+| 3 | Structure | Modélisez, chargez, combinez, **Contrôler**, **Analyser** |
+| 4 | Vérification EC3 | Réglez longueurs de flambement et maintiens, puis **Vérifier** |
+| 5 | Assemblages | Ajoutez les assemblages, **Proposer des dimensions**, puis **Vérifier** |
+| 6 | Optimisation (facultatif) | Réduisez la masse, puis relancez les vérifications |
+| 7 | Maquette 3D | Contrôlez l'aspect et les interférences, exportez IFC ou STEP |
+| 8 | Plans d'exécution | Produisez les plans et les nomenclatures |
+| 9 | Rapports | Note de calcul PDF, Excel, CSV |
 
-## Modéliser une structure
+Vos propres calculs passent par **Moteurs de calcul** ([procédure](INTEGRATION_LOCALE.md)), **Éléments structurels** et **Résultats**.
+
+Le bouton ☰ ou Ctrl+B masque le menu. La taille des volets et de la fenêtre est retenue. Un travail long s'arrête avec **Interrompre**, en haut à droite.
+
+## Structure
 
 Coordonnées en m, Z vers le haut, forces en kN, moments en kN.m.
 
-1. **Générer** crée des portiques, une poutre continue ou une ferme. Sinon, ajoutez points et barres dans les onglets, ou cochez **Dessiner des barres** et cliquez dans une
-   vue à plat (Face XZ, par exemple).
-2. **Appuis** : choisissez des points, bouton **Appui**. **Liaisons** : double-cliquez une barre pour l'articuler ou l'encastrer.
-3. Onglet **Cas** : créez G, Q, S… Cochez « poids propre » dans un seul cas.
-4. Choisissez des barres (Ctrl pour plusieurs), puis **Charger**. Vers le bas : valeur négative. La neige se saisit « sur la longueur projetée », le vent en repère local.
-5. Onglet **Combinaisons** : saisissez les coefficients de **votre** norme, avec leur origine. Le logiciel n'en propose aucun.
-6. **Contrôler** signale les oublis, puis **Analyser** calcule. Choisissez la combinaison et le diagramme sous la vue.
+1. **Générer** crée portiques, poutre continue ou ferme. Sinon, ajoutez points et barres dans les onglets, ou cochez **Dessiner des barres** et cliquez dans une vue à plat.
+2. **Appui** se pose sur des points choisis. Un double clic sur une barre règle ses liaisons, son orientation et son décalage.
+3. Onglet **Cas** : créez G, Q… Cochez « poids propre » dans un seul cas.
+4. **Charger** les barres ou les points choisis. Vers le bas : valeur négative.
+5. **Générer > Neige et vent** : voir plus bas.
+6. Onglet **Combinaisons** : **Générer EN 1990**. Les coefficients proposés sont ceux recommandés par la norme ; votre annexe nationale peut en fixer d'autres.
+7. **Options** : second ordre, défaut d'aplomb, charge critique, modes propres.
+8. **Contrôler** signale les oublis, **Analyser** calcule. Choisissez la combinaison et le diagramme sous la vue.
 
-Souris : molette pour zoomer, glisser pour tourner (vue 3D) ou déplacer, Maj + glisser pour déplacer en 3D. Ctrl+Z annule. Le modèle est enregistré tout seul ; chaque enregistrement est
-une révision conservée.
+**Transformer** déplace, tourne, copie en miroir, coupe, réunit ou groupe la sélection. Souris : molette pour zoomer, glisser pour tourner (3D) ou déplacer, Maj + glisser pour déplacer en 3D. Ctrl+Z annule.
+Le modèle est enregistré tout seul, et chaque enregistrement est conservé.
 
-Si la structure peut bouger librement, l'analyse est refusée et le message nomme les points concernés. Dès que le modèle ou le catalogue change, l'analyse devient périmée et ses
-efforts ne sont plus affichés ni imprimés.
+### Neige et vent
 
-L'analyse donne des efforts et des déplacements. Elle **ne vérifie pas** la résistance, le flambement ni le déversement, et néglige les effets du second ordre.
+Pour un bâtiment fermé, à deux versants symétriques ou en terrasse, faîtage selon Y. Le logiciel lit la géométrie dans le modèle, puis crée tous les cas utiles.
 
-## Lire un résultat
+- La vitesse du vent **vb** et la neige au sol **sk** se lisent sur la carte de votre pays. Rien n'est proposé, et leur origine est obligatoire.
+- Le compte rendu donne la pression, les zones et les coefficients retenus. Relisez-le.
+- **Le vent sur les pignons n'est pas posé** : sa résultante est donnée, à appliquer sur votre contreventement.
+- Régénérez ensuite les combinaisons.
+
+Si la structure peut bouger librement, l'analyse est refusée et le message nomme les points concernés. Dès que le modèle ou le catalogue change, l'analyse devient périmée et n'est plus imprimée.
+
+## Vérifier les barres et les assemblages
+
+Chaque contrôle montre son article, sa formule, ses valeurs et la combinaison la plus défavorable.
+
+| État | Signification |
+|---|---|
+| Contrôles satisfaits | Tous les contrôles **réalisés** passent. Lisez aussi ce qui n'est pas traité |
+| Non satisfait | Au moins un taux dépasse 1 |
+| Incomplet | Un contrôle nécessaire n'est pas programmé. Ne pas conclure |
+| Impossible | Donnée manquante ou cas hors du domaine |
+
+Par défaut, la longueur de flambement est celle de la barre : **corrigez-la** pour un portique qui peut se déplacer.
+
+Un bout de barre sans assemblage défini est signalé « non vérifié ». Les dimensions proposées sont un point de départ.
+
+## Dessin 2D
+
+Choisissez un outil, ou tapez son nom ou son raccourci. Le logiciel demande chaque point ou valeur sous le dessin.
+
+| Saisie | Effet |
+|---|---|
+| `100;50` | Point de coordonnées 100 ; 50 |
+| `@100;0` | 100 mm à droite du point précédent |
+| `@100<45` | 100 mm à 45° |
+| `100` | 100 mm vers le curseur |
+| Entrée, clic droit | Terminer |
+| Échap | Abandonner |
+| F3, F7, F8 | Accrochage, grille, orthogonal |
+
+L'échelle du plan règle la taille des textes et des cotes ; les objets sont toujours dessinés en vraie grandeur, en mm.
+
+### Partir d'un PDF, d'une photo ou d'un scan
+
+1. **Plans > Importer un plan**, puis **Convertir en dessin** avec l'échelle écrite sur le plan.
+2. Dans **Dessin 2D**, prenez **Caler sur une cote** : cliquez les deux bouts d'une cote connue, tapez sa vraie longueur.
+3. Mesurez une **autre** cote pour contrôler.
+
+Un PDF tracé donne des lignes modifiables. Une photo ou un scan reste une image de fond, à redessiner. Verrouillez ensuite le calque FOND.
+
+## Lire un résultat de moteur
 
 | Niveau | Signification |
 |---|---|
 | Calcul impossible | Donnée manquante, moteur indisponible ou unité incompatible. Aucun chiffre |
 | Résultat non concluant | Hors du domaine de validité, ou contrôle non évalué. À ne pas utiliser |
 | Calcul numérique effectué | Des valeurs, mais aucune vérification |
-| Vérification structurelle effectuée | Les contrôles du moteur ont été faits. Lisez lesquels, et ce qui n'est pas traité |
+| Vérification structurelle effectuée | Les contrôles du moteur ont été faits |
 | Vérification réglementaire effectuée | Tous les contrôles portent une référence normative |
 | Résultat validé | Une personne l'a validé en son nom |
 
-« Vérification effectuée » ne veut pas dire « satisfaite » : regardez l'état de chaque contrôle. Un résultat **périmé** ne correspond plus aux données ou au
-moteur actuels ; il reste dans l'historique mais doit être recalculé.
-
-Le **mode essai** autorise les moteurs non validés. Ses résultats sont marqués partout et ne peuvent pas être validés.
+« Vérification effectuée » ne veut pas dire « satisfaite » : regardez l'état de chaque contrôle. Un résultat **périmé** ne correspond plus aux données actuelles. Le **mode essai** autorise les
+moteurs non validés ; ses résultats sont marqués partout et ne peuvent pas être validés.
 
 ## Optimisation
 
-Choisissez un élément et des profilés : chaque variante est recalculée par les moteurs, puis classée par masse. C'est une aide au choix. Le profilé
-retenu doit être validé et recalculé dans **Éléments structurels**.
+**Structure entière** : choisissez les groupes de barres et les familles de profilés. À chaque étape, la structure complète est réanalysée et revérifiée. La proposition n'est appliquée que si vous
+l'acceptez ; les assemblages sont alors à revoir. Ce n'est pas toujours le minimum absolu.
+
+## Plaques
+
+Calcul séparé d'une plaque rectangulaire, avec ouvertures, appuis et charges : flèche, moments, contraintes, voilement. Rien n'est repris de la structure ni enregistré dans le projet.
 
 ## Sauvegarder
 
@@ -71,18 +124,20 @@ retenu doit être validé et recalculé dans **Éléments structurels**.
 
 ## Mettre à jour ou désinstaller
 
-Pour mettre à jour, fermez le logiciel et lancez le nouvel installateur : projets, moteurs et sauvegardes sont conservés. La désinstallation
-ne supprime pas non plus vos données, qui restent dans `%LOCALAPPDATA%\CalculCharpentes`.
+Fermez le logiciel et lancez le nouvel installateur : projets, moteurs et sauvegardes sont conservés. La désinstallation ne supprime pas non plus vos données, qui restent dans
+`%LOCALAPPDATA%\CalculCharpentes`.
 
 ## En cas de problème
 
 | Message | Que faire |
 |---|---|
+| La charge critique est dépassée | La structure flambe dans l'analyse : renforcez ou maintenez les barres citées |
+| Vue solide indisponible | Le pilote graphique ne suffit pas. La vue filaire reste utilisable ; mettez le pilote à jour |
 | Données non validées | Éléments structurels > Valider les données |
 | Aucun moteur affecté | Moteurs de calcul > Matrice de routage |
 | Seul un moteur validé peut être utilisé | Contrôlez puis validez le moteur, ou passez en mode essai |
 | La définition a été modifiée | Le fichier du moteur a changé sur le disque : réintégrez le classeur |
 | La base de données est endommagée | Restaurez une sauvegarde |
 
-Pour contrôler l'installation, ouvrez une invite de commandes dans le dossier d'installation et lancez
-`CalculCharpentes.exe --essai rapport.txt`. Le test utilise des données fictives, dans un dossier temporaire.
+Pour contrôler l'installation, ouvrez une invite de commandes dans le dossier d'installation et lancez `CalculCharpentes.exe --essai rapport.txt`. Le test utilise des données fictives, dans un dossier
+temporaire.

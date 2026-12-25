@@ -34,3 +34,7 @@ class IntegriteCompromise(ErreurCharpente):
 
 class CycleDependances(ErreurCharpente):
     pass
+
+
+class Interrompu(BaseException):
+    """L'utilisateur a arrêté un travail long. Hors des erreurs ordinaires : aucun « except Exception » ne doit l'avaler."""

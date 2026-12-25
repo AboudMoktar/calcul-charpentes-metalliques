@@ -90,8 +90,8 @@ contrôlée et validée de nouveau.
 
 | Situation | Solution |
 |---|---|
-| Fonction non prise en charge | L'intégration est bloquée pour les résultats qui en dépendent. Remplacez-la dans une copie du classeur, ou faites ajouter la fonction au logiciel |
-| Macros VBA | Non lues. Menu **Plus > Module local** : le calcul s'écrit sur votre poste en Python, en C++ ([interface](moteur_local.h)) ou sous forme de programme |
+| Fonction non prise en charge | Choisissez l'exécution par le tableur (méthode A), ou remplacez la fonction dans une copie du classeur |
+| Macros VBA | Jamais lues. La méthode A avec Excel peut les laisser agir, si vous l'acceptez. Sinon, menu **Plus > Module local** : le calcul s'écrit sur votre poste en Python, en C++ ([interface](moteur_local.h)) ou sous forme de programme |
 | `AUJOURDHUI`, `MAINTENANT`, `ALEA` | Refusées : le résultat changerait d'un jour à l'autre |
 | Calcul itératif, lien vers un autre classeur, table de données | Refusés, à remplacer par un calcul direct dans une copie |
 | Mot de passe d'ouverture | Retirez-le sur une copie locale |
@@ -102,13 +102,17 @@ Dans `%LOCALAPPDATA%\CalculCharpentes\moteurs`, et nulle part ailleurs. Elles so
 rapports et du journal. Leur sauvegarde se fait à part : écran **Sauvegardes > Sauvegarder les moteurs**. Ce dossier **n'est pas chiffré** : protégez
 la session Windows et, si possible, le disque (BitLocker).
 
-## Deux méthodes, une seule disponible
+## Deux méthodes
 
 | | A : faire calculer Excel ou LibreOffice | B : reprendre les formules |
 |---|---|---|
-| Principe | Le logiciel pilote le tableur installé sur le poste | Le logiciel lit les formules et les calcule lui-même |
-| Avantages | Toutes les fonctions, macros comprises | Rapide, sans Excel, traçable cellule par cellule |
-| Limites | Excel obligatoire, lent, dépend de sa version ; des macros peuvent accéder au réseau | 124 fonctions reconnues, pas de macros |
-| État | **Non disponible.** À étudier avec un vrai Excel, absent de l'environnement de développement | **Disponible** |
+| Principe | Le logiciel écrit vos entrées dans une copie du classeur, la fait recalculer par le tableur installé sur le poste, et relit les résultats | Le logiciel lit les formules et les calcule lui-même |
+| Avantages | Toutes les fonctions | Rapide, sans Excel, traçable cellule par cellule |
+| Limites | Tableur obligatoire, plus lent, dépend de sa version | 124 fonctions reconnues, pas de macros |
+| Macros | Désactivées par défaut. Avec Excel, vous pouvez les autoriser : elles agissent alors avec vos droits, réseau compris | Jamais |
+| État | Essayée avec LibreOffice. **Avec Excel, elle n'a pas pu l'être** : commencez par un classeur simple | Essayée sur plus de 180 formules, comparées à LibreOffice |
 
-La méthode B n'est pas une conversion automatique garantie : c'est le contrôle de concordance, sur vos propres cas, qui dit si un classeur est correctement repris.
+Le choix se fait dans l'assistant, à l'étape « Classeur ». Le classeur d'origine n'est jamais modifié. Avec la méthode A, une copie du classeur est gardée dans le dossier `moteurs`, sur votre poste.
+
+Aucune des deux n'est une conversion automatique garantie : c'est le contrôle de concordance, sur vos propres cas, qui dit si un classeur est correctement repris. La validation suit les mêmes règles
+dans les deux cas.

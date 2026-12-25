@@ -14,5 +14,18 @@ portiques  barres   nœuds     ddl  contrôle+modèle  résolution  enveloppes
 Avant optimisation, le plus grand cas demandait 25,7 s de préparation et 6,9 s d'enveloppes. La résolution elle-même (SciPy, matrices creuses) prenait déjà 0,4 s : un solveur en
 C++ n'apporterait rien de sensible à cette taille.
 
-Limites : tableau des résultats à l'écran jusqu'à 400 barres, note PDF jusqu'à 300 ; l'export Excel n'a pas de limite. La fluidité de la vue sur de très grands modèles n'a pas été mesurée sur
-un poste réel.
+## Chaîne complète
+
+Hall de 20 m, neige et vent, 117 combinaisons générées, même machine, le 25/12/2026.
+
+```
+portiques  barres   analyse  vérif. EC3  maquette  maillage  plans d'ensemble
+        5      72     0.0 s       7.7 s     0.0 s     0.0 s             1.8 s
+       20     327     0.2 s      29.0 s     0.2 s     0.0 s             1.6 s
+       60    1007     0.6 s      99.6 s     0.2 s     0.2 s            13.4 s
+```
+
+La vérification Eurocode 3 domine : environ 0,85 ms par barre et par combinaison. Elle tourne en arrière-plan, avec progression et bouton **Interrompre**. Réduire le nombre de directions de vent réduit
+d'autant le temps.
+
+Limites : tableau des résultats à l'écran jusqu'à 400 barres, note PDF jusqu'à 300 ; l'export Excel n'a pas de limite. La fluidité de la vue 3D n'a pas été mesurée sur un poste réel.

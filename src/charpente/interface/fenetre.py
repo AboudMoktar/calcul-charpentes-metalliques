@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QMainWindow, Q
                                QVBoxLayout, QWidget)
 
 from .. import NOM_APPLICATION, __version__
+from ..domaine.erreurs import Interrompu
 from ..paths import ressource
 from .composants import Tache, erreur, information, libelle, occupe
 from .pages.assemblages import PageAssemblages
@@ -97,6 +98,9 @@ class Fenetre(QMainWindow):
         self.progression = QProgressBar()
         self.progression.setFixedWidth(170)
         self.progression.setVisible(False)
+        self.b_arret = QPushButton("Interrompre")
+        self.b_arret.clicked.connect(self.interrompre)
+        self.b_arret.setVisible(False)
         b_nav = QPushButton("☰")
         b_nav.setToolTip("Masquer ou montrer le menu, Ctrl+B")
         b_nav.setFixedWidth(38)
@@ -107,6 +111,7 @@ class Fenetre(QMainWindow):
         bl.addStretch(1)
         bl.addWidget(self.lib_etat)
         bl.addWidget(self.progression)
+        bl.addWidget(self.b_arret)
         droite.addWidget(barre)
         droite.addWidget(self.pages, 1)
 
@@ -214,6 +219,7 @@ class Fenetre(QMainWindow):
         def cloture():
             self.lib_etat.setText("")
             self.progression.setVisible(False)
+            self.b_arret.setVisible(False)
             self.pages.setEnabled(True)
             occupe(False)
 
@@ -226,13 +232,24 @@ class Fenetre(QMainWindow):
 
         def rate(e):
             cloture()
+            if isinstance(e, Interrompu):
+                self.lib_etat.setText(f"{texte} : interrompu.")
+                return
             (echec or (lambda x: erreur(self, x)))(e)
 
         def avance(i, n):
             self.progression.setRange(0, n)
+            self.b_arret.setVisible(True)
             self.progression.setValue(i)
 
-        Tache(fn, reussi, rate, avance).lancer()
+        self._tache = Tache(fn, reussi, rate, avance)
+        self._tache.lancer()
+
+    def interrompre(self):
+        """Le travail s'arrête à sa prochaine étape."""
+        self._tache.arret = True
+        self.b_arret.setVisible(False)
+        self.lib_etat.setText("Interruption…")
 
     def montrer_incidents(self):
         if self.noyau.messages_demarrage:

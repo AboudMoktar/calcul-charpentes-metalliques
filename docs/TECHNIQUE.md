@@ -9,16 +9,23 @@
 ```
 src/charpente/
   domaine/       statuts, unités (Pint), erreurs
-  structure/     modèle, contrôles, modèle analytique, solveur, résultats, générateurs
-  moteurs/       contrat, registre sans limite, interpréteur Excel, analyse, paquet, concordance, fiche
+  structure/     modèle, contrôles, analyse, plaques, vérifications, assemblages, neige et vent, optimisation
+  normes/        EN 1993-1-1, EN 1993-1-8, EN 1991-1-3 et 1-4, moment critique de déversement
+  sections/      géométrie exacte des sections, bibliothèque de profilés et d'aciers
+  detail/        pièces, maillage, solides, IFC, STEP, nomenclature, plans d'exécution
+  cao/           document DXF, géométrie, commandes, symboles de charpente, tracé PDF
+  plans/         import DXF, PDF, images, DWG (convertisseur externe), IFC
+  moteurs/       contrat, registre sans limite, interpréteur Excel, exécution par tableur, paquet, concordance, fiche
   repartition/   dispatcher, dépendances
   calculs/       exécution, historique, comparaison de profilés
   donnees/       SQLite, projets, catalogues, sauvegardes, journal
-  plans/         DXF, PDF, DWG (convertisseur externe), IFC (composant optionnel)
   rapports/      PDF, Excel, CSV
   securite/      verrou réseau
   interface/     PySide6
+  essai.py       contrôle d'une installation
 ```
+
+Unités internes : modèle de structure en m, kN, kN.m ; normes, détail et dessins en mm, N, MPa. Repère : Z vertical, N > 0 en traction, My > 0 tend la face inférieure.
 
 ## Moteurs
 
@@ -49,6 +56,22 @@ combinaisons sont obtenues par superposition à la lecture.
 Refus plutôt que résultat douteux : `Instabilite` si la matrice est singulière (conditionnement réciproque < 1e-14) ou si l'équilibre global dépasse 1e-6. Voir
 [la validation](VALIDATION_SOLVEUR.md).
 
+Au second ordre, avec des barres en traction seule ou une charge critique demandée, chaque combinaison est résolue séparément, sans superposition.
+
+Une vérification rend une liste de `Controle` : code, article, taux, formule, valeurs, combinaison. Un taux absent signifie « non traité » et interdit l'état « satisfait ». Pour ajouter un type
+d'assemblage : le calcul dans `normes/ec3_assemblages.py`, ses cotes et sa proposition dans `structure/assemblages.py`, sa géométrie dans `detail/pieces.py` (méthode `_<type>`). L'écran, la
+maquette, les plans, les nomenclatures et les rapports suivent.
+
+## Maquette et plans
+
+`modele_detail` transforme le modèle et ses assemblages en `Piece` : contour exact, coupes, perçages, position. Tout en découle : triangles pour l'écran, solides Open CASCADE, IFC, STEP, repères,
+nomenclature, plans. Deux pièces de même forme, retournées ou non, portent le même repère ; une pièce miroir en porte un autre.
+
+## Dessin 2D
+
+`cao.document.Dessin` enveloppe un document ezdxf. Une commande est un générateur Python qui demande un point, un objet ou une valeur (`cao/commandes.py`, décorateur `@outil`). La même commande sert
+à la souris, au clavier et dans les essais. L'annulation garde les entités retirées et ajoutées, sans limite.
+
 L'interface abstraite `AnalyseGlobale` de la 0.1.0, vide, est remplacée par `ServiceStructure`. Une structure hyperstatique sans analyse à jour reste signalée.
 
 ## Données
@@ -78,7 +101,8 @@ Le verrou agit au niveau de Python : il complète un pare-feu, il ne le remplace
 | C++ et Qt 6 | Python et Qt 6 | Voir [l'architecture](ARCHITECTURE.md) |
 | Réécriture des formules en Python | Interpréteur local | Le développeur ne voit jamais les classeurs ; une réécriture serait invérifiable |
 | Dernière version de Qt | PySide6 6.8 (support long) | Compatibilité Windows 10 |
-| IfcOpenShell livré | Composant optionnel | Taille, et lecture encore partielle |
+| IfcOpenShell livré | Code interne, contrôlé par IfcOpenShell dans les essais | Composants sous GPL dans sa distribution |
+| VTK | OpenGL par Qt | Taille |
 
 ## Construire l'installateur
 

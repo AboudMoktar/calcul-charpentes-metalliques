@@ -2,8 +2,11 @@
 
 Logiciel de bureau Windows pour le calcul de charpentes métalliques. Il fonctionne entièrement sur le poste, sans Internet.
 
-> **État : version 0.2.1.** Modélisation et analyse linéaire de structures 2D et 3D, bibliothèque de moteurs métier sans limite de nombre, vide à
-> l'installation. Aucune vérification réglementaire n'est encore fournie. Voir [l'état des fonctionnalités](docs/ETAT.md).
+Dessin 2D, modélisation et maquette 3D, IFC, analyse de structure, neige et vent, vérifications Eurocode 3 des barres et des assemblages, optimisation, plans d'exécution, nomenclatures et notes de
+calcul, bibliothèque de moteurs métier sans limite de nombre.
+
+> **État : version 0.9.0.** Testée automatiquement sous Linux et sur un Windows réel. **Aucun ingénieur structure n'a encore relu ses résultats** : ne l'utilisez pas seule pour un projet réel. La
+> bibliothèque de moteurs est vide à l'installation. Voir [l'état des fonctionnalités](docs/ETAT.md), limites comprises.
 
 ## Confidentialité
 
@@ -17,9 +20,9 @@ conversation, ni dans un service en ligne. Leurs formules sont reprises **par l'
 |---|---|
 | [Guide utilisateur](docs/GUIDE_UTILISATEUR.md) | Installer et utiliser le logiciel |
 | [Intégration locale des classeurs](docs/INTEGRATION_LOCALE.md) | Ajouter un moteur sans rien transmettre |
-| [Validation du solveur](docs/VALIDATION_SOLVEUR.md) | Ce qui est vérifié, comment, et ce qui ne l'est pas |
+| [Validation des calculs](docs/VALIDATION_SOLVEUR.md) | Ce qui est vérifié, comment, et ce qui ne l'est pas |
 | [Architecture et licences](docs/ARCHITECTURE.md) | Noyaux, technologies, licences |
-| [Feuille de route](docs/FEUILLE_DE_ROUTE.md) | Versions à venir |
+| [Feuille de route](docs/FEUILLE_DE_ROUTE.md) | Phases réalisées et suite |
 | [Documentation technique](docs/TECHNIQUE.md) | Code, données, construction |
 | [État des fonctionnalités](docs/ETAT.md) | Ce qui marche, ce qui est partiel, ce qui manque |
 

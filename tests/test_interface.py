@@ -346,3 +346,28 @@ def test_pdf_converti_a_l_ecran(app, fenetre, messages, monkeypatch, tmp_path):
         d = fenetre.page("Dessin 2D")
         assert len(d.s.d.msp.query(genre)) >= 1
     assert not messages
+
+
+def test_travail_long_interrompu(app, fenetre, messages):
+    import threading
+
+    pas, suite, finis = threading.Event(), threading.Event(), []
+
+    def travail(avance):
+        for i in range(1000):
+            try:
+                avance(i, 1000)
+            except Exception:  # noqa: BLE001 — un calcul qui rattrape ses erreurs ne doit pas avaler l'interruption
+                continue
+            pas.set()
+            suite.wait(10)
+        return "fini"
+
+    fenetre.lancer("Essai", travail, finis.append)
+    assert pas.wait(10)
+    app.processEvents()
+    assert fenetre.b_arret.isVisible() and not fenetre.pages.isEnabled()
+    fenetre.b_arret.click()
+    suite.set()
+    attendre(app)
+    assert not finis and not messages and fenetre.pages.isEnabled() and not fenetre.b_arret.isVisible() and "interrompu" in fenetre.lib_etat.text()

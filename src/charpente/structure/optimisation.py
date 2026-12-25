@@ -105,6 +105,8 @@ class Optimiseur:
 
     def _evaluer(self, choix, n, note="") -> tuple[Tour, object, dict]:
         """Analyse et vérification complètes de la structure avec ces profilés."""
+        if self.avance:  # une interruption demandée prend effet ici
+            self.avance(self._etape, TOURS)
         self._poser(choix)
         masse = sum(self.m.longueur(b) * self.kg.get(b.profil, 0.0) for b in self.m.barres)
         try:
@@ -201,7 +203,12 @@ class Optimiseur:
     def optimiser(self) -> Resultat:
         choix = {g.nom: g.actuel for g in self.groupes}
         plancher = {g.nom: 0 for g in self.groupes}
-        dit = lambda n: self.avance(n, TOURS) if self.avance else None  # noqa: E731
+        def dit(n):
+            self._etape = n
+            if self.avance:
+                self.avance(n, TOURS)
+
+        dit(0)
         t0, r, v = self._evaluer(choix, 0, "Départ")
         dit(1)
         tours, vus = [t0], {tuple(choix.values())}

@@ -1,62 +1,74 @@
-# État des fonctionnalités — version 0.2.1 (25/12/2026)
+# État des fonctionnalités — version 0.9.0
 
-## Opérationnel
+Trois mots sont employés avec un sens précis :
+
+- **Implémenté** : la fonction existe et s'utilise.
+- **Testé** : des essais automatiques la contrôlent, à chaque envoi, sous Linux et sur un Windows réel.
+- **Validé** : une personne qualifiée et indépendante l'a contrôlée. **Rien n'est validé dans ce sens à ce jour.**
+
+La version portera le numéro 1.0.0 après un essai sur un poste de bureau et une relecture par un ingénieur structure.
+
+## Implémenté et testé
 
 | Domaine | Contenu |
 |---|---|
-| Projets | Création, modification, duplication, archivage, corbeille, suppression confirmée, versions, historique, export et import complets |
-| Hypothèses et normes | Valeurs avec unité, norme et origine obligatoire ; édition des normes ; refus de mêler Eurocodes et CM66/NV65 dans un calcul |
-| Catalogues | Profilés et matériaux importés en Excel ou CSV, unités contrôlées, doublons refusés, source obligatoire |
-| Structure | Points, barres, liaisons, appuis, cas, charges ponctuelles et réparties, poids propre, combinaisons saisies, générateurs (portiques, poutre continue, ferme), annuler et rétablir |
-| Analyse | Linéaire statique 2D et 3D : efforts, réactions, déformée, enveloppes. [Validation](VALIDATION_SOLVEUR.md) |
-| Moteurs | Nombre illimité, classeur, Python, C++ ou programme local, contrat commun, statuts, versions, empreinte, matrice de correspondance, fiche technique locale |
-| Intégration locale | Analyse d'un classeur, assistant, brouillon, exécution des formules sans Excel, concordance, validation nominative |
-| Dispatcher | Matrice de routage, dépendances ordonnées, cycles détectés, moteurs non validés refusés |
-| Calculs | Six niveaux de résultat, historique inaltérable, résultats périmés signalés, validation nominative |
-| Optimisation | Comparaison de profilés recalculés, classement par masse, export Excel |
-| Plans DXF | Import, vue 2D, barres, longueurs, profilés écrits, anomalies, création d'éléments, validation |
+| Projets | Création, modification, duplication, archivage, corbeille, versions, historique, export et import complets |
+| Dessin 2D | Plus de 40 outils : lignes, arcs, polylignes, hachures, blocs, calques, cotes, accrochages, ajuster, prolonger, décaler, raccorder, réseaux ; outils de charpente (profilés en coupe et en élévation, perçages, soudures, repères, cartouche) ; annulation illimitée ; DXF et PDF à l'échelle |
+| Reprise de plans | DXF ; PDF vectoriel converti en dessin modifiable ; PDF numérisé et images posés en fond, calés sur une cote connue, puis redessinés |
+| Structure | Points, barres, liaisons, appuis, excentricités, barres en traction seule, générateurs (portiques, ferme, poutre continue), transformations (déplacer, tourner, symétrie, couper, fusionner, aligner, grouper) |
+| Charges | Ponctuelles, réparties, partielles, de surface, thermiques, poids propre ; neige et vent selon l'EN 1991 pour un bâtiment à deux versants ou une toiture-terrasse ; combinaisons EN 1990 |
+| Analyse | Linéaire 2D et 3D, second ordre, charge critique αcr, modes propres, plaques (flexion, membrane, voilement). [Validation](VALIDATION_SOLVEUR.md) |
+| Vérification des barres | EN 1993-1-1 : classes 1 à 4, traction, compression, flexion, cisaillement, interactions, flambement, flambement par torsion, déversement, flèches |
+| Assemblages | EN 1993-1-8 : platine articulée, plat d'âme, gousset, encastrement par platine, continuité par platines, éclissage, barre soudée, pied de poteau |
+| Maquette 3D | Solides exacts avec coupes, trous, platines, boulons et soudures ; interférences ; export STEP |
+| BIM | Import IFC2x3 et IFC4, export IFC4, identifiants conservés |
+| Optimisation | Structure entière avec réanalyse complète à chaque étape, ou élément seul |
+| Plans d'exécution | Ensemble, façades, coupes, ancrages, assemblages, fabrication, plats ; DXF et PDF |
+| Quantités | Ensembles, profilés, plats, boulonnerie, soudures, débit en barres, métré |
+| Matériaux et profilés | 773 profilés européens et aciers EN 10025, 10210 et 10219, caractéristiques calculées et recoupées ; import de vos catalogues |
+| Moteurs métier | Nombre illimité ; formules de classeur reprises, classeur exécuté par Excel ou LibreOffice, Python, C++ ou programme local ; versions, concordance, validation nominative |
 | Rapports | Note de calcul PDF, Excel, CSV, avec réserves et vérifications non traitées |
-| Sauvegardes | Automatique quotidienne, manuelle, restauration, contrôle d'intégrité, sauvegarde séparée des moteurs |
-| Installation | Installateur sans droits d'administrateur, mise à jour et désinstallation qui conservent les données |
+| Sauvegardes | Automatique, manuelle, restauration, contrôle d'intégrité |
+| Installation | Installateur sans droits d'administrateur ; la mise à jour et la désinstallation conservent les données |
 
-## Partiel
+## Implémenté, mais jamais essayé dans les conditions réelles
 
-| Fonction | Limite actuelle |
+| Fonction | Ce qui manque |
 |---|---|
-| Optimisation et flèche | La limite de flèche n'est vérifiée que si un moteur la calcule |
-| PDF | Aperçu, textes et profilés cités. Aucune longueur n'en est extraite |
-| DWG | Conversion par ODA File Converter, à installer soi-même. **Non essayée** avec le convertisseur réel |
-| IFC | Lecture simple des poutres, poteaux et barres dans le code ; composant absent de l'installateur |
-| Combinaisons de charges | Saisies par vous, avec leur origine. Aucune génération automatique, aucun coefficient proposé |
-| Vue 3D | Filaire. Pas de solides ni d'assemblages |
-| Fonctions Excel | 124 fonctions reconnues. Une fonction absente est signalée et bloque l'intégration |
+| Exécution d'un classeur par **Excel** | Excel est absent des machines d'essai. Le même mécanisme est essayé avec LibreOffice |
+| **Vos classeurs** | Aucun ne sera transmis. Seul votre poste peut le dire |
+| Conversion **DWG** | Demande ODA File Converter, à installer vous-même. **Jamais essayée** avec lui |
+| Affichage 3D par la **carte graphique d'un PC** | Essayé en rendu logiciel |
+| **Windows 10 et 11 de bureau** | Essayé sur Windows Server 2025, qui partage leur base |
 
-## En attente
+## Limites dans les fonctions disponibles
 
-| Fonction | Dépend de |
+| Domaine | Non traité |
 |---|---|
-| Moteurs métier | Intégration par vous, sur votre poste. **Aucun n'est fourni** |
-| Vérifications réglementaires (résistance, flambement, déversement) | Vos moteurs, ou la version 0.6 |
-| CAO 2D, solides 3D, BIM, assemblages, plans d'exécution | [Feuille de route](FEUILLE_DE_ROUTE.md) |
-| Second ordre, modes propres, plaques | Suite du solveur |
-| Exécution des classeurs par Excel ou LibreOffice | À étudier avec un vrai Excel |
-| Catalogue de profilés | Votre catalogue. Aucune valeur n'est fournie |
-| OCR des plans numérisés, vision par IA | À développer si le besoin se confirme |
-| Signature de l'installateur | Certificat payant. Sans elle, Windows affiche un avertissement |
-| Chiffrement du dossier des moteurs | À développer si vous le souhaitez |
+| Vent | Pignons (résultante donnée, à poser vous-même), ouvertures dominantes, frottement, débords, acrotères, toitures à un versant ou multiples |
+| Neige | Accumulations locales, neige exceptionnelle |
+| Annexes nationales | Aucune n'est fournie. Les valeurs sont celles recommandées par les normes européennes, modifiables |
+| Barres | Fatigue, incendie, séisme, rupture fragile, charges concentrées sur l'âme, sections variables |
+| Assemblages | Tubes soudés entre eux (section 7), boulons précontraints, rigidité en rotation, gousset comprimé, ancrage dans le béton, encastrement sur l'âme d'un poteau |
+| Analyse | Plasticité, assemblages semi-rigides, appuis élastiques, coques, plaques couplées aux barres |
+| Plaques | Post-voilement, contact, grandes flèches |
+| Maquette | Grugeages et coupes en gueule de loup |
 
-## Vérifications réalisées
+Ces points apparaissent « non traité » ou « incomplet » dans le logiciel et dans les rapports, jamais « satisfait ».
 
-- **Linux** : 143 tests réussis.
-- **Windows réel** (Windows Server 2025, GitHub Actions) : 135 tests réussis, 8 non exécutés dans cette passe, dont les 6 comparaisons à PyNite, réussies juste après dans une passe
-  séparée. Les 2 autres : un test propre à Unix, et l'IFC faute d'IfcOpenShell.
-- **Installateur, sur ce même Windows** : installation, contrôle `--essai`, lancement, refus d'installer si le logiciel est ouvert, mise à jour, désinstallation, données conservées.
-- Interpréteur Excel comparé à LibreOffice sur plus de 180 formules, sous Linux et Windows.
-- Une base de la vraie version 0.1.0 est migrée sans perte.
-- Toutes les données de test sont fictives.
+## Non réalisé, et pourquoi
 
-**Non vérifié :** poste de bureau Windows 10 ou 11, aspect des écrans sous Windows (relus sous Linux seulement), Excel lui-même, classeur réel, DWG réel, grande structure réelle.
+| Fonction | Raison |
+|---|---|
+| **Moteurs métier** | Ils viennent de vos classeurs, intégrés par vous. La bibliothèque est vide à l'installation |
+| **CM66 et NV65** | Je ne dispose pas du texte de ces règles ; leurs formules ne seront pas écrites de mémoire. Elles peuvent être ajoutées par vos moteurs. Le logiciel refuse déjà de les mêler aux Eurocodes |
+| **Reconnaissance de texte (OCR)** des plans numérisés | Un chiffre mal lu deviendrait une cote fausse. Le plan se cale et se redessine |
+| **Lecture directe du DWG** | Format fermé. Les bibliothèques libres sont sous GPL, les autres sont payantes |
+| **Signature de l'installateur** | Certificat payant, à votre nom. Sans elle, Windows affiche un avertissement |
+| **Interface en C++** | L'interface est en Python avec Qt 6 ; géométrie, matrices et rendu passent par du code compilé. Aucune mesure ne justifie une réécriture |
+| **Chiffrement du dossier des moteurs** | Protégez la session Windows et le disque (BitLocker) |
 
 ## Avant tout usage professionnel
 
-Une revue indépendante par un ingénieur structure qualifié est nécessaire. La concordance avec les classeurs ne prouve pas la conformité réglementaire.
+Une revue indépendante par un ingénieur structure qualifié est nécessaire. La concordance avec un classeur ne prouve pas la conformité réglementaire, et un contrôle satisfait ne vaut que pour ce
+qu'il contrôle.
