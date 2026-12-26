@@ -11,7 +11,7 @@ from .calculs.service import ServiceCalculs
 from .donnees import sauvegardes
 from .donnees.base import Journal, Parametre, ouvrir
 from .donnees.catalogues import Catalogues
-from .donnees.journalisation import configurer, journal
+from .donnees.journalisation import configurer, journal, liberer
 from .donnees.projets import ServiceProjets
 from .moteurs.registre import Registre
 from .paths import Emplacements, emplacements_par_defaut
@@ -86,3 +86,4 @@ class Noyau:
 
     def fermer(self) -> None:
         self._moteur_sql.dispose()
+        liberer(self.emp.journaux)

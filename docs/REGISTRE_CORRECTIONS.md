@@ -31,6 +31,7 @@ ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Br
 | D23 | Joints et encastrements à platine : tranchant et moment hors du plan annoncés non vérifiés, alors que la diagonale voisine les crée | Corrigé en 0.13.0 pour les platines entre barres ; le pied de poteau reste non vérifié sous Mz | `normes/ec3_assemblages.py` | 0.13.0 |
 | D24 | Renfort latéral estimé avec la rigidité des assemblages du profilé précédent : un arbalétrier pouvait sortir un cran trop lourd (sûr, mais inutile) | Corrigé en 0.13.0 | `conception/atelier.py` | 0.13.0 |
 | D25 | Paroi du support sous une panne : l'effort des goussets voisins était déduit comme s'il agissait au même endroit. **Côté non sûr** : 4 attaches de panne du hall à fermes 0.12.1 dépassent (taux 1,19) alors qu'elles étaient annoncées satisfaites | Corrigé en 0.13.0 : cas le plus défavorable, avec ou sans goussets | `structure/assemblages.py` | 0.13.0 |
+| D26 | Le fichier journal restait ouvert après la fermeture : sous Windows, son dossier ne pouvait être ni supprimé ni déplacé. L'outil de rejeu de l'étape 1 échouait pour cette raison (essai Windows 51934632628) | Corrigé en 0.13.0 | `donnees/journalisation.py`, `noyau.py` | 0.13.0 |
 
 ## Preuves
 

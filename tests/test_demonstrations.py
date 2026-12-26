@@ -50,3 +50,19 @@ def test_petit_hall_ne_garde_que_les_croisements_declares():
         pytest.skip("noyau géométrique absent")
     assert r["nombre"] == n["0.13.0"] < n["0.12.1"] / 5
     assert {g[0] for g in r["groupes"]} <= {"Contreventements / Pannes", "Contreventements / Lisses"}
+
+
+def test_le_fichier_journal_est_libere_a_la_fermeture(tmp_path):
+    """Windows refuse de supprimer un dossier dont un fichier reste ouvert : l'outil de rejeu y échouait depuis l'étape 1."""
+    from charpente.donnees.journalisation import journal
+    from charpente.noyau import Noyau
+    from charpente.paths import Emplacements
+
+    n = Noyau(Emplacements(tmp_path), sauvegarde_auto=False)
+    h = next(x for x in journal.handlers if getattr(x, "baseFilename", "").startswith(str(tmp_path)))
+    assert h.stream is not None
+    n.fermer()
+    assert h.stream is None
+    journal.info("après la fermeture")  # rien n'est perdu : le fichier se rouvre
+    assert "après la fermeture" in (tmp_path / "journaux" / "application.log").read_text("utf-8")
+    n.fermer()
