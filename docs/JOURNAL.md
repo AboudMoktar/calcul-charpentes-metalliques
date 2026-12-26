@@ -20,6 +20,19 @@ Versions 0.1.0, 0.2.0 et 0.2.1 : sans étiquette, dans l'historique (`bb8be88`, 
 
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
+## Étapes
+
+### Étape 1 : historique et démonstrations (26/12/2026)
+
+- **Commit** : `53f3738a9c788f91136a8728bc9a02ad97c94d45`, branche `v5/composants-noeuds`.
+- **Ajouté** : ce journal ; étiquettes `v0.9.0` à `v0.12.1` ; sept modèles de démonstration conservés avec leurs relevés ; outil qui les rejoue et compare. **Modifié** : `relever_projet.py` lit aussi ces modèles.
+- **Fichiers** : `docs/JOURNAL.md`, `demonstrations/`, `outils/rejouer_demonstrations.py`, `outils/relever_projet.py`, `outils/comparer_projet_pynite.py` (mise en forme), `tests/test_demonstrations.py`.
+- **Essais exécutés** : `tests/test_demonstrations.py`, 3 réussis. Rejeu complet avec le code 0.12.1 : les trois projets 0.12.1 redonnent les mêmes résultats. Les trois projets 0.12.0 diffèrent sur les plats d'attache seulement :
+  EXEMPLE-1, 8 assemblages deviennent « Non satisfait » ; EXEMPLE-2, 36 ; EXEMPLE-3, aucun, seul un taux change. C'est l'effet attendu du contrôle ajouté pour D20.
+- **Essais non exécutés** : suite complète Linux et Windows, car aucun code du logiciel ne change. Elle sera passée à l'étape suivante.
+- **Défauts, limites** : aucun défaut nouveau. `HALL-14-MINUTES` n'a pas de relevé : il est antérieur aux fondations. Point non validé : un rejeu identique ne prouve pas la justesse.
+- **Architecture, méthodes de calcul** : inchangées.
+
 ## Modèle d'une étape
 
 Commit ; ajouté ou modifié ; fichiers ; essais exécutés et résultats ; essais non exécutés et raisons ; défauts, limites, points non validés ; architecture et méthodes de calcul.
