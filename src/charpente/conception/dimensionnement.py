@@ -476,12 +476,41 @@ class Dimensionneur:
         return neuf
 
     def _roles_instables(self, e: Instabilite) -> set[str]:
+        """Rôles à renforcer après un flambement au second ordre.
+
+        Les nœuds qui bougent le plus désignent souvent les barres poussées, pas celles qui flambent. Le rôle retenu est celui dont la compression travaille le plus dans le mode critique
+        de la même combinaison ; à défaut de mode, les barres nommées par l'erreur."""
+        i = str(e).split(" :")[0].removeprefix("Combinaison ").strip()
+        c = next((c for c in self.m.combinaisons if c.id == i), None)
+        if c is not None:
+            o = self.m.options
+            m = self.m.model_copy(update={"combinaisons": [c], "options": o.model_copy(update={"second_ordre": False, "charge_critique": True})})
+            try:
+                r = analyser(m, self.P, self.M)
+                forme = r.formes[f"Flambement {i}"][:, :3]
+            except (ErreurCharpente, KeyError):
+                forme = None
+            if forme is not None:
+                ext = r.extremites[r.cas.index(f"={i}")] if f"={i}" in r.cas else np.tensordot(r.facteurs(i), r.extremites, 1)
+                N = np.maximum(0.0, (ext[:, 0] - ext[:, 6]) / 2)  # compression
+                d = forme[r.connexion[:, 1]] - forme[r.connexion[:, 0]]
+                d = d - np.einsum("ti,ti->t", d, r.rotation[:, 0])[:, None] * r.rotation[:, 0]
+                travail: dict[str, float] = defaultdict(float)
+                for b, w in zip(r.barres, N * (d**2).sum(1) / r.longueur, strict=True):
+                    travail[self.barres[b].groupe] += float(w)
+                libres = {k: v for k, v in travail.items() if v > 0 and self.candidats[k].index(self.profil_du_role(k)) + 1 < len(self.candidats[k])}
+                if libres:
+                    return {max(libres, key=libres.get)}
         a = construire(self.m, self.P, self.M, nl.DIVISIONS)
         noms = {a.points[i] for i in e.noeuds}
         dans = {b.split(" à ")[0] for b in noms}
         bouts = {b.id for b in self.m.barres if {b.i, b.j} & noms}
         roles = {self.barres[i].groupe for i in dans if i in self.barres} or {self.barres[i].groupe for i in bouts}
         return roles or set(self.roles)
+
+    def profil_du_role(self, role: str) -> str:
+        """Profilé actuel d'un rôle."""
+        return self.barres[self.roles[role][0]].profil
 
     def _charger_modele(self, complet: bool) -> None:
         self.m, self.notes = charges.charger(self.ouvrage, complet)
@@ -602,7 +631,11 @@ class Dimensionneur:
                     continue
                 i = self.candidats[role].index(choix[role])
                 if role in ko and (n > 1 or complet):
-                    plancher[role] = max(plancher[role], min(i + 1, len(self.candidats[role]) - 1))
+                    k = i + 1
+                    if role in flambe:  # un cran d'un pour cent ne sort pas d'un flambement : l'inertie faible doit croître d'un quart
+                        faible = lambda c: min(self.sec[c].c.Iy, self.sec[c].c.Iz)  # noqa: E731
+                        k = next((q for q in range(k, len(self.candidats[role])) if faible(self.candidats[role][q]) >= 1.25 * faible(choix[role])), k)
+                    plancher[role] = max(plancher[role], min(k, len(self.candidats[role]) - 1))
                 neuf[role] = self._choisir(role, choix, r, v, plancher[role])
             raide = self._raidir(neuf, cibles)
             neuf = {r_: c if r_ in imposes else raide[r_] for r_, c in neuf.items()}

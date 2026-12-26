@@ -31,6 +31,10 @@ def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, floa
             car = "A"
         elif x.type == "plat_ame":
             car = "Avz"
+            if s is not None and any(z.code.startswith("paroi") and (z.taux or 0) > 1 for z in v.controles):  # c'est l'âme du support qui cède
+                role = s.groupe
+        elif x.type == "soude" and "tw" not in section_du_catalogue(b.profil, profils[b.profil]).d:
+            car = "A"  # tube : paroi trop mince pour son cordon
         elif x.type in ("encastrement", "soude") and s is not None:
             faible = " ".join(z.motif + z.libelle for z in v.controles if z.taux and z.taux > 1)
             if "oteau" in faible or "support" in faible:
@@ -63,10 +67,10 @@ def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None,
     for tour in range(REPRISES):
         try:
             neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums, reprise=tour > 0, stabilisation=c.stabilisation if c else None, raideurs=raideurs, final=final)
-        except DonneesInvalides:
+        except DonneesInvalides as e:
             if c is None:
                 raise
-            arret = "aucun profilé plus fort n'est disponible dans les familles proposées"
+            arret = f"reprise impossible : {str(e)[:1].lower()}{str(e)[1:].rstrip('.')}"
             break
         c = neuf
         historique += c.etapes

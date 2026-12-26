@@ -17,6 +17,7 @@ from . import solveur as sv
 from .analytique import Analytique
 
 DIVISIONS = 4
+RELANCES = 40  # fois où une structure devenue instable, ses croix détendues, est retendue
 ITERATIONS = 80
 DETENDUE = 1e-7  # part de rigidité axiale laissée à une barre détendue
 PRECISION = 1e-6
@@ -92,6 +93,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
     f0 = sv._encastrement(a)
     avert: list[str] = []
     relances = 0
+    vus: dict[bytes, int] = {}  # répartitions des barres tendues sous lesquelles la structure était instable
     final = False
     garde: dict = {}  # factorisation d'un tour précédent, tant que les mêmes barres sont tendues : les tours suivants s'en servent, le dernier est toujours refait en entier
     for tour in range(1, ITERATIONS + 1):
@@ -125,7 +127,12 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
                 garde.clear()
                 # Les deux diagonales d'une croix peuvent se détendre ensemble (raccourcissement des poteaux) : la structure penche un peu et l'une se retend.
                 forme = _forme_instable(Kff, libre)
-                if (~actives).any() and relances < 10 and forme is not None and _retendre(a, forme, ddl, actives):
+                if forme is not None and Fl[0] @ forme < 0:  # le signe d'un mode est arbitraire : la structure penche dans le sens où les charges la poussent
+                    forme = -forme
+                vus[actives.tobytes()] = vus.get(actives.tobytes(), 0) + 1
+                if forme is not None and vus[actives.tobytes()] % 2 == 0:  # même état déjà rencontré : les charges poussent à peine, c'est l'autre diagonale qui se tend
+                    forme = -forme
+                if (~actives).any() and relances < RELANCES and forme is not None and _retendre(a, forme, ddl, actives, seule=relances >= 3):
                     relances += 1
                     continue
                 raise _flambement(a, forme) from None
@@ -145,7 +152,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
                 if actives[ts[0]] != veut:
                     ecarts.append((abs(essai), b, veut))
             ecarts.sort(reverse=True)
-            for _, b, veut in ecarts if tour <= 8 else ecarts[:1]:  # si les états oscillent, une seule barre change à la fois
+            for _, b, veut in ecarts if tour <= 8 and relances < 3 else ecarts[:1]:  # si les états oscillent, une seule barre change à la fois
                 actives[a.troncons[b]] = veut
                 change = True
                 garde.clear()
@@ -278,14 +285,14 @@ def _forme_instable(K, libre) -> np.ndarray | None:
     return u
 
 
-def _retendre(a: Analytique, u: np.ndarray, ddl, actives) -> bool:
-    """Réactive les barres détendues que le mouvement instable allonge. Faux si aucune ne s'y oppose : l'instabilité est réelle."""
+def _retendre(a: Analytique, u: np.ndarray, ddl, actives, seule: bool = False) -> bool:
+    """Réactive les barres détendues que le mouvement instable allonge. Faux si aucune ne s'y oppose : l'instabilité est réelle. seule : une à la fois, la plus allongée."""
     ul = np.einsum("tij,tj->ti", sv.transformation(a), u[ddl])
     d = ul[:, 6] - ul[:, 0]
     barres = {b: float(d[ts].sum()) for b, ts in a.troncons.items() if not actives[ts[0]]}
     maxi = max(map(abs, barres.values()), default=0.0)
     choix = [b for b, x in barres.items() if x > 1e-3 * maxi] if maxi > 1e-9 * np.abs(u).max() else []
-    for b in choix:
+    for b in sorted(choix, key=barres.get, reverse=True)[:1] if seule else choix:
         actives[a.troncons[b]] = True
     return bool(choix)
 
