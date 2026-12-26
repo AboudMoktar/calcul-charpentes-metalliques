@@ -1,0 +1,59 @@
+[
+ {
+  "version": "0.12.0",
+  "reference": "EXEMPLE-1",
+  "designation": "Petit hall 8 × 10 m, pieds encastrés",
+  "ccproj_sha256": "a88c489c160579e054d08e220852cadd0bade99ecebe66bfd2e6d7877d02fe94",
+  "ccproj_octets": 4337848,
+  "modele_json_sha256": "a64141a29519f40e0f76a304a2dbe424ad5b98a56fe7327eb954c22bf9494793"
+ },
+ {
+  "version": "0.12.0",
+  "reference": "EXEMPLE-2",
+  "designation": "Hall 12 × 15 m, pieds articulés, séisme",
+  "ccproj_sha256": "e8a94d9d3385130e0a468c0e93e926664ce47d4530ebb7758ffc52c59465c693",
+  "ccproj_octets": 8390917,
+  "modele_json_sha256": "2a1e3e8b536dca08ae71df98b000807d50332e655e4f31c4b3b5cde420f2de1f"
+ },
+ {
+  "version": "0.12.0",
+  "reference": "EXEMPLE-3",
+  "designation": "Hall à fermes 18 × 24 m",
+  "ccproj_sha256": "77f6148f57702f34a49fa21bf0cf522d1a3921c5b54ead299fbede3ba33d254e",
+  "ccproj_octets": 12515297,
+  "modele_json_sha256": "b70c189174c41052cfc2a636553b9cdcc4f1ae12e6b2ef486c73a483995b0d74"
+ },
+ {
+  "version": "0.12.1",
+  "reference": "EXEMPLE-1",
+  "designation": "Petit hall 8 × 10 m, pieds encastrés",
+  "ccproj_sha256": "17811dc84cf74a3b7093b0a452577f9cb6760ba4b9b2028ed79cea3f80c55ef9",
+  "ccproj_octets": 4343532,
+  "modele_json_sha256": "0b39844bb5f254861b4c005db9d54e27ed6a3c8de2ead9ce37fcf7ce667f96b1"
+ },
+ {
+  "version": "0.12.1",
+  "reference": "EXEMPLE-2",
+  "designation": "Hall 12 × 15 m, pieds articulés, séisme",
+  "ccproj_sha256": "db6e4bd45386444bf4e418bf7f63f788feccafe67758b60f440b7324862bd4ac",
+  "ccproj_octets": 8395561,
+  "modele_json_sha256": "4d139b4ebee7d8cd252a8d799a970ededce687843e1b81555457ebdcabb8ab46"
+ },
+ {
+  "version": "0.12.1",
+  "reference": "EXEMPLE-3",
+  "designation": "Hall à fermes 18 × 24 m",
+  "ccproj_sha256": "05c57f0ce168e264b3ce5c9c2fefce3c8bfef66d3960ac9d5f5bf61953b995c8",
+  "ccproj_octets": 12626649,
+  "modele_json_sha256": "9c71fb607f70969159c6082c9c7ed7d5e5a27afd64304969c33a4e242b641ba4"
+ },
+ {
+  "version": "0.12.0",
+  "reference": "HALL-14-MINUTES",
+  "designation": "Hall à fermes 18 × 24 m, calcul de 14 minutes, sans fondations",
+  "ccproj_sha256": null,
+  "ccproj_octets": null,
+  "modele_json_sha256": "5123bc61623b5401a724d0229ee9afed87e0950e2570b68d5328431f6ca6de9d",
+  "fichier_de_travail_sha256": "7a8f26ed95d4b60317c29f3c258e5f3742565ff287d7535a042fd4a0195fc345"
+ }
+]

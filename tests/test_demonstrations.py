@@ -1,0 +1,26 @@
+"""Démonstrations conservées : fichiers intacts, et mêmes nombres que le relevé de leur version. Un écart voulu s'explique dans docs/JOURNAL.md."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "outils"))
+import rejouer_demonstrations as rj  # noqa: E402
+
+
+def test_les_modeles_conserves_n_ont_pas_change():
+    m = rj.manifeste()
+    assert {(e["version"], e["reference"]) for e in m} >= {(v, f"EXEMPLE-{k}") for v in ("0.12.0", "0.12.1") for k in (1, 2, 3)} | {("0.12.0", "HALL-14-MINUTES")}
+    for e in m:
+        assert rj.empreinte(e) == e["modele_json_sha256"], e
+
+
+def test_la_comparaison_voit_un_ecart():
+    a = {"x": [1.0, {"y": 0.5}], "z": "ok"}
+    assert rj.ecarts(a, a) == [] and len(rj.ecarts(a, {"x": [1.0, {"y": 0.500002}], "z": "non"})) == 2
+
+
+@pytest.mark.parametrize("version", ["0.12.1"])
+def test_petit_hall_rejoue(version):
+    assert rj.comparer(version, "EXEMPLE-1") == []

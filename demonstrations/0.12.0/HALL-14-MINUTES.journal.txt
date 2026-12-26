@@ -1,0 +1,51 @@
+0 Tour 1 : 20,5 t d'acier
+    False [(('Lisses', 'IPE180', 'deversement_deviee', np.float64(1.88), 'ELU5'), 2), (('Potelets', 'IPE220', 'deversement_deviee', np.float64(1.33), 'ELU8'), 2), (('Membrures inférieures', 'SHS90X90X3.6H', 'interaction_stabilite', np.float64(2.95), 'ELU34'), 1), (('Membrures inférieures', 'SHS90X90X3.6H', 'flambement_z', np.float64(2.92), 'ELU34'), 1), (('Membrures inférieures', 'SHS90X90X3.6H', 'interaction_stabilite', np.float64(3.35), 'ELU26'), 1), (('Membrures inférieures', 'SHS90X90X3.6H', 'flambement_z', np.float64(3.31), 'ELU26'), 1)]
+12 Tour 2 : 23,7 t d'acier
+    False [(('Âmes de ferme', 'SHS60X60X3H', 'interaction_stabilite', np.float64(1.04), 'ELU4'), 1), (('Âmes de ferme', 'SHS60X60X3H', 'flambement_y', np.float64(1.03), 'ELU4'), 1), (('Âmes de ferme', 'SHS60X60X3H', 'flambement_z', np.float64(1.03), 'ELU4'), 1), (('Âmes de ferme', 'SHS60X60X3H', 'interaction_stabilite', np.float64(1.01), 'ELU4'), 1), (('Âmes de ferme', 'SHS60X60X3H', 'interaction_stabilite', np.float64(1.01), 'ELU8'), 1), (('Âmes de ferme', 'SHS60X60X3H', 'flambement_y', np.float64(1.0), 'ELU8'), 1)]
+24 Tour 3 : 22,8 t d'acier
+    False [(('Âmes de ferme', 'SHS60X60X3.2H', 'interaction_stabilite', np.float64(1.03), 'ELU4'), 1), (('Âmes de ferme', 'SHS60X60X3.2H', 'flambement_y', np.float64(1.02), 'ELU4'), 1), (('Âmes de ferme', 'SHS60X60X3.2H', 'flambement_z', np.float64(1.02), 'ELU4'), 1), (('Âmes de ferme', 'SHS60X60X3.2H', 'interaction_stabilite', np.float64(1.04), 'ELU4'), 1), (('Âmes de ferme', 'SHS60X60X3.2H', 'flambement_y', np.float64(1.03), 'ELU4'), 1), (('Âmes de ferme', 'SHS60X60X3.2H', 'flambement_z', np.float64(1.03), 'ELU4'), 1)]
+35 Tour 4 : 22,7 t d'acier
+    False []
+47 Tour 5 : 22,6 t d'acier
+    False []
+59 Tour 6 : 22,4 t d'acier
+    False []
+70 Tour 7 : 22,3 t d'acier
+    False [(('Membrures inférieures', 'SHS140X140X5H', 'interaction_stabilite', np.float64(1.02), 'ELU34'), 1), (('Membrures inférieures', 'SHS140X140X5H', 'interaction_stabilite', np.float64(1.03), 'ELU34'), 1)]
+81 Tour 8 : 22,4 t d'acier
+    False []
+93 Tour 9 : 22,4 t d'acier
+   INSTABLE Combinaison ELU31 : La charge critique est dépassée : flambement en PA36 à 3,000 m, PA36 à 2,550 m, PA36 à 4,620 m, PA36 à 1,500 m. Renforcez ces barres ou maintenez-les. {'Membrures supérieures'}
+    True []
+155 Tour 10 : 22,4 t d'acier
+   INSTABLE Combinaison ELU102 : La charge critique est dépassée : flambement en N53, PA35 à 1,500 m, PA34 à 4,500 m, PA35 à 3,000 m, PA34 à 3,000 m, PA35 à 4,500 m. Renforcez ces barres ou maintenez-les. {'Membrures supérieures'}
+    True []
+227 Tour 11 : 22,5 t d'acier
+289 Tour 12 : 22,5 t d'acier
+    True []
+361 Tour 1 : 23,3 t d'acier
+414 Tour 2 : 23,3 t d'acier
+466 Tour 3 : 23,3 t d'acier
+522 Tour 4 : 23,3 t d'acier
+571 Tour 5 : 23,3 t d'acier
+   INSTABLE Combinaison ELU93 : La charge critique est dépassée : flambement en PA36 à 3,000 m, PA36 à 2,550 m, PA36 à 1,500 m, PA36 à 4,620 m. Renforcez ces barres ou maintenez-les. {'Membrures supérieures'}
+    True [(('Arbalétriers', 'IPE180', 'interaction_stabilite', np.float64(1.13), 'ELU94'), 1), (('Arbalétriers', 'IPE180', 'interaction_stabilite', np.float64(1.24), 'ELU62'), 1), (('Membrures supérieures', 'SHS70X70X6.3H', 'interaction_stabilite', np.float64(1.1), 'ELU70'), 1), (('Membrures supérieures', 'SHS70X70X6.3H', 'interaction_stabilite', np.float64(1.41), 'ELU101'), 1), (('Membrures supérieures', 'SHS70X70X6.3H', 'interaction_stabilite', np.float64(1.1), 'ELU69'), 1), (('Membrures supérieures', 'SHS70X70X6.3H', 'interaction_stabilite', np.float64(1.35), 'ELU101'), 1)]
+634 Tour 6 : 24,5 t d'acier
+692 Tour 7 : 24,5 t d'acier
+    True []
+768 Tour 1 : 25,5 t d'acier
+784 Tour 2 : 25,5 t d'acier
+    True []
+813 Tour 1 : 26,0 t d'acier
+830 Tour 2 : 26,0 t d'acier
+    True []
+860 Contrôle final de toutes les barres
+    False []
+True {'Poteaux': 'HEA300', 'Arbalétriers': 'IPE240', 'Membrures supérieures': 'SHS140X140X6.3H', 'Membrures inférieures': 'SHS180X180X8H', 'Âmes de ferme': 'SHS70X70X3H', 'Sablières': 'HEA140', 'Pannes': 'IPE200', 'Contreventements': 'L60X60X5', 'Lisses': 'IPE240', 'Potelets': 'HEA180', 'Butons': 'HEA120'}
+["Proposition calculée, non une validation. Les contrôles satisfaits sont ceux que le logiciel programme, avec les hypothèses et les valeurs saisies. Un ingénieur structure qualifié doit revoir l'ouvrage, l'annexe nationale, les assemblages et les fondations.", "ANNEXE NATIONALE NON CONFIRMÉE : calculs faits avec valeurs recommandées des Eurocodes, sans annexe nationale. Ils ne valent pour aucun pays tant que l'annexe applicable n'est pas renseignée et confirmée (écran « Hypothèses »).", 'Pignons : portiques en profilés portés par les potelets ; les fermes commencent au deuxième portique.'] []
+19 24532 contrôle complet,  ; repris, assemblages à justifier : Arbalétriers, Membrures inférieures, Membrures supérieures
+20 25508 contrôle complet, efforts de stabilisation réévalués
+21 25508 contrôle complet,  ; repris, assemblages à justifier : Arbalétriers, Membrures inférieures
+22 26018 contrôle complet, efforts de stabilisation réévalués
+23 26018 contrôle complet, 
+[(("Plat d'âme", 'Contrôles satisfaits', ()), 182), (('Barre de treillis soudée sur sa membrure', 'Contrôles satisfaits', ()), 102), (('Gousset boulonné', 'Contrôles satisfaits', ()), 64), (('Pied de poteau', 'Incomplet', (('ancrage', "profondeur d'ancrage, tête ou distances aux bords "), ('ancrage_V', "profondeur d'ancrage, tête ou distances aux bords "))), 14), (('Barre soudée sur son support', 'Incomplet', (('paroi', 'résistance locale de cette paroi non programmée (s'),)), 12), (('Barre de treillis soudée sur sa membrure', 'Incomplet', (('angle', 'inférieur à 30°'),)), 12), (('Encastrement par platine', 'Contrôles satisfaits', ()), 4), (('Pied de poteau', 'Incomplet', (('ancrage_V', "profondeur d'ancrage, tête ou distances aux bords "),)), 2), (('Joint de continuité par platines', 'Contrôles satisfaits', ()), 2)]

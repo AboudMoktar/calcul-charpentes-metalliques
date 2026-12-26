@@ -1,16 +1,25 @@
-"""Relève les chiffres d'un projet exporté : charges, combinaisons, barres, assemblages, fondations, tous recalculés. python outils/relever_projet.py <dossier src> <projet.ccproj> <sortie.json>."""
+"""Relève les chiffres d'un projet, tous recalculés : charges, combinaisons, barres, assemblages, fondations.
 
-import sys, json, tempfile, collections, hashlib, time
+python outils/relever_projet.py <projet.ccproj ou démonstration .modele.json.gz> <sortie.json> [dossier src d'une autre version]"""
 
-src, f, sortie = sys.argv[1:4]
-sys.path.insert(0, src)
-if __name__ == "__main__":
-    from pathlib import Path
+import collections
+import gzip
+import hashlib
+import json
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+
+def relever(f: Path) -> dict:
     import numpy as np
+
     from charpente import __version__
     from charpente.noyau import Noyau
     from charpente.paths import Emplacements
     from charpente.sections import bibliotheque as bib
+    from charpente.structure.modele import ModeleStructure
 
     with tempfile.TemporaryDirectory() as td:
         n = Noyau(Emplacements(Path(td)), sauvegarde_auto=False)
@@ -31,8 +40,12 @@ if __name__ == "__main__":
                 "Bibliothèque européenne",
             )
         s = n.structure
-        p = n.projets.importer(Path(f))
-        pid = p.id
+        if f.name.endswith(".modele.json.gz"):  # démonstration conservée dans le dépôt
+            d = json.loads(gzip.decompress(f.read_bytes()))
+            pid = n.projets.creer(reference=d["reference"], designation=d["designation"]).id
+            s.enregistrer(pid, ModeleStructure.model_validate(d["modele"]))
+        else:
+            pid = n.projets.importer(f).id
         m = s.charger(pid)
         t = time.time()
         s.analyser(pid)
@@ -46,8 +59,8 @@ if __name__ == "__main__":
         X = np.array([q.xyz for q in m.points])
         o = {
             "version": __version__,
-            "sha": hashlib.sha256(open(f, "rb").read()).hexdigest(),
-            "octets": Path(f).stat().st_size,
+            "sha": hashlib.sha256(f.read_bytes()).hexdigest(),
+            "octets": f.stat().st_size,
             "recalcul_s": round(dt),
             "points": len(m.points),
             "barres": len(B),
@@ -66,11 +79,7 @@ if __name__ == "__main__":
             o["cas"].append((c.id, c.nom, c.nature, q))
         o["combi"] = collections.Counter(c.type for c in m.combinaisons)
         o["etudiees"] = m.conception["combinaisons"]
-        o["qualite"] = {
-            k: float(v)
-            for k, v in r.qualite.items()
-            if isinstance(v, (int, float, np.floating))
-        }
+        o["qualite"] = {k: float(v) for k, v in r.qualite.items() if isinstance(v, (int, float, np.floating))}
         o["options"] = m.options.model_dump()
         o["conc"] = {
             k: m.conception[k]
@@ -126,12 +135,7 @@ if __name__ == "__main__":
         o["A"] = []
         for k, v in g.items():
             z = max(v, key=lambda x: x.taux or 0)
-            manque = collections.Counter(
-                (c.code, c.libelle, c.motif)
-                for x in v
-                for c in x.controles
-                if c.etat == "non_traite"
-            )
+            manque = collections.Counter((c.code, c.libelle, c.motif) for x in v for c in x.controles if c.etat == "non_traite")
             a = T[z.id]
             o["A"].append(
                 [
@@ -143,11 +147,7 @@ if __name__ == "__main__":
                     z.dominant.libelle if z.dominant else "",
                     [[*x, y] for x, y in manque.items()],
                     a.diametre,
-                    {
-                        c: a.cotes[c]
-                        for c in ("hp", "bp", "tp", "n1", "z")
-                        if c in a.cotes
-                    },
+                    {c: a.cotes[c] for c in ("hp", "bp", "tp", "n1", "z") if c in a.cotes},
                 ]
             )
         o["nA"] = collections.Counter(v.etat for v in A.values())
@@ -156,19 +156,13 @@ if __name__ == "__main__":
             [
                 i,
                 len(next(f_ for f_ in m.fondations if f_.id == i).points),
-                {
-                    k: getattr(next(f_ for f_ in m.fondations if f_.id == i), k)
-                    for k in ("Bx", "By", "h", "hf", "ax", "ay", "D")
-                },
+                {k: getattr(next(f_ for f_ in m.fondations if f_.id == i), k) for k in ("Bx", "By", "h", "hf", "ax", "ay", "D")},
                 v.etat,
                 float(v.taux),
                 v.dominant.libelle,
                 float(v.beton),
                 float(v.acier),
-                [
-                    (c.code, c.taux and round(float(c.taux), 3), c.etat)
-                    for c in v.controles
-                ],
+                [(c.code, c.taux and round(float(c.taux), 3), c.etat) for c in v.controles],
             ]
             for i, v in F.items()
         ]
@@ -206,22 +200,15 @@ if __name__ == "__main__":
         )
         o["dep"] = {"x": D, "y": Dy, "z": Dz}
         o["reac"] = {
-            "compression": max(
-                (float(r.reactions_noeuds(c)[:, 2].max()), c) for c in elu
-            ),
-            "soulevement": min(
-                (float(r.reactions_noeuds(c)[:, 2].min()), c) for c in elu
-            ),
+            "compression": max((float(r.reactions_noeuds(c)[:, 2].max()), c) for c in elu),
+            "soulevement": min((float(r.reactions_noeuds(c)[:, 2].min()), c) for c in elu),
         }
-        json.dump(o, open(sortie, "w"), ensure_ascii=False, indent=1, default=str)
-        print(
-            sortie,
-            o["nV"],
-            o["nA"],
-            o["nF"],
-            o["recalcul_s"],
-            o["qualite"],
-            o["dep"],
-            o["reac"],
-        )
         n.fermer()
+    return json.loads(json.dumps(o, ensure_ascii=False, default=str))
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, sys.argv[3] if len(sys.argv) > 3 else str(Path(__file__).parents[1] / "src"))
+    o = relever(Path(sys.argv[1]))
+    Path(sys.argv[2]).write_text(json.dumps(o, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(sys.argv[2], o["version"], o["nV"], o["nA"], o["nF"], f"{o['recalcul_s']} s", o["qualite"])

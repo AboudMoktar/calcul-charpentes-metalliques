@@ -18,9 +18,7 @@ from charpente.sections import bibliotheque as bib
 P = {p["cle"]: p["caracteristiques"] for p in bib.lignes()}
 M = {p["cle"]: p["caracteristiques"] for p in bib.lignes_aciers()}
 f, elu = sys.argv[1:3]
-m = ModeleStructure.model_validate(
-    json.loads(zipfile.ZipFile(f).read("projet.json"))["structure"]["contenu"]
-)
+m = ModeleStructure.model_validate(json.loads(zipfile.ZipFile(f).read("projet.json"))["structure"]["contenu"])
 from charpente.structure.modele import ChargeBarre, ChargePoint
 
 C = next(c for c in m.combinaisons if c.id == elu)
@@ -58,10 +56,7 @@ cp = [
     ChargePoint(
         cas="X",
         point=c.point,
-        **{
-            x: getattr(c, x) * C.facteurs[c.cas]
-            for x in ("fx", "fy", "fz", "mx", "my", "mz")
-        },
+        **{x: getattr(c, x) * C.facteurs[c.cas] for x in ("fx", "fy", "fz", "mx", "my", "mz")},
     )
     for c in m.charges_points
     if C.facteurs.get(c.cas)
@@ -77,9 +72,7 @@ q = ModeleStructure(
 )
 X = {p.id: np.array(p.xyz) for p in q.points}
 dep = 0
-for b in sorted(
-    q.barres, key=lambda b: -q.longueur(b)
-):  # points posés au 1/10 mm : ramenés exactement sur la barre qui les porte, pour les deux solveurs
+for b in sorted(q.barres, key=lambda b: -q.longueur(b)):  # points posés au 1/10 mm : ramenés exactement sur la barre qui les porte, pour les deux solveurs
     if b.groupe not in (
         "Arbalétriers",
         "Potelets",
@@ -108,22 +101,9 @@ F = t._pynite(
     M["S235"]["G"]["valeur"] * 1e3,
     stabilite=False,
 )
-d = np.array(
-    [
-        [float(getattr(F.nodes[p.id], n)["Combo 1"]) for n in ("DX", "DY", "DZ")]
-        for p in m.points
-    ]
-)
+d = np.array([[float(getattr(F.nodes[p.id], n)["Combo 1"]) for n in ("DX", "DY", "DZ")] for p in m.points])
 u = np.array([U[r.points.index(p.id)][:3] for p in m.points])
-reac = np.array(
-    [
-        [
-            float(getattr(F.nodes[a.point], n)["Combo 1"])
-            for n in ("RxnFX", "RxnFY", "RxnFZ", "RxnMX", "RxnMY")
-        ]
-        for a in m.appuis
-    ]
-)
+reac = np.array([[float(getattr(F.nodes[a.point], n)["Combo 1"]) for n in ("RxnFX", "RxnFY", "RxnFZ", "RxnMX", "RxnMY")] for a in m.appuis])
 rr = r.reactions_noeuds("X")
 idx = [r.points.index(a.point) for a in m.appuis]
 rr = rr[idx][:, :5] if len(rr) > len(m.appuis) else rr[:, :5]
