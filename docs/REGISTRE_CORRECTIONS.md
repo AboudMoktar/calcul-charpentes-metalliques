@@ -23,6 +23,7 @@ ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Br
 | D15 | Plans de toiture, de montage et de perçage produits par le logiciel, mais absents des choix de l'écran « Plans d'exécution » | Corrigé en 0.12.0 | `interface/pages/execution.py` | `af1e381` |
 | D16 | Moment au milieu d'un tronçon : signe inversé dans le classement des combinaisons ; oublié dans l'effort de stabilisation des maintiens d'un modèle saisi à la main | Corrigé en 0.12.0 | `structure/selection.py`, `structure/stabilisation.py` | 0.12.0 |
 | D17 | Modes propres : la masse des barres comptée deux fois quand le cas choisi comme masse contient déjà le poids propre. Périodes trop longues | Corrigé en 0.12.0 | `structure/nonlineaire.py`, `structure/resultats.py` | 0.12.0 |
+| D18 | Second ordre : des croix presque sans effort se détendaient et se retendaient sans fin. Une structure stable était déclarée instable, et la conception d'un hall à fermes n'aboutissait pas ; elle renforçait en plus la mauvaise pièce | Corrigé en 0.12.0 | `structure/nonlineaire.py`, `conception/dimensionnement.py`, `conception/atelier.py` | 0.12.0 |
 
 ## Preuves
 
@@ -60,3 +61,7 @@ si une barre le matérialise, porte 2,5 % de l'effort de semelle et rejoint un c
 donnait un effort de maintien trop faible de 11 % dans l'essai. `tests/test_bracons.py`.
 
 **D17.** Relevé en écrivant l'action sismique. La fréquence est maintenant la même, que le poids propre soit ou non dans le cas choisi. `tests/test_seisme.py`.
+
+**D18.** Relevé en produisant un projet d'exemple. Le modèle en cause, dont αcr vaut 2,97, sert d'essai (`tests/test_solveur_etendu.py`) : la version précédente du code y échoue. Trois changements : la structure penche dans le sens où les
+charges la poussent, une seule croix change à la fois quand l'état se répète, et l'autre diagonale est essayée si la même répartition revient. L'équilibre final reste contrôlé comme avant. Le rôle renforcé est désormais celui dont la
+compression travaille le plus dans le mode critique. Hall à fermes de 18 × 24 m : 332 combinaisons gardées, toutes résolues ; conception aboutie en 14 min.

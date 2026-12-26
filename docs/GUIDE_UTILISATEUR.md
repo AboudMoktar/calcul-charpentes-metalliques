@@ -35,7 +35,7 @@ Le bouton ☰ ou Ctrl+B masque le menu. La taille des volets et de la fenêtre e
 
 1. Écran **Conception**. Remplissez les rubriques de la liste : Bâtiment, Éléments, Charges, Fondations, Critères, Ouvrages (portes, mezzanines, ponts roulants), Profilés.
 2. **Aperçu** montre la charpente et ses charges sans la calculer.
-3. **Concevoir** choisit les profilés, calcule, vérifie, dimensionne les assemblages, et recommence jusqu'à ce que tout passe. Comptez une à deux minutes pour un petit hall, trois à six pour un hall de 20 m, davantage pour un pont
+3. **Concevoir** choisit les profilés, calcule, vérifie, dimensionne les assemblages, et recommence jusqu'à ce que tout passe. Comptez une à deux minutes pour un petit hall, trois à six pour un hall de 20 m, un quart d'heure pour un hall à fermes, davantage pour un pont
    roulant : le calcul au second ordre, plus long, est employé dès que la méthode simple n'est pas justifiée. **Interrompre** arrête la recherche.
 4. Lisez **Solution** (profilés, critères d'ensemble, assemblages), **Étapes** et surtout **Hypothèses et limites**.
 5. **Adopter dans la structure** enregistre la solution, l'analyse et la vérifie. L'ancienne structure reste dans les révisions.
