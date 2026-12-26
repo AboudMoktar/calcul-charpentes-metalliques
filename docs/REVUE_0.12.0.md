@@ -10,7 +10,7 @@ Revue faite par l'auteur du code. Ce n'est pas une revue indépendante par un in
 
 ## Essais
 
-Commit essayé : `e3da6d5`, essai Windows n° 28.
+Commit essayé : `e3da6d5`, essai Windows n° 28. Après fusion (`cb4e78a`), essai n° 29 : mêmes résultats ; son installateur est celui à employer, SHA-256 `12be2e67649cbdc37a78ca9ac6e5a27ecc1f2867d56d4f850c6252dac49da434`.
 
 | Où | Résultat |
 |---|---|
