@@ -22,7 +22,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Second ordre P-Δ et P-δ, charge critique αcr, modes propres | [I] | B, C |
 | Déformation d'effort tranchant (Timoshenko) | [I] | B |
 | Appuis élastiques, tassements d'appui | [I] linéaires | B |
-| Liaisons semi-rigides | [P] raideur linéaire, saisie par vous **ou calculée à partir de l'assemblage** | B |
+| Liaisons semi-rigides | [P] raideur linéaire, saisie par vous ou calculée à partir de l'assemblage | B |
 | Barres en traction seule, températures, excentricités | [I] | B |
 | Plaques | [P] calculées à part, sans lien avec les barres | B |
 | Gauchissement et torsion gênée, sections variables, grandes rotations, plasticité, contact, appuis non linéaires, coques, analyse temporelle, flambement local par éléments finis | [N] | |
@@ -34,13 +34,15 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | EN 1990, combinaisons (6.10) et ELS | [I] | B |
 | EN 1991-1-3 neige, EN 1991-1-4 vent | [P] bâtiments fermés courants ; voir les limites plus bas | B, C |
 | EN 1993-1-1, barres | [P] sections courantes | B, C (JRC, SOFiSTiK, ECCS) |
-| EN 1993-1-8, assemblages | [P] dix types, dont **la pose d'une barre sur la semelle de son support** | B, C selon le type |
+| EN 1993-1-8, assemblages | [P] dix types ; **sens du plat, extrémité libre du support, goussets voisins** pris en compte | B, C selon le type. **Âme tirée par un plat : C, OpenSees** ([détail](VALIDATION_PAROIS.md)) |
+| **Platine d'encastrement sous deux moments** (hors EN 1993-1-8) | [P] méthode statique du logiciel, restreinte aux platines ductiles pour la redistribution. **Aucune référence extérieure** | B |
+| **Pied de poteau sous N, My, Mz et torsion** (My : 6.2.8 ; Mz, Mt : hors EN) | [P] profilés en I ou H, tiges à l'extérieur des semelles | B ; C pour My seul |
 | EN 1992-4, tiges à tête dans le béton | [P] béton non armé pour l'effort, massif à saisir | C (trois exemples publiés) |
-| **Rigidité des assemblages, courbe moment-rotation, classement** (EN 1993-1-8, 5.2 et 6.3) | [P] encastrements et continuités par platine, pieds, barres soudées, sur profilés en I ou H | B, C (Weynand et Jaspart, SCIA) |
-| **EN 1997-1, semelles isolées et massifs** : portance, glissement, renversement, soulèvement, excentricité, tassement élastique | [P] sol homogène, terrain horizontal, approches 2 et 3. Aucune valeur de sol n'est supposée | B, C (Dlubal, SkyCiv) |
-| **EN 1992-1-1, semelles et fûts** : flexion, effort tranchant, poinçonnement, ancrage des barres, dispositions | [P] section rectangulaire, sans étriers dans la semelle | B, C (SkyCiv) pour la flexion, l'effort tranchant et l'armature minimale |
+| Rigidité des assemblages, courbe moment-rotation, classement (EN 1993-1-8, 5.2 et 6.3) | [P] encastrements et continuités par platine, pieds, barres soudées, sur profilés en I ou H | B, C (Weynand et Jaspart, SCIA) |
+| EN 1997-1, semelles isolées et massifs : portance, glissement, renversement, soulèvement, excentricité, tassement élastique | [P] sol homogène, terrain horizontal, approches 2 et 3. Aucune valeur de sol n'est supposée | B, C (Dlubal, SkyCiv) |
+| EN 1992-1-1, semelles et fûts : flexion, effort tranchant, poinçonnement, ancrage des barres, dispositions | [P] section rectangulaire, sans étriers dans la semelle | B, C (SkyCiv) pour la flexion, l'effort tranchant et l'armature minimale |
 | Annexes nationales | [P] coefficients réglables et tracés ; aucune annexe n'est fournie | A |
-| **EN 1998-1, forces latérales** | [P] acier peu dissipatif (DCL, q de 1 à 2), bâtiments réguliers ; effort à la base contrôlé par la réponse modale (CQC) ; combinaisons (6.12b) | B, C (exemple du JRC) |
+| EN 1998-1, forces latérales | [P] acier peu dissipatif (DCL, q de 1 à 2), bâtiments réguliers ; effort à la base contrôlé par la réponse modale (CQC) ; combinaisons (6.12b) | B, C (exemple du JRC) |
 | Incendie, fatigue, zones dissipatives sismiques, AISC, ASCE, CSA, AS, IS, CM66, NV65 | [N] | |
 
 ## Conception, détail et fabrication
@@ -49,14 +51,15 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 |---|---|---|
 | Conception automatique de bâtiments à portiques ou fermes, variantes, optimisation | [P] halls ; ni croupes, ni débords, ni structures spéciales | A, B |
 | Efforts de stabilisation et justification des maintiens | [P] sauf butons de membrure inférieure | B |
-| **Bracons** : créés, dimensionnés, vérifiés, comptés, dessinés | [P] cornière à un boulon ; leur raideur n'entre pas dans l'analyse d'ensemble | B |
-| **Dimensionnement des fondations, plans de coffrage et de ferraillage** | [P] semelles isolées et massifs | A, B |
-| Combinaisons recherchées pour chaque assemblage **et chaque appui fondé**, refaites quand le modèle change | [I] | A, contre-épreuve exhaustive |
+| Bracons : créés, dimensionnés, vérifiés, **avec leurs pattes, boulons et trous** | [P] cornière à un boulon ; leur raideur n'entre pas dans l'analyse d'ensemble | B |
+| Dimensionnement des fondations, plans de coffrage et de ferraillage | [P] semelles isolées et massifs | A, B |
+| Combinaisons recherchées pour chaque assemblage et chaque appui fondé, refaites quand le modèle change | [I] | A, contre-épreuve exhaustive |
 | Longrines, pieux, radiers | [N] | |
 | Dessin 2D, import DXF, DWG, PDF, images | [I] | A, C |
 | Maquette 3D, STEP, IFC2x3 et IFC4 | [I] | C (IfcOpenShell) |
 | Plans, nomenclatures, débit | [I] | A |
-| Fichiers de fabrication DSTV (NC1) | [P] plats percés, profilés en I, tubes et barres droites non percés. Jamais essayés sur une machine | A |
+| Fichiers de fabrication DSTV (NC1) | [P] plats, I, U, **cornières et tubes, percés ou à coupe biaise**. **Jamais essayés sur une machine** | A |
+| **Jeux de montage** : rondelles, douille, mise en place des vis, 5 mm entre pièces sans lien | [P] douille supposée de 1,5 fois le surplat, à confirmer | A |
 | Grugeages, marquage, cordons dans les fichiers NC1, imbrication des plats | [N] | |
 
 ## Logiciel
@@ -68,7 +71,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Moteurs de vos classeurs, intégrés par vous | [I] bibliothèque vide à l'installation | A, données fictives |
 | Accord demandé avant d'exécuter un programme importé | [I] | A |
 | Calcul réparti sur plusieurs processeurs | [I] | A |
-| **Programmes externes isolés** : conteneur d'application et objet travail de Windows. Ni réseau, ni documents, ni registre ; mémoire, processus et durée bornés. Sans isolement possible, le programme n'est pas lancé | [P] programmes exécutables seulement | B, programme hostile essayé sous Windows |
+| Programmes externes isolés : conteneur d'application et objet travail de Windows. Ni réseau, ni documents, ni registre ; mémoire, processus et durée bornés. Sans isolement possible, le programme n'est pas lancé | [P] programmes exécutables seulement | B, programme hostile essayé sous Windows |
 | Isolement des modules Python et C++ intégrés par vous, et d'Excel : ils tournent avec vos droits | [N] | |
 | Signature de l'installateur, chiffrement des moteurs | [N] | |
 
@@ -79,16 +82,16 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Exécution d'un classeur par **Excel** | Excel est absent des machines d'essai. Le même mécanisme est essayé avec LibreOffice |
 | **Vos classeurs** | Aucun ne sera transmis. Seul votre poste peut le dire |
 | **Windows 10** | Aucune machine d'essai disponible. L'installateur n'emploie rien qui lui soit étranger, mais ce n'est pas une preuve |
-| **Windows 11 sur processeur Intel ou AMD** | Essayé sur un vrai Windows 11 de bureau, à processeur ARM, qui exécute le logiciel par émulation ; et sur Windows Server 2025 à processeur AMD |
+| **Windows 11 sur processeur Intel ou AMD** | **Jamais essayé.** Essais faits : Windows Server 2025 sur processeur Intel ou AMD, et Windows 11 sur processeur ARM, où le logiciel tourne par émulation |
 | Affichage 3D par la **carte graphique d'un PC** | Essayé en rendu logiciel |
-| Fichiers **NC1** sur une machine de perçage ou de découpe | Format reconstitué d'après des fichiers publics ; essayez d'abord une pièce sans valeur |
+| Fichiers **NC1** sur une machine de perçage ou de découpe | Repère des vues tiré de deux logiciels libres et du texte de la norme DSTV, sans ses figures ; essayez d'abord une pièce sans valeur |
 | Écriture **DWG** | Demande ODA File Converter. Jamais essayée avec lui |
 
 ## Limites dans les fonctions disponibles
 
 | Domaine | Non traité |
 |---|---|
-| Conception | Structures spéciales (courbes, tours, passerelles), croupes, débords, bâtiments accolés de hauteurs différentes, jarrets, escaliers, planchers comptés comme diaphragmes. Raideur et trous des bracons non repris dans l'analyse et les plans d'atelier |
+| Conception | Structures spéciales (courbes, tours, passerelles), croupes, débords, bâtiments accolés de hauteurs différentes, jarrets, escaliers, planchers comptés comme diaphragmes. Raideur des bracons non reprise dans l'analyse |
 | Dimensionnement | Le plus léger absolu n'est pas garanti. La vérification finale porte, pour chaque barre, sur les combinaisons les plus sévères parmi toutes celles analysées |
 | Pont roulant | Fatigue, pression des galets sur l'âme, torsion de la poutre ; positions : milieu de travée et droit de portique |
 | Vent | Débords, acrotères, effets dynamiques (hauteur de plus de 15 m), petits éléments (cpe,1). Écran « Structure » : pignons et un versant non posés, passez par « Conception » |
@@ -96,13 +99,15 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Annexes nationales | Aucune n'est fournie |
 | Séisme | Composante verticale, zones dissipatives (q > 2), bâtiments irréguliers, contrôle des déplacements entre étages |
 | Barres | Fatigue, incendie, rupture fragile, charges concentrées sur l'âme, sections variables |
-| Assemblages | Tubes à recouvrement, gousset fendu dans un tube, boulons précontraints, gousset comprimé, encastrement sur l'âme d'un poteau, soulèvement d'une platine à tiges intérieures |
+| Assemblages | Âme de profilé tirée par un plat : règle calée sur des éléments finis, sans essai de laboratoire ; cordons des raidisseurs ; continuité de membrure par soudure bout à bout, à faire à pleine pénétration (4.7.1). Tubes à recouvrement, gousset fendu dans un tube, boulons précontraints, gousset comprimé, encastrement sur l'âme d'un poteau, soulèvement d'une platine à tiges intérieures |
 | Ancrages | Armatures d'ancrage, tiges collées, chevilles, séisme |
 | Fondations | Sols stratifiés, pentes, butée, consolidation, tassements différentiels, approche 1, séisme, recouvrement des tiges avec les barres du fût, étriers de poinçonnement |
 | Reprise de plans | Un texte reconnu est une lecture à vérifier, jamais une cote. Dans un DWG : solides 3D, tableaux, repères multiples et objets métier non repris, et signalés |
 | Maquette | Grugeages et coupes en gueule de loup |
-| **Conception automatique** | Le montant de faîtage d'une ferme demande une coupe en V, non représentée : un couple par ferme, compté et annoncé (D21). Aucun jeu de montage n'est contrôlé. **Les plans de fabrication restent à relire avant tout usage** |
-| Conception automatique, effets non comptés | Décalage des cornières par rapport à leur axe (15 à 25 mm environ) ; flexion locale de la semelle de panne sous un bracon ; moment Mz d'un pied de poteau, annoncé non vérifié ; appui d'un jambage de long pan, ramené à la ligne des poteaux. La sablière reste dans l'axe du poteau alors que les lisses sont dehors : le haut du bardage demande une costière, non étudiée |
+| Conception automatique | **Les plans de fabrication restent à relire avant tout usage.** Ni interférence ni défaut de montage dans les trois exemples ; une autre géométrie peut en produire : ils sont comptés et annoncés, et l'état devient « Incomplet » |
+| Cornières de contreventement | La file de boulons est sur l'axe du modèle. Le centre de gravité en est écarté de 10 à 25 mm : couvert par 3.10.3 pour une cornière **tendue** ; pour une diagonale unique, qui peut être comprimée, cet écart n'est pas compté dans le flambement |
+| Jambages de long pan | L'appui est modélisé à sa vraie place, mais la fondation reste centrée sur la ligne des poteaux : elle reçoit le moment N·e |
+| Plat d'une barre qui arrive sur un joint de continuité | Soudé au bord des platines d'about : la résistance de ce bord n'est pas vérifiée à part |
 
 Ces points apparaissent « non traité », « incomplet » ou en note, jamais « satisfait ».
 

@@ -3,7 +3,8 @@
 Un modèle peut compter des milliers de combinaisons. Toutes sont analysées ; seules celles qui peuvent gouverner un contrôle sont gardées pour les vérifications.
 - Barres : la combinaison qui rend maximal chacun de neuf indicateurs, par tronçon.
 - Assemblages : frontière des efforts du bout (N, V, M, par signes). Une combinaison n'est écartée que si une autre, de mêmes signes, est au moins aussi forte sur
-  les trois efforts, à TOLERANCE près. La recherche ne dépend pas de ce qui gouverne les barres.
+  les trois efforts, à TOLERANCE près. S'y ajoutent les plus forts efforts hors plan, le plus fort cumul des deux moments, et la plus forte traction ou poussée nette que les barres d'un même nœud
+  exercent ensemble dans l'axe du bout : c'est elle que reçoit la paroi du support, seule puis cumulée avec la compression de ce support. La recherche ne dépend pas de ce qui gouverne les barres.
 
 La sélection porte l'empreinte du modèle qui l'a produite. Si la géométrie, un profilé, un appui, une liaison, une charge ou l'annexe nationale change, elle est refaite
 avant l'analyse suivante (`regenerer`) : aucune vérification ne s'appuie sur des combinaisons choisies pour un autre modèle.
@@ -62,7 +63,8 @@ class Etude:
     pires: dict[str, tuple] = field(default_factory=dict)  # ELU, ELS → (valeur, combinaison, barre) par tronçon et indicateur
     appuis_fondes: tuple[str, ...] = ()
     appuis: dict[tuple[str, str], tuple[list[str], np.ndarray]] = field(default_factory=dict)  # (appui, ELU ou ELS) → combinaisons et réactions, pour les fondations
-    bouts: dict[tuple[str, str], tuple[list[str], np.ndarray]] = field(default_factory=dict)  # (barre, bout) → combinaisons et efforts (N, V, M, Vy, Mz, Mt)
+    bouts: dict[tuple[str, str], tuple[list[str], np.ndarray]] = field(default_factory=dict)  # (barre, bout) → combinaisons et efforts (N, V, M, Vy, Mz, Mt, puis efforts nets au nœud, seuls et majorés)
+    _noeuds: dict = field(default_factory=dict, repr=False)
 
     def ajouter(self, r: ResultatAnalyse, type_: str, sources: list[str]) -> None:
         ind, noms = indicateurs(r, sources, self.sections, self.longueurs, self.fy)
@@ -98,22 +100,64 @@ class Etude:
     def des_appuis(self) -> set[str]:
         return {c for noms, _ in self.appuis.values() for c in noms}
 
+    def _voisins(self, r: ResultatAnalyse) -> dict[tuple[str, str], tuple]:
+        """(barre, bout) → bouts de barre du même nœud, avec le cosinus signé et la traction seule ou non, puis tronçons des barres qui peuvent porter ce bout. Un effort positif tire le nœud dans le sens de la barre."""
+        if not self._noeuds:
+            X = {q.id: np.array(q.xyz) for q in self.m.points}
+            au_noeud, passent, axe = defaultdict(list), defaultdict(list), {}
+            for b in self.m.barres:
+                u = axe[b.id] = (X[b.j] - X[b.i]) / np.linalg.norm(X[b.j] - X[b.i])
+                au_noeud[b.i].append(((b.id, "i"), u, b.traction_seule))
+                au_noeud[b.j].append(((b.id, "j"), -u, b.traction_seule))
+                for t in r._t[b.id]:
+                    for cote in (0, 1):
+                        passent[r.points[r.connexion[t][cote]]].append((b.id, int(t), cote))
+            for p, v in au_noeud.items():
+                for k, u, _ in v:
+                    portent = [(t, cote) for q, t, cote in passent[p] if q != k[0] and abs(float(u @ axe[q])) < 0.98]
+                    self._noeuds[k] = ([(k2, float(u @ u2), seule) for k2, u2, seule in v if abs(float(u @ u2)) > 0.05], np.array(portent, int).reshape(-1, 2))
+        return self._noeuds
+
+    def _compressions(self, r: ResultatAnalyse, e: np.ndarray) -> np.ndarray:
+        """(combinaisons, tronçons, 2) contrainte de compression extrême à chaque bout de tronçon, rapportée à fy. Sert à classer les combinaisons, non à vérifier."""
+        prof, f = [self.sections[b] for b in r.barres], np.array([self.fy[b] for b in r.barres])
+        A, W = np.array([s.c.A for s in prof]) * f / 1e3, np.array([s.c.Wely for s in prof]) * f / 1e6
+        return np.stack([np.abs(e[..., 4]) / W + e[..., 0] / A, np.abs(e[..., 10]) / W - e[..., 6] / A], -1)
+
     def _bouts(self, r: ResultatAnalyse, sources: list[str]) -> None:
         e = _extremites(r, sources)[0]
         appuis = {a.point for a in self.m.appuis}
+        brut = {}
         for b in self.m.barres:
             t = r._t[b.id]
             for bout, x, s in (("i", e[:, t[0], :6], (-1, 1, -1, -1, 1, -1)), ("j", e[:, t[-1], 6:], (1, 1, 1, 1, 1, 1))):
                 N, Vy, Vz, Mt, My, Mz = (x[:, q] * s[q] for q in range(6))
-                E = np.column_stack([np.maximum(N, 0.0) if b.traction_seule else N, Vz, My, Vy, Mz, Mt])
+                brut[b.id, bout] = np.column_stack([np.maximum(N, 0.0) if b.traction_seule else N, Vz, My, Vy, Mz, Mt])
+        voisins, comprime = self._voisins(r), self._compressions(r, e)
+        for b in self.m.barres:
+            for bout in "ij":
+                k = (b.id, bout)
+                net, plus, moins = (np.zeros(len(sources)) for _ in range(3))
+                bouts, portent = voisins[k]
+                for k2, c, seule in bouts:
+                    f = brut[k2][:, 0] * c
+                    if seule:  # diagonale sur gousset : elle charge ou non la même zone de paroi que le plat
+                        plus, moins = plus + np.maximum(f, 0), moins + np.minimum(f, 0)
+                    else:
+                        net = net + f
+                fort = np.maximum(np.abs(brut[k][:, 0]), np.maximum(np.abs(net), np.maximum(np.abs(net + plus), np.abs(net + moins))))
+                n = np.clip(comprime[:, portent[:, 0], portent[:, 1]].max(1), 0.0, 0.95) if len(portent) else np.zeros(len(sources))
+                E = np.column_stack([brut[k], net, net + plus, net + moins, fort / np.sqrt(1 - n**2), fort / (1 - n)])  # deux formes sous lesquelles la compression réduit la paroi
                 noms = list(sources)
-                if (b.id, bout) in self.bouts:
-                    n0, E0 = self.bouts[b.id, bout]
+                if k in self.bouts:
+                    n0, E0 = self.bouts[k]
                     noms, E = [*n0, *noms], np.vstack([E0, E])
                 ids = set(frontiere(E[:, :3], (b.i if bout == "i" else b.j) in appuis).tolist())
-                ids |= {int(np.abs(E[:, q]).argmax()) for q in (3, 4, 5)}  # efforts hors plan : ils ne servent qu'à signaler un contrôle absent
-                ids = sorted(ids)
-                self.bouts[b.id, bout] = ([noms[i] for i in ids], E[ids])
+                ids |= {int(np.abs(E[:, q]).argmax()) for q in range(3, 11)}
+                M = np.abs(E[:, [2, 4]])
+                ids.add(int((M / np.maximum(M.max(0), 1e-9)).sum(1).argmax()))
+                tri = sorted(ids)
+                self.bouts[k] = ([noms[i] for i in tri], E[tri])
 
     def des_barres(self, type_: str) -> dict[str, set[str]]:
         """Barre → combinaisons les plus sévères."""
@@ -231,8 +275,7 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
 
     stab = Stabilisation.lire((s.get("aplomb") or {}).get("stabilisation"), m)
     if stab.lignes:
-        stab.poser(m)  # sans effort relevé : retire l'ancien cas
-        s["aplomb"]["stabilisation"] = stab.en_dict()
+        stab.poser(m)  # derniers efforts relevés ; sans eux (projets d'avant la 0.15.0), retire l'ancien cas
     for _ in range(8):  # les efforts de stabilisation dépendent de l'analyse, et l'analyse d'eux
         toutes = generer(m, choix, limite=LIMITE)
         if s["genre"] == "determinantes":
@@ -246,6 +289,8 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
         stab.poser(m)
     else:
         raise DonneesInvalides("Les efforts de stabilisation (EN 1993-1-1, 5.3.3) ne convergent pas : la poutre au vent est trop souple.")
+    if stab.lignes or (s.get("aplomb") or {}).get("stabilisation"):
+        s["aplomb"]["stabilisation"] = stab.en_dict()
     tracer(m, s["genre"], len(toutes), s.get("aplomb"), choix)
     if s.get("alpha_cr") and s.get("structure", s["empreinte"]) == m.selection["structure"]:  # seuls les appuis à justifier ont changé : la stabilité d'ensemble reste celle déjà calculée
         m.selection["alpha_cr"] = s["alpha_cr"]

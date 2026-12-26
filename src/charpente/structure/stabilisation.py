@@ -142,17 +142,25 @@ class Stabilisation:
         self.fleche = 0.005
 
     def en_dict(self) -> dict:
-        return {"lignes": [[g.barres, g.points, g.flechie] for g in self.lignes], "systemes": self.systemes}
+        d = {"lignes": [[g.barres, g.points, g.flechie] for g in self.lignes], "systemes": self.systemes}
+        return d | ({"poses": list(self.poses), "fleche": self.fleche} if self.poses else {})
 
     @classmethod
     def lire(cls, d: dict | None, m: ModeleStructure) -> Stabilisation:
-        """Lignes encore présentes dans le modèle : ce qui a été supprimé depuis n'est plus stabilisé, et ses maintiens sont recontrôlés."""
+        """Lignes encore présentes dans le modèle : ce qui a été supprimé depuis n'est plus stabilisé, et ses maintiens sont recontrôlés.
+
+        Les efforts posés sont repris comme départ : `relever` les accepte ou les remplace. Repartir de rien donnait, sur la même structure, d'autres efforts admissibles que ceux de la conception."""
         pts, bs = {p.id for p in m.points}, {b.id for b in m.barres}
         s = cls([], (d or {}).get("systemes", 1))
-        for b, p, f in (d or {}).get("lignes", ()):
+        poses = (d or {}).get("poses") or [None] * len((d or {}).get("lignes", ()))
+        gardes = []
+        for (b, p, f), N in zip((d or {}).get("lignes", ()), poses, strict=True):
             b, p = [x for x in b if x in bs], [x for x in p if x in pts]
             if b and len(p) > 2 and abs(m.point(p[-1]).x - m.point(p[0]).x) > 0.1:
                 s.lignes.append(Ligne(b, p, f))
+                gardes.append(N)
+        if gardes and None not in gardes:
+            s.poses, s.fleche = gardes, d["fleche"]
         return s
 
 

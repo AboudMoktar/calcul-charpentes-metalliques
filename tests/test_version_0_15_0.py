@@ -62,10 +62,10 @@ def test_d22_deux_plats_proches(c):
 
 
 def test_d22_ancienne_regle_non_sure_sous_forte_compression():
-    """0.14.0 : min(0,5 ; km) fois les bords encastrés. À n = 0,6, OpenSees reste 6 à 9 % en dessous."""
-    for nom, long, trav, e in (("longitudinal n=0.6", 120, 8, 1.06), ("transversal n=0.6", 8, 75, 1.09)):
+    """0.14.0 : min(0,5 ; km) fois les bords encastrés, tout plat étant supposé le long du support. À n = 0,6, OpenSees reste 6 % en dessous pour un plat le long ; pour un plat en travers, l'erreur d'orientation compensait."""
+    for nom, long, trav, e in (("longitudinal n=0.6", 120, 8, 1.06), ("transversal n=0.6", 8, 75, 0.95)):
         vrai = next(c for c in OPENSEES if c["nom"] == nom)["F_kN"]
-        avant = 0.5 * ea.lignes_de_rupture(146, 5.3, 235, long, trav, None, True) / 1e3
+        avant = 0.5 * ea.lignes_de_rupture(146, 5.3, 235, max(long, trav), min(long, trav), None, True) / 1e3
         assert avant / vrai == pytest.approx(e, abs=0.01)
         assert ea.resistance_ame(146, 5.3, 235, long, trav, 0.6) / 1e3 < vrai
 
@@ -384,3 +384,105 @@ def test_d23_platine_epaisse_sans_redistribution():
     attendu = min(min(len(r), len(b)) * min(*r, *b) / 2 * 70, s.c.Welz * 235) / 1e6
     assert f(12.0).valeurs["Mz,Rd"][0] == pytest.approx(attendu)
     assert attendu < min(sum(r), sum(b)) / 2 * 70 / 1e6
+
+
+# ---------------------------------------------------------------- plans d'atelier
+
+
+def test_plan_d_ensemble_place_chaque_plat(hall):
+    """Une panne percée à ses bouts porte deux pattes : leur position le long de la barre est cotée. Jusqu'à la 0.14.0, la chaîne des plats disparaissait dès que l'âme était percée, et rien ne situait les goussets."""
+    from charpente.detail.nomenclature import ensembles
+    from charpente.detail.plans import Options, plan_ensemble_soude
+
+    _, d = hall
+    for prefixe, genre in (("EN", "Patte"), ("EP", "Gousset")):
+        e = next(e for e in ensembles(d) if e.repere.startswith(prefixe) and any(q.genre == genre for q in e.portees))
+        p = plan_ensemble_soude(e, d, Options(), "1")
+        lus = [float(t.dxf.text.replace(",", ".")) if t.dxf.text not in ("", "<>") else t.get_measurement() for t in p.doc.modelspace().query("DIMENSION")]
+        q = next(q for q in e.portees if q.genre == genre)
+        if genre == "Patte":
+            x = [float(e.principale.local(z.monde((0, *np.mean([s[1] for s in z.corps[0].boucles[0]], axis=0))))[0]) for z in e.portees if z.genre == genre]
+        else:
+            s = next(z for z in d.pieces if z.genre == "Soudure" and z.assemblage == q.assemblage)
+            assert any(v == pytest.approx(s.dimensions["L"], abs=0.1) for v in lus)
+            continue
+        attendus = np.diff([e.principale.corps[0].debut[0], *sorted(x), e.principale.corps[0].fin[0]])
+        for a in attendus:
+            assert any(v == pytest.approx(a, abs=0.2) for v in lus), (a, lus)
+
+
+def test_trou_dessine_en_entier(hall):
+    """Le trou d'une patte vue de face : ses deux demi-cercles, dont un seul restait au dessin."""
+    from charpente.detail import solides as so
+
+    _, d = hall
+    q = next(p for p in d.pieces if p.genre == "Patte")
+    t = [x for x in so.projeter(so.dans_le_modele(q), q.R[1], q.R[2], caches=False) if x.genre != "ligne"]
+    pts = np.array([v for x in t for v in x.points]) if t[0].genre == "poly" else None
+    if pts is not None:
+        assert np.ptp(pts[:, 0]) == pytest.approx(np.ptp(pts[:, 1]), abs=0.2) and len(t) == 2
+    else:
+        assert t[0].angles == (0.0, 360.0) or len(t) == 2
+
+
+# ---------------------------------------------------------------- D40 : combinaisons gardées pour les assemblages
+
+def test_l_effort_net_au_noeud_garde_sa_combinaison(monkeypatch):
+    """Deux pannes de part et d'autre d'un support. Le plus grand effort de chacune s'équilibre avec l'autre ; la paroi est tirée par la combinaison où une seule tire, un peu moins fort."""
+    from charpente.structure import selection as sel
+    from charpente.structure.modele import Barre, ModeleStructure, Point
+
+    m = ModeleStructure(points=[Point(id=i, x=x) for i, x in (("A", 0), ("B", 5), ("C", 10))],
+                        barres=[Barre(id="G", i="A", j="B", profil="IPE200", materiau="S235"), Barre(id="D", i="B", j="C", profil="IPE200", materiau="S235")])
+    #      moment fort et effort équilibré ; effort net ; effort net plus faible
+    N = {"C1": (30e3, 30e3), "C2": (25e3, 5e3), "C3": (10e3, 0.0)}
+    V = {"C1": 20e3, "C2": 10e3, "C3": 5e3}
+    e = np.zeros((3, 2, 12))
+    for k, c in enumerate(N):
+        for t in (0, 1):
+            e[k, t, 0], e[k, t, 6] = -N[c][t], N[c][t]
+            e[k, t, 2], e[k, t, 8] = -V[c], V[c]
+    monkeypatch.setattr(sel, "_extremites", lambda r, s: (e[[list(N).index(x) for x in s]], None))
+
+    class R:
+        _t, barres, points, connexion = {"G": [0], "D": [1]}, ["G", "D"], ["A", "B", "C"], [(0, 1), (1, 2)]
+
+    E = sel.Etude(m, {"G": sec("IPE200"), "D": sec("IPE200")}, {"G": 235.0, "D": 235.0}, {})
+    E._bouts(R, ["C1", "C2"])
+    E._bouts(R, ["C3"])  # par lots : ce qui a été gardé le reste
+    assert set(E.bouts["G", "j"][0]) == {"C1", "C2"}  # C1 couvre C2 barre par barre, mais l'effort net de C2 est de 20 kN contre 0
+    assert set(E.bouts["G", "i"][0]) == {"C1"}  # bout sans voisin : rien de plus à garder
+
+
+def test_regenerer_un_batiment_inchange_ne_change_pas_ses_efforts(hall):
+    """D43. Refaire les combinaisons, quand des fondations s'ajoutent par exemple, repartait d'efforts de stabilisation nuls et s'arrêtait sur d'autres valeurs admises : deux attaches d'EXEMPLE-3 passaient de 0,995 à 1,008."""
+    from charpente.structure import selection as sel
+
+    m = hall[0].modele.model_copy(deep=True)
+    avant = {(c.cas, c.point): (c.fx, c.fy, c.fz) for c in m.charges_points}
+    assert any(c == "STAB" for c, _ in avant)
+    sel.regenerer(m, P, M)
+    assert {(c.cas, c.point): (c.fx, c.fy, c.fz) for c in m.charges_points} == avant
+    assert {c.id for c in m.combinaisons} == {c.id for c in hall[0].modele.combinaisons}
+    ancien = m.model_copy(deep=True)  # projet d'avant la 0.15.0 : efforts non conservés, retrouvés par l'analyse
+    for k in ("poses", "fleche"):
+        ancien.selection["aplomb"]["stabilisation"].pop(k)
+    sel.regenerer(ancien, P, M)
+    assert ancien.selection["aplomb"]["stabilisation"]["poses"] and any(c.cas == "STAB" for c in ancien.charges_points)
+
+
+def test_aucun_texte_de_cote_n_en_recouvre_un_autre(hall, ferme):
+    """D41. Sur les plans de la 0.14.0, 19 couples de cotes se recouvraient dans EXEMPLE-1 et 80 dans EXEMPLE-3 : illisibles à l'atelier."""
+    import itertools
+
+    from charpente.detail import plans
+
+    for c, d in (hall, ferme):
+        for p in plans.dossier(d, c.modele, plans.Options()):
+            n, b = p.echelle, []
+            for t in (t for e in p.doc.modelspace().query("DIMENSION") for t in e.virtual_entities() if t.dxftype() == "MTEXT"):
+                w, h = (1.6 * len(t.plain_text()) - 0.6) * n, 2.3 * n
+                a = t.dxf.text_direction.angle_deg if t.dxf.hasattr("text_direction") else t.dxf.get("rotation", 0.0)
+                w, h = (h, w) if abs(a % 180 - 90) < 1 else (w, h)
+                b.append((t.dxf.insert.x - w / 2, t.dxf.insert.y - h / 2, t.dxf.insert.x + w / 2, t.dxf.insert.y + h / 2, t.plain_text()))
+            assert not [(x[4], y[4]) for x, y in itertools.combinations(b, 2) if min(x[2], y[2]) - max(x[0], y[0]) > 0.2 * n and min(x[3], y[3]) - max(x[1], y[1]) > 0.2 * n], p.numero

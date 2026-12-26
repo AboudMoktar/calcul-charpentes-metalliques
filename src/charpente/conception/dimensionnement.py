@@ -235,7 +235,11 @@ class Dimensionneur:
         f = np.zeros((2, len(a.noeuds), 3))
         t = [a.noeud_du_point[x[1]] for x in self.tetes]
         f[0, t, 0] = f[1, t, 1] = 1.0
-        u = nl.deplacements_unitaires(a, f, {b.id for b in m.barres if b.traction_seule})
+        try:
+            u = nl.deplacements_unitaires(a, f, {b.id for b in m.barres if b.traction_seule})
+        except Instabilite:  # essai trop souple ou trop disparate pour que l'équilibre soit vérifié : il n'est pas retenu, et la tolérance ne change pas
+            r = self.souplesses[cle] = {"X": math.inf, "Y": math.inf}
+            return r
         r = self.souplesses[cle] = {"X": float(np.abs(u[0, t, 0]).max()), "Y": float(np.abs(u[1, t, 1]).max())}
         return r
 
@@ -559,12 +563,21 @@ class Dimensionneur:
         if reprise:
             complet, relaches = True, set(self.roles)
             self._charger_modele(True)
-        n = 0
+        n, calcule = 0, None  # calcule : derniers profilés dont l'équilibre a été vérifié
         while n < TOURS:
             n += 1
             self._dire(f"Tour {n} : {self.masse(choix) / 1000:.1f} t d'acier".replace(".", ","), n)
             self.poser(self.m, choix)
-            phi = self._aplomb(self.m)
+            try:
+                phi = self._aplomb(self.m)
+            except Instabilite as e:
+                if calcule is None:
+                    raise
+                notes.append("Recherche arrêtée : avec " + ", ".join(f"{r_} {c}" for r_, c in choix.items() if calcule[r_] != c) + f", l'équilibre ne se vérifie pas avec la précision exigée. Les résultats sont ceux du tour précédent. {e}")
+                choix = calcule
+                self.poser(self.m, choix)
+                break
+            calcule = dict(choix)
             if self.stab.poses is None and self.stab.lignes:
                 self.stab.estimer({i: self.sec[choix[b_.groupe]].c.A / 3 for i, b_ in self.barres.items()}, self.M[self.p.acier]["fy"]["valeur"])
             self.stab.poser(self.m)

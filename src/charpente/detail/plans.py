@@ -43,6 +43,9 @@ class Options:
     caches: bool = True
 
 
+ETAGE = 3.8  # mm sur le papier, entre deux étages de textes de cote
+
+
 class _Feuille:
     def __init__(self, o: Options, numero: str, titre: str, n: float, format_: str | None = None):
         self.o, self.n, self.format = o, n, format_ or o.format
@@ -73,20 +76,25 @@ class _Feuille:
             else:
                 self.m.add_lwpolyline([(ox + f(x), oy + y) for x, y in t.points], dxfattribs=a)
 
-    def cote(self, a, b, pos, vertical=False, texte="<>"):
+    def cote(self, a, b, pos, vertical=False, texte="<>", place=None):
+        """place : milieu du texte, s'il ne va pas à sa place ordinaire."""
         if abs(a[1] - b[1] if vertical else a[0] - b[0]) < 0.05:
             return
-        d = self.m.add_linear_dim(base=pos, p1=a, p2=b, angle=90 if vertical else 0, dimstyle=STYLE_COTE, text=texte, dxfattribs={"layer": calque(self.doc, "COTES")})
+        d = self.m.add_linear_dim(base=pos, p1=a, p2=b, angle=90 if vertical else 0, dimstyle=STYLE_COTE, text=texte, location=place, dxfattribs={"layer": calque(self.doc, "COTES")})
         d.render()
 
     def chaine(self, xs, y0, y, f=None, vertical=False):
         """Suite de cotes ; f : abscisse dessinée d'une vraie abscisse (vue interrompue). y0 : départ des lignes d'attache."""
         f = f or (lambda x: x)
         xs = _distincts(xs)
-        for a, b in zip(xs, xs[1:], strict=False):
+        etages = _etages(xs, f, self.n)
+        vers = 1 if y >= y0 else -1  # les textes trop serrés montent, en s'éloignant de la pièce
+        for a, b, k in zip(xs, xs[1:], etages, strict=False):
             t = "<>" if abs((f(b) - f(a)) - (b - a)) < 0.05 else nombre(b - a)
             p = ((y0, f(a)), (y0, f(b)), (y, 0)) if vertical else ((f(a), y0), (f(b), y0), (0, y))
-            self.cote(*p, vertical, t)
+            m = (f(a) + f(b)) / 2
+            v = y + vers * (2.6 + (k - (vers == (1 if vertical else -1))) * ETAGE) * self.n  # d'abord de l'autre côté de la ligne si le texte ordinaire est du côté de la pièce
+            self.cote(*p, vertical, t, ((v, m) if vertical else (m, v)) if k else None)
 
     def ecrire(self, p, t, h=2.5, **k):
         return metal.ecrire(self.m, p, t, h, self.n, **k)
@@ -94,6 +102,18 @@ class _Feuille:
 
 def nombre(x: float) -> str:
     return f"{x:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _etages(xs: list[float], f, n: float) -> list[int]:
+    """Étage du texte de chaque cote d'une suite : 0 sur la ligne de cote, puis de plus en plus loin tant que deux textes voisins se toucheraient."""
+    droites: list[float] = []
+    r = []
+    for a, b in zip(xs, xs[1:], strict=False):
+        m, w = (f(a) + f(b)) / 2, (1.75 * len(nombre(b - a)) + 1.0) * n
+        k = next((k for k, x in enumerate(droites) if m - w / 2 > x), len(droites))
+        droites[k:k + 1] = [m + w / 2]
+        r.append(k)
+    return r
 
 
 def _distincts(xs, tol=0.5) -> list[float]:
@@ -379,8 +399,20 @@ def plan_ensemble_soude(e: Ensemble, d: ModeleDetail, o: Options, numero: str) -
             break
     f = _Feuille(o, numero, f"Ensemble {e.repere} : {p.designation}, {e.quantite} exemplaire{'s' if e.quantite > 1 else ''}", n)
     zx0, zy0, zx1, zy1 = f.zone
+    # chaînes de cotes au-dessus de la vue de face : bout biais, trous, puis plats ; le titre vient après la dernière
+    obl = max(abs(v) for c in p.corps for v in (*c.debut[1:], *c.fin[1:])) > 1e-9
+    longs = [((a + b) / 2, q) for a, b, q in centres if q.genre != "Gousset" and b - a < 0.4 * H + 60 and a > x0 + 1 and b < x1 - 1]
+    cordons_g = defaultdict(list)  # un gousset n'est pas symétrique : on cote le début et la fin de son cordon
+    for z in d.pieces:
+        if z.genre in SOUDURES and any(z.assemblage == q.assemblage and q.genre == "Gousset" for q in e.portees):
+            cordons_g[z.assemblage] += [float(p.local(z.monde((v, 0, 0)))[0]) for v in (0.0, z.dimensions["L"])]
+    for v in cordons_g.values():
+        longs += [(min(v), None), (max(v), None)]
+    etages = int(obl) + bool(ty) + bool(longs)
+    monte = [max(_etages(_distincts([L0, *xs, L1]), it, n), default=0) * ETAGE if xs else 0.0 for xs in ([x for x, *_ in ty], [x for x, _ in longs])]  # place des textes décalés, trous puis plats
+    titre_y = (7 * max(1, etages) + 10 + sum(monte)) * n
     ox = zx0 + 24 * n - it(x0)
-    oy = zy1 - 24 * n - B["face"][3]
+    oy = zy1 - titre_y - 7 * n - B["face"][3]
     oyd = oy + B["face"][1] - 46 * n - B["dessus"][3]
     f.traits(vues["face"], ox, oy, f=it)
     f.traits(vues["dessus"], ox, oyd, f=it)
@@ -401,20 +433,14 @@ def plan_ensemble_soude(e: Ensemble, d: ModeleDetail, o: Options, numero: str) -
     bb = _boite(bout)
     oxb = max(ox + it(x1) + 20 * n - bb[0], zx1 - 8 * n - bb[2] - 10 * n)
     f.traits(bout, oxb, oy)
-    f.ecrire((ox + it(x0), oy + B["face"][3] + 17 * n), "Vue de face", 3, gras=True)
+    f.ecrire((ox + it(x0), oy + B["face"][3] + titre_y), "Vue de face", 3, gras=True)
     f.ecrire((ox + it(x0), oyd + B["dessus"][3] + 13 * n), "Vue de dessus", 3, gras=True)
-    f.ecrire((oxb + bb[0], oy + B["face"][3] + 17 * n), "Vue de gauche", 3, gras=True)
+    f.ecrire((oxb + bb[0], oy + B["face"][3] + titre_y), "Vue de gauche", 3, gras=True)
 
-    def chaine(xs, y0, y):
-        """Cotes en vraie longueur dans une vue interrompue."""
-        xs = _distincts(xs)
-        for a, b in zip(xs, xs[1:], strict=False):
-            t = "<>" if abs((it(b) - it(a)) - (b - a)) < 0.05 else nombre(b - a)
-            f.cote((fx(a), y0), (fx(b), y0), (0, y), texte=t)
+    chaine = lambda xs, y0, y: f.chaine(xs, y0, y, fx)  # noqa: E731 ; vraies longueurs dans une vue interrompue
 
     # face : longueur totale dessous, perçages de l'âme et plats dessus
     bas, haut = oy + B["face"][1], oy + B["face"][3]
-    obl = max(map(abs, (*c0.debut[1:], *c0.fin[1:]))) > 1e-9
     sec = c0.points()[0]  # contour réel : une cornière n'est pas centrée sur son axe
     zb = {-1: sec[:, 1].min(), 1: sec[:, 1].max()}
     if obl:
@@ -429,9 +455,8 @@ def plan_ensemble_soude(e: Ensemble, d: ModeleDetail, o: Options, numero: str) -
     if ty:
         chaine([L0, *(x for x, *_ in ty), L1], haut, hy)
         _verticales(f, ty, fx, oy, n, sec[:, 1])
-    longs = [((a + b) / 2, q) for a, b, q in centres if b - a < 0.4 * H + 60 and a > x0 + 1 and b < x1 - 1]
-    if longs and not ty:
-        chaine([L0, *(x for x, _ in longs), L1], haut, hy)
+    if longs:  # milieu de chaque plat, bouts du cordon de chaque gousset, même si l'âme est percée : jusqu'à la 0.14.0, cette chaîne manquait alors
+        chaine([L0, *(x for x, _ in longs), L1], haut, hy + (7 + monte[0]) * n * bool(ty))
     basd = oyd + B["dessus"][1]
     if tz:
         chaine([L0, *(x for x, *_ in tz), L1], basd, basd - 9 * n)
@@ -439,15 +464,17 @@ def plan_ensemble_soude(e: Ensemble, d: ModeleDetail, o: Options, numero: str) -
     # section
     f.cote((oxb + bb[0], oy + bb[1]), (oxb + bb[2], oy + bb[1]), (0, oy + bb[1] - 9 * n))
     f.cote((oxb + bb[2], oy + bb[1]), (oxb + bb[2], oy + bb[3]), (oxb + bb[2] + 9 * n, 0), True)
-    # repères des plats, une bulle par plat, échelonnées
-    vus = 0
-    for a, b, q in centres:
+    # repères des plats, une bulle par plat, sur le premier étage libre
+    pris: list[float] = [-1e9] * 4
+    for a, b, q in sorted(centres, key=lambda x: x[0] + x[1]):
         g = q.origine
-        c = (fx((a + b) / 2), oy + float(np.clip(g[2], B["face"][1], B["face"][3])) - (0.15 + 0.1 * (vus % 3)) * H)
         s = -1 if a < x0 + 0.35 * (x1 - x0) else 1
-        c = (c[0], max(c[1], bas + 1 * n))
-        metal.repere(f.m, c, (c[0] - s * (5 + 2 * (vus % 3)) * n, bas - (21 + 3.8 * (vus % 3)) * n), q.repere, n)
-        vus += 1
+        xb = fx((a + b) / 2)
+        gauche, droite = (xb, xb + 18 * n) if s < 0 else (xb - 18 * n, xb)
+        etage = next((k for k in range(4) if pris[k] < gauche and (k < 3 or gauche > ox + it(x0) + 40 * n)), 0)
+        pris[etage] = max(pris[etage], droite)
+        c = (xb, max(oy + float(np.clip(g[2], B["face"][1], B["face"][3])) - (0.15 + 0.1 * (etage % 3)) * H, bas + 1 * n))
+        metal.repere(f.m, c, (c[0] - s * (5 + 2 * (etage % 3)) * n, bas - (21 + 3.8 * etage) * n), q.repere, n)
     # nomenclature, à gauche du cartouche
     lignes = [[p.repere, 1, p.designation, p.materiau, nombre(p.longueur), nombre(p.masse)]]
     comptes = defaultdict(list)
@@ -462,13 +489,33 @@ def plan_ensemble_soude(e: Ensemble, d: ModeleDetail, o: Options, numero: str) -
     ds = sorted({h.d for h in p.percages} | {np.ptp(polygone(b)[:, 0]) for q in e.portees for b in q.corps[0].boucles[1:]})
     if ds:
         notes.append("Trous : " + ", ".join(f"Ø{x:.0f}" for x in ds))
-    gorges = sorted({s.dimensions["a"] for s in d.pieces if s.genre in SOUDURES and s.barre == p.id})
-    if gorges:
-        notes.append("Soudures d'angle des platines : a = " + ", ".join(nombre(g) for g in gorges) + " mm, voir le détail d'assemblage")
+    par_gorge: dict[float, set[str]] = defaultdict(set)
+    sans_cordon = set()
+    for q in e.portees:
+        g = {s.dimensions["a"] for s in d.pieces if s.genre in SOUDURES and s.assemblage == q.assemblage}
+        for v in g:
+            par_gorge[v].add(q.repere)
+        if q.genre == "Raidisseur" or not g:
+            sans_cordon.add(q.repere)
+    propres = {s.dimensions["a"] for s in d.pieces if s.genre in SOUDURES and s.barre == p.id and s.assemblage not in {q.assemblage for q in e.portees}}
+    if par_gorge:
+        notes.append("Cordons d'angle : " + " ; ".join(f"{', '.join(sorted(r - sans_cordon, key=lambda k: int(k[2:] or 0)))} a = {nombre(g)} mm" for g, r in sorted(par_gorge.items()) if r - sans_cordon) + ". Voir le détail d'assemblage.")
+    if propres:
+        notes.append("Soudure de la barre sur son support : a = " + ", ".join(nombre(g) for g in sorted(propres)) + " mm.")
+    decales = {}
+    for _, _, q in centres:
+        zs = np.concatenate([np.column_stack([np.full(len(b), v), b]) for b in q.corps[0].points()[:1] for v in (q.corps[0].debut[0], q.corps[0].fin[0])]) @ q.R[:, 2] + q.origine[2]
+        z = (zs.min() + zs.max()) / 2
+        if q.genre != "Platine" and abs(z) > 1.0:
+            decales[q.repere] = f"{q.repere} à {nombre(abs(z))} mm {'au-dessus' if z > 0 else 'au-dessous'}"
+    if centres and any(q.genre != "Platine" for *_, q in centres):
+        notes.append("Milieu des plats sur l'axe de la barre" + (", sauf " + ", ".join(decales.values()) if decales else "") + ".")
+    if cordons_g:
+        notes.append("Goussets : début et fin du cordon cotés.")
     if it.trous:
         notes.append("Vue interrompue : les cotes donnent les longueurs réelles.")
-    if any(q.genre in ("Gousset", "Raidisseur", "Plat") for q in e.portees):
-        notes.append("Goussets, plats et raidisseurs : cordons à reporter depuis la note de calcul.")
+    if sans_cordon:
+        notes.append("Raidisseurs : cordons à définir." if all(q.genre == "Raidisseur" for q in e.portees if q.repere in sans_cordon) else "Cordons à définir : " + ", ".join(sorted(sans_cordon)) + ".")
     xn = (metal.MARGE + 4 + sum(w for _, w in cols) + 4) * n
     yn = (metal.MARGE + metal.CARTOUCHE[1] + 3) * n
     place = (fl - metal.MARGE) * n - xn

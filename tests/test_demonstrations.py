@@ -11,7 +11,7 @@ import rejouer_demonstrations as rj  # noqa: E402
 
 def test_les_modeles_conserves_n_ont_pas_change():
     m = rj.manifeste()
-    assert {(e["version"], e["reference"]) for e in m} >= {(v, f"EXEMPLE-{k}") for v in ("0.12.0", "0.12.1", "0.13.0", "0.14.0") for k in (1, 2, 3)} | {("0.12.0", "HALL-14-MINUTES")}
+    assert {(e["version"], e["reference"]) for e in m} >= {(v, f"EXEMPLE-{k}") for v in ("0.12.0", "0.12.1", "0.13.0", "0.14.0", "0.15.0") for k in (1, 2, 3)} | {("0.12.0", "HALL-14-MINUTES")}
     for e in m:
         assert rj.empreinte(e) == e["modele_json_sha256"], e
 
@@ -22,7 +22,7 @@ def test_la_comparaison_voit_un_ecart():
 
 
 def test_petit_hall_rejoue():
-    assert rj.separer(rj.comparer("0.14.0", "EXEMPLE-1"))[0] == []
+    assert rj.separer(rj.comparer("0.15.0", "EXEMPLE-1"))[0] == []
 
 
 def test_un_ex_aequo_n_est_pas_un_ecart_mais_un_nombre_change_en_est_un():
@@ -32,12 +32,19 @@ def test_un_ex_aequo_n_est_pas_un_ecart_mais_un_nombre_change_en_est_un():
         assert rj.separer(x) == (x, [])
 
 
-@pytest.mark.parametrize("version", ["0.12.1", "0.13.0"])
+@pytest.mark.parametrize("version", ["0.12.1", "0.13.0", "0.14.0"])
 def test_les_versions_passees_ne_different_que_par_leurs_assemblages(version):
-    """Contrôles d'assemblage ajoutés ou corrigés (D22, D23, D25, D28). Charges, efforts, réactions, déplacements, barres et fondations sont inchangés."""
+    """Charges, combinaisons, réactions, déplacements et fondations sont inchangés. Diffèrent : les contrôles d'assemblage (D22, D23, D25, D28, D31 à D33, D38) et ceux des bracons (D34).
+
+    Les bracons des modèles passés n'ont pas de patte : leurs arbalétriers deviennent « Incomplet ». Aucun taux de barre ne change, sauf celui que donnait un bracon."""
     x = rj.separer(rj.comparer(version, "EXEMPLE-1"))[0]
-    assert all(e.startswith(("/A", "/nA")) for e in x), x
-    assert bool(x) == (version == "0.12.1")  # sur ce projet, sans tube, les corrections de la 0.14.0 ne changent aucun nombre de la 0.13.0
+    reste = [e for e in x if not e.startswith(("/A", "/nA"))]
+    assert x and not [e for e in reste if not e.startswith(("/V", "/nV"))], reste
+    bracon = {e.split("]")[0] for e in reste if "bracon" in e}  # lignes du relevé dont le contrôle déterminant était celui d'un bracon
+    for e in reste:
+        assert e.startswith("/nV/") or e.split("]")[1].startswith("[3") or e.split("]")[0] in bracon, e  # [3] : nombre de barres par état
+    etats = {e.split("/")[-1].split(" :")[0] for e in reste if "[3]" in e}
+    assert etats == {"Contrôles satisfaits", "Incomplet"}
 
 
 def test_petit_hall_sans_interference():
@@ -51,12 +58,12 @@ def test_petit_hall_sans_interference():
 
     P = {p["cle"]: p["caracteristiques"] for p in bib.lignes()}
     r = {}
-    for v in ("0.12.1", "0.13.0", "0.14.0"):
+    for v in ("0.12.1", "0.13.0", "0.14.0", "0.15.0"):
         d = json.loads(gzip.decompress((rj.DOSSIER / v / "EXEMPLE-1.modele.json.gz").read_bytes()))["modele"]
         r[v] = bilan_interferences(ModeleStructure.model_validate(d), P)
     if r["0.14.0"] is None:
         pytest.skip("noyau géométrique absent")
-    assert r["0.14.0"]["nombre"] == 0 and r["0.13.0"]["nombre"] >= 24 and r["0.12.1"]["nombre"] > 100
+    assert r["0.15.0"]["nombre"] == 0 and r["0.14.0"]["nombre"] == 0 and r["0.13.0"]["nombre"] >= 24 and r["0.12.1"]["nombre"] > 100
 
 
 def test_le_fichier_journal_est_libere_a_la_fermeture(tmp_path):

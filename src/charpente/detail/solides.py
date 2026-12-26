@@ -220,7 +220,8 @@ def _nettoyer(r: list[Trait]) -> list[Trait]:
         if t.genre != "arc" and max(math.dist(p[0], q) for q in p[1:]) < 0.05:
             continue
         a, b = sorted(((round(p[0][0], 1) + 0.0, round(p[0][1], 1) + 0.0), (round(p[-1][0], 1) + 0.0, round(p[-1][1], 1) + 0.0)))
-        k = (a, b, round(t.rayon, 1), *((round(t.centre[0], 1), round(t.centre[1], 1), round(t.angles[0])) if t.centre else ()))
+        m = p[len(p) // 2]  # deux demi-cercles ont les mêmes extrémités : le point du milieu les distingue
+        k = (a, b, (round(m[0], 1) + 0.0, round(m[1], 1) + 0.0) if t.genre == "poly" else None, round(t.rayon, 1), *((round(t.centre[0], 1), round(t.centre[1], 1), round(t.angles[0])) if t.centre else ()))
         if k not in vus:
             vus.add(k)
             s.append(t)

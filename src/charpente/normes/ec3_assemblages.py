@@ -303,7 +303,7 @@ def resistance_ame(d: float, t: float, fy: float, long: float, travers: float, n
 
     Les lignes de rupture sont des bornes supérieures : elles sont donc calées sur des calculs indépendants (OpenSees 3.8, coques élasto-plastiques, bords articulés, petits déplacements ; docs/VALIDATION_PAROIS.md).
     0,75·√(1 - n²) fois la solution à bords articulés reste sous chacun de ces calculs. Le coefficient km = 1,3·(1 - n) du tableau 7.13, appliqué aux bords encastrés, plafonne le tout aux fortes compressions.
-    Jusqu'à la 0.14.0, min(0,5 ; km) fois la solution à bords encastrés dépassait ces calculs de 6 à 9 % à n = 0,6."""
+    Jusqu'à la 0.14.0, min(0,5 ; km) fois la solution à bords encastrés dépassait ces calculs de 6 % à n = 0,6, pour un plat le long du support."""
     n = min(1.0, max(0.0, n))
     return min(CALAGE_AME * math.sqrt(1 - n * n) * lignes_de_rupture(d, t, fy, long, travers, bout), 1.3 * (1 - n) * lignes_de_rupture(d, t, fy, long, travers, bout, True))
 
@@ -807,7 +807,7 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
     hors_plan : (Vy, Mt, Mz). L'EN 1993-1-8 ne donne pas de règle pour deux moments. Méthode du logiciel, par le théorème statique. My seul est équilibré par la répartition de 6.2.7.2.
     Mz seul l'est par une file verticale de boulons, à FRd/2 par boulon au plus, partagée à parts égales entre les rangées du haut et celles du bas pour ne pas créer de My, et par une compression
     égale, à la distance w au moins, sur les deux semelles. Deux répartitions admissibles prises dans les proportions a et b, avec a + b ≤ 1, s'ajoutent sans dépasser aucune résistance : la somme
-    linéaire est une borne inférieure. Elle suppose les deux semelles en contact et, pour redistribuer entre rangées, une platine ou une semelle de poteau assez mince (6.4.2(2)) ; sinon la plus faible rangée vaut pour toutes. Sans rangée utile en haut et en bas, Mz n'est pas repris. Vy et Mt vont aux boulons et
+    linéaire est une borne inférieure. Elle suppose les deux semelles en contact et, pour redistribuer entre rangées, une platine ou une semelle de poteau assez mince (6.4.2(2)) ; sinon la plus faible des rangées utiles vaut pour toutes. Sans rangée utile en haut et en bas, Mz n'est pas repris. Vy et Mt vont aux boulons et
     aux cordons de semelle."""
     Vy, Mt, Mz = (abs(x) for x in hors_plan)
     q = retourner(p, poutre, M)
@@ -840,8 +840,9 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
         haut = sum(r.FRd)
         if not ductile and bas:
             rb = encastrement(retourner(q, poutre, -1.0), poutre, ap, poteau, k).FRd
-            faible = min(*r.FRd, *rb)
-            haut, bas = len(r.FRd) * faible, len(rb) * faible
+            hauts, bass = [f for f in r.FRd if f > 0], [f for f in rb if f > 0]  # une rangée contre la semelle comprimée peut n'offrir rien : elle n'est pas comptée
+            faible = min(*hauts, *bass) if hauts and bass else 0.0
+            haut, bas = len(hauts) * faible, len(bass) * faible
         MzR = min(haut / 2 * p.w, bas / 2 * p.w, poutre.c.Welz * ap.fy / k.gamma_m0)
         cs.append(Controle("moment_biaxial", "Moments dans les deux plans", "hors EN 1993-1-8 : somme linéaire, théorème statique", (M / r.MRd if r.MRd else math.inf) + (Mz / MzR if MzR else math.inf), formule="My,Ed/My,Rd + Mz,Ed/Mz,Rd",
                            valeurs={"Mz,Ed": (Mz / 1e6, "kN.m"), "Mz,Rd": (MzR / 1e6, "kN.m"), "épaisseur ductile": (mince, "mm")},

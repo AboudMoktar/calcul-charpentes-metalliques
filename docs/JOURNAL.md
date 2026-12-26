@@ -24,6 +24,27 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 
 ## Étapes
 
+### Étape 4 : clôture technique, version 0.15.0 (26/12/2026)
+
+- **Commits**, branche `v5/composants-noeuds` : `0134dcbe917561aad8ecfa1b376ee6ed6fbf80b5` (parois, pieds, bracons, coupe en V, montage, NC1), puis @@CODE@@ (combinaisons, stabilisation, plans, démonstrations ; code qui a produit et rejoue les démonstrations 0.15.0). La 0.14.0, `f399044`, n'est pas modifiée.
+- **Ajouté** : contrôle du montage de chaque boulon et du jeu entre pièces ; pied sous deux moments et torsion ; pattes, boulons et trous des bracons ; coupe en V ; NC1 des cornières, des U, des tubes et des coupes biaises ; 27 calculs OpenSees de référence. **Modifié** : résistance de la paroi sous un plat ou un gousset (D22, D31, D32) ; lisse haute de long pan ; articulation des jambages à leur vrai pied ; combinaisons gardées pour les assemblages (D40) ; efforts de stabilisation conservés (D43) ; cotes des plans (D41).
+
+| Projet | Interférences 0.14.0 → 0.15.0 | Boulons contrôlés, défauts de montage | Acier (kg) | Assemblages 0.14.0 → 0.15.0 | Fichiers NC1, refus | Plans |
+|---|---|---|---|---|---|---|
+| EXEMPLE-1 | 0 → 0 | 342, 0 | 4 188 → 4 922 | 129 satisfaits et 6 incomplets → 143 satisfaits | 34, 0 | 56 |
+| EXEMPLE-2 | 0 → 0 | 572, 0 | 11 610 → 12 174 | 224 satisfaits et 14 incomplets → 250 satisfaits | 38, 0 | 70 |
+| EXEMPLE-3 | 3 → 0 | 748, 0 | 25 355 → 26 760 | 426 satisfaits et 16 incomplets → 458 satisfaits, **projet « Incomplet »** : trois soudures de membrure au faîtage non définies | 65, 0 | 121 |
+
+- **Les pieds ne sont plus « incomplets » pour deux raisons** : les moments sont vérifiés, et les trois projets décrivent maintenant un massif, fictif. Sans massif décrit, un pied reste « Incomplet ».
+- **Poids, par famille.** Lisse haute : + 447, + 564 et + 1 474 kg de lisses. EXEMPLE-1 : arbalétriers IPE 180 → IPE 240, + 287 kg. EXEMPLE-3 : poteaux HEA 280 → HEB 240, + 411 kg ; arbalétriers de pignon IPE 330 → IPE 300, − 250 kg ; sablières HEA 140 → HEA 120, − 229 kg. La cause précise de chaque changement de profilé n'a pas été isolée par un essai séparé.
+- **Résultats de référence changés, et pourquoi** : taux de paroi des plats et goussets (règle calée sur OpenSees) ; pieds (moments et bords ajoutés) ; bracons des projets passés, « Incomplet » faute de patte décrite ; une panne d'EXEMPLE-1 0.14.0, 0,858 → 0,838 (position du bracon). Charges, réactions, déplacements et fondations des projets passés : inchangés, vérifié par `test_demonstrations.py`.
+- **Comparé** à PyNite 3.3.0, trois combinaisons par projet : écart le plus grand 2,6·10⁻⁸ mm et 1,3·10⁻⁸ kN ; premier ordre, croix toutes actives, assemblages rigides. À OpenSees 3.8.0, paroi sous un plat : voir [validation des parois](VALIDATION_PAROIS.md). **Contre-épreuve**, même logiciel : chaque assemblage des trois projets vérifié sous toutes les combinaisons ELU (312, 320 et 312) ; aucun taux supérieur à celui des combinaisons gardées.
+- **Essais modifiés** : `test_audit_0_13_0.py` (D22, D25, D28 : nouvelles valeurs, l'ancien calcul redonne encore 1,081 et 1,190), `test_disposition.py` (règle de paroi), `test_bracons.py` (position du bracon), `test_dstv.py` (refus levés), `test_demonstrations.py` (versions passées comparées hors assemblages et bracons, au lieu de hors assemblages seulement). **Ajouté** : `test_version_0_15_0.py`. Aucun essai supprimé.
+- **Essai en échec, gardé tel quel, qui a révélé un défaut** : `test_profil_impose_et_programme_impossible` (D42).
+- **Défauts trouvés** : D31 à D43 du [registre](REGISTRE_CORRECTIONS.md). D31, D32 et D34 étaient du côté non sûr. Erreurs de l'étape elle-même, corrigées avant publication : un premier modèle CalculiX, écarté (trop peu de points dans l'épaisseur) ; un modèle OpenSees de platine d'about qui ne converge pas, aucun résultat retenu ; le dépassement de deux attaches d'EXEMPLE-3 attribué d'abord à D40, dû en fait à D43.
+- **Limites, points non validés** : D23 reste partiel, sans référence extérieure ; soudure bout à bout des membrures au faîtage non définie ; NC1 jamais essayés sur une machine, ni relus par un autre logiciel ; aucun classeur réel, aucun Excel ; ni Windows 10, ni Windows 11 sur processeur Intel ou AMD. **Aucun ingénieur n'a relu ces calculs.**
+- **Architecture** : deux modules ajoutés (`detail/montage.py`, `normes/pied_biaxial.py`), aucune dépendance nouvelle ; OpenSees sert hors du logiciel. **Méthodes de calcul** : solveur inchangé, tolérances inchangées.
+
 ### Étape 3 : contrôle technique indépendant de la 0.13.0, version 0.14.0 (26/12/2026)
 
 - **Commits**, branche `v5/composants-noeuds` : `b765d08c730522389ff840fe39175187fd0da5fc` (lisses posées, mailles sur les pannes, pieds de treillis écartés), `667652d3ad863b9b44485b6c508331eca5012f79` (réponses au contrôle ; code qui a produit les démonstrations 0.14.0), `f399044af662351259a8ccd6ec527a1d1456878b` (démonstrations, documents, version 0.14.0). Le commit contrôlé, `b15c8d9`, n'est pas modifié.

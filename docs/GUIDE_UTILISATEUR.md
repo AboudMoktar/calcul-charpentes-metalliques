@@ -23,7 +23,7 @@ Au premier lancement, renseignez votre nom dans **Paramètres** : il signe les v
 | 5 | Assemblages | Ajoutez les assemblages, **Proposer des dimensions**, puis **Vérifier** |
 | 5 bis | Fondations | **Sols** d'après le rapport géotechnique, puis **Proposer pour tous les appuis** et **Vérifier** |
 | 6 | Optimisation (facultatif) | Réduisez la masse, puis relancez les vérifications |
-| 7 | Maquette 3D | Contrôlez l'aspect et les interférences, exportez IFC ou STEP |
+| 7 | Maquette 3D | Contrôlez l'aspect, les interférences et le montage, exportez IFC ou STEP |
 | 8 | Plans d'exécution | Produisez les plans et les nomenclatures |
 | 9 | Rapports | Note de calcul PDF, Excel, CSV |
 
@@ -57,8 +57,7 @@ et coût si vous avez saisi vos prix. Le logiciel ne désigne pas de gagnante.
 
 ## Fichiers de fabrication (NC1)
 
-**Plans d'exécution > Fichiers NC1** écrit un fichier DSTV par repère, relu et comparé à la maquette, et un relevé. Les pièces dont la description dépend d'une convention non établie (cornière percée, coupe hors du plan de
-l'âme, semelle percée d'un seul côté) sont refusées, avec la raison.
+**Plans d'exécution > Fichiers NC1** écrit un fichier DSTV par repère, relu et comparé à la maquette, et un relevé. Plats, I, U, cornières et tubes, percés ou à coupe biaise, sont écrits ; une pièce qui ne peut pas l'être (section ronde percée, par exemple) est nommée avec la raison.
 
 > Ces fichiers n'ont **jamais** été essayés sur une machine. Contrôlez-les dans votre logiciel d'atelier et faites une pièce d'essai.
 
