@@ -252,6 +252,28 @@ def ossature_mixte(graine: int) -> ModeleStructure:
     return m
 
 
+def ramener_sur_les_barres(m: ModeleStructure) -> float:
+    """Ramène exactement sur sa barre porteuse chaque point posé au dixième de millimètre près. Rend le plus grand déplacement (m).
+
+    PyNite ne rattache un point à une barre qu'à 1e-12 près (PhysMember.descritize) ; en deçà, la barre n'est pas reliée dans son modèle. Les deux solveurs reçoivent le même modèle ajusté."""
+    X = {p.id: np.array(p.xyz, float) for p in m.points}
+    dep = 0.0
+    for b in sorted(m.barres, key=lambda b: -m.longueur(b)):
+        if b.groupe in ("Contreventements", "Âmes de ferme"):
+            continue
+        a, c = X[b.i], X[b.j]
+        L = np.linalg.norm(c - a)
+        e = (c - a) / L
+        for p in m.points:
+            s = (X[p.id] - a) @ e
+            h = a + s * e
+            z = float(np.linalg.norm(h - X[p.id]))
+            if 1e-6 < s < L - 1e-6 and 0 < z < 1e-3:
+                X[p.id], dep = h, max(dep, z)
+                p.x, p.y, p.z = map(float, h)
+    return dep
+
+
 def _pynite(m: ModeleStructure, sections: dict | None = None, module_g: float = 81e6, stabilite: bool = True):
     from Pynite import FEModel3D
 
@@ -458,6 +480,7 @@ def test_batiments_generes_contre_pynite(nom, cas, options, monkeypatch):
     m.cas = [c.model_copy(update={"id": "G", "poids_propre": False}) for c in m.cas if c.id == cas]
     m.charges_barres = [c.model_copy(update={"cas": "G"}) for c in m.charges_barres if c.cas == cas]
     m.combinaisons = []
+    assert ramener_sur_les_barres(m) < 1.5e-4  # seul l'arrondi des coordonnées est repris
 
     def resoudre(K, rhs, *_a, **_k):  # les nœuds entièrement articulés tournent librement : une raideur infime, sans effet mesurable, les fixe
         K = sp.csc_matrix(K)

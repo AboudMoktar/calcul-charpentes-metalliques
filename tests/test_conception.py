@@ -177,7 +177,7 @@ def test_dimensionnement_complet(petite):
 
 
 def test_un_profil_plus_leger_ne_conviendrait_pas(petite):
-    """Le poteau et l'arbalétrier retenus sont utiles : descendre d'un cran chacun fait échouer au moins un contrôle."""
+    """Le poteau et l'arbalétrier retenus sont utiles : descendre d'un cran l'arbalétrier, ou les deux, fait échouer un contrôle, assemblages et rigidités compris."""
     p = petite.programme.model_copy(update={"familles": {}})
     plus_leger = {}
     for r in ("Poteaux", "Arbalétriers"):
@@ -185,9 +185,10 @@ def test_un_profil_plus_leger_ne_conviendrait_pas(petite):
         cs = sorted((k for k in P if F[k] == fam), key=lambda k: P[k]["masse"]["valeur"])
         i = cs.index(p.profils[r])
         plus_leger[r] = cs[max(0, i - 1)]
-    q = p.model_copy(update={"profils": {**p.profils, **plus_leger}})
-    c = dimensionner(q, P, M, F, imposes=set(q.profils))
-    assert not c.abouti
+    for essai in (plus_leger, {"Arbalétriers": plus_leger["Arbalétriers"]}):
+        q = p.model_copy(update={"profils": {**p.profils, **essai}})
+        c = atelier.concevoir(q, P, M, F, imposes=set(q.profils))
+        assert not c.abouti, (essai, petite.programme.profils)
 
 
 def test_tous_les_bouts_ont_un_assemblage(petite):

@@ -60,6 +60,51 @@ def _raideurs(c: Conception, profils: dict, materiaux: dict, reduits: set[str]) 
 
 def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), assemblages: bool = True) -> Conception:
     """Tout le chemin. Le résultat est toujours cohérent : modèle, efforts, barres et assemblages sortent du même calcul."""
+    c = _concevoir(p, profils, materiaux, familles_catalogue, avance, imposes, assemblages)
+    for role in _raidis(c) if assemblages and c.abouti else ():
+        if role in imposes:
+            continue
+        essai = _cran_dessous(c, role, profils, familles_catalogue)
+        if not essai:
+            continue
+        q = c.programme.model_copy(update={"profils": {**c.programme.profils, role: essai}})
+        try:
+            neuf = _concevoir(q, profils, materiaux, familles_catalogue, avance, set(q.profils), True)
+        except DonneesInvalides:
+            continue
+        texte = f"{role} : {essai} essayé à la place de {c.programme.profils[role]}, calcul complet avec la rigidité de ses assemblages"
+        if neuf.abouti and neuf.masse < c.masse:
+            neuf.etapes = [*c.etapes, *neuf.etapes]
+            for i, e in enumerate(neuf.etapes, 1):
+                e.numero = i
+            neuf.duree += c.duree
+            neuf.notes.append(texte + " ; retenu.")
+            c = neuf
+        else:
+            c.duree += neuf.duree
+            c.notes.append(texte + " ; il ne suffit pas.")
+    return c
+
+
+def _raidis(c: Conception) -> list[str]:
+    """Rôles alourdis pour la raideur latérale après la prise en compte des assemblages semi-rigides.
+
+    Le renfort est estimé avec la rigidité des assemblages du profilé précédent. Or un profilé plus haut a des assemblages plus raides : le renfort peut dépasser le besoin d'un cran."""
+    semi = [i for i, e in enumerate(c.etapes) if "semi-rigide" in e.note]
+    if not semi:
+        return []
+    r = [e.profils for e in c.etapes[semi[0]:] if "raideur latérale" in e.note]
+    return [k for k in ("Arbalétriers", "Poteaux") if r and k in c.programme.profils and r[0].get(k) != c.programme.profils[k]]
+
+
+def _cran_dessous(c: Conception, role: str, profils: dict, familles: dict) -> str | None:
+    """Profilé de la même famille juste plus léger."""
+    a = c.programme.profils[role]
+    xs = sorted((k for k in profils if familles[k] == familles[a] and profils[k]["masse"]["valeur"] < profils[a]["masse"]["valeur"]), key=lambda k: profils[k]["masse"]["valeur"])
+    return xs[-1] if xs else None
+
+
+def _concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), assemblages: bool = True) -> Conception:
     t0, minimums, historique = time.monotonic(), {}, []
     q, c, arret = p, None, ""
     raideurs: dict[tuple[str, str], float] = {}
