@@ -270,6 +270,14 @@ class PlatAme:
     e1b: float | None = None  # du haut de l'âme (ou de l'entaille) au premier boulon
 
 
+def place_du_plat(sup: Section, face: str) -> float | None:
+    """Hauteur plane du support où souder un plat d'âme, en mm : face d'un tube sans ses arrondis (3·t, comme b0 - 3·t0 au 7.1.2), âme d'un I sans ses congés. None : pas de limite."""
+    d = sup.d
+    if sup.forme == "RHS":
+        return (d["h"] if face == "ame" else d["b"]) - 3 * d["t"]
+    return d["h"] - 2 * (d["tf"] + (d.get("r") or 0.0)) if face == "ame" and "tf" in d else None
+
+
 def paroi_plat(p: PlatAme, sup: Section | None, asup: Acier | None, face: str, k: Coefficients, V: float, N: float) -> list[Controle]:
     """Paroi du support qui reçoit un plat soudé, sous V le long du plat et N perpendiculaire à la paroi (valeur nette au nœud).
 
@@ -285,12 +293,15 @@ def paroi_plat(p: PlatAme, sup: Section | None, asup: Acier | None, face: str, k
     if not tube and "tw" not in d:
         return [Controle(code, nom, "6.2.6 et 7.5", None, motif="paroi de cette forme de support non programmée")]
     t = d["t"] if tube else d["tw"] if face == "ame" else d["tf"]
+    place = place_du_plat(sup, face)
     r = [_c(code, nom + ", cisaillement local", "EN 1993-1-1, 6.2.6", V, 2 * p.hp * t * asup.fy / RAC3 / k.gamma_m0, "VEd / (2·hp·t·fy/(√3·γM0))", t=(t, "mm")),
          Controle("paroi_poinconnement", nom + ", poinçonnement", "tableaux 7.3 et 7.13", (V * p.z / (p.tp * p.hp**2 / 6) + N / (p.hp * p.tp)) * p.tp / (2 * t * asup.fy / RAC3),
                   formule="σEd·tp / (2·t·fy/√3)", valeurs={"t": (t, "mm"), "tp": (p.tp, "mm")})]
+    if place is not None:
+        r.append(_c("paroi_hauteur", "Plat sur la partie plane du support", "disposition constructive", p.hp, place, "hp / hauteur plane"))
     if N <= 1e-6:
         return r
-    libre = (d["b"] - 3 * t) if tube else d["h"] - 2 * (d["tf"] + (d.get("r") or 0.0))
+    libre = place if tube else d["h"] - 2 * (d["tf"] + (d.get("r") or 0.0))
     if tube or face == "ame":
         b_, e = p.tp / libre, p.hp / libre
         R = asup.fy * t**2 / (1 - b_) * (2 * e + 4 * math.sqrt(1 - b_)) * (1.0 if tube else 0.5) / k.gamma_m0
@@ -1122,6 +1133,6 @@ declarer(Methode(Statut.CAS_REFERENCE, _JRC8, "Barre tendue, une file"), "gousse
 declarer(Methode(Statut.CAS_REFERENCE, "Weynand et Jaspart, IPE 220 / HEB 140 ; Dlubal 001497", "Poutre et poteau en I ou H, sans raidisseur tendu"), "encastrement:*", "continuite:*")
 declarer(Methode(Statut.CAS_REFERENCE, _JRC8 + " ; " + _SBE + ", exemple 6.5", "Poteau en I ou H, platine non raidie"), "pied:*")
 declarer(Methode(Statut.CAS_REFERENCE, "Notes publiées CivilAxis et SkyCiv", ab.__doc__.splitlines()[2]), "pied:ancrage_acier", "pied:ancrage_cone", "pied:ancrage_extraction", "pied:ancrage_eclatement")
-_NEUFS = {"plat_ame": ("paroi_support", "paroi_poinconnement", "paroi_normale", "plat_bloc_N", "ame_bloc_N", "plat_net_N", "plat_flambement"), "encastrement": ("moment_normal", "contrainte_poteau"), "continuite": ("moment_normal",),
+_NEUFS = {"plat_ame": ("paroi_hauteur", "paroi_support", "paroi_poinconnement", "paroi_normale", "plat_bloc_N", "ame_bloc_N", "plat_net_N", "plat_flambement"), "encastrement": ("moment_normal", "contrainte_poteau"), "continuite": ("moment_normal",),
           "pied": ("tige_traction", "interaction_tige", "cisaillement", "ancrage_acier_V", "ancrage_levier", "ancrage_bord", "ancrage_interaction_acier", "ancrage_interaction_beton")}
 declarer(Methode(Statut.IMPLEMENTE), *(f"{t}:{c}" for t, cs in _NEUFS.items() for c in cs))

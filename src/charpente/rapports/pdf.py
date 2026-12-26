@@ -189,7 +189,7 @@ def _conception(d, st, P, titre):
     f += [Spacer(1, 2 * mm), P("Profilés retenus", "h2"), _tableau(["Élément", "Profilé", "Masse (kg)", "Taux", "Barre", "Contrôle dominant"], [(a, b, n(m), "—" if t is None else n(t, 3), i, x) for a, b, m, t, i, x in c["profils"]], [38, 32, 22, 16, 18, 48], st),
           P("Critères d'ensemble", "h2"), _tableau(["Critère", "Taux", "Détail"], [(a, "—" if t is None else n(t, 3), x) for a, t, x in c["criteres"]], [66, 16, 92], st),
           P("Cheminement", "h2"), _tableau(["Étape", "Masse (kg)", "Bilan"], [(a, n(b), x) for a, b, x in c["etapes"]], [16, 24, 134], st), P("Hypothèses et limites", "h2")]
-    return f + [P("• " + x, "alerte" if any(k in x for k in ("NON CONFIRMÉE", "non justifiés")) else "b") for x in c["notes"]]
+    return f + [P("• " + x, "alerte" if any(k in x for k in ("NON CONFIRMÉE", "non justifiés", "s'interpénètrent", "non contrôlées")) else "b") for x in c["notes"]]
 
 
 def _structure(d, st, P, titre):
