@@ -16,10 +16,12 @@ def exemples():
     from charpente.conception.programme import Programme
 
     commun = dict(origine_site=NOTE, origine_charges=NOTE, vb=26, sk=0.5)
+    # massifs fictifs : sans leurs cotes, l'ancrage des tiges ne peut pas être vérifié et les pieds restent « incomplets ». EXEMPLE-2 et EXEMPLE-3 n'en avaient pas jusqu'à la 0.14.0
+    massif = dict(massif_x=1400, massif_y=1200, massif_h=800, ancrage_hef=400, ancrage_tete=2.2, armature_fendage=True)
     return [
-        ("EXEMPLE-1", "Petit hall 8 × 10 m, pieds encastrés", Programme(longueur=10, nefs=[8], portiques=3, hauteur=4, pied="Encastrement", massif_x=1400, massif_y=1200, massif_h=800, ancrage_hef=400, ancrage_tete=2.2, armature_fendage=True, **commun)),
-        ("EXEMPLE-2", "Hall 12 × 15 m, pieds articulés, séisme", Programme(longueur=15, nefs=[12], portiques=4, hauteur=5, **commun)),
-        ("EXEMPLE-3", "Hall à fermes 18 × 24 m", Programme(longueur=24, nefs=[18], portiques=5, hauteur=6, ossature="treillis", **commun)),
+        ("EXEMPLE-1", "Petit hall 8 × 10 m, pieds encastrés", Programme(longueur=10, nefs=[8], portiques=3, hauteur=4, pied="Encastrement", **massif, **commun)),
+        ("EXEMPLE-2", "Hall 12 × 15 m, pieds articulés, séisme", Programme(longueur=15, nefs=[12], portiques=4, hauteur=5, **massif, **commun)),
+        ("EXEMPLE-3", "Hall à fermes 18 × 24 m", Programme(longueur=24, nefs=[18], portiques=5, hauteur=6, ossature="treillis", **massif, **commun)),
     ]
 
 

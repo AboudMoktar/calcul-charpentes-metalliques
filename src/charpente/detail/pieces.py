@@ -21,7 +21,7 @@ from ..structure.verification import section_du_catalogue
 from . import disposition as dp
 
 RHO = 7850.0
-PROFILES, PLATS, BOULONS, SOUDURES = ("Profilé",), ("Platine", "Plat", "Gousset", "Raidisseur", "Couvre-joint"), ("Boulon", "Tige"), ("Soudure",)
+PROFILES, PLATS, BOULONS, SOUDURES = ("Profilé",), ("Platine", "Plat", "Gousset", "Raidisseur", "Couvre-joint", "Patte"), ("Boulon", "Tige"), ("Soudure",)
 
 
 @dataclass
@@ -165,6 +165,29 @@ def cercle(y, z, d, trou=False):
     return b if trou else h
 
 
+def _moitie(boucles: list[list[tuple]], k: int, signe: int) -> list[list[tuple]]:
+    """Moitié d'un tube : le contour extérieur et le contour intérieur, coupés par la droite y = 0 (k = 0) ou z = 0 (k = 1), réunis en une seule boucle. La droite ne doit couper que des côtés droits."""
+
+    def chaine(b):
+        r = []
+        for s in b:
+            u0, u1 = signe * s[1][k], signe * s[-1][k]
+            if min(u0, u1) < -1e-9 < 1e-9 < max(u0, u1):
+                if s[0] != "L":
+                    raise DonneesInvalides("la coupe en V passerait par un arrondi du tube")
+                t = u0 / (u0 - u1)
+                m = tuple(a + t * (c - a) for a, c in zip(s[1], s[2], strict=True))
+                r += [("L", s[1], m), ("L", m, s[2])]
+            else:
+                r.append(s)
+        dedans = [signe * (s[1][k] + s[-1][k]) > 1e-9 for s in r]
+        i = next(i for i in range(len(r)) if dedans[i] and not dedans[i - 1])
+        return [s for s, d in zip(r[i:] + r[:i], dedans[i:] + dedans[:i], strict=True) if d]
+
+    ext, trou = chaine(boucles[0]), chaine(boucles[1])
+    return [[*ext, ("L", ext[-1][-1], trou[0][1]), *trou, ("L", trou[-1][-1], ext[0][1])]]
+
+
 def _hexagone(s):
     return poly([(s / math.sqrt(3) * math.cos(math.radians(60 * i)), s / math.sqrt(3) * math.sin(math.radians(60 * i))) for i in range(6)])
 
@@ -194,7 +217,7 @@ class Constructeur:
         self.anomalies: list[str] = []
         self.sections, self.contours, self.pieces, self.axes, self.extremites = {}, {}, {}, {}, {}
         self.autres: list[Piece] = []
-        self.adosses: dict[str, float] = {}  # barre → décalage vers le gousset, mm
+        self.adosses: dict[str, tuple[float, float]] = {}  # barre → décalages vers le gousset et dans son plan, mm
         self.places: set[tuple[str, str]] = set()  # bouts déjà posés sur leur gousset
         self.a_goussets: dict[str, set] = {}
         for a in m.assemblages:
@@ -229,6 +252,12 @@ class Constructeur:
                 getattr(self, "_" + a.type)(a, normaliser(a), _Bout(self, self.m.barre(a.barre), a.bout))
             except ErreurCharpente as e:
                 self.anomalies.append(f"{a.id} ({TYPES_ASSEMBLAGE[a.type]}, {a.barre}) : {str(e)[:1].lower() + str(e)[1:]}")
+        for b in self.m.bracons:
+            if b.id in self.pieces:
+                try:
+                    self._bracon(b)
+                except ErreurCharpente as e:
+                    self.anomalies.append(str(e))
         pieces = [*self.pieces.values(), *self.autres]
         for p in list(self.pieces.values()):
             c = p.corps[0]
@@ -267,11 +296,41 @@ class Constructeur:
         if abs(m[0]) < 0.05:
             raise DonneesInvalides("la barre est presque parallèle au plan de coupe")
         plan = (float(q @ m / m[0]), float(-m[1] / m[0]), float(-m[2] / m[0]))
+        for c in p.corps:
+            if e.bout == "i":
+                c.debut = plan
+            else:
+                c.fin = plan
+
+    def _couper_en_v(self, e: _Bout, pt1, n1, pt2, n2) -> tuple[int, tuple, tuple]:
+        """Tube arrêté par deux plans à la fois, comme un montant sous l'arête de deux membrures : deux moitiés, chacune avec son plan. L'arête des deux plans doit passer par l'axe du tube, le long d'un de ses côtés.
+
+        Rend (axe de la section qui sépare les moitiés : 0 pour y, 1 pour z ; plan de la moitié positive ; plan de la moitié négative)."""
+        p, plans = self.pieces[e.b.id], []
+        for pt, n in ((pt1, n1), (pt2, n2)):
+            q, m = p.local(pt), p.R @ n
+            if abs(m[0]) < 0.05:
+                raise DonneesInvalides("la barre est presque parallèle au plan de coupe")
+            plans.append(np.array([q @ m / m[0], -m[1] / m[0], -m[2] / m[0]]))
+        g = plans[0] - plans[1]
+        k = int(abs(g[2]) > abs(g[1]))
+        if p.forme != "RHS" or len(p.corps) != 1 or abs(g[2 - k]) > 1e-3 or abs(g[0]) > 1.0 * abs(g[1 + k]):
+            raise DonneesInvalides("coupe en V programmée pour un tube dont l'arête des deux plans passe par l'axe, le long d'un côté")
         c = p.corps[0]
-        if e.bout == "i":
-            c.debut = plan
-        else:
-            c.fin = plan
+        # la matière est du côté gardé par les deux plans : le plus proche du corps en chaque point
+        sens = 1 if e.bout == "i" else -1
+        a, b = (plans[0], plans[1]) if sens * g[1 + k] > 0 else (plans[1], plans[0])
+        corps = []
+        for signe, plan in ((1, a), (-1, b)):
+            moitie = Corps(_moitie(c.boucles, k, signe), c.debut, c.fin)
+            t = tuple(float(v) for v in plan)
+            if e.bout == "i":
+                moitie.debut = t
+            else:
+                moitie.fin = t
+            corps.append(moitie)
+        p.corps = corps
+        return k, a, b
 
     def _prolonger(self, a: Assemblage, e: _Bout, bas, haut):
         """Le support qui s'arrête au nœud est prolongé jusqu'au bord de la platine, plus 10 mm."""
@@ -280,11 +339,11 @@ class Constructeur:
         if noeud not in (b.i, b.j) or abs(e.dedans @ p.R[0]) > 0.9:
             return
         x = [float(p.local(q)[0]) for q in (bas, haut)]
-        c = p.corps[0]
-        if noeud == b.j and not any(c.fin[1:]):
-            c.fin = (max(c.fin[0], max(x) + 10), 0, 0)
-        elif noeud == b.i and not any(c.debut[1:]):
-            c.debut = (min(c.debut[0], min(x) - 10), 0, 0)
+        for c in p.corps:
+            if noeud == b.j and not any(c.fin[1:]):
+                c.fin = (max(c.fin[0], max(x) + 10), 0, 0)
+            elif noeud == b.i and not any(c.debut[1:]):
+                c.debut = (min(c.debut[0], min(x) - 10), 0, 0)
 
     def _face(self, e: _Bout, a: Assemblage, face: str):
         """Face du support qui regarde la barre : un point et la normale vers la barre."""
@@ -316,7 +375,7 @@ class Constructeur:
     def _boulon(self, a, i, origine, axe, serrage, tige=False, longueur=None):
         """Tête du côté de l'origine, tige le long de l'axe. Cotes de tête et d'écrou : proportions usuelles, pour la représentation."""
         d = a.diametre
-        s = ea.BOULONS[d][1] * math.sqrt(3) / 2  # surplat déduit du surangle
+        s = ea.BOULONS[d][1]  # surplat (ISO 4032)
         t = np.array([0, 0, 1.0]) if abs(axe[2]) < 0.9 else np.array([1.0, 0, 0])
         y = np.cross(t, axe)
         y /= np.linalg.norm(y)
@@ -335,13 +394,21 @@ class Constructeur:
         p = self.pieces[barre]
         p.percages.append(Percage(tuple(p.local(centre_)), tuple(p.R @ axe), d, t))
 
-    def _cordons(self, a, e: _Bout, plan, n, gorges):
-        """Cordon d'angle le long de chaque côté droit du profilé, sur le plan (plan, n). gorges(dy, dz, longueur) → gorge ou None."""
+    def _cordons(self, a, e: _Bout, plan, n, gorges, moitie: tuple[int, int] | None = None, k: int = 0) -> int:
+        """Cordon d'angle le long de chaque côté droit du profilé, sur le plan (plan, n). gorges(dy, dz, longueur) → gorge ou None. moitie : (axe, signe) de la moitié de section à traiter ; k : cordons déjà posés."""
         if not self.soudures:
-            return
-        k = 0
+            return k
         for seg in self.contours[e.b.profil][0][0]:
             (y0, z0), (y1, z1) = seg[1], seg[-1]
+            if moitie and seg[0] == "L":  # la part du côté qui est dans cette moitié
+                q, u = [np.array(seg[1], float), np.array(seg[-1], float)], moitie
+                v = [u[1] * w[u[0]] for w in q]
+                if max(v) <= 1e-9:
+                    continue
+                if min(v) < 0:
+                    m = q[0] + (q[1] - q[0]) * v[0] / (v[0] - v[1])
+                    q[int(v[1] < 0)] = m
+                (y0, z0), (y1, z1) = q
             lg = math.hypot(y1 - y0, z1 - z0)
             g = gorges(abs(y1 - y0) / lg, abs(z1 - z0) / lg, lg)
             if seg[0] != "L" or lg < 12 or not g:
@@ -360,6 +427,7 @@ class Constructeur:
             k += 1
             self.autres.append(Piece(f"{a.id}-S{k}", "Soudure", [Corps([poly([(0, 0), (c, 0), (0, s * c)])], (0, 0, 0), (L, 0, 0))], p[0], R, "", f"a = {g:g}".replace(".", ","), e.b.id, a.id,
                                      dimensions={"a": g, "L": float(L)}))
+        return k
 
     @staticmethod
     def _projeter(e, y, z, plan, n):
@@ -381,6 +449,53 @@ class Constructeur:
         self._cordons(a, e, F + n * tp, n, gorges)
         lat = np.cross(v, n)
         return C, v, lat, [(C + lat * y + v * z) for y, z, _ in trous], haut
+
+    def _bracon(self, b):
+        """Cornière adossée à ses deux pattes, un boulon à chaque bout. Mêmes cotes que la vérification (structure.bracons.pattes)."""
+        from types import SimpleNamespace
+
+        from ..structure import bracons as br
+
+        arba, q = self.m.barre(b.barre), self.m.barre(b.panne)
+        sa, sp, s = self.sections[arba.profil], self.sections[q.profil], self.sections[b.profil]
+        k = br._noeud(self.m, b)
+        P, R = np.array(self.m.point(k).xyz) * 1000, self.axes[arba.id]
+        w = self.axes[q.id][0] * (1 if q.i == k else -1)
+        n = np.cross(w, R[2])  # normale au plan des pattes, le long de l'arbalétrier
+        n /= np.linalg.norm(n)
+        g = br.geometrie(self.m, b, sa, sp, s.d["h"])
+        pt, t, d0 = br.pattes(b, g, sa, sp), b.patte_t, ea.diametre_trou(b.diametre)
+        monde = lambda v: P + w * v[0] + R[2] * v[1]  # noqa: E731
+        a = SimpleNamespace(id=b.id, acier="", barre=b.id, diametre=b.diametre, classe=b.classe)
+        piece, d, c0 = self.pieces[b.id], s.d, centre(s.forme, s.d)
+        y = piece.R[1]
+        cote = 1.0 if float(y @ n) > 0 else -1.0  # la cornière est du côté de la normale où pointe son axe y
+        piece.origine = piece.origine + y * (t / 2 + c0[0]) + piece.R[2] * (c0[1] - d["h"] / 2)  # face de l'aile contre la patte, boulons au milieu de l'aile
+        yl = np.cross(R[2], n * cote)
+        sy = math.copysign(1.0, float(yl @ w))
+        for suf, contour_, boulon, porteur in (("PA", pt.contour_a, pt.boulon_a, arba.id), ("PP", pt.contour_p, pt.boulon_p, q.id)):
+            self._plaque(a, suf, "Patte", P - n * cote * t / 2, n * cote, R[2], poly([(sy * v[0], v[1]) for v in contour_]), [(sy * boulon[0], boulon[1], d0)], t, porteur)
+            o = monde(boulon)
+            self._boulon(a, suf[1], o - n * cote * t / 2, n * cote, t + d["t"])
+            self._percer(b.id, o + n * cote * t / 2, -n * cote, d0, d["t"])
+        if self.soudures:
+            for suf, cs, porteur in (("A", pt.cordons_a, arba.id), ("P", pt.cordons_p, q.id)):
+                for i, (v0, v1) in enumerate(cs):
+                    for f in (1, -1):
+                        self._cordon(a, f"S{suf}{i}{'ab'[f < 0]}", monde(v0) + n * f * t / 2, monde(v1) + n * f * t / 2, n * f, monde(((pt.boulon_a if suf == "A" else pt.boulon_p))), br.gorge(b.patte_t), porteur)
+
+    def _cordon(self, a, suffixe, p0, p1, dehors, vers, g, porteur):
+        """Cordon d'angle de p0 à p1 : un côté sur `dehors`, l'autre sur la face du plat, du côté du point `vers`."""
+        x = p1 - p0
+        L = float(np.linalg.norm(x))
+        x = x / L
+        v = vers - p0
+        v = v - (v @ x) * x - (v @ dehors) * dehors
+        v /= np.linalg.norm(v)
+        c = g * math.sqrt(2)
+        R = np.array([x, dehors, np.cross(x, dehors)])
+        s = 1 if float(R[2] @ v) > 0 else -1
+        self.autres.append(Piece(f"{a.id}-{suffixe}", "Soudure", [Corps([poly([(0, 0), (c, 0), (0, s * c)])], (0, 0, 0), (L, 0, 0))], p0, R, "", f"a = {g:g}".replace(".", ","), porteur, a.id, dimensions={"a": g, "L": L}))
 
     # -- types
 
@@ -457,8 +572,19 @@ class Constructeur:
         self._cordons(a, e, F, n, lambda dy, dz, lg: ame if "tw" in d and dz > 0.7 and lg > 2 * d["tf"] else c["af"])
 
     def _noeud_tube(self, a, c, e):
-        """Barre de treillis soudée au contour sur sa membrure, avec la coupe droite qui convient."""
-        self._soude(a, {"af": c["a"], "aw": 0.0}, e)
+        """Barre de treillis soudée au contour sur sa membrure, avec la coupe droite qui convient ; en V sous l'arête de deux membrures (montant de faîtage)."""
+        noeud, m = (e.b.i if e.bout == "i" else e.b.j), self.m.barre(a.support)
+        autre = next((q for q in self.m.barres if q.id not in (m.id, e.b.id) and q.id in self.pieces and q.groupe == m.groupe and q.profil == m.profil and noeud in (q.i, q.j) and noeud in (m.i, m.j)), None)
+        if autre is None or abs(float(self.axes[autre.id][0] @ self.axes[m.id][0])) > 0.99999:
+            return self._soude(a, {"af": c["a"], "aw": 0.0}, e)
+        F1, n1 = self._face(e, a, a.face)
+        F2, n2 = self._face(e, a.model_copy(update={"support": autre.id}), a.face)
+        k, plan_plus, _ = self._couper_en_v(e, F1, n1, F2, n2)
+        p, i = self.pieces[e.b.id], 0
+        for F, n in ((F1, n1), (F2, n2)):
+            w = p.R @ n
+            signe = 1 if abs(-w[1 + k] / w[0] - plan_plus[1 + k]) < 1e-9 else -1
+            i = self._cordons(a, e, F, n, lambda dy, dz, lg: c["a"], (k, signe), i)
 
     def _eclisse(self, a, c, e):
         noeud = e.b.i if e.bout == "i" else e.b.j
@@ -525,6 +651,9 @@ class Constructeur:
         q = [(sx * bord(-h), -h), (sx * c["bp"], -h), (sx * c["bp"], h), (sx * bord(h), h)]
         trous = [(sx * (c["z"] + j * c["p2"]), h - c["e1"] - i * c["p1"], d0) for i in range(int(c["n1"])) for j in range(nx)]
         p = self._plaque(a, "P", "Plat", C + e.y * t0, e.y, e.z, poly(q), trous, c["tp"], a.support)
+        if self.soudures:  # deux cordons sur la hauteur du plat, un sur chaque face
+            for i, (dy, sg) in enumerate(((t0, -1), (t0 + c["tp"], 1)), 1):
+                self._cordon(a, f"S{i}", *(C + e.y * dy + x * bord(v) + e.z * v for v in (-h, h)), e.y * sg, C + e.y * dy + x * (bord(0.0) + 20), c["a"], a.support)
         for i, (y, z, _) in enumerate(trous, 1):
             o = p.monde((c["tp"], y, z))
             self._boulon(a, i, o, -e.y, c["tp"] + s["tw"])
@@ -576,9 +705,12 @@ class Constructeur:
         tg, b2 = c["tg"], c["bg"] / 2
         piece = self.pieces[e.b.id]
         if e.b.id not in self.adosses:  # la barre s'adosse au gousset, centré sur le plan des axes : deux cornières en croix passent de part et d'autre
-            self.adosses[e.b.id] = tg / 2 - y0
-            piece.origine = piece.origine + e.y * (tg / 2 - y0)
-        y0 += self.adosses[e.b.id]
+            # la file de boulons est mise sur l'axe du modèle : l'effort va droit du boulon au nœud. Le centre de gravité de la cornière en est écarté dans les deux sens, ce que couvre 3.10.3 pour une cornière
+            # tendue attachée par une aile (section nette réduite, calcul comme pour un effort centré)
+            self.adosses[e.b.id] = (tg / 2 - y0, -zb)
+            piece.origine = piece.origine + e.y * (tg / 2 - y0) - e.z * zb
+        y0 += self.adosses[e.b.id][0]
+        zb += self.adosses[e.b.id][1]
         dist = lambda z: float((F - (e.P + e.z * z)) @ n / (x @ n)) if F is not None else 0.0  # noqa: E731
         depart = max(dist(z) for z in (-max(d["h"] / 2, b2), max(d["h"] / 2, b2))) + 20
         d0, nb = ea.diametre_trou(a.diametre), int(c["n"])
@@ -587,12 +719,12 @@ class Constructeur:
         Rx = np.array([x, e.y, np.cross(x, e.y)])
         s_ = 1.0 if Rx[2] @ e.z > 0 else -1.0
         q = piece.corps[0].points()[0]
-        dy = self.adosses[e.b.id]
+        dy, dz = self.adosses[e.b.id]
         L = float(np.linalg.norm(self.extremites[e.b.id][1] - self.extremites[e.b.id][0]))
-        zones = [dp.boite(e.P, Rx, 0, L / 2, r_[:, 0].min() + dy, r_[:, 0].max() + dy, *sorted((s_ * r_[:, 1].min(), s_ * r_[:, 1].max()))) for r_ in dp.rectangles(s.forme, d, q)]
-        zones.append(dp.boite(e.P, Rx, 0, L / 2, y0 - tg, y0, -b2, b2))
+        zones = [dp.boite(e.P, Rx, 0, L / 2, r_[:, 0].min() + dy, r_[:, 0].max() + dy, *sorted((s_ * (r_[:, 1].min() + dz), s_ * (r_[:, 1].max() + dz)))) for r_ in dp.rectangles(s.forme, d, q)]
         voisins = self._voisins(e, a, L)
-        iv = dp.intervalles(zones, voisins, e.P, x)
+        porteur = [q.gonfle(dp.JEU) for q in dp.convexes(self.pieces[a.support])] if a.support else []  # la barre évite aussi son propre support, dont les semelles peuvent rencontrer son aile libre
+        iv = dp.intervalles(zones, voisins + porteur, e.P, x) + dp.intervalles([dp.boite(e.P, Rx, 0, L / 2, y0 - tg, y0, -b2, b2)], voisins, e.P, x)
         depart0, butee = depart, max(0.3 * L, depart + 1)
         plan = lambda v: np.array([(v - e.P) @ x, (v - e.P) @ e.z])  # noqa: E731
         extra, cordon = {}, None
@@ -630,6 +762,9 @@ class Constructeur:
         contour_ = dp.enveloppe(contour_)
         p = self._plaque(a, "G", "Gousset", e.P + e.y * (y0 - tg), e.y, e.z, poly([(sx * v, w) for v, w in contour_]), [(sx * v, zb, d0) for v in xs], tg, a.support or a.barre)
         p.dimensions.update(extra)
+        if self.soudures and cordon:
+            for i, (dy, sg) in enumerate(((y0 - tg, -1), (y0, 1)), 1):
+                self._cordon(a, f"S{i}", *(p0 + e.y * dy + u * v for v in cordon), e.y * sg, p0 + e.y * dy + n * 20, c["a"], a.support)
         for i, v in enumerate(xs, 1):
             self._boulon(a, i, p.monde((0, sx * v, zb)), e.y, tg + ep)
             self._percer(a.barre, p.monde((tg, sx * v, zb)), -e.y, d0, ep)
@@ -730,11 +865,15 @@ def forme_libre(p: Piece, portees=()) -> tuple:
             for x in (q.corps[0].debut[0], q.corps[0].fin[0]):
                 if len(pts):
                     objets.append((quoi, q.materiau, (np.column_stack([np.full(len(pts), x), pts]) @ q.R + q.origine - p.origine) @ p.R.T))
+    autres = [(q.debut, q.fin) for q in p.corps[1:]]  # deuxième moitié d'une coupe en V
     r = []
     for sx, sy, sz in rotations(p):
         k = np.array([sx, sy, sz])
         o = np.array([0 if sx > 0 else S, 0, 0])
-        bouts = [(pl[0] if sx > 0 else S - pl[0], sx * sy * pl[1], sx * sz * pl[2]) for pl in ((c.debut, c.fin) if sx > 0 else (c.fin, c.debut))]
+        tour = lambda a, b: [(pl[0] if sx > 0 else S - pl[0], sx * sy * pl[1], sx * sz * pl[2]) for pl in ((a, b) if sx > 0 else (b, a))]  # noqa: E731, B023
+        bouts = tour(c.debut, c.fin)
+        if autres:  # les deux moitiés, dans un ordre qui ne dépend pas de la pose
+            bouts = [x for q in sorted([tour(c.debut, c.fin), *(tour(*q) for q in autres)]) for x in q]
         x0 = bouts[0][0]
         d = np.array([x0, 0, 0])
         r.append((tuple((*e((b[0] - x0,)), round(b[1], 3) + 0.0, round(b[2], 3) + 0.0) for b in bouts),

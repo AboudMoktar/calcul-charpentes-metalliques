@@ -262,6 +262,8 @@ class Bracon(_M):
     d: float = Field(0.0, ge=0, le=3)  # m le long de la panne ; 0 : à 45° environ
     diametre: Literal[12, 16, 20, 24] = 16
     classe: Literal["4.6", "5.6", "8.8", "10.9"] = "8.8"
+    patte_t: float = Field(6.0, gt=0)  # pattes soudées : épaisseur et longueur soudée, mm
+    patte_l: float = Field(80.0, gt=0)
 
 
 class Sol(_M):

@@ -66,7 +66,7 @@ def test_efforts_et_resistances_a_la_main(cat):
     c = {x.code: x for x in v["AR"].controles if x.code.startswith("bracon")}
     F = 0.025 * Nf
     # bracon entre le bord de la semelle inférieure (160 / 2 + 10 + 0,6·50 = 120 mm) et le dessous de la panne (80 + 0,75·50 + 3 = 120,5 mm), arrivée à 350 mm
-    a, dy, dz = (0.330 - 0.0115) / 2, 0.350 - 0.120, (0.330 - 0.0115) / 2 - 0.1205
+    a, dy, dz = (0.330 - 0.0115) / 2, 0.350 - 0.120, 0.330 / 2 - 1.5 * 0.018 - 0.1205  # 0.15.0 : axe à 27 mm au-dessus du dessous de l'arbalétrier, pour que la patte n'en dépasse pas
     assert c["bracon_flambement"].valeurs["Fm"][0] == pytest.approx(F) and c["bracon_flambement"].valeurs["N"][0] == pytest.approx(F * math.hypot(dy, dz) / dy, rel=1e-3)
     d0, d = 18, 16
     Fv, Fb = 0.6 * 800 * 157 / 1.25 / 1e3, min(2.8 * 25 / d0 - 1.7, 2.5) * min(2 / 3, 1) * 360 * d * 5 / 1.25 / 1e3
@@ -153,7 +153,7 @@ def test_dimensionnement_et_maquette(cat):
     assert len(m.barres) == 3 and m.empreinte_analyse() == emp  # l'analyse n'en sait rien, le modèle n'est pas modifié
     bas = np.array(next(p for p in d.modele.points if p.id == "BR1.a").xyz)
     aile = section_du_catalogue(m.bracons[0].profil, P[m.bracons[0].profil]).d["h"]
-    assert bas == pytest.approx([3, (80 + 10 + 0.6 * aile) / 1e3, -(0.330 - 0.0115) / 2], abs=1e-4)
+    assert bas == pytest.approx([3, (80 + 10 + 0.6 * aile) / 1e3, -(0.330 / 2 - 0.020)], abs=1e-4)  # 0.15.0 : patte au ras de la semelle, pour laisser passer un potelet
     from charpente.detail.solides import interferences
 
     assert not [x for x in interferences(d) if "BR1" in (x.a, x.b)]  # il ne traverse ni la semelle, ni la panne

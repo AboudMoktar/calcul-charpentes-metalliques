@@ -86,12 +86,12 @@ def _gousset(**k):
 
 
 def test_paroi_du_support_sous_un_gousset_a_la_main():
-    """D22. Âme d'IPE 180 (5,3 mm, 146 mm entre congés), 20 kN à 60° : lignes de rupture du tableau 7.13, moitié pour des bords articulés."""
+    """D22. Âme d'IPE 180 (5,3 mm, 146 mm entre congés), 20 kN à 60° : trois quarts des lignes de rupture à bords articulés, et √(1 - n²) pour n = 0,1 (règle de la 0.15.0, calée sur OpenSees)."""
     s = sec("IPE180")
     c = {x.code: x for x in ea.paroi_gousset(_gousset(), s, S235, "ame", K, 20e3, math.sin(math.radians(60)), 0.1)}
     libre = 180 - 2 * (8 + 9)
     b, e = 8 / libre, 120 / libre
-    R = 235 * 5.3**2 / (1 - b) * (2 * e + 4 * math.sqrt(1 - b)) / 2
+    R = 0.75 * 235 * 5.3**2 / (1 - b) * (e + 2 * math.sqrt(2 * (1 - b))) * math.sqrt(1 - 0.1**2)
     assert c["paroi_normale"].taux == pytest.approx(20e3 * math.sin(math.radians(60)) / R, rel=1e-6)
     assert c["paroi_support"].taux == pytest.approx(20e3 * 0.5 / (2 * 120 * 5.3 * 235 / math.sqrt(3)), rel=1e-6)
     assert "paroi_hauteur" not in c

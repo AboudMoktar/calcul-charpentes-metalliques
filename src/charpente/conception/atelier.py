@@ -213,10 +213,35 @@ def note_interferences(r: dict | None) -> str:
             + (f" ; et {len(r['groupes']) - 8} autres natures" if len(r["groupes"]) > 8 else "") + ". Le calcul place les axes au même point : décalages, découpes et goussets sont à étudier avant tout plan de fabrication.")
 
 
+def bilan_montage(m, profils) -> dict | None:
+    """Défauts de montage de la solution (detail.montage), groupés par nature. None : contrôle impossible sur ce poste."""
+    try:
+        from ..detail.montage import controler
+        from ..detail.pieces import modele_detail
+
+        d = modele_detail(m, profils)
+        r = controler(d)
+    except (ImportError, ErreurCharpente, RuntimeError):
+        return None
+    g: dict[str, list] = {}
+    for x in r:
+        g.setdefault(x.genre, []).append(x)
+    return {"boulons": sum(p.genre == "Boulon" for p in d.pieces), "nombre": len(r), "groupes": [[k, len(v), v[0].piece, v[0].voisine, v[0].detail] for k, v in sorted(g.items(), key=lambda z: -len(z[1]))]}
+
+
+def note_montage(r: dict | None) -> str:
+    if r is None:
+        return "Jeux de montage : non contrôlés."
+    if not r["nombre"]:
+        return f"Jeux de montage, {r['boulons']} boulons : rondelles à plat, passage d'une douille de 1,5 fois le surplat, mise en place des vis, 5 mm au moins entre pièces sans lien. Aucun défaut ; l'outillage réel reste à confirmer."
+    return f"{r['nombre']} défauts de montage : " + " ; ".join(f"{n} × {k} ({a}, près de {b} : {t})" for k, n, a, b, t in r["groupes"]) + ". À étudier avant tout plan de fabrication."
+
+
 def compte_rendu(c: Conception, profils: dict | None = None) -> dict:
     """Ce qui accompagne la solution dans le projet et la note de calcul. `empreinte` dit si le modèle a changé depuis. profils : catalogue, pour compter les interférences."""
     r = bilan_interferences(c.modele, profils) if profils and c.modele.assemblages else None
-    return _compte_rendu(c) | {"interferences": r, "notes": [*c.notes, note_interferences(r)]} | ({"etat": "Incomplet"} if c.etat == SATISFAIT and (r is None or r["nombre"]) else {})
+    j = bilan_montage(c.modele, profils) if profils and c.modele.assemblages else None
+    return _compte_rendu(c) | {"interferences": r, "montage": j, "notes": [*c.notes, note_interferences(r), note_montage(j)]} | ({"etat": "Incomplet"} if c.etat == SATISFAIT and any(x is None or x["nombre"] for x in (r, j)) else {})
 
 
 def _compte_rendu(c: Conception) -> dict:

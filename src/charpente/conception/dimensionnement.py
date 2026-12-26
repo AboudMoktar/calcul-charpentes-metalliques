@@ -34,6 +34,7 @@ PENTE_MAX = math.degrees(math.atan(0.5))  # 1 pour 2 : au-delà, la formule (5.2
 LIMITE_COMBINAISONS = sel.LIMITE
 LARGEUR_MINI = {"Contreventements": 60, "Âmes de ferme": 40, "Lisses": 80, "Membrures supérieures": 90, "Membrures inférieures": 90}  # mm, pour pouvoir les assembler ; lisses : deux M12 dans la semelle ; membrures : 62 mm de face plane pour le plat à deux M12 d'une panne
 HAUTEUR_MINI = {r: 110 for r in ("Potelets", "Butons", "Sablières", "Jambages et linteaux", "Pannes", "Lisses", "Solives", "Poteaux", "Poteaux intérieurs", "Arbalétriers")}  # au moins deux boulons M12 dans l'âme
+POTEAU_EN_CROIX = 138  # mm : sous des lisses posées sur la semelle, l'aile libre d'une cornière de 60 boulonnée dans le plan des axes garde 5 mm de jeu avec elles
 PRINCIPAUX = ("Poteaux", "Poteaux intérieurs", "Arbalétriers", "Membrures supérieures", "Membrures inférieures")
 AVERTISSEMENT = ("Proposition calculée, non une validation. Les contrôles satisfaits sont ceux que le logiciel programme, avec les hypothèses et les valeurs saisies. "
                  "Un ingénieur structure qualifié doit revoir l'ouvrage, l'annexe nationale, les assemblages et les fondations.")
@@ -137,7 +138,7 @@ class Dimensionneur:
                     try:
                         self.sec[c] = self.sec.get(c) or section_du_catalogue(c, profils[c])
                         self.kg[c] = _masse(profils[c])
-                        if c == p.profils.get(r) or (self.sec[c].d.get("h") or 999) >= HAUTEUR_MINI.get(r, 0) and min(self.sec[c].d.get("b") or 1e9, self.sec[c].d.get("d") or 1e9) >= LARGEUR_MINI.get(r, 0):
+                        if c == p.profils.get(r) or (self.sec[c].d.get("h") or 999) >= max(HAUTEUR_MINI.get(r, 0), POTEAU_EN_CROIX if r == "Poteaux" and p.contreventement == "croix" else 0) and min(self.sec[c].d.get("b") or 1e9, self.sec[c].d.get("d") or 1e9) >= LARGEUR_MINI.get(r, 0):
                             ok.append(c)
                     except (ErreurCharpente, KeyError):
                         continue

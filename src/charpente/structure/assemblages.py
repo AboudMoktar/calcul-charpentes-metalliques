@@ -99,7 +99,7 @@ def proposer(type_: str, s: ec.Section, support: ec.Section | None, d: int = 20)
     if type_ == "semelle":
         if support is None or any(x.forme not in ("I", "IPN", "PRS") for x in (s, support)):
             raise DonneesInvalides("La pose sur semelle demande une barre et un support en I ou H.")
-        cle, q = ea.BOULONS[d][1] / 2, support.d
+        cle, q = ea.RONDELLE[d] / 2, support.d  # la rondelle porte à plat, hors des congés
         cinq = lambda x: 5.0 * math.ceil(x / 5 - 1e-9)  # noqa: E731
         return {"w": cinq(max(tw + 2 * (r + cle), 2.4 * d0)), "eb": cinq(max(q["tw"] / 2 + (q.get("r") or 0) + cle, 5 + 1.2 * d0)), "jeu": 5.0}
     if type_ == "gousset":
@@ -111,11 +111,12 @@ def proposer(type_: str, s: ec.Section, support: ec.Section | None, d: int = 20)
             raise DonneesInvalides("Un encastrement par platine demande une poutre en I ou H.")
         af, aw = max(3.0, math.ceil(0.5 * tf)), max(3.0, math.ceil(0.5 * tw))
         ecrou = ea.BOULONS[d][1]
-        u = _arrondi(e + ecrou / 2 + 1.42 * af + 8)
+        cle = 5.0 * math.ceil((0.75 * ecrou + 1.42 * af + 3) / 5)  # une douille de 1,5 fois le surplat passe devant le cordon de la semelle
+        u = _arrondi(e + cle)
         bas = 15.0 if type_ == "encastrement" else u
-        r1 = u - _arrondi(ecrou / 2 + 1.42 * af + 8)
-        r2 = u + tf + _arrondi(ecrou / 2 + 1.42 * af + 8)
-        dernier = u + h - tf - _arrondi(ecrou / 2 + 1.42 * af + 8)
+        r1 = u - cle
+        r2 = u + tf + cle
+        dernier = u + h - tf - cle
         rr = [r1, r2] + ([r2 + p] if dernier - r2 > 3 * p else []) + [dernier]
         w = _arrondi(max(tw + 2 * ecrou + 10, (support.d.get("tw", 0) + 2 * (support.d.get("r") or 0) + ecrou + 8) if support else 0, 2.4 * d0), 10)
         c = {"hp": u + h + bas, "bp": max(b, w + 2 * math.ceil(1.5 * d0)), "tp": _plaque(d), "u": u, "w": w, "af": af, "aw": aw}
@@ -170,6 +171,7 @@ def _pied(a: Assemblage, c: dict[str, float], ap: ec.Acier) -> ea.PiedPoteau:
 
 def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | None, asup: ec.Acier | None, ap: ec.Acier, k: ec.Coefficients, N, V, M, contexte: dict | None = None) -> list[ec.Controle]:
     c, x = normaliser(a), contexte or {}
+    bout = None if x.get("axe_bout") is None else x["axe_bout"] - (c["ls"] / 2 + c["ex"] if a.type == "gousset" else c["tp" if x.get("travers") else "hp"] / 2)
     bo = ea.Boulon(a.diametre, a.classe)
     if a.type in ("platine_articulee", "plat_ame"):
         if "tw" not in s.d:
@@ -180,14 +182,14 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
             t = (sup.d.get("tw") if a.face == "ame" else sup.d.get("tf")) or sup.d.get("t")
             return ea.platine_articulee(ea.PlatineArticulee(c["hp"], c["bp"], c["tp"], int(c["n1"]), c["e1"], c["p1"], c["w"], bo, c["a"], ap), s, ac, t, asup, k, V, N)
         plat = ea.PlatAme(c["hp"], c["bp"], c["tp"], int(c["n1"]), int(c["n2"]), c["e1"], c["p1"], c["p2"], c["z"], c["e2"], c["e2b"], bo, c["a"], ap)
-        return ea.plat_ame(plat, s, ac, k, V, N) + ea.paroi_plat(plat, sup, asup, a.face, k, V, x.get("N_net", N), x.get("n"))
+        return ea.plat_ame(plat, s, ac, k, V, N) + ea.paroi_plat(plat, sup, asup, a.face, k, V, x.get("N_net", N), x.get("n"), x.get("travers"), bout)
     if a.type == "semelle":
         if sup is None or "R" not in x:
             raise DonneesInvalides("Choisissez la barre qui porte celle-ci.")
         return ea.pose_sur_semelle(ea.PoseSurSemelle(c["w"], c["eb"], c["jeu"], bo), s, ac, sup, asup, k, x["R"], x["T"], x["W"], x["voisine"], x["sigma"])
     if a.type == "gousset":
         g = ea.Gousset(c["tg"], c["bg"], int(c["n"]), c["e1"], c["p1"], c["e2"], bo, ap, c["a"], c["ls"], int(c["plans"]), ex=c["ex"])
-        return ea.gousset(g, s, ac, k, N) + (ea.paroi_gousset(g, sup, asup, x["face"], k, N, x["sinus"], x.get("n")) if sup and "face" in x else [])
+        return ea.gousset(g, s, ac, k, N) + (ea.paroi_gousset(g, sup, asup, x["face"], k, N, x["sinus"], x.get("n"), bout) if sup and "face" in x else [])
     if a.type in ("encastrement", "continuite"):
         p = _platine(a, c, ap)
         if a.type == "encastrement" and sup is None:
@@ -209,7 +211,8 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
         if (sup.forme, sup.d) != (s.forme, s.d):
             raise DonneesInvalides("Les deux barres éclissées doivent avoir le même profilé.")
         return ea.eclisse(ea.Eclisse(c["bs"], c["ts"], int(c["ns"]), c["ps"], c["ws"], c["e1"], c["ha"], c["ta"], int(c["na"]), c["pa"], bo, ap, c["jeu"]), s, ac, k, N, V, M)
-    return ea.pied_poteau(_pied(a, c, ap), s, ac, k, N, M, V)
+    _, Mt, Mz = x.get("hors_plan", (0.0, 0.0, 0.0))
+    return ea.pied_poteau(_pied(a, c, ap), s, ac, k, N, M, V, Mz, Mt)
 
 
 def efforts_du_bout(r: ResultatAnalyse, a: Assemblage, source: str) -> dict[str, float]:
@@ -231,8 +234,8 @@ def tranchant(a: Assemblage, e: dict[str, float], tube: bool = False) -> float:
 
 
 def hors_plan(a: Assemblage, e: dict[str, float]) -> dict:
-    """Vy, Mt, Mz d'un joint à platine, pour `_controler`."""
-    return {"hors_plan": (e["Vy"], e["Mt"], e["Mz"])} if a.type in ("encastrement", "continuite") else {}
+    """Vy, Mt, Mz d'un joint à platine ou d'un pied, pour `_controler`."""
+    return {"hors_plan": (e["Vy"], e["Mt"], e["Mz"])} if a.type in ("encastrement", "continuite", "pied") else {}
 
 
 def _non_dominees(efforts: dict[str, dict[str, float]], traction_seule: bool) -> list[str]:
@@ -304,6 +307,40 @@ def compression_du_support(r: ResultatAnalyse, support: str, source: str, x: flo
     return max(0.0, float((s - e["N"][ici] * 1e3 / sup.c.A).max())) / asup.fy
 
 
+def bout_libre(m: ModeleStructure, a: Assemblage, hauteur=None) -> float | None:
+    """Distance, en mm, de l'axe d'une attache à l'extrémité libre la plus proche de son support. None : aucune extrémité libre.
+
+    Un bout tenu par une platine, une soudure ou un pied ne laisse pas l'âme libre. La tête d'un poteau qui reçoit la traverse sur sa semelle, si : aucune platine ne ferme son âme.
+    hauteur(barre) : hauteur du profilé, en mm. Le support est prolongé jusqu'à 10 mm au-delà de la pièce soudée ou boulonnée sur sa semelle, comme dans la maquette ; sans elle, on s'en tient au nœud."""
+    b, s = m.barre(a.barre), m.barre(a.support)
+    X = np.array(m.point(b.i if a.bout == "i" else b.j).xyz)
+    r = None
+    for bout, n in (("i", s.i), ("j", s.j)):
+        if any(q.barre == s.id and q.bout == bout or q.support == s.id and q.type in ("continuite", "eclisse") and n in (m.barre(q.barre).i, m.barre(q.barre).j) for q in m.assemblages):
+            continue
+        plus = 0.0
+        for q in m.assemblages if hauteur else ():
+            w = m.barre(q.barre)
+            if q.support == s.id and q.type in ("encastrement", "soude", "platine_articulee") and (w.i if q.bout == "i" else w.j) == n:
+                plus = max(plus, 10 + (q.cotes.get("hp", 0.0) / 2 if q.type == "platine_articulee" else hauteur(w) / 2 + q.cotes.get("u", 0.0)))
+        r = min(r if r is not None else math.inf, float(np.linalg.norm(np.array(m.point(n).xyz) - X)) * 1e3 + plus)
+    return r
+
+
+def plat_en_travers(m: ModeleStructure, a: Assemblage) -> bool:
+    """La hauteur du plat d'âme (axe z de la barre) est-elle en travers de l'axe du support, plutôt que le long ?"""
+    b, s = m.barre(a.barre), m.barre(a.support)
+    z, x = (axes_locaux(np.array(m.point(q.i).xyz), np.array(m.point(q.j).xyz), q.angle)[k] for q, k in ((b, 2), (s, 0)))
+    return abs(float(z @ x)) < 0.71
+
+
+def contexte_fixe(m: ModeleStructure, a: Assemblage, hauteur=None) -> dict:
+    """Ce que la géométrie seule dit d'un plat ou d'un gousset, le même sous toutes les combinaisons : son sens et l'extrémité libre de son support."""
+    if a.type not in ("plat_ame", "gousset") or not a.support:
+        return {}
+    return {"axe_bout": bout_libre(m, a, hauteur)} | ({"travers": plat_en_travers(m, a)} if a.type == "plat_ame" else {})
+
+
 def contexte_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, source: str, sup: ec.Section, asup: ec.Acier) -> dict[str, float]:
     """Ce qu'un assemblage demande de savoir sur son voisinage, sous une combinaison.
 
@@ -360,6 +397,55 @@ def contexte_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, sou
     return {"N_net": max((net + goussets[0], net + goussets[1], net), key=abs), "n": compression_du_support(r, a.support, source, float(np.linalg.norm(xyz(noeud) - xyz(bs.i))), sup, asup)}
 
 
+def _parois_groupees(m: ModeleStructure, r: ResultatAnalyse, elu: list[str], sortie: dict, efforts: dict, section_de, k: ec.Coefficients) -> None:
+    """Goussets voisins sur une même face : si l'espace libre entre deux cordons est inférieur à une fois et demie la largeur plane de la paroi, leurs mécanismes se rejoignent et la paroi est aussi vérifiée d'un seul tenant."""
+    faces: dict[tuple, list] = {}
+    for a in m.assemblages:
+        if a.type != "gousset" or not a.support or a.id not in efforts:
+            continue
+        b, s = m.barre(a.barre), m.barre(a.support)
+        P, Q = (np.array(m.point(q).xyz) for q in (s.i, b.i if a.bout == "i" else b.j))
+        R = axes_locaux(P, np.array(m.point(s.j).xyz), s.angle)
+        f, sinus = face_du_gousset(m, a)
+        vers = axes_locaux(np.array(m.point(b.i).xyz), np.array(m.point(b.j).xyz), b.angle)[0] * (1 if a.bout == "i" else -1)
+        cote = 1 if float(R[2 if f == "aile" else 1] @ vers) > 0 else -1
+        ls, ex = a.cotes.get("ls", 0.0), a.cotes.get("ex", 0.0)
+        faces.setdefault((s.id, f, cote), []).append((float((Q - P) @ R[0]) * 1e3, ls + 2 * ex, a.cotes.get("tg", 0.0), sinus * (1 + 6 * ex / ls if ls else 1.0), a))
+    for (sid, f, _), v in faces.items():
+        s = m.barre(sid)
+        sup, asup = section_de(s)
+        if sup.forme != "RHS" and ("tw" not in sup.d or f == "aile"):
+            continue
+        large = ea.place_du_plat(sup, f) if sup.forme == "RHS" else sup.d["h"] - 2 * (sup.d["tf"] + (sup.d.get("r") or 0.0))
+        v.sort(key=lambda x: x[0])
+        paquets, cours = [], [v[0]]
+        for x in v[1:]:
+            if x[0] - x[1] / 2 - max(q[0] + q[1] / 2 for q in cours) < 1.5 * large:
+                cours.append(x)
+            else:
+                paquets.append(cours)
+                cours = [x]
+        for paquet in (q for q in (*paquets, cours) if len(q) > 1):
+            pire, bouts = None, [None if (q := bout_libre(m, x[4], lambda b: section_de(b)[0].d.get("h", 0.0))) is None else q - x[1] / 2 for x in paquet]
+            for src in elu:
+                N = [efforts[x[4].id][src] * x[3] for x in paquet]
+                for signe in (1, -1):
+                    actifs = [(x[0], x[1], x[2], e) for x, e in zip(paquet, N, strict=True) if e * signe > 1.0]
+                    if len(actifs) < 2:
+                        continue
+                    n = max(compression_du_support(r, sid, src, x[0] / 1e3, sup, asup) for x in paquet)
+                    c = ea.paroi_groupe(actifs, sup, asup, k, n, min((q for q in bouts if q is not None), default=None), f)
+                    c.source = src
+                    if pire is None or c.taux is None or (pire.taux is not None and c.taux > pire.taux):
+                        pire = c
+            if pire:
+                for x in paquet:
+                    y = sortie[x[4].id]
+                    y.controles = ordonner([*y.controles, pire])
+                    t = [z.taux for z in y.controles if z.taux is not None]
+                    y.taux, y.etat = max(t) if t else None, ec.Resultat(y.controles, 0, []).etat
+
+
 def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, materiaux: dict) -> dict[str, VerificationAssemblage]:
     elu = r.sources("ELU")
     if not elu:
@@ -367,6 +453,7 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
     g = m.reglages
     k = ec.Coefficients(g.gamma_m0, g.gamma_m1, g.gamma_m2, g.origine)
     barres, sortie = {b.id: b for b in m.barres}, {}
+    tires: dict[str, dict[str, float]] = {}
     for a in m.assemblages:
         x = sortie[a.id] = VerificationAssemblage(a.id, TYPES_ASSEMBLAGE[a.type], "Impossible", genre=a.type)
         try:
@@ -386,7 +473,10 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
             if a.type == "semelle" and sup:
                 pose(m, a, (s.d["h"] + sup.d["h"]) / 2)
             pires: dict[str, ec.Controle] = {}
+            fixe = contexte_fixe(m, a, lambda b: section_du_catalogue(b.profil, profils[b.profil]).d.get("h", 0.0))
             efforts = {src: efforts_du_bout(r, a, src) for src in elu}
+            if a.type == "gousset":
+                tires[a.id] = {src: max(e["N"], 0.0) if b.traction_seule else e["N"] for src, e in efforts.items()}
             retenues = elu if a.type in ("pied", "noeud_tube", "semelle") else _non_dominees(efforts, b.traction_seule)
             for src in retenues:
                 e = efforts[src]
@@ -394,8 +484,8 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
                 N, V, M = bruit(e["N"], 1.0), bruit(tranchant(a, e, s.forme == "RHS"), 1.0), bruit(-e["My"], 1e3)
                 if b.traction_seule:  # détendue, elle ne garde que la part axiale de son poids
                     N = max(N, 0.0)
-                cs = _controler(a, s, ac, sup, asup, ap, k, N, V, M, (contexte_du_noeud(m, r, a, src, sup, asup) if a.type in AVEC_CONTEXTE and sup else {}) | hors_plan(a, {q: bruit(e[q], 1.0 if q == "Vy" else 1e3) for q in ("Vy", "Mt", "Mz")}))
-                cs = completer(cs, ea.EXIGENCES[a.type], N=N, V=V, M=abs(M), tiges=int(a.cotes.get("tiges", 0)))
+                cs = _controler(a, s, ac, sup, asup, ap, k, N, V, M, (contexte_du_noeud(m, r, a, src, sup, asup) if a.type in AVEC_CONTEXTE and sup else {}) | fixe | hors_plan(a, {q: bruit(e[q], 1.0 if q == "Vy" else 1e3) for q in ("Vy", "Mt", "Mz")}))
+                cs = completer(cs, ea.EXIGENCES[a.type], N=N, V=V, M=abs(M), tiges=int(a.cotes.get("tiges", 0)), Mz=bruit(e["Mz"], 1e3), Mt=bruit(e["Mt"], 1e3))
                 negl = {"N": 0.01 * s.c.A * ac.fy, "Vy": 0.02 * s.c.Avy * ac.fy / math.sqrt(3), "Mz": 0.02 * s.c.Welz * ac.fy, "Mt": 0.02 * ac.fy * s.c.It / s.t_max}
                 if a.type in ("platine_articulee", "plat_ame", "semelle") and abs(M) > 0.02 * s.c.Wely * ac.fy:
                     cs.append(ec.Controle("moment_inattendu", "Moment dans un assemblage articulé", "5.1", None,
@@ -403,7 +493,7 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
                 if a.type == "gousset" and V > 0.1 * abs(N) and V > 1e3:
                     cs.append(ec.Controle("tranchant", "Effort tranchant dans le gousset", "—", None, motif="seul l'effort normal est vérifié"))
                 for q, n_ in (("Vy", "Effort tranchant Vy"), ("Mz", "Moment Mz"), ("Mt", "Torsion")):
-                    if abs(e[q]) > negl[q] and a.type not in ("encastrement", "continuite") and not (q == "Vy" and (a.type == "semelle" or a.type == "soude" and s.forme == "RHS")) and not (a.type == "pied" and q == "Vy" and not (0 < a.cotes.get("cy", 0) < a.cotes.get("cx", 0))):  # bord du béton plus proche dans l'autre sens : cône de bord non vérifié
+                    if abs(e[q]) > negl[q] and a.type not in ("encastrement", "continuite") and a.type != "pied" and not (q == "Vy" and (a.type == "semelle" or a.type == "soude" and s.forme == "RHS")):
                         cs.append(ec.Controle(f"hors_plan_{q}", f"{n_} dans l'assemblage", "—", None, motif="effort hors du plan de l'assemblage, non vérifié"))
                 if a.type == "soude" and a.face == "ame" and abs(M) > 0.02 * s.c.Wely * ac.fy:
                     cs.append(ec.Controle("moment_ame", "Moment transmis à l'âme du support", "—", None, motif="flexion de l'âme du support non programmée"))
@@ -436,6 +526,11 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
             x.motif = str(e)
         except ZeroDivisionError:
             x.motif = "Cotes incompatibles entre elles."
+    def section_de(b):
+        s = section_du_catalogue(b.profil, profils[b.profil])
+        return s, acier_du_catalogue(b.materiau, materiaux[b.materiau], s.t_max)
+
+    _parois_groupees(m, r, elu, sortie, tires, section_de, k)
     _rigidites(m, r, profils, materiaux, sortie)
     return sortie
 

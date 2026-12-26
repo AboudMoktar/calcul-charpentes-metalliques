@@ -12,16 +12,18 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..detail.montage import JEU_PIECES
 from ..domaine.erreurs import ErreurCharpente
 from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
-from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, action_sur_le_support, contexte_du_noeud, efforts_du_bout, hors_plan, pose, proposer, tranchant, verifier_assemblages
+from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, action_sur_le_support, contexte_du_noeud, contexte_fixe, efforts_du_bout, hors_plan, pose, proposer, tranchant, verifier_assemblages
 from ..structure.modele import TYPES_ASSEMBLAGE, Assemblage, ModeleStructure
 from ..structure.verification import acier_du_catalogue, section_du_catalogue
 
 SECONDAIRES = {"Pannes", "Sablières", "Lisses", "Jambages et linteaux", "Butons", "Poutres de plancher", "Solives", "Poutres de roulement", "Potelets"}
 PORTEURS = ["Poteaux", "Poteaux intérieurs", "Arbalétriers", "Membrures supérieures", "Membrures inférieures", "Poutres de plancher", "Corbeaux", "Potelets", "Jambages et linteaux", "Solives", "Poteaux de mezzanine"]
 CAS_MAX = 14
+PREMIERS = ("continuite", "encastrement", "pied", "soude")  # posés d'abord : ils disent où un support s'arrête et ce qui dépasse à son bout
 
 
 @dataclass
@@ -262,7 +264,7 @@ def _bord(m, b, bout: str, q, sup: ec.Section, face: str) -> float:
     x, R, d = _axes(m, b)[0], _axes(m, q), sup.d
     y, z = abs(float(x @ R[1])), abs(float(x @ R[2]))
     demi = (d["tw"] if face == "ame" and "tw" in d else d["h"] if face != "ame" else d.get("b", 0.0)) / 2
-    return max(0.0, 5.0 * math.ceil((y * j.cotes["bp"] / 2 + z * j.cotes["hp"] / 2 - demi) / 5))
+    return max(0.0, 5.0 * math.ceil((y * j.cotes["bp"] / 2 + z * j.cotes["hp"] / 2 - demi + JEU_PIECES) / 5))  # jeu de montage devant les platines
 
 
 def _apres_les_boulons(m, b, bout: str, q, s: ec.Section, sup: ec.Section, face: str) -> float:
@@ -350,7 +352,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
     elu = r.sources("ELU")
     groupes: dict[tuple, list] = defaultdict(list)
     n_type = defaultdict(int)
-    for b, bout, t, sup, face in sorted(types, key=lambda x: ("continuite", "encastrement").index(x[2]) if x[2] in ("continuite", "encastrement") else 2):  # les platines d'abord : pannes, potelets et sablières les contournent
+    for b, bout, t, sup, face in sorted(types, key=lambda x: PREMIERS.index(x[2]) if x[2] in PREMIERS else len(PREMIERS)):  # les platines d'abord : pannes, potelets et sablières les contournent
         sp = B[sup].profil if sup else ""
         au_joint = t == "plat_ame" and any(x[2] == "continuite" and (x[0].i if x[1] == "i" else x[0].j) == (b.i if bout == "i" else b.j) for x in types)
         groupes[(t, b.groupe, b.profil, B[sup].groupe if sup else "", sp, face, au_joint)].append((b, bout, sup))
@@ -362,10 +364,10 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
         b0 = membres[0][0]
         ac = acier_du_catalogue(b0.materiau, materiaux[b0.materiau], s.t_max)
         asup = acier_du_catalogue(B[membres[0][2]].materiau, materiaux[B[membres[0][2]].materiau], sup.t_max) if sup else None
-        cas, moments = [], defaultdict(list)
+        cas, moments, hors_du_plan = [], defaultdict(list), set()
         for b, bout, idsup in membres:
             tmp = Assemblage(id="x", type=t, barre=b.id, bout=bout, support=idsup, face=face)
-            E = []
+            E, plan2 = [], []
             if t == "semelle":
                 reperes = pose(m, tmp)
             for src in elu:
@@ -375,22 +377,29 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
                     continue
                 e = efforts_du_bout(r, tmp, src)
                 E.append((max(e["N"], 0.0) if b.traction_seule else e["N"], tranchant(tmp, e, s.forme == "RHS"), -e["My"]))
+                plan2.append((abs(e["My"]), abs(e["Mz"]), abs(e["Mt"])))
             E = np.array(E)
             E[np.abs(E) < np.array([1.0, 1.0, 1.0 if t == "semelle" else 1e3])] = 0.0
             if t == "encastrement" and role == "Arbalétriers":
                 moments[(idsup, b.j if bout == "j" else b.i)].append(E[:, 2])
-            for i in _extremes(E, t != "pied"):
+            gardes = _extremes(E, t != "pied")
+            if t == "pied":  # second moment et torsion : leurs plus fortes valeurs, seules et avec le premier moment
+                Q = np.array(plan2)
+                u = Q / np.maximum(Q.max(0), 1e3)
+                hors_du_plan |= {(*E[int(i)], b.id, idsup, elu[int(i)], bout) for i in (u[:, 1].argmax(), u[:, 2].argmax(), u[:, :2].sum(1).argmax())}
+            for i in gardes:
                 cas.append((*E[i], b.id, idsup, elu[i], bout))
         beta = 1.0
         for v in moments.values():  # nœud à deux poutres : β = 2 si leurs moments font tourner le poteau dans le même sens (tableau 5.4)
             if len(v) > 1 and (np.sign(v[0]) * np.sign(v[1]) < 0).any():
                 beta = 2.0
         cas = [cas[i] for i in _extremes(np.array([c[:3] for c in cas]), t != "pied")] if t != "noeud_tube" else sorted(cas, key=lambda c: -abs(c[0]))[:60]
-        ctx = {}
+        cas += [c for c in sorted(hors_du_plan, key=lambda c: c[3:]) if c not in cas]
+        ctx, fixes = {}, {}
         if t in AVEC_CONTEXTE:
             for c in cas:
-                ctx[c[3:]] = contexte_du_noeud(m, r, Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4]), c[5], sup, asup)
-        if t in ("encastrement", "continuite"):
+                ctx[c[3:]] = contexte_du_noeud(m, r, x := Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4]), c[5], sup, asup) | fixes.setdefault((c[3], c[6]), contexte_fixe(m, x, lambda b: sec[b.profil].d.get("h", 0.0)))
+        if t in ("encastrement", "continuite", "pied"):
             for c in cas:
                 x = Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4])
                 ctx[c[3:]] = ctx.get(c[3:], {}) | hors_plan(x, efforts_du_bout(r, x, c[5]))

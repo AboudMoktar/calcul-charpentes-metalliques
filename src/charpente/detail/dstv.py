@@ -1,14 +1,14 @@
 """Fichiers de fabrication DSTV (NC1) : plats percés et profilés, un fichier par repère.
 
-Le format vient de la norme de fait du Deutscher Stahlbau-Verband. Je n'en ai pas le texte : l'ordre de l'en-tête, les blocs BO, AK, IK et l'origine des cotes sont ceux que montrent
-des fichiers publics produits par d'autres logiciels. D'où deux règles :
-- ce qui dépend d'une convention que ces fichiers ne tranchent pas (sens d'une face vue de dessous ou de l'arrière, cornière percée, coupe hors du plan de l'âme) n'est pas écrit : la pièce est
-  refusée, avec la raison ;
-- chaque fichier est relu et comparé à la pièce avant d'être rendu.
+Le format vient de la norme de fait du Deutscher Stahlbau-Verband (« Standard description for steel structure pieces for the numerical controls », 7e édition, juillet 1998). Son texte publié (lettres des
+faces, blocs, cotes) a été lu ; ses figures, non. Le repère des vues est celui qu'un lecteur libre tire de la page 7 de cette édition (peter-marien/Dstv-viewer) et qu'un second emploie aussi pour les semelles
+(azwsd/OpenSteel) :
+- x va du début à la fin de la pièce, y du dessous (u) vers le dessus (o), z de l'arrière (h) vers l'avant (v), repère direct ;
+- âme (v, h) : y compté depuis le bord inférieur ; semelles (o, u) : y compté depuis l'arrière ;
+- U : âme à l'arrière ; cornière : une aile à l'arrière, l'autre en bas ; tube : quatre faces.
+Jusqu'à la 0.14.0, une semelle percée d'un seul côté de l'âme était refusée, faute de ce repère. Chaque fichier est relu et comparé à la pièce avant d'être rendu.
 
-Aucune compatibilité avec une machine n'est déclarée : un essai sur la vôtre, avec une pièce sans valeur, est indispensable.
-
-Vues : v, l'âme vue de face, x vers la droite depuis le début de la pièce, y vers le haut depuis le bord inférieur (suffixe u) ; o et u, semelles supérieure et inférieure.
+Aucune compatibilité avec une machine n'est déclarée : un fichier produit n'est pas un fichier essayé. Un essai sur la vôtre, avec une pièce sans valeur, est indispensable.
 """
 
 from __future__ import annotations
@@ -65,23 +65,8 @@ def _ascii(t: str, n: int = 60) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", t.replace("×", "x")) if 32 <= ord(c) < 127)[:n].strip()
 
 
-def _trous(p: Piece, x0: float, h: float, b: float) -> list[tuple[str, float, float, float]]:
-    """Trous d'un profilé, par face. Une semelle n'est acceptée que si son perçage est symétrique par rapport à l'âme : l'ordonnée ne dépend alors d'aucune convention de vue."""
-    r, ailes = [], defaultdict(list)
-    for t in p.percages:
-        c, a = np.array(t.centre), np.abs(t.axe)
-        if a[1] > 0.999:
-            r.append(("v", c[0] - x0, c[2] + h / 2, t.d))
-        elif a[2] > 0.999:
-            ailes["o" if c[2] > 0 else "u"].append((c[0] - x0, c[1], t.d))
-        else:
-            raise DonneesInvalides("un trou n'est perpendiculaire ni à l'âme ni aux semelles")
-    for face, ts in ailes.items():
-        for x, y, d in ts:
-            if not any(abs(x - x_) < 0.5 and abs(y + y_) < 0.5 and abs(d - d_) < 0.1 for x_, y_, d_ in ts):
-                raise DonneesInvalides("perçage de semelle dissymétrique : le sens de cette vue n'est pas établi")
-            r.append((face, x, y + b / 2, d))
-    return sorted(r)
+# section de la pièce → repère du format : (y vers l'arrière, z vers le haut). Des rotations seulement, jamais un miroir
+_TOURS = {"L": np.array([[0.0, -1.0], [1.0, 0.0]]), "U": -np.eye(2), "UPN": -np.eye(2)}
 
 
 def _description(p: Piece) -> tuple[list, list, list]:
@@ -100,23 +85,47 @@ def _description(p: Piece) -> tuple[list, list, list]:
     d, forme = p.dimensions, p.forme
     if forme not in CODES:
         raise DonneesInvalides("forme de section sans code DSTV")
-    h, b = float(d.get("h") or d.get("d") or 0), float(d.get("b") or d.get("d") or 0)
-    if abs(c.debut[1]) > 1e-6 or abs(c.fin[1]) > 1e-6:
-        raise DonneesInvalides("coupe biaise hors du plan de l'âme")
-    biais = abs(c.debut[2]) > 1e-6 or abs(c.fin[2]) > 1e-6
-    if (biais or p.percages) and forme not in ("I", "IPN", "PRS"):
-        raise DonneesInvalides("coupe biaise ou perçage sur une section autre qu'un I : le sens des vues n'est pas établi")
-    x = lambda pl, z: pl[0] + pl[2] * z  # noqa: E731
-    x0 = min(x(c.debut, -h / 2), x(c.debut, h / 2))
-    L = max(x(c.fin, -h / 2), x(c.fin, h / 2)) - x0
+    Q = _TOURS.get(forme, np.eye(2))
+    sec = np.vstack([b for k in p.corps for b in k.points()]) @ Q.T  # (arrière, haut)
+    (y0, z0), (y1, z1) = sec.min(0), sec.max(0)
+    h, b = float(z1 - z0), float(y1 - y0)
+    plans = [[(k.debut[0], *(Q @ k.debut[1:])), (k.fin[0], *(Q @ k.fin[1:]))] for k in p.corps]
+    biais = any(abs(v) > 1e-6 for q in plans for pl in q for v in pl[1:])
+    ronde = forme in ("CHS", "ROND")
+    if ronde and (biais or p.percages):
+        raise DonneesInvalides("coupe biaise ou perçage sur une section ronde : développement non programmé")
+    debut = lambda y, z: max(q[0][0] + q[0][1] * y + q[0][2] * z for q in plans)  # noqa: E731 — la matière commence après tous les plans du début
+    fin = lambda y, z: min(q[1][0] + q[1][1] * y + q[1][2] * z for q in plans)  # noqa: E731
+    # faces : (nom, abscisse de face s → point (y, z) de la section, largeur)
+    haut_, bas_ = ("o", lambda s: (y1 - s, z1), b), ("u", lambda s: (y1 - s, z0), b)
+    faces = {"RHS": [("v", lambda s: (y0, z0 + s), h), ("h", lambda s: (y1, z0 + s), h), haut_, bas_], "L": [("v", lambda s: (y1, z0 + s), h), bas_], "U": [("v", lambda s: (y1, z0 + s), h), haut_, bas_]}
+    faces = faces.get("U" if forme == "UPN" else forme, [("v", lambda s: (0.0, z0 + s), h), haut_, bas_])
+    x0 = min(debut(*f(s)) for _, f, w in faces for s in (0.0, w))
+    L = max(fin(*f(s)) for _, f, w in faces for s in (0.0, w / 2, w)) - x0
     contours = []
     if biais:
-        bas, haut = [(x(pl, -h / 2) - x0, x(pl, h / 2) - x0) for pl in (c.debut, c.fin)], None
-        (b0, h0), (b1, h1) = bas
-        haut = [("v", [(b0, 0.0), (b1, 0.0), (h1, h), (h0, h), (b0, 0.0)]), ("o", [(h0, 0.0), (h1, 0.0), (h1, b), (h0, b), (h0, 0.0)]), ("u", [(b0, 0.0), (b1, 0.0), (b1, b), (b0, b), (b0, 0.0)])]
-        contours = haut
+        for nom, f, w in faces:
+            ss = [0.0, w / 2, w] if len(plans) > 1 else [0.0, w]
+            g_, d_ = [(debut(*f(s)) - x0, s) for s in ss], [(fin(*f(s)) - x0, s) for s in ss]
+            pts = [g_[0], *d_, *reversed(g_[1:]), g_[0]]
+            garde = [q for i, q in enumerate(pts[:-1]) if i == 0 or not _aligne(pts[i - 1], q, pts[i + 1])]
+            contours.append((nom, [*garde, garde[0]]))
+    trous = []
+    for t in p.percages:
+        cy, cz = Q @ np.array(t.centre[1:], float)
+        ay, az = np.abs(Q @ np.array(t.axe[1:], float))
+        if ay > 0.999:
+            trous.append(("h" if forme == "RHS" and cy > (y0 + y1) / 2 else "v", t.centre[0] - x0, cz - z0, t.d))
+        elif az > 0.999:
+            trous.append(("o" if forme != "L" and cz > (z0 + z1) / 2 else "u", t.centre[0] - x0, y1 - cy, t.d))
+        else:
+            raise DonneesInvalides("un trou n'est perpendiculaire à aucune face")
     tf, tw = float(d.get("tf") or d.get("t") or 0), float(d.get("tw") or d.get("t") or 0)
-    return [CODES[forme], L, h, b, tf, tw, float(d.get("r") or 0), float(p.masse_m or p.A * 7.85e-3), 0.0], _trous(p, x0, h, b), contours
+    return [CODES[forme], L, h, b, tf, tw, float(d.get("r") or 0), float(p.masse_m or p.A * 7.85e-3), 0.0], sorted(trous), contours
+
+
+def _aligne(a, b, c) -> bool:
+    return abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < 1e-6 * max(1.0, math.dist(a, c)) and math.dist(a, b) + math.dist(b, c) < math.dist(a, c) + 1e-6
 
 
 def _aire_polygone(q: np.ndarray) -> float:
@@ -188,7 +197,7 @@ def controler(p: Piece, texte: str) -> None:
     if [f for f, _ in r.contours] != [f for f, _ in contours] or any(len(a) != len(c) or any(math.dist(x, y) > TOLERANCE for x, y in zip(a, c, strict=True)) for (_, a), (_, c) in zip(r.contours, contours, strict=True)):
         raise DonneesInvalides(f"{p.repere} : le contour relu diffère de la pièce.")
     for f, x, y, d in r.trous:
-        largeur = h if f == "v" else b
+        largeur = h if f in "vh" else b
         if not (d / 2 <= x <= L - d / 2 and d / 2 <= y <= largeur - d / 2):
             raise DonneesInvalides(f"{p.repere} : un trou déborde de la face {f}.")
 

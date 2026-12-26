@@ -73,8 +73,8 @@ def gamma_ms(fyk: float, fuk: float, traction: bool = True) -> float:
     return max(1.25, fuk / fyk) if fuk <= 800 and fyk / fuk <= 0.8 else 1.5
 
 
-def cone(b: Beton, g: Groupe, excentricite: float = 0.0) -> tuple[float, dict[str, tuple[float, str]]]:
-    """Résistance caractéristique au cône de béton NRk,c (7.2.1.4), élément étroit compris (7.2.1.4(8))."""
+def cone(b: Beton, g: Groupe, excentricite: float = 0.0, travers: float = 0.0) -> tuple[float, dict[str, tuple[float, str]]]:
+    """Résistance caractéristique au cône de béton NRk,c (7.2.1.4), élément étroit compris (7.2.1.4(8)). Deux excentricités : un coefficient pour chaque direction, multipliés (7.2.1.4(6))."""
     hef, bords = b.hef, (g.cx1, g.cx2, b.cy, b.cy)
     if all(c < 1.5 * hef for c in bords):  # quatre bords proches : profondeur fictive. Avec trois bords seulement, elle n'est pas employée, côté sûr
         smax = min(3 * hef, max(g.sx if g.nx > 1 else 0.0, g.sy if g.ny > 1 else 0.0))
@@ -85,7 +85,7 @@ def cone(b: Beton, g: Groupe, excentricite: float = 0.0) -> tuple[float, dict[st
     N0 = (8.9 if b.fissure else 12.7) * math.sqrt(b.fck) * hef**1.5
     psi_s = min(1.0, 0.7 + 0.3 * min(bords) / ccr)
     psi_re = min(1.0, 0.5 + hef / 200)  # ferraillage de surface serré : côté sûr, il n'est pas connu
-    psi_ec = min(1.0, 1 / (1 + 2 * excentricite / scr))
+    psi_ec = min(1.0, 1 / (1 + 2 * excentricite / scr)) * min(1.0, 1 / (1 + 2 * travers / scr))
     N = N0 * lx * ly / scr**2 * psi_s * psi_re * psi_ec
     return N, {"N0Rk,c": (N0 / 1e3, "kN"), "Ac,N/A0c,N": (lx * ly / scr**2, "-"), "ψs,N": (psi_s, "-"), "ψre,N": (psi_re, "-"), "ψec,N": (psi_ec, "-"), "hef retenu": (hef, "mm")}
 
@@ -102,11 +102,11 @@ def eclatement(b: Beton, c1: float, c2: float, n: int, s: float) -> float:
     return N0 * large * haut / (4 * c1) ** 2 * min(1.0, 0.7 + 0.3 * c2 / (2 * c1)) * psi_g
 
 
-def groupe_tendu(b: Beton, g: Groupe, As: float, fyk: float, fuk: float, N: float, excentricite: float = 0.0, par_tige: float | None = None) -> list[Controle]:
+def groupe_tendu(b: Beton, g: Groupe, As: float, fyk: float, fuk: float, N: float, excentricite: float = 0.0, par_tige: float | None = None, travers: float = 0.0) -> list[Controle]:
     """N : traction totale du groupe ; par_tige : celle de la tige la plus chargée, à défaut N partagé également. Chaque mode de rupture en traction est rendu, calculé, sans objet ou non vérifié."""
     un = N / g.n if par_tige is None else par_tige
     gs = gamma_ms(fyk, fuk)
-    Nc, v = cone(b, g, excentricite)
+    Nc, v = cone(b, g, excentricite, travers)
     r = [_c("ancrage_acier", "Tige tendue, rupture de l'acier", "7.2.1.3", un, As * fuk / gs, "Ed / (As·fuk/γMs)", γMs=(gs, "-")),
          _c("ancrage_cone", "Cône de béton sous les tiges tendues", "7.2.1.4", N, Nc / b.gamma_mc, "NEd / (N0Rk,c·Ac,N/A0c,N·ψ/γMc)", **v),
          _c("ancrage_extraction", "Extraction, béton sous la tête", "7.2.1.5", un, (7.5 if b.fissure else 10.5) * b.Ah * b.fck / b.gamma_mc, "Ed / (k2·Ah·fck/γMc)", Ah=(b.Ah, "mm²"))]

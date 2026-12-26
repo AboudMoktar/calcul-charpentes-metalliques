@@ -1,0 +1,544 @@
+{
+ "logiciel": "OpenSees 3.8.0 (openseespy), coques ShellMITC4, LayeredShell à 8 couches, J2PlateFibre fy = 235 MPa, E = 210000 MPa, écrouissage E/10000, petits déplacements",
+ "script": "outils/validation/paroi_opensees.py",
+ "grandeur": "plus grande charge atteinte pour une flèche du plat de 1,5·t",
+ "calculs": [
+  {
+   "nom": "longitudinal encastre",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "encastre",
+   "n0": 0.0,
+   "L": null,
+   "h": null,
+   "F_kN": 32.82,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "transversal encastre",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     8.0,
+     75.0,
+     1.0
+    ]
+   ],
+   "bords": "encastre",
+   "n0": 0.0,
+   "L": null,
+   "h": null,
+   "F_kN": 32.72,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "longitudinal articule",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": null,
+   "h": null,
+   "F_kN": 20.13,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "transversal articule",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     8.0,
+     75.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": null,
+   "h": null,
+   "F_kN": 22.1,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "longitudinal articule fin",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": null,
+   "h": 7.3,
+   "F_kN": 20.43,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "long 292",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     292.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": null,
+   "h": null,
+   "F_kN": 27.87,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "transversal 120/146",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     8.0,
+     120.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": null,
+   "h": null,
+   "F_kN": 35.64,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "longitudinal n=0.3",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.3,
+   "L": null,
+   "h": null,
+   "F_kN": 19.76,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "transversal n=0.3",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     8.0,
+     75.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.3,
+   "L": null,
+   "h": null,
+   "F_kN": 21.23,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "longitudinal n=0.6",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.6,
+   "L": null,
+   "h": null,
+   "F_kN": 18.24,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "transversal n=0.6",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     8.0,
+     75.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.6,
+   "L": null,
+   "h": null,
+   "F_kN": 18.07,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "longitudinal n=0.8",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.8,
+   "L": null,
+   "h": null,
+   "F_kN": 15.47,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "transversal n=0.8",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     8.0,
+     75.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.8,
+   "L": null,
+   "h": null,
+   "F_kN": 13.74,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "longitudinal n=0.9",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.9,
+   "L": null,
+   "h": null,
+   "F_kN": 11.7,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "transversal n=0.9",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     8.0,
+     75.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.9,
+   "L": null,
+   "h": null,
+   "F_kN": 10.37,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "longitudinal n=0.95",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.95,
+   "L": null,
+   "h": null,
+   "F_kN": 8.62,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "transversal n=0.95",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     0.0,
+     8.0,
+     75.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.95,
+   "L": null,
+   "h": null,
+   "F_kN": 8.02,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "deux plats, entraxe 150",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     -75.0,
+     120.0,
+     8.0,
+     1.0
+    ],
+    [
+     75.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": 1000.0,
+   "h": null,
+   "F_kN": 28.5,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "deux plats, entraxe 200",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     -100.0,
+     120.0,
+     8.0,
+     1.0
+    ],
+    [
+     100.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": 1000.0,
+   "h": null,
+   "F_kN": 31.27,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "deux plats, entraxe 300",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     -150.0,
+     120.0,
+     8.0,
+     1.0
+    ],
+    [
+     150.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": 1000.0,
+   "h": null,
+   "F_kN": 36.78,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "deux plats, entraxe 450",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     -225.0,
+     120.0,
+     8.0,
+     1.0
+    ],
+    [
+     225.0,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": 1000.0,
+   "h": null,
+   "F_kN": 40.24,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "au bord libre, plat 120",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     -195.5,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": 511.0,
+   "h": null,
+   "F_kN": 13.41,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "a 50 du bord libre",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     -145.5,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": 511.0,
+   "h": null,
+   "F_kN": 16.18,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "a 105 du bord libre",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     -90.5,
+     120.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": 511.0,
+   "h": null,
+   "F_kN": 19.07,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "transversal au bord libre",
+   "b": 146.0,
+   "t": 5.3,
+   "plats": [
+    [
+     -251.5,
+     8.0,
+     75.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": 511.0,
+   "h": null,
+   "F_kN": 11.82,
+   "u_mm": 7.95
+  },
+  {
+   "nom": "ame mince 262x6 (IPE300)",
+   "b": 248.0,
+   "t": 7.1,
+   "plats": [
+    [
+     0.0,
+     180.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.0,
+   "L": null,
+   "h": null,
+   "F_kN": 32.76,
+   "u_mm": 10.65
+  },
+  {
+   "nom": "ame mince n=.6",
+   "b": 248.0,
+   "t": 7.1,
+   "plats": [
+    [
+     0.0,
+     180.0,
+     8.0,
+     1.0
+    ]
+   ],
+   "bords": "articule",
+   "n0": 0.6,
+   "L": null,
+   "h": null,
+   "F_kN": 30.2,
+   "u_mm": 10.65
+  }
+ ]
+}

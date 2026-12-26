@@ -19,6 +19,7 @@ ARTICULEE = LIAISONS_USUELLES["Articulée"]
 COULISSANTE = ["N", *ARTICULEE]
 # du nœud à l'attache d'une diagonale, m : place des plats de panne, des platines d'about, des semelles de poteau et des platines de pied
 LISSE_HAUTE = 0.45  # m sous l'axe de l'arbalétrier, pour laisser la tête du potelet s'attacher sous les platines du faîtage
+LISSE_HAUTE_LONG_PAN = 0.20  # m sous la tête du poteau : elle porte le haut du bardage sur la semelle extérieure, à la place de la sablière qui est dans l'axe du poteau
 RETRAIT, RETRAIT_RIVE, RETRAIT_TETE, RETRAIT_PIED = 0.15, 0.40, 0.25, 0.30
 
 ANGLE_MINI = 30.5  # degrés, diagonale de ferme sur sa membrure
@@ -351,7 +352,8 @@ def _ferme(c: _Chantier, p: Programme, k: int, y: float, pannes: list[float], zb
 def _facade(c: _Chantier, o: Ouvrage, p: Programme, face, a, b, q: Ouverture | None, pt, za, zb, normale, sommet=None) -> None:
     """Lisses entre deux montants, avec linteau et jambages autour d'une ouverture."""
     pignon = sommet is None
-    niveaux = _niveaux(p, min(za, zb) - (LISSE_HAUTE + 0.3 if pignon else 0), c.occupes)
+    retrait = LISSE_HAUTE if pignon else LISSE_HAUTE_LONG_PAN
+    niveaux = _niveaux(p, min(za, zb) - (retrait + 0.3), c.occupes)
     fl = {"fleche_z": p.fleche_lisses, "origine_fleche": p.origine_fleches}
 
     def lisse(u, v, z, role="Lisses"):
@@ -359,13 +361,10 @@ def _facade(c: _Chantier, o: Ouvrage, p: Programme, face, a, b, q: Ouverture | N
         c.verif(i, **fl)
         return i
 
-    if pignon:  # lisse haute, parallèle à la rive : elle évite de charger l'arbalétrier de travers
-        i = c.barre("Lisses", pt(a, za - LISSE_HAUTE), pt(b, zb - LISSE_HAUTE), ARTICULEE, COULISSANTE, normale=normale)
-        c.verif(i, **fl)
-        haut = [(za - LISSE_HAUTE, zb - LISSE_HAUTE, i)]
-    else:  # long pan : la sablière porte le haut du bardage
-        x = c.m.point(pt(a, za)).x
-        haut = [(za, zb, next(t.barre for t in sommet if abs(t.x - x) < 1e-6 and abs(t.y0 - a) < 1e-6))]
+    # lisse haute, parallèle à la rive : en pignon elle évite de charger l'arbalétrier de travers ; en long pan elle garde le bardage dans le plan des lisses, contre la semelle extérieure des poteaux
+    i = c.barre("Lisses", pt(a, za - retrait), pt(b, zb - retrait), ARTICULEE, COULISSANTE, normale=normale)
+    c.verif(i, **fl)
+    haut = [(za - retrait, zb - retrait, i)]
     if q is None:
         o.facades.append(Panneau(face, a, b, [*((z, z, lisse(a, b, z)) for z in niveaux), *haut]))
         return
@@ -377,8 +376,12 @@ def _facade(c: _Chantier, o: Ouvrage, p: Programme, face, a, b, q: Ouverture | N
     jam = []
     for x in (g, d):
         pied = pt(x, 0)
-        c.appui(pied, "Articulation, torsion bloquée")
-        i = c.barre("Jambages et linteaux", pied, pt(x, h), [], COULISSANTE, normale=normale)
+        if pignon:
+            c.appui(pied, "Articulation, torsion bloquée")
+            i = c.barre("Jambages et linteaux", pied, pt(x, h), [], COULISSANTE, normale=normale)
+        else:  # long pan : le jambage est décalé avec les lisses. L'articulation est à son vrai pied, au bout du bras de levier ; l'appui, dans l'axe des poteaux, reprend l'effort et le moment de ce bras
+            c.appui(pied, "Encastrement")
+            i = c.barre("Jambages et linteaux", pied, pt(x, h), ARTICULEE, COULISSANTE, normale=normale)
         c.verif(i, **fl)
         jam.append(i)
     sur = [(z, z, lisse(a, b, z)) for z in dessus]

@@ -1,0 +1,386 @@
+"""Corrections de la 0.15.0 : un essai au moins par défaut corrigé. « OpenSees » : résultats d'un logiciel indépendant, conservés dans reference_opensees.json ; « à la main » : calcul de l'auteur."""
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from charpente.conception import atelier
+from charpente.conception.programme import Ouverture, Programme
+from charpente.detail import montage
+from charpente.detail.nomenclature import tableaux
+from charpente.detail.pieces import Corps, Piece, cercle, modele_detail, poly, rectangle
+from charpente.normes import ec3_assemblages as ea
+from charpente.normes import ec3_barres as ec
+from charpente.normes import pied_biaxial as pb
+from charpente.sections import bibliotheque as bib
+from charpente.structure.verification import acier_du_catalogue, section_du_catalogue
+
+P = {x["cle"]: x["caracteristiques"] for x in bib.lignes()}
+F = {x["cle"]: x["famille"] for x in bib.lignes()}
+M = {(x.get("cle") or x["designation"].replace(" ", "")): x["caracteristiques"] for x in bib.lignes_aciers()}
+K = ec.Coefficients(1.0, 1.0, 1.25, "essai")
+S235 = acier_du_catalogue("S235", M["S235"], 10)
+sec = lambda n: section_du_catalogue(n, P[n])  # noqa: E731
+OPENSEES = json.loads((Path(__file__).parent / "reference_opensees.json").read_text("utf-8"))["calculs"]
+
+
+def _plat(hp, tp=8.0, z=35.0):
+    return ea.PlatAme(hp, 60, tp, 2, 1, 20, 35, 0, z, 25, 25, ea.Boulon(12, "8.8"), 4, S235)
+
+
+def _un(cs, code):
+    return next(c for c in cs if c.code == code)
+
+
+# ---------------------------------------------------------------- D22 : âme sous un plat, contre OpenSees
+
+
+@pytest.mark.parametrize("c", [c for c in OPENSEES if len(c["plats"]) == 1], ids=lambda c: c["nom"])
+def test_d22_resistance_de_l_ame_sous_les_elements_finis(c):
+    """La résistance du logiciel, sans condition sur les bords, reste sous la charge atteinte par OpenSees, bords articulés compris ; sans en être trop loin."""
+    x, long, travers, _ = c["plats"][0]
+    L = c["L"] or 3.5 * c["b"]
+    bout = L / 2 - abs(x) - long / 2
+    R = ea.resistance_ame(c["b"], c["t"], 235.0, long, travers, c["n0"], bout if x else None) / 1e3
+    assert R <= c["F_kN"], (R, c)
+    if c["bords"] == "articule" and c["n0"] <= 0.6 and not x:
+        assert R > 0.75 * c["F_kN"]
+
+
+@pytest.mark.parametrize("c", [c for c in OPENSEES if len(c["plats"]) == 2], ids=lambda c: c["nom"])
+def test_d22_deux_plats_proches(c):
+    """Deux plats proches : la somme des résistances seules dépasse OpenSees tant que l'espace libre est inférieur à 1,5 largeur de paroi ; le contrôle d'ensemble, non."""
+    (x1, long, trav, _), (x2, *_) = c["plats"]
+    seuls = 2 * ea.resistance_ame(c["b"], c["t"], 235.0, long, trav, 0.0) / 1e3
+    ensemble = ea.resistance_ame(c["b"], c["t"], 235.0, x2 - x1 + long, trav, 0.0) / 1e3
+    libre = x2 - x1 - long
+    assert ensemble <= c["F_kN"]
+    assert (seuls > c["F_kN"]) == (libre < 1.5 * c["b"])
+
+
+def test_d22_ancienne_regle_non_sure_sous_forte_compression():
+    """0.14.0 : min(0,5 ; km) fois les bords encastrés. À n = 0,6, OpenSees reste 6 à 9 % en dessous."""
+    for nom, long, trav, e in (("longitudinal n=0.6", 120, 8, 1.06), ("transversal n=0.6", 8, 75, 1.09)):
+        vrai = next(c for c in OPENSEES if c["nom"] == nom)["F_kN"]
+        avant = 0.5 * ea.lignes_de_rupture(146, 5.3, 235, long, trav, None, True) / 1e3
+        assert avant / vrai == pytest.approx(e, abs=0.01)
+        assert ea.resistance_ame(146, 5.3, 235, long, trav, 0.6) / 1e3 < vrai
+
+
+def test_d22_controle_de_groupe():
+    s = sec("IPE180")
+    un = ea.paroi_groupe([(0, 120, 8, 10e3), (150, 120, 8, 10e3)], s, S235, K, 0.0)
+    assert un.taux == pytest.approx(20e3 / ea.resistance_ame(146, 5.3, 235, 270, 8, 0.0))
+    assert ea.paroi_groupe([(0, 120, 8, 1), (150, 120, 8, 1)], s, S235, K, None).taux is None
+
+
+# ---------------------------------------------------------------- D31 : orientation du plat
+
+
+def test_d31_plat_transversal_sur_un_tube():
+    """Tableau 7.13 rectifié (AC:2009, p. 13), plat transversal : kn·fy0·t0²·(2 + 2,8·β)/√(1 - 0,9·β), avec kn = 1,3 - 0,4·n/β. À la main. L'ancienne formule, du plat longitudinal, donnait davantage."""
+    s, hp = sec("SHS100X100X5H"), 60.0
+    f = lambda n, t=True: _un(ea.paroi_plat(_plat(hp, 10.0), s, S235, "ame", K, 0.0, 5e3, n, t), "paroi_normale")  # noqa: E731
+    be = hp / 100
+    R = 235 * 25 * (2 + 2.8 * be) / math.sqrt(1 - 0.9 * be)
+    assert f(0.0).taux == pytest.approx(5e3 / R) and f(0.6).taux == pytest.approx(5e3 / (R * (1.3 - 0.4 * 0.6 / be)))
+    assert f(0.0, False).valeurs["N1,Rd"][0] * 1e3 == pytest.approx(235 * 25 * (2 * be + 4 * math.sqrt(1 - 0.1)))
+    assert _un(ea.paroi_plat(_plat(40.0, 10.0), s, S235, "ame", K, 0.0, 5e3, 0.0, True), "paroi_normale").etat == "non_traite"  # β < 0,5 : hors du tableau
+    faible = _un(ea.paroi_plat(_plat(50.0, 10.0), s, S235, "ame", K, 0.0, 5e3, 0.0, True), "paroi_normale").valeurs["N1,Rd"][0]
+    assert faible < _un(ea.paroi_plat(_plat(50.0, 10.0), s, S235, "ame", K, 0.0, 5e3, 0.0, False), "paroi_normale").valeurs["N1,Rd"][0]
+
+
+def test_d31_moment_de_l_excentrement_sur_un_tube():
+    s = sec("SHS100X100X5H")
+    sans, avec = (_un(ea.paroi_plat(_plat(75.0), s, S235, "ame", K, V, 5e3, 0.0, False), "paroi_normale") for V in (0.0, 4e3))
+    R = sans.valeurs["N1,Rd"][0] * 1e3
+    assert avec.taux == pytest.approx(5e3 / R + 4e3 * 35 / (0.5 * R * 75))
+
+
+def test_d31_orientation_inconnue_le_pire_des_deux():
+    s = sec("IPE180")
+    r = {t: _un(ea.paroi_plat(_plat(75.0), s, S235, "ame", K, 0.0, 20e3, 0.3, t), "paroi_normale").taux for t in (True, False, None)}
+    assert r[None] == max(r[True], r[False]) and r[True] < r[False]
+
+
+def test_d31_plat_en_travers_d_une_semelle():
+    """La semelle seule porte le plat hors de l'âme : longueur tp + 2√2·a + 5·(tf + r) et non hp + 5·(tf + r), et largeur efficace du plat (4.10)."""
+    s = sec("IPE180")
+    c = ea.paroi_plat(_plat(75.0), s, S235, "aile", K, 0.0, 20e3, 0.0, True)
+    assert _un(c, "paroi_normale").valeurs["beff"][0] == pytest.approx(8 + 2 * math.sqrt(2) * 4 + 5 * (8 + 9))
+    assert _un(c, "paroi_largeur").valeurs["beff"][0] == pytest.approx(min(75, 5.3 + 18 + 7 * 8))
+
+
+# ---------------------------------------------------------------- pieds sous deux moments
+
+PIED = ea.PiedPoteau(400, 300, 25, S235, 25, tiges=4, d_tige=24, entraxe=300, pince=50, ecart=150, a=5)
+
+
+def test_pied_un_seul_moment_retrouve_l_eurocode():
+    s = sec("HEA200")
+    for N in (-100e3, 0.0, 50e3):
+        MR = ea.moment_pied(PIED, s, K, N)[0]
+        c = _un(ea.pied_poteau(PIED, s, S235, K, -N, MR, 0.0, 2e3), "moment_biaxial")
+        assert c.taux == pytest.approx(1.0, abs=0.01), N
+
+
+def test_pied_domaine_convexe_et_borne():
+    """Domaine des moments tenus : convexe, donc la somme linéaire des deux taux en est une borne inférieure ; et jamais plus que chaque moment seul."""
+    s = sec("HEA200")
+    f = lambda My, Mz: _un(ea.pied_poteau(PIED, s, S235, K, -50e3, My, 0.0, Mz), "moment_biaxial").taux  # noqa: E731
+    y, z = 1 / f(1e6, 1.1e3) * 1e6, 1 / f(0.0, 1e6) * 1e6
+    for a in (0.25, 0.5, 0.75):
+        t = f(a * y, (1 - a) * z)
+        assert max(a, 1 - a) - 1e-3 <= t <= 1.001
+
+
+def test_pied_repartition_elastique_en_equilibre():
+    dims = (190.0, 200.0, 10.0, 6.5, 60.0, 400.0, 300.0)
+    Q = pb.positions(4, 300, 150)
+    T = pb.tractions_elastiques(dims, Q, 50e3, 40e6, 10e6, 353, 240, 31000, 300)
+    assert T.max() > T.sum() / 4 and T.argmax() in (0, 1)  # la file opposée au moment, du côté du second moment
+    seul = pb.tractions_elastiques(dims, Q, 50e3, 40e6, 0.0, 353, 240, 31000, 300)
+    assert seul[0] == pytest.approx(seul[1], rel=1e-6) and seul[0] == pytest.approx(ea.traction_avant_redistribution(PIED, sec("HEA200"), 50e3, 40e6) / 2, rel=0.02)
+
+
+def test_pied_rien_n_est_passe_sous_silence():
+    """Mz et Mt donnent chacun leur contrôle, renforcent les tiges et l'ancrage ; un tube reste non vérifié."""
+    from charpente.normes import ancrages_beton as ab
+
+    s = sec("HEA200")
+    p = ea.PiedPoteau(400, 300, 25, S235, 25, tiges=4, d_tige=24, entraxe=300, pince=50, ecart=150, a=5, beton=ab.Beton(25, 400, 52, 24, 550, 525, 800, True, True, 1.5))
+    f = lambda Mz, Mt: {c.code: c for c in ea.pied_poteau(p, s, S235, K, -50e3, 30e6, 20e3, Mz, Mt)}  # noqa: E731
+    a, b, c = f(0.0, 0.0), f(15e6, 0.0), f(15e6, 1e6)
+    assert "moment_biaxial" not in a and "torsion" in c
+    for code in ("ancrage_cone", "soudure"):
+        assert b[code].taux > a[code].taux
+    assert b["tige_traction"].taux >= a["tige_traction"].taux
+    assert c["ancrage_acier_V"].taux > b["ancrage_acier_V"].taux
+    assert _un(ea.pied_poteau(PIED, sec("SHS100X100X5H"), S235, K, -50e3, 0.0, 0.0, 1e6), "moment_biaxial").etat == "non_traite"
+    codes = {e.codes[0] for e in ea.EXIGENCES["pied"] if e.si and e.si(N=0.0, V=0.0, M=0.0, tiges=0, Mz=1e6, Mt=1e6)}
+    assert {"moment_biaxial", "torsion"} <= codes  # contrôles obligatoires : absents, le pied serait incomplet
+
+
+# ---------------------------------------------------------------- géométrie
+
+
+def _tube(L=1000.0):
+    from charpente.sections.geometrie import contour_exact
+
+    s = sec("SHS60X60X4H")
+    return Piece("T", "Profilé", [Corps(contour_exact("RHS", s.d)[0] if isinstance(contour_exact("RHS", s.d), tuple) else contour_exact("RHS", s.d), (0, 0, 0), (L, 0, 0))], np.zeros(3), np.eye(3), "S235", "SHS", dimensions=dict(s.d), forme="RHS")
+
+
+def test_moitie_de_tube():
+    from charpente.detail.pieces import _moitie
+
+    p = _tube()
+    A = p.volume / 1000
+    for k in (0, 1):
+        for signe in (1, -1):
+            b = _moitie(p.corps[0].boucles, k, signe)
+            q = Piece("M", "Profilé", [Corps(b, (0, 0, 0), (1, 0, 0))], np.zeros(3), np.eye(3))
+            assert len(b) == 1 and q.volume == pytest.approx(A / 2, rel=2e-3)
+            pts = np.vstack(q.corps[0].points())
+            assert (signe * pts[:, k] >= -1e-6).all()
+
+
+@pytest.fixture(scope="module")
+def hall():
+    """Petit hall avec une porte en long pan : jambages, linteau et lisse haute."""
+    p = Programme(longueur=10, nefs=[8], portiques=3, hauteur=4, vb=24, sk=0.6, origine_site="essai", origine_charges="essai", ouvertures=[Ouverture(face="gauche", axe=2.5, largeur=2.4, hauteur=2.6)])
+    c = atelier.concevoir(p, P, M, F)
+    return c, modele_detail(c.modele, P)
+
+
+@pytest.fixture(scope="module")
+def ferme():
+    """Une ferme de hall : montant de faîtage entre deux membrures."""
+    p = Programme(longueur=15, nefs=[12], portiques=4, hauteur=5, ossature="treillis", vb=22, sk=0.4, origine_site="essai", origine_charges="essai")
+    c = atelier.concevoir(p, P, M, F)
+    return c, modele_detail(c.modele, P)
+
+
+def test_coupe_en_v_du_montant_de_faitage(ferme):
+    from charpente.detail import dstv
+    from charpente.detail.solides import interferences
+
+    _, d = ferme
+    v = [p for p in d.pieces if len(p.corps) == 2 and p.genre == "Profilé"]
+    assert v and all(p.nature == "Montant" for p in v)
+    assert not [x for x in interferences(d) if {x.a, x.b} & {p.id for p in v}]
+    r = dstv.lire(dstv.ecrire(v[0]))
+    pointes = [len(c) for f, c in r.contours if f in "vh"] + [len(c) for f, c in r.contours if f in "ou"]
+    assert sorted(set(pointes)) == [5, 6]  # deux faces en pointe, deux rectangles
+    s = [p for p in d.pieces if p.genre == "Soudure" and p.barre == v[0].id and p.assemblage]
+    assert len(s) >= 6 + 4  # chaque côté en travers est soudé en deux moitiés
+
+
+def test_lisse_haute_de_long_pan(hall):
+    """Le haut du bardage est porté par une lisse posée comme les autres sur la semelle extérieure, et non par la sablière, dans l'axe des poteaux."""
+    c, d = hall
+    m = c.modele
+    X = {q.id: q for q in m.points}
+    hautes = [b for b in m.barres if b.groupe == "Lisses" and abs(X[b.i].x) < 1e-6 and abs(X[b.j].x) < 1e-6 and abs(X[b.i].z - 3.8) < 1e-6]
+    assert len(hautes) == 2 and all(b.decalage_z for b in hautes)
+    from charpente.conception import batiment
+
+    for f in batiment.generer(c.programme).facades:
+        assert {next(b.groupe for b in batiment.generer(c.programme).modele.barres if b.id == i) for _, _, i in f.niveaux} <= {"Lisses", "Jambages et linteaux"}
+
+
+def test_pied_du_jambage_a_sa_vraie_place(hall):
+    """Articulation au pied de la barre décalée : moment nul au pied du jambage, et l'appui, dans l'axe des poteaux, reçoit N·e."""
+    c, d = hall
+    m, r = c.modele, c.resultat
+    j = next(b for b in m.barres if b.nature == "Jambage" or b.groupe == "Jambages et linteaux" and abs(m.point(b.i).z) < 1e-6)
+    assert j.decalage_z and next(a for a in m.appuis if a.point == j.i).bloques == ["dx", "dy", "dz", "rx", "ry", "rz"]
+    from charpente.structure.assemblages import efforts_du_bout
+
+    a = next(a for a in m.assemblages if a.barre == j.id and a.type == "pied")
+    for src in r.sources("ELU")[:10]:
+        e = efforts_du_bout(r, a, src)
+        assert abs(e["My"]) < 1.0 and abs(e["Mz"]) < 1.0
+    pl = next(p for p in d.pieces if p.assemblage == a.id and p.genre == "Platine")
+    axe = np.array(m.point(j.i).xyz) * 1000
+    assert abs(abs((pl.origine - axe)[0]) - j.decalage_z) < 1.0
+
+
+def test_file_de_boulons_sur_l_axe_du_modele(hall):
+    c, d = hall
+    m = c.modele
+    vus = 0
+    for b in (b for b in m.barres if b.groupe == "Contreventements"):
+        A, B_ = (np.array(m.point(q).xyz) * 1000 for q in (b.i, b.j))
+        u = (B_ - A) / np.linalg.norm(B_ - A)
+        z = next(p for p in d.pieces if p.id == b.id).R
+        for q in (p for p in d.pieces if p.genre == "Boulon" and p.assemblage in {a.id for a in m.assemblages if a.barre == b.id}):
+            v = q.origine - A
+            v = v - (v @ u) * u
+            assert abs(v @ z[2]) < 0.6
+            vus += 1
+    assert vus > 50
+
+
+# ---------------------------------------------------------------- bracons
+
+
+def test_bracons_complets(hall):
+    """Chaque bracon a deux pattes soudées et deux boulons, comptés dans la nomenclature et sans interférence ; ils manquaient jusqu'à la 0.14.0."""
+    from charpente.detail.solides import interferences
+
+    c, d = hall
+    n = len(c.modele.bracons)
+    ids = {b.id for b in c.modele.bracons}
+    assert n and sum(p.genre == "Patte" for p in d.pieces) == 2 * n
+    assert sum(p.genre == "Boulon" and p.assemblage in ids for p in d.pieces) == 2 * n
+    assert all(len(p.percages) == 2 for p in d.pieces if p.id in ids)
+    assert any(x[2] == "Patte" for x in tableaux(d)["Plats"][1])
+    assert not interferences(d)
+
+
+def test_bracon_cordons_a_la_main():
+    """Deux cordons de 80 mm, gorge 4, effort de 10 kN le long du cordon à 50 mm : cisaillement 15,6 MPa, flexion 10·50/(2·4·80²/6) = 58,6 MPa."""
+    from charpente.structure.bracons import contrainte_cordons
+
+    t = contrainte_cordons([((0, 0), (80, 0))], 4.0, (40, -50), (10e3, 0.0))
+    assert t == pytest.approx(math.hypot(10e3 / 640, 500e3 / (2 * 4 * 80**2 / 6)), rel=1e-6)
+
+
+def test_bracon_ame_de_la_panne_verifiee(hall):
+    c, _ = hall
+    codes = {x.code for r in c.verification.values() for x in r.controles}
+    assert {"bracon_panne_ame", "bracon_patte", "bracon_soudure"} <= codes
+
+
+# ---------------------------------------------------------------- jeux de montage
+
+
+def _boulonne(voisin):
+    """Un boulon M16 au travers de deux tôles de 10, et une pièce voisine."""
+    t1 = Piece("A", "Plat", [Corps([rectangle(-60, 60, -60, 60), cercle(0, 0, 18, True)], (0, 0, 0), (20, 0, 0))], np.zeros(3), np.eye(3), dimensions={"t": 20.0}, assemblage="1", barre="Z")
+    hexa = poly([(24 / math.sqrt(3) * math.cos(math.radians(60 * i)), 24 / math.sqrt(3) * math.sin(math.radians(60 * i))) for i in range(6)])
+    b = Piece("B", "Boulon", [Corps([cercle(0, 0, 16)], (0, 0, 0), (45, 0, 0)), Corps([hexa], (-10.4, 0, 0), (0, 0, 0)), Corps([hexa], (20, 0, 0), (33.6, 0, 0))], np.zeros(3), np.eye(3), dimensions={"d": 16, "L": 45}, assemblage="1")
+    from charpente.detail.pieces import ModeleDetail
+
+    return ModeleDetail([t1, b, *voisin], [], None)
+
+
+def _bloc(nom, x0, x1, y0, y1, z=200):
+    return Piece(nom, "Plat", [Corps([rectangle(y0, y1, -z, z)], (x0, 0, 0), (x1, 0, 0))], np.zeros(3), np.eye(3), dimensions={"t": x1 - x0})
+
+
+def test_montage_boulon_degage():
+    assert montage.boulons(_boulonne([])) == []
+
+
+def test_montage_defauts_reconnus():
+    genres = lambda v: {(c.genre, c.voisine) for c in montage.boulons(_boulonne(v))}  # noqa: E731
+    assert ("rondelle", "C") in genres([_bloc("C", 20, 24, 14.5, 40)])  # un cordon ou un congé sous la rondelle
+    assert genres([_bloc("C", 20, 60, 16.5, 40)]) == set()  # l'écrou est gêné, mais la tête reste accessible à la douille
+    assert {g for g, _ in genres([_bloc("C", 20, 60, 16.5, 40), _bloc("D", -60, 0, 16.5, 40)])} == {"clé"}
+    assert "mise en place" in {g for g, _ in genres([_bloc("C", 50, 60, -50, 50), _bloc("D", -40, -30, -50, 50)])}
+
+
+def test_montage_pieces_proches():
+    a, b, c = _bloc("A", 0, 10, 0, 50), _bloc("B", 13, 20, 0, 50), _bloc("C", 30, 40, 0, 50)
+    from charpente.detail.pieces import ModeleDetail
+
+    r = montage.pieces_proches(ModeleDetail([a, b, c], [], None))
+    assert [(x.piece, x.voisine) for x in r] == [("A", "B")] and r[0].valeur == pytest.approx(3.0)
+
+
+def test_montage_du_hall(hall):
+    c, d = hall
+    assert montage.controler(d) == []
+
+
+# ---------------------------------------------------------------- fabrication
+
+
+def test_trous_en_face_et_rien_de_refuse(hall):
+    """Chaque boulon traverse un trou dans chaque pièce qu'il serre, et chaque repère a son fichier NC1."""
+    from charpente.detail import dstv
+
+    c, d = hall
+    trous = []
+    for p in d.pieces:
+        for h in p.percages:
+            trous.append(p.monde(np.array(h.centre)))
+        if p.genre in ("Platine", "Plat", "Gousset", "Patte"):
+            trous += [p.monde((0, (q := np.array([s[1] for s in b]).mean(0))[0], q[1])) for b in p.corps[0].boucles[1:]]
+    trous = np.array(trous)
+    for b in (p for p in d.pieces if p.genre == "Boulon"):
+        v = trous - b.origine
+        s = v @ b.R[0]
+        loin = np.linalg.norm(v - np.outer(s, b.R[0]), axis=1)
+        assert ((loin < 0.6) & (s > -1) & (s < b.corps[2].debut[0] + 1)).sum() >= 2, b.id
+    assert not [f for f in dstv.fichiers(d) if f.refus]
+
+
+def test_ecrou_a_ses_vraies_dimensions(hall):
+    """D33. ISO 4032 : M16, 24 mm sur plats, 27,7 mm sur angles. Le logiciel prenait 24 mm pour le surangle : têtes dessinées à 20,8 mm sur plats, place de l'écrou comptée trop large."""
+    assert ea.surangle(16) == pytest.approx(27.71, abs=0.01)
+    _, d = hall
+    b = next(p for p in d.pieces if p.genre == "Boulon")
+    q = b.corps[1].points()[0]
+    assert np.linalg.norm(q, axis=1).max() * 2 == pytest.approx(ea.surangle(int(b.dimensions["d"])))
+
+
+# ---------------------------------------------------------------- D23 : platine sous deux moments
+
+
+def test_d23_platine_epaisse_sans_redistribution():
+    """6.4.2(2) : au-delà de 0,36·d·√(fub/fy), les boulons rompent avant que la platine plastifie. La rangée la plus faible vaut alors pour toutes, et la résistance à Mz baisse à platine plus épaisse."""
+    s = sec("IPE240")
+    f = lambda tp: _un(ea.verifier_encastrement(ea.PlatineEncastrement(124, 370, tp, 65, [40, 99.8, 270.2, 330], 70, ea.Boulon(16, "8.8"), 5, 4, S235), s, S235, None, K, 1e6, 0.0, 0.0, (0.0, 0.0, 1e6)), "moment_biaxial")  # noqa: E731
+    mince = 0.36 * 16 * math.sqrt(800 / S235.fy)
+    assert f(10.0).valeurs["épaisseur ductile"][0] == pytest.approx(mince) and "admise" in f(10.0).motif and "plus faible" in f(12.0).motif
+    p = ea.PlatineEncastrement(124, 370, 12.0, 65, [40, 99.8, 270.2, 330], 70, ea.Boulon(16, "8.8"), 5, 4, S235)
+    r, b = ea.encastrement(p, s, S235, None, K).FRd, ea.encastrement(ea.retourner(p, s, -1.0), s, S235, None, K).FRd
+    attendu = min(min(len(r), len(b)) * min(*r, *b) / 2 * 70, s.c.Welz * 235) / 1e6
+    assert f(12.0).valeurs["Mz,Rd"][0] == pytest.approx(attendu)
+    assert attendu < min(sum(r), sum(b)) / 2 * 70 / 1e6

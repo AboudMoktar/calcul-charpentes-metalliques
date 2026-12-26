@@ -46,11 +46,11 @@ def test_d22_lignes_de_rupture_retrouvees_par_le_travail_virtuel():
     articule = 2 * h / c + 2 * libre
     assert encastre == pytest.approx(8 / (1 - be) * (eta + 2 * math.sqrt(1 - be)), rel=1e-5)
     assert articule == pytest.approx(4 / (1 - be) * (eta + 2 * math.sqrt(2) * math.sqrt(1 - be)), rel=1e-5)
-    # la formule du logiciel pour l'âme d'un I, sans contrainte longitudinale, reste sous le mécanisme à bords articulés
+    # la formule du logiciel pour l'âme d'un I, sans contrainte longitudinale : trois quarts du mécanisme à bords articulés depuis la 0.15.0 (la moitié de celui à bords encastrés auparavant, soit 3 % de plus ici)
     s = sec("IPE180")
     R = {x.code: x for x in ea.paroi_plat(_plat(h), s, S235, "ame", K, 0.0, 10e3, 0.0)}["paroi_normale"].valeurs["Rd"][0] * 1e3
     mp = 235 * 5.3**2 / 4
-    assert R == pytest.approx(encastre * mp / 2, rel=1e-5) and R < articule * mp
+    assert R == pytest.approx(0.75 * articule * mp, rel=1e-5) and R < encastre * mp / 2
 
 
 def test_d22_guide_sci_p358_controle_14():
@@ -61,14 +61,15 @@ def test_d22_guide_sci_p358_controle_14():
     sci = 8 * m / (1 - b1) * (e1 + 1.5 * math.sqrt(1 - b1) * math.sqrt(1 - g1))
     assert sci == pytest.approx(405e3, rel=2e-3) and (b1, g1, e1) == pytest.approx((0.365, 0.089, 0.673), abs=1e-3)
     sans_trous = lambda k: 8 * m / (1 - b1) * (e1 + k * math.sqrt(1 - b1))  # noqa: E731
-    nous = sans_trous(2) / 2
+    nous = 0.75 * 4 * m / (1 - b1) * (e1 + 2 * math.sqrt(2 * (1 - b1)))
     assert 0.55 * sci < nous < 0.70 * sci
+    assert sans_trous(2) / 2 == pytest.approx(nous, rel=0.05)  # règle précédente, voisine ici
 
 
 def test_d28_paroi_de_tube_formule_rectifiee():
     """Tableau 7.13 avec le rectificatif AC:2009 : plus de (1 - t1/b0) au dénominateur, b0 largeur extérieure, et km = 1,3·(1 - n) ≤ 1. Calcul à la main."""
     s = sec("SHS100X100X6H")
-    f = lambda n: {x.code: x for x in ea.paroi_plat(_plat(75, 6), s, S235, "ame", K, 0.0, 20e3, n)}["paroi_normale"]  # noqa: E731
+    f = lambda n: {x.code: x for x in ea.paroi_plat(_plat(75, 6), s, S235, "ame", K, 0.0, 20e3, n, False)}["paroi_normale"]  # noqa: E731
     R = 235 * 36 * (2 * 0.75 + 4 * math.sqrt(1 - 0.06))
     assert f(0.0).taux == pytest.approx(20e3 / R) and f(0.2).taux == pytest.approx(20e3 / R) and f(-0.5).taux == pytest.approx(20e3 / R)
     assert f(0.6).taux == pytest.approx(20e3 / (0.52 * R))
@@ -78,10 +79,12 @@ def test_d28_paroi_de_tube_formule_rectifiee():
 
 
 def test_d28_ame_tres_comprimee():
-    """L'âme d'un I garde la moitié des lignes de rupture tant que km ≥ 0,5, puis suit km."""
+    """Âme d'un I : √(1 - n²) depuis la 0.15.0, tant que km = 1,3·(1 - n) appliqué aux bords encastrés ne descend pas plus bas. Jusqu'à la 0.14.0 rien n'était réduit avant n = 0,62."""
     s = sec("IPE180")
-    f = lambda n: {x.code: x for x in ea.paroi_plat(_plat(120), s, S235, "ame", K, 0.0, 20e3, n)}["paroi_normale"].taux  # noqa: E731
-    assert f(0.6) == pytest.approx(f(0.0)) and f(0.8) == pytest.approx(f(0.0) * 0.5 / 0.26)
+    f = lambda n: {x.code: x for x in ea.paroi_plat(_plat(120), s, S235, "ame", K, 0.0, 20e3, n, False)}["paroi_normale"].taux  # noqa: E731
+    assert f(0.6) == pytest.approx(f(0.0) / 0.8)
+    encastre, articule = (ea.lignes_de_rupture(146, 5.3, 235, 120, 8, None, e) for e in (True, False))
+    assert f(0.95) == pytest.approx(f(0.0) * 0.75 * articule / (0.065 * encastre))
 
 
 # ---------------------------------------------------------------- D23 : platine sous deux moments
@@ -134,7 +137,8 @@ def test_d23_efforts_combines():
 
 
 def test_d25_modele_0_12_1_rejoue_sans_rien_changer():
-    """EXEMPLE-3 conservé de la 0.12.1. Quatre attaches de panne, 0,968 au plus avec la 0.12.1, dépassent la limite : même modèle, mêmes efforts, même résistance de la paroi."""
+    """EXEMPLE-3 conservé de la 0.12.1. Quatre attaches de panne, 0,968 au plus avec la 0.12.1, dépassaient la limite avec la 0.13.0 et la 0.14.0 : 1,081 et 1,190.
+    La 0.15.0 tient compte de l'orientation du plat, dont la hauteur est en travers de l'arbalétrier : la paroi résiste davantage. Les efforts n'ont pas changé, et l'ancienne règle les redonne."""
     import gzip
     import json
 
@@ -146,13 +150,19 @@ def test_d25_modele_0_12_1_rejoue_sans_rien_changer():
 
     r = analyser(m, P, M)
     v = verifier_assemblages(m, r, P, M)
-    ko = {i: x for i, x in v.items() if x.etat == "Non satisfait" and x.dominant.code == "paroi_normale" and m.barre(next(a for a in m.assemblages if a.id == i).barre).groupe == "Pannes"}
-    quatre = [i for i in ko if m.barre(next(a for a in m.assemblages if a.id == i).support).profil == "IPE240"]
-    assert len(quatre) == 4
-    assert sorted(round(ko[i].taux, 3) for i in quatre) == [1.081, 1.081, 1.190, 1.190]
+    A = {a.id: a for a in m.assemblages}
+    ko, ancien = {}, {}
+    sup = sec("IPE240")
+    for i, x in v.items():
+        c = next((c for c in x.controles if c.code == "paroi_normale"), None)
+        if c and c.taux and m.barre(A[i].barre).groupe == "Pannes" and m.barre(A[i].support).profil == "IPE240":
+            ko[i], N = c, c.valeurs["Ed"][0] * 1e3
+            ancien[i] = N / (min(0.5, 1.3 * (1 - c.valeurs["n"][0])) * ea.lignes_de_rupture(190.4, sup.d["tw"], 235, A[i].cotes["hp"], A[i].cotes["tp"], None, True))
+    quatre = [i for i in ko if ancien[i] > 1]
+    assert sorted(round(ancien[i], 3) for i in quatre) == [1.081, 1.081, 1.190, 1.190]
+    assert all(ko[i].taux < ancien[i] for i in quatre)
     for i in quatre:
-        a, c = next(a for a in m.assemblages if a.id == i), ko[i].dominant
-        sup = sec("IPE240")
+        a, c = A[i], ko[i]
         # l'effort retenu est celui des pannes du nœud, sans l'aide des goussets
         n = m.barre(a.barre).i if a.bout == "i" else m.barre(a.barre).j
         axe = axes_locaux(m.point(m.barre(a.barre).i).xyz, m.point(m.barre(a.barre).j).xyz, 0)[0]

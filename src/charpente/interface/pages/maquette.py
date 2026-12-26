@@ -28,6 +28,7 @@ class PageMaquette(Page):
         ex.setMenu(menu)
         self.actions.addWidget(bouton("Importer un IFC", self.importer_ifc))
         self.actions.addWidget(bouton("Chercher les interférences", self.interferences))
+        self.actions.addWidget(bouton("Contrôler le montage", self.montage, aide="Rondelles à plat, passage d'une douille, mise en place des vis, jeu entre pièces voisines sans lien"))
         self.actions.addWidget(ex)
         s = QSplitter(Qt.Orientation.Horizontal)
         s.setHandleWidth(12)
@@ -260,6 +261,24 @@ class PageMaquette(Page):
             information(self, f"{len(r)} interférence(s), pièces mises en évidence dans la vue.\n\n{t}" + ("\n…" if len(r) > 18 else ""), "Interférences")
 
         self.f.lancer("Recherche des interférences", lambda p: solides.interferences(d, avance=p), fini)
+
+    @tenter
+    def montage(self):
+        from ...detail import montage
+
+        d = self.d
+        if not d or not d.pieces:
+            raise DonneesInvalides("Aucune pièce à contrôler.")
+
+        def fini(r):
+            if not r:
+                information(self, f"Aucun défaut de montage trouvé. Douille supposée de 1,5 fois le surplat, {montage.JEU_PIECES:g} mm entre pièces sans lien : à confirmer avec l'outillage de l'atelier.", "Montage")
+                return
+            self.vue.choisir({x for i in r for x in (i.piece, i.voisine)})
+            t = "\n".join(f"{i.genre} : {i.piece}, près de {i.voisine} ({i.detail})" for i in r[:18])
+            information(self, f"{len(r)} défaut(s) de montage, pièces mises en évidence dans la vue.\n\n{t}" + ("\n…" if len(r) > 18 else ""), "Montage")
+
+        self.f.lancer("Contrôle du montage", lambda p: montage.controler(d, avance=p), fini)
 
     def _cible(self, titre, nom, filtre):
         if not self.d or not self.d.pieces:
