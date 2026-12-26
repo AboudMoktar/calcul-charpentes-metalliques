@@ -22,12 +22,19 @@ def test_la_comparaison_voit_un_ecart():
 
 
 def test_petit_hall_rejoue():
-    assert rj.comparer("0.13.0", "EXEMPLE-1") == []
+    assert rj.separer(rj.comparer("0.13.0", "EXEMPLE-1"))[0] == []
+
+
+def test_un_ex_aequo_n_est_pas_un_ecart_mais_un_nombre_change_en_est_un():
+    """Relevé sous Windows : mêmes taux, mais SA1 désignée au lieu de SA3, sa symétrique."""
+    assert rj.separer(["/V[2][5] : SA3 → SA1", "/V[2][8] : ELU102 → ELU144"]) == ([], ["/V[2][5] : SA3 → SA1", "/V[2][8] : ELU102 → ELU144"])
+    for x in (["/V[2][4] : 0.44 → 0.45", "/V[2][5] : SA3 → SA1"], ["/V[2][6] : Traction → Flambement"], ["/A[4][8] : Gorge → Paroi"], ["/nV/Non satisfait : présent d'un seul côté"], ["/reac/compression[0] : 1.0 → 2.0"]):
+        assert rj.separer(x) == (x, [])
 
 
 def test_petit_hall_0_12_1_ne_differe_que_par_ses_assemblages():
     """Étape 2 : contrôles d'assemblage ajoutés (D22, D23). Charges, efforts, réactions, déplacements, barres et fondations sont inchangés."""
-    x = rj.comparer("0.12.1", "EXEMPLE-1")
+    x = rj.separer(rj.comparer("0.12.1", "EXEMPLE-1"))[0]
     assert x and all(e.startswith(("/A", "/nA")) for e in x), x
 
 
