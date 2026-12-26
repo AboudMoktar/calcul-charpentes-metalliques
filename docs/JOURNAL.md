@@ -8,6 +8,7 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
+| 0.14.0 | `f399044af662351259a8ccd6ec527a1d1456878b` | n° 41 | 693 réussis, 4 non exécutés | 665 réussis, 32 non exécutés | 73 réussis | `e587f1d94745c00260878477f2a5bc82eeba22a97a9541f663b47ca62d61edd7` |
 | 0.13.0 | `b15c8d9a29582e618d2e94acb88f8f181f8adbfc` | n° 37 | 656 réussis, 4 non exécutés | 634 réussis, 26 non exécutés | 67 réussis | `006d217e811bee26d96a8b41c2ef442415adb98c078d6a8edd876de9ce8bc51f` |
 | 0.12.1 | `d43cdd242d6cb01944b0a350062f727613ef91ea` | n° 31 | 642 réussis, 4 non exécutés (sur `c2c40ad`) | 620 réussis, 26 non exécutés | 67 réussis | `6bea9ec833d1af82f86f6949360883289c0f9eadb3669e4a1bf608bf4e88f81b` |
 | 0.12.0 | `cb4e78ad3e11077cbb7b18f92ad6b0b496a0300c` | n° 29 | 635 réussis, 4 non exécutés (sur `e3da6d5`) | 613 réussis, 26 non exécutés | 67 réussis | `12be2e67649cbdc37a78ca9ac6e5a27ecc1f2867d56d4f850c6252dac49da434` |
@@ -22,6 +23,26 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
 ## Étapes
+
+### Étape 3 : contrôle technique indépendant de la 0.13.0, version 0.14.0 (26/12/2026)
+
+- **Commits**, branche `v5/composants-noeuds` : `b765d08c730522389ff840fe39175187fd0da5fc` (lisses posées, mailles sur les pannes, pieds de treillis écartés), `667652d3ad863b9b44485b6c508331eca5012f79` (réponses au contrôle ; code qui a produit les démonstrations 0.14.0), `f399044af662351259a8ccd6ec527a1d1456878b` (démonstrations, documents, version 0.14.0). Le commit contrôlé, `b15c8d9`, n'est pas modifié.
+- **Ajouté** : pose d'une lisse sur la semelle d'un poteau, vérifiée et dessinée ; tube soudé sur la semelle d'un poteau (tableau 7.21) ; boulons et tiges dans le contrôle d'interférences. **Modifié** : une maille de poutre au vent par intervalle de pannes ; lisses de long pan hors du plan du contreventement ; pieds des diagonales de ferme écartés ; paroi du support d'un plat ou d'un gousset ; Mz,Rd d'une platine ; renfort demandé par un assemblage ; points du générateur écrits au micromètre.
+
+| Projet | Couples, boulons exclus : 0.12.1, 0.13.0, 0.14.0 | Boulons compris, seuil 1 mm³ | Acier 0.12.1, 0.13.0, 0.14.0 (kg) | Assemblages incomplets, 0.13.0 → 0.14.0 |
+|---|---|---|---|---|
+| EXEMPLE-1 | 206, 24, 0 | 346, 46, 0 | 4 079, 3 916, 4 188 | 6 sur 103 → 6 sur 135 |
+| EXEMPLE-2 | 298, 29, 0 | 516, 47, 0 | 11 743, 11 035, 11 610 | 14 sur 206 → 14 sur 238 |
+| EXEMPLE-3 | 316, 85, 3 | 522, 85, 3 | 26 335, 23 497, 25 355 | 40 sur 394 → 16 sur 442 |
+
+- **Poids, cause par cause**, en refaisant la conception sans le changement : mailles sur les pannes + 272, + 575 et + 1 501 kg ; lisses posées 0 kg sur EXEMPLE-3 (et 16 couples de plus sans elles) ; règle de renfort fautive (D27) + 3 573 kg sur EXEMPLE-3, retirée.
+- **Diagonales écartées des nœuds, mêmes profils, sans retour des rigidités** : Mz de l'arbalétrier 0,06 → 2,09 kN.m (EXEMPLE-1), 0,66 → 5,40 (2), 0,99 → 9,49 (3) ; taux de l'arbalétrier 0,772 → 0,898, 0,521 → 0,585, 0,432 → 0,469 ; poteaux 0,607 → 0,535, 0,364 → 0,368, 0,567 → 0,567.
+- **Essais exécutés** : voir le tableau des versions. **Comparé** à PyNite 3.3.0, trois combinaisons par projet, bras de levier des lisses compris : écart le plus grand 6,4·10⁻⁹ mm et 3,6·10⁻⁹ kN ; premier ordre, croix toutes actives, assemblages rigides. L'outil ignorait d'abord ces bras de levier dans les deux modèles : corrigé.
+- **Essais modifiés** : `test_bracons.py`, essai de la 0.12.1 rétabli à côté du nouveau ; `test_structure.py`, trois valeurs de régularisation et bras de levier ; `test_disposition.py`, nombre de diagonales et contrainte du support donnée ; `test_demonstrations.py`, l'essai qui admettait des croisements déclarés est remplacé par un essai qui n'en admet aucun. **Ajoutés** : `test_semelle.py`, `test_audit_0_13_0.py`. Aucun essai supprimé.
+- **Défauts trouvés** : D27 à D30 du [registre](REGISTRE_CORRECTIONS.md), compléments à D23 et D25. **D28 est du côté non sûr.** Mz,Rd d'une platine : la formule de la 0.13.0 n'était pas justifiée pour une platine sans boulons près d'une des semelles ; sur les platines du logiciel, sa valeur restait sous la borne statique.
+- **Plans et nomenclatures** : 55 plans (EXEMPLE-1) et 123 (EXEMPLE-3) produits sans anomalie ; chacun des 310 boulons d'EXEMPLE-1 traverse deux pièces percées en face. **Régression** : dans chaque projet, deux poteaux d'angle ne sortent plus en fichier NC1, refusés parce que leur semelle n'est percée que d'un côté.
+- **Limites, points non validés** : montant de faîtage à couper en V (un couple par ferme) ; pieds de poteau incomplets, faute de cotes de massif ou pour Mz ; effets non comptés listés dans l'[état](ETAT.md). Aucun jeu de montage contrôlé. **Aucun ingénieur n'a relu ces calculs.**
+- **Architecture** : aucune dépendance nouvelle ; un type d'assemblage de plus. **Méthodes de calcul** : les conceptions activent maintenant les excentricités des barres ; solveur inchangé.
 
 ### Étape 2 : disposition des pièces aux nœuds, version 0.13.0 (26/12/2026)
 

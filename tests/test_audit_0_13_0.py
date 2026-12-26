@@ -90,7 +90,7 @@ def test_d28_ame_tres_comprimee():
 @pytest.mark.parametrize("profil, d", [("IPE180", 16), ("IPE330", 16), ("HEA200", 20)])
 def test_d23_somme_lineaire_sous_la_borne_statique(profil, d):
     """Autre méthode, même auteur : programmation linéaire. Boulons des rangées tendues à FRd/2 au plus, compression libre sur les deux semelles et l'âme de la poutre, équilibre de N, My et Mz.
-    Cette comparaison a montré que la 0.13.0 surestimait Mz,Rd de 9 % sur une IPE 180 : sa file de boulons, toute en haut, créait un My non équilibré.
+    La 0.13.0 ne comptait que les rangées du haut. Avec elles seules, une IPE 180 ne tient que 4,77 kN.m pour 5,21 annoncés, faute d'équilibrer My ; avec celles du bas, la borne est de 11,37.
     La résistance du logiciel dans chaque direction du plan (My, Mz) ne doit jamais dépasser celle de la meilleure répartition admissible."""
     s = sec(profil)
     a = Assemblage(id="C", type="continuite", barre="A", support="B", diametre=d, cotes=proposer("continuite", s, None, d))
