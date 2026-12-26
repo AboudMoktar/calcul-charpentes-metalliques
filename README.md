@@ -5,7 +5,7 @@ Logiciel de bureau Windows pour le calcul de charpentes métalliques. Il fonctio
 Conception automatique de charpentes (portiques, fermes, plusieurs nefs, mezzanine, pont roulant), dessin 2D, modélisation et maquette 3D, DWG, IFC, analyse de structure, neige et vent, vérifications Eurocode 3 des barres et des assemblages, optimisation, plans d'exécution, nomenclatures et notes de
 calcul, bibliothèque de moteurs métier sans limite de nombre.
 
-> **État : version 0.12.1.** Testée automatiquement sous Linux, sur Windows Server 2025 et sur un Windows 11 de bureau. **Aucun ingénieur structure n'a encore relu ses résultats** : ne l'utilisez pas seule pour un projet réel. Les halls conçus automatiquement ont des pièces qui se chevauchent aux nœuds : à étudier avant tout plan de fabrication. La
+> **État : version 0.13.0.** Testée automatiquement sous Linux, sur Windows Server 2025 et sur un Windows 11 de bureau. **Aucun ingénieur structure n'a encore relu ses résultats** : ne l'utilisez pas seule pour un projet réel. Les halls conçus automatiquement ont encore des diagonales qui traversent des pannes et des lisses, et des barres de ferme qui se chevauchent : à étudier avant tout plan de fabrication. La
 > bibliothèque de moteurs est vide à l'installation. Voir [l'état des fonctionnalités](docs/ETAT.md), limites comprises.
 
 ## Confidentialité

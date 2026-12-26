@@ -26,7 +26,11 @@ ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Br
 | D18 | Second ordre : des croix presque sans effort se détendaient et se retendaient sans fin. Une structure stable était déclarée instable, et la conception d'un hall à fermes n'aboutissait pas ; elle renforçait en plus la mauvaise pièce | Corrigé en 0.12.0 | `structure/nonlineaire.py`, `conception/dimensionnement.py`, `conception/atelier.py` | 0.12.0 |
 | D19 | Fausse alerte « n'entre pas entre les semelles » : le contrôle d'encombrement traitait un tube comme un I sans semelles. 54 alertes sans objet sur un hall à fermes | Corrigé en 0.12.1 | `detail/pieces.py` | 0.12.1 |
 | D20 | Plat d'âme plus haut que la partie plane de son support : ni limité à la conception, ni contrôlé. 1 mm de trop sur 44 attaches des exemples 1 et 2 ; 75 mm sur 59 mm possibles sur un tube de 70 | Corrigé en 0.12.1 | `normes/ec3_assemblages.py`, `conception/attaches.py`, `conception/dimensionnement.py` | 0.12.1 |
-| D21 | Une solution de la conception automatique pouvait être annoncée sans dire que des pièces s'interpénètrent (axes concourants, croix dans le même plan, goussets) | **Annoncé et compté en 0.12.1 ; la disposition elle-même n'est pas corrigée** | `conception/atelier.py`, `rapports/pdf.py` | 0.12.1 |
+| D21 | Une solution de la conception automatique pouvait être annoncée sans dire que des pièces s'interpénètrent (axes concourants, croix dans le même plan, goussets) | Annoncé en 0.12.1. **Partiellement corrigé en 0.13.0** : 206, 298 et 316 couples deviennent 24, 29 et 85 | `detail/disposition.py`, `detail/pieces.py`, `conception/batiment.py`, `conception/attaches.py`, `structure/bracons.py` | 0.13.0 |
+| D22 | Gousset : la paroi du support (âme d'un I, face d'un tube) sous l'effort d'une diagonale n'était jamais vérifiée, et rien ne le disait | Corrigé en 0.13.0 | `normes/ec3_assemblages.py`, `structure/assemblages.py` | 0.13.0 |
+| D23 | Joints et encastrements à platine : tranchant et moment hors du plan annoncés non vérifiés, alors que la diagonale voisine les crée | Corrigé en 0.13.0 pour les platines entre barres ; le pied de poteau reste non vérifié sous Mz | `normes/ec3_assemblages.py` | 0.13.0 |
+| D24 | Renfort latéral estimé avec la rigidité des assemblages du profilé précédent : un arbalétrier pouvait sortir un cran trop lourd (sûr, mais inutile) | Corrigé en 0.13.0 | `conception/atelier.py` | 0.13.0 |
+| D25 | Paroi du support sous une panne : l'effort des goussets voisins était déduit comme s'il agissait au même endroit. **Côté non sûr** : 4 attaches de panne du hall à fermes 0.12.1 dépassent (taux 1,19) alors qu'elles étaient annoncées satisfaites | Corrigé en 0.13.0 : cas le plus défavorable, avec ou sans goussets | `structure/assemblages.py` | 0.13.0 |
 
 ## Preuves
 
@@ -75,4 +79,14 @@ ne touche une membrure. L'alerte ne vise plus que les supports à semelles, où 
 **D20.** Trouvé en vérifiant D19. Le plat se soude entre les congés d'un I ou les arrondis d'un tube (hauteur moins 3·t, comme b0 - 3·t0 au tableau 7.10). Contrôle `paroi_hauteur` ajouté, plats proposés limités à cette place, profilés de
 départ d'au moins 110 mm (poteaux, arbalétriers) et 90 mm (membrures) pour loger deux M12. `tests/test_attaches_support.py`.
 
-**D21.** Compté à l'adoption d'une solution, avec les solides exacts ; l'état passe à « Incomplet » et la note de calcul le dit. Corriger la disposition (décalage des croix, pannes et goussets) reste à faire.
+**D21.** Compté à l'adoption d'une solution, avec les solides exacts ; l'état passe à « Incomplet » et la note de calcul le dit. En 0.13.0 : cornières couchées et dos à dos,
+bouts des diagonales écartés des nœuds dans le modèle de calcul lui-même, goussets posés du côté de la barre et découpés autour des voisins, membrures coupées en bissectrice, bracons du bord de semelle au dessous de panne.
+Reste à faire : diagonales sous les pannes et derrière les lisses, écarts entre barres de ferme. `tests/test_disposition.py`, `tests/test_demonstrations.py`.
+
+**D22.** Trouvé en déplaçant les bouts des diagonales. Même modèle de paroi que pour les plats d'âme, avec l'excentrement du cordon. Exemple calculé à la main dans `tests/test_disposition.py`. Sur les trois projets 0.12.1, les goussets passent ce contrôle : taux de paroi le plus élevé 0,87.
+
+**D23.** MRd,z pris égal au plus petit de deux nombres : la moitié des boulons tendus, sur leur entraxe horizontal, et Wel,z·fy. Interaction des deux moments par somme linéaire. Hypothèse du logiciel, plus prudente que l'interaction des seuls efforts dans le plan ; **à relire par un ingénieur**.
+
+**D24.** Trouvé par l'essai `test_un_profil_plus_leger_ne_conviendrait_pas`, qui échouait. Le logiciel essaie maintenant le cran en dessous par le calcul complet, avec la rigidité de ses propres assemblages, et le dit en note. L'essai refait ce même calcul complet.
+
+**D25.** Trouvé en rejouant le hall à fermes 0.12.1 avec le code 0.13.0. Pannes IPE220 sur arbalétriers IPE240, contrôle « Paroi du support au droit du plat, effort normal », 1,190. `python outils/rejouer_demonstrations.py 0.12.1/EXEMPLE-3`.

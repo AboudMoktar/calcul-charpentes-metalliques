@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.12.1
+# État des fonctionnalités — version 0.13.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -101,7 +101,8 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Fondations | Sols stratifiés, pentes, butée, consolidation, tassements différentiels, approche 1, séisme, recouvrement des tiges avec les barres du fût, étriers de poinçonnement |
 | Reprise de plans | Un texte reconnu est une lecture à vérifier, jamais une cote. Dans un DWG : solides 3D, tableaux, repères multiples et objets métier non repris, et signalés |
 | Maquette | Grugeages et coupes en gueule de loup |
-| **Conception automatique** | Disposition des pièces aux nœuds : croix, pannes, goussets et plats s'interpénètrent. Compté et annoncé, non résolu (D21) : **aucun plan de fabrication ne peut en être tiré tel quel** |
+| **Conception automatique** | Disposition des pièces aux nœuds, reprise en 0.13.0 et incomplète (D21). Restent, comptés et annoncés : **les diagonales traversent les pannes et les lisses en travée ; les barres de treillis d'une ferme se chevauchent entre elles, avec le poteau et la sablière**. Aucun plan de fabrication ne peut en être tiré tel quel |
+| Conception automatique, effets non comptés | Décalage des cornières par rapport à leur axe (15 à 25 mm environ) ; flexion locale de la semelle de panne sous un bracon ; moment Mz d'un pied de poteau, annoncé non vérifié. Les boulons sont exclus du contrôle d'interférences |
 
 Ces points apparaissent « non traité », « incomplet » ou en note, jamais « satisfait ».
 
@@ -118,7 +119,7 @@ Ces points apparaissent « non traité », « incomplet » ou en note, jamais «
 
 ## Essais réalisés
 
-Le détail et les chiffres du dernier passage sont dans la [revue de la 0.12.0](REVUE_0.12.0.md) et l'[audit révisé 0.12.1](AUDIT_0.12.1.md) ; les défauts corrigés, dans le [registre](REGISTRE_CORRECTIONS.md). Toutes les données d'essai sont fictives.
+Le détail et les chiffres de chaque passage sont dans le [journal](JOURNAL.md), la [revue de la 0.12.0](REVUE_0.12.0.md) et l'[audit révisé 0.12.1](AUDIT_0.12.1.md) ; les défauts corrigés, dans le [registre](REGISTRE_CORRECTIONS.md). Toutes les données d'essai sont fictives.
 
 ## Avant tout usage professionnel
 

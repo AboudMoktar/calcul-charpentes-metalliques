@@ -30,7 +30,9 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 | Raideur des assemblages par la méthode des composants (6.3), reprise dans l'analyse | Fait en 0.12.0 pour les assemblages par platine, soudés et les pieds |
 | Bracons, semelles et massifs de fondation | Fait en 0.12.0 |
 | Isolement des programmes externes | Fait en 0.12.0 |
-| Disposition des pièces aux nœuds, sans interférence : croix décalées, contreventement sous les pannes, goussets écartés des plats (D21) | **À faire en premier** |
+| Disposition des pièces aux nœuds : croix décalées, goussets et plats (D21) | Fait en 0.13.0 |
+| Pannes posées sur les arbalétriers et lisses sur les poteaux (échantignoles), pour que les diagonales passent dessous | **À faire en premier** |
+| Nœuds de ferme avec écart entre barres, excentrement compté dans le calcul | À faire ensuite |
 | Jarrets, efforts de stabilisation des butons de membrure inférieure, longrines | À faire |
 | Gauchissement (septième degré de liberté), sections variables | À faire |
 | Plaques et coques couplées aux barres | À faire |

@@ -70,29 +70,7 @@ q = ModeleStructure(
     charges_barres=cb,
     charges_points=cp,
 )
-X = {p.id: np.array(p.xyz) for p in q.points}
-dep = 0
-for b in sorted(q.barres, key=lambda b: -q.longueur(b)):  # points posés au 1/10 mm : ramenés exactement sur la barre qui les porte, pour les deux solveurs
-    if b.groupe not in (
-        "Arbalétriers",
-        "Potelets",
-        "Poteaux",
-        "Membrures supérieures",
-        "Membrures inférieures",
-    ):
-        continue
-    a, c = X[b.i], X[b.j]
-    L = np.linalg.norm(c - a)
-    e = (c - a) / L
-    for p in q.points:
-        s_ = (X[p.id] - a) @ e
-        h = a + s_ * e
-        z = np.linalg.norm(h - X[p.id])
-        if 1e-6 < s_ < L - 1e-6 and 0 < z < 1e-3:
-            X[p.id] = h
-            dep = max(dep, z)
-            p.x, p.y, p.z = map(float, h)
-print("points deplaces au plus de mm", dep * 1000)
+print("points deplaces au plus de mm", t.ramener_sur_les_barres(q) * 1000)  # pour les deux solveurs
 r = analyser(q, P, M)
 U = r.deplacement_noeuds("X")
 F = t._pynite(
