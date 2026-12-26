@@ -17,6 +17,7 @@ from . import solveur as sv
 from .analytique import Analytique
 
 DIVISIONS = 4
+RELANCES = 40  # fois où une structure devenue instable, ses croix détendues, est retendue
 ITERATIONS = 80
 DETENDUE = 1e-7  # part de rigidité axiale laissée à une barre détendue
 PRECISION = 1e-6
@@ -75,6 +76,7 @@ def _aplomb(a: Analytique, phi: float, direction: str) -> None:
 
 def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, traction: set[str], phi: float = 0.0, direction: str = "+X", depart: Etat | None = None) -> Etat:
     """depart : état du premier ordre, d'où partent les itérations du second. Il n'influe que sur leur nombre."""
+    gb = sv.gabarit(a0)
     a = _restreindre(a0, facteurs)
     if phi:
         _aplomb(a, phi, direction)
@@ -87,34 +89,32 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
         actives = np.array([b not in inactives for b in a.barre_du_troncon])
         N = np.where(actives, (depart.extremites[:, 6] - depart.extremites[:, 0]) / 2, 0.0)
         N = np.where(souples, np.maximum(N, 0.0), N)
-    ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
-    T = sv.transformation(a)
-    libre = ~a.bloque.ravel()
+    ddl, T, libre = gb.ddl, gb.T, gb.libre
+    f0 = sv._encastrement(a)
     avert: list[str] = []
     relances = 0
+    vus: dict[bytes, int] = {}  # répartitions des barres tendues sous lesquelles la structure était instable
     final = False
     garde: dict = {}  # factorisation d'un tour précédent, tant que les mêmes barres sont tendues : les tours suivants s'en servent, le dernier est toujours refait en entier
     for tour in range(1, ITERATIONS + 1):
-        k = sv._rigidites(a)
+        k = gb.k0.copy()
         # Barre détendue : elle ne reprend plus d'effort normal, mais garde sa flexion et porte toujours son poids jusqu'à ses nœuds.
         k[np.ix_(~actives, [0, 6], [0, 6])] *= DETENDUE
         if second_ordre:
             k = k + _geometrique(a, N)
-        f = sv._encastrement(a)
+        f = f0.copy()
         _sans_dilatation(a, f, actives)
-        sv._condenser(a, k, f)
-        kg = np.einsum("tji,tjk,tkl->til", T, k, T, optimize=True)
-        fg = np.einsum("tji,ctj->cti", T, f, optimize=True)[0]
-        K = sp.csc_matrix((kg.ravel(), (np.repeat(ddl, 12, axis=1).ravel(), np.tile(ddl, (1, 12)).ravel())), shape=(6 * n, 6 * n))
-        F = a.f_noeuds.reshape(1, 6 * n).copy()
-        np.subtract.at(F[0], ddl.ravel(), fg.ravel())
+        sv._condenser(a, k, f, tour == 1)
+        valeurs = gb.valeurs(k)
+        K = gb.matrice(valeurs)
+        F = a.f_noeuds.reshape(1, 6 * n) - np.bincount(ddl.ravel(), np.matmul(f[0][:, None, :], T)[:, 0].ravel(), minlength=6 * n)
         avert = []
-        K, Fl, U = sv.appuis(a, K, F, a.imposes)
-        r = sv._rotations_libres(a, K, Fl, libre, avert)
+        Fl, U = sv.imposer(a, K, F, a.imposes)
+        r = sv._rotations_libres(a, K, Fl, libre, avert, gb.blocs(valeurs))
         U = U[0]
         rcond, provisoire = 1.0, False
         if libre.any():
-            Kff = (K + r)[libre][:, libre].tocsc()
+            Kff = gb.matrice_libre(valeurs, r)
             x = sv._affiner(garde, Kff, Fl[0, libre], garde["x"]) if garde and not final else None
             provisoire = second_ordre and not final
             try:
@@ -127,7 +127,12 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
                 garde.clear()
                 # Les deux diagonales d'une croix peuvent se détendre ensemble (raccourcissement des poteaux) : la structure penche un peu et l'une se retend.
                 forme = _forme_instable(Kff, libre)
-                if (~actives).any() and relances < 10 and forme is not None and _retendre(a, forme, ddl, actives):
+                if forme is not None and Fl[0] @ forme < 0:  # le signe d'un mode est arbitraire : la structure penche dans le sens où les charges la poussent
+                    forme = -forme
+                vus[actives.tobytes()] = vus.get(actives.tobytes(), 0) + 1
+                if forme is not None and vus[actives.tobytes()] % 2 == 0:  # même état déjà rencontré : les charges poussent à peine, c'est l'autre diagonale qui se tend
+                    forme = -forme
+                if (~actives).any() and relances < RELANCES and forme is not None and _retendre(a, forme, ddl, actives, seule=relances >= 3):
                     relances += 1
                     continue
                 raise _flambement(a, forme) from None
@@ -147,7 +152,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
                 if actives[ts[0]] != veut:
                     ecarts.append((abs(essai), b, veut))
             ecarts.sort(reverse=True)
-            for _, b, veut in ecarts if tour <= 8 else ecarts[:1]:  # si les états oscillent, une seule barre change à la fois
+            for _, b, veut in ecarts if tour <= 8 and relances < 3 else ecarts[:1]:  # si les états oscillent, une seule barre change à la fois
                 actives[a.troncons[b]] = veut
                 change = True
                 garde.clear()
@@ -188,20 +193,20 @@ def _sans_dilatation(a: Analytique, f: np.ndarray, actives: np.ndarray) -> None:
     f[:, t, 6] += a.thermique[:, t]
 
 
-def premier_ordre(a: Analytique, facteurs: dict[str, np.ndarray], traction: set[str]) -> dict[str, Etat]:
+def premier_ordre(a: Analytique, facteurs: dict[str, np.ndarray], traction: set[str], depart: bool = False) -> dict[str, Etat]:
     """Même résultat que `combinaison` au premier ordre, pour toutes les combinaisons à la fois.
 
-    À barres tendues données, la structure est linéaire : chaque état n'est factorisé qu'une fois, avec tous les cas de charge, puis les combinaisons s'en déduisent."""
+    À barres tendues données, la structure est linéaire : chaque état n'est factorisé qu'une fois, avec tous les cas de charge, puis les combinaisons s'en déduisent.
+
+    depart : les états ne servent que de point de départ au second ordre, qui estime lui-même le conditionnement de chacun."""
     n, nt, nc = len(a.noeuds), len(a.longueur), len(a.cas)
     noms = [b for b in a.troncons if b in traction]
     ts = [np.array(a.troncons[b]) for b in noms]
     M = np.zeros((len(noms), nt))
     for i, t in enumerate(ts):
         M[i, t] = a.proprietes[t[0], 0] / a.longueur[t].sum()  # allongement → effort qu'elle prendrait
-    ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
-    T, libre = sv.transformation(a), ~a.bloque.ravel()
-    lignes, colonnes = np.repeat(ddl, 12, axis=1).ravel(), np.tile(ddl, (1, 12)).ravel()
-    k0, f0 = sv._rigidites(a), sv._encastrement(a)
+    gb = sv.gabarit(a)
+    ddl, T, libre, k0, f0 = gb.ddl, gb.T, gb.libre, gb.k0, sv._encastrement(a)
     charge = np.einsum("tji,ctj->cti", a.rotation, (a.q[..., 0] + a.q[..., 1]) / 2 * a.longueur[None, :, None]).sum(axis=1) + a.f_noeuds[..., :3].sum(axis=1)
 
     def etat(actives):
@@ -209,17 +214,15 @@ def premier_ordre(a: Analytique, facteurs: dict[str, np.ndarray], traction: set[
         k[np.ix_(~actives, [0, 6], [0, 6])] *= DETENDUE
         _sans_dilatation(a, f, actives)
         sv._condenser(a, k, f)
-        kg = np.einsum("tji,tjk,tkl->til", T, k, T, optimize=True)
-        fg = np.einsum("tji,ctj->cti", T, f, optimize=True)
-        K = sp.csc_matrix((kg.ravel(), (lignes, colonnes)), shape=(6 * n, 6 * n))
-        F = a.f_noeuds.reshape(nc, 6 * n).copy()
-        for c in range(nc):
-            np.subtract.at(F[c], ddl.ravel(), fg[c].ravel())
+        fg = np.matmul(f[:, :, None, :], T)[:, :, 0]
+        valeurs = gb.valeurs(k)
+        K = gb.matrice(valeurs)
+        F = a.f_noeuds.reshape(nc, 6 * n) - np.array([np.bincount(ddl.ravel(), x.ravel(), minlength=6 * n) for x in fg])
         avert: list[str] = []
-        K, Fl, U = sv.appuis(a, K, F, a.imposes)
-        r, rcond = sv._rotations_libres(a, K, Fl, libre, avert), 1.0
+        Fl, U = sv.imposer(a, K, F, a.imposes)
+        r, rcond = sv._rotations_libres(a, K, Fl, libre, avert, gb.blocs(valeurs)), 1.0
         if libre.any():
-            U[:, libre], rcond = sv._factoriser(a, (K + r)[libre][:, libre].tocsc(), Fl[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER)
+            U[:, libre], rcond = sv._factoriser(a, gb.matrice_libre(valeurs, r), Fl[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER, garder={} if depart else None)
         ul = np.einsum("tij,ctj->cti", T, U[:, ddl], optimize=True)
         d = ul[..., 6] - ul[..., 0] - a.thermique * a.longueur / a.proprietes[:, 0]
         return U, (K @ U.T).T - F, np.einsum("tij,ctj->cti", k, ul, optimize=True) + f, d @ M.T, np.abs(Fl).max(axis=1), rcond, avert
@@ -282,14 +285,14 @@ def _forme_instable(K, libre) -> np.ndarray | None:
     return u
 
 
-def _retendre(a: Analytique, u: np.ndarray, ddl, actives) -> bool:
-    """Réactive les barres détendues que le mouvement instable allonge. Faux si aucune ne s'y oppose : l'instabilité est réelle."""
+def _retendre(a: Analytique, u: np.ndarray, ddl, actives, seule: bool = False) -> bool:
+    """Réactive les barres détendues que le mouvement instable allonge. Faux si aucune ne s'y oppose : l'instabilité est réelle. seule : une à la fois, la plus allongée."""
     ul = np.einsum("tij,tj->ti", sv.transformation(a), u[ddl])
     d = ul[:, 6] - ul[:, 0]
     barres = {b: float(d[ts].sum()) for b, ts in a.troncons.items() if not actives[ts[0]]}
     maxi = max(map(abs, barres.values()), default=0.0)
     choix = [b for b, x in barres.items() if x > 1e-3 * maxi] if maxi > 1e-9 * np.abs(u).max() else []
-    for b in choix:
+    for b in sorted(choix, key=barres.get, reverse=True)[:1] if seule else choix:
         actives[a.troncons[b]] = True
     return bool(choix)
 
@@ -381,14 +384,13 @@ def _propres(a, K, B, modes, libre, garde: list | None = None):
     return lam, forme.reshape(modes, n, 6)
 
 
-def modes_propres(a: Analytique, masses_cas: np.ndarray, modes: int, gravite: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Fréquences (Hz), formes et masses modales effectives (part de la masse totale selon X, Y, Z).
+def masses_nodales(a: Analytique, masses_cas: np.ndarray, gravite: float, propre: float = 0.0) -> np.ndarray:
+    """Masse de chaque nœud, en t : barres, plus les charges verticales descendantes des cas choisis, divisées par g.
 
-    Masses concentrées aux nœuds : barres, plus les charges verticales descendantes des cas choisis, divisées par g.
-    """
+    propre : part du poids propre déjà présente dans ces cas ; la masse des barres n'est comptée qu'une fois."""
     n = len(a.noeuds)
     m = np.zeros(n)
-    demi = a.longueur * np.nan_to_num(a.proprietes[:, 5]) / 2 / 1000  # t
+    demi = a.longueur * np.nan_to_num(a.proprietes[:, 5]) / 2 / 1000 * max(0.0, 1 - propre)  # t
     for e in (0, 1):
         np.add.at(m, a.connexion[:, e], demi)
     f = np.tensordot(masses_cas, a.f_noeuds, 1)[:, 2]
@@ -396,6 +398,15 @@ def modes_propres(a: Analytique, masses_cas: np.ndarray, modes: int, gravite: fl
     m += np.maximum(-f, 0) / gravite
     np.add.at(m, a.connexion[:, 0], np.maximum(-(2 * qz[:, 0] + qz[:, 1]) / 6 * a.longueur, 0) / gravite)
     np.add.at(m, a.connexion[:, 1], np.maximum(-(qz[:, 0] + 2 * qz[:, 1]) / 6 * a.longueur, 0) / gravite)
+    return m
+
+
+def modes_propres(a: Analytique, masses_cas: np.ndarray, modes: int, gravite: float, propre: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fréquences (Hz), formes et masses modales effectives (part de la masse totale selon X, Y, Z).
+
+    Masses concentrées aux nœuds : barres, plus les charges verticales descendantes des cas choisis, divisées par g.
+    """
+    n, m = len(a.noeuds), masses_nodales(a, masses_cas, gravite, propre)
     if not m.any():
         raise DonneesInvalides("Modes propres : aucune masse. Renseignez la masse linéique des profilés ou choisissez des cas de charge.")
     k = sv._rigidites(a)

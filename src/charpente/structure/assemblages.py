@@ -56,6 +56,7 @@ class VerificationAssemblage:
     reserves: list[str] = field(default_factory=list)
     motif: str = ""
     genre: str = ""  # code du type, pour retrouver la maturité des méthodes
+    rigidite: object = None  # structure.rigidites.RigiditeNoeud, si elle est calculable
 
     @property
     def qualification(self) -> Qualification:
@@ -146,6 +147,19 @@ def normaliser(a: Assemblage) -> dict[str, float]:
     return c
 
 
+def _platine(a: Assemblage, c: dict[str, float], ap: ec.Acier) -> ea.PlatineEncastrement:
+    return ea.PlatineEncastrement(c["bp"], c["hp"], c["tp"], c["u"], [c[f"r{i}"] for i in range(1, 7) if c[f"r{i}"] > 0], c["w"], ea.Boulon(a.diametre, a.classe), c["af"], c["aw"], ap,
+                                  c.get("tr", 0) > 0, c.get("tr", 0))
+
+
+def _pied(a: Assemblage, c: dict[str, float], ap: ec.Acier) -> ea.PiedPoteau:
+    cl = ea.CLASSES[a.classe]
+    beton = None
+    if all(c[q] > 0 for q in BETON):
+        beton = ab.Beton(c["fck"], c["hef"], c["dh"], a.diametre, c["cx"], c["cy"], c["hb"], c["fissure"] > 0, c["fendage"] > 0, c["gamma_c"])
+    return ea.PiedPoteau(c["hp"], c["bp"], c["tp"], ap, c["fck"], c["gamma_c"], 1.0, min(3.0, max(1.0, c["kj"])), 2 / 3, int(c["tiges"]), a.diametre, cl[1], cl[0], c["entraxe"], c["pince"], c["ecart"], c["a"], beton)
+
+
 def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | None, asup: ec.Acier | None, ap: ec.Acier, k: ec.Coefficients, N, V, M, contexte: dict | None = None) -> list[ec.Controle]:
     c, x = normaliser(a), contexte or {}
     bo = ea.Boulon(a.diametre, a.classe)
@@ -162,8 +176,7 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
     if a.type == "gousset":
         return ea.gousset(ea.Gousset(c["tg"], c["bg"], int(c["n"]), c["e1"], c["p1"], c["e2"], bo, ap, c["a"], c["ls"], int(c["plans"])), s, ac, k, N)
     if a.type in ("encastrement", "continuite"):
-        p = ea.PlatineEncastrement(c["bp"], c["hp"], c["tp"], c["u"], [c[f"r{i}"] for i in range(1, 7) if c[f"r{i}"] > 0], c["w"], bo, c["af"], c["aw"], ap,
-                                   c.get("tr", 0) > 0, c.get("tr", 0))
+        p = _platine(a, c, ap)
         if a.type == "encastrement" and sup is None:
             raise DonneesInvalides("Choisissez le poteau qui reçoit la platine.")
         if a.type == "encastrement" and a.face == "ame":
@@ -183,12 +196,7 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
         if (sup.forme, sup.d) != (s.forme, s.d):
             raise DonneesInvalides("Les deux barres éclissées doivent avoir le même profilé.")
         return ea.eclisse(ea.Eclisse(c["bs"], c["ts"], int(c["ns"]), c["ps"], c["ws"], c["e1"], c["ha"], c["ta"], int(c["na"]), c["pa"], bo, ap, c["jeu"]), s, ac, k, N, V, M)
-    cl = ea.CLASSES[a.classe]
-    beton = None
-    if all(c[q] > 0 for q in BETON):
-        beton = ab.Beton(c["fck"], c["hef"], c["dh"], a.diametre, c["cx"], c["cy"], c["hb"], c["fissure"] > 0, c["fendage"] > 0, c["gamma_c"])
-    p = ea.PiedPoteau(c["hp"], c["bp"], c["tp"], ap, c["fck"], c["gamma_c"], 1.0, min(3.0, max(1.0, c["kj"])), 2 / 3, int(c["tiges"]), a.diametre, cl[1], cl[0], c["entraxe"], c["pince"], c["ecart"], c["a"], beton)
-    return ea.pied_poteau(p, s, ac, k, N, M, V)
+    return ea.pied_poteau(_pied(a, c, ap), s, ac, k, N, M, V)
 
 
 def efforts_du_bout(r: ResultatAnalyse, a: Assemblage, source: str) -> dict[str, float]:
@@ -325,10 +333,6 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
             x.taux = max(t) if t else None
             x.etat = ec.Resultat(x.controles, 0, []).etat
             x.reserves = ["Assemblage supposé perpendiculaire à l'axe de la barre."]
-            if a.type == "encastrement":
-                x.reserves.append("Rigidité en rotation non calculée : l'analyse suppose un nœud parfaitement rigide (5.2).")
-            if a.type == "soude":
-                x.reserves.append("Rigidité en rotation non calculée : l'analyse suppose un nœud parfaitement rigide (5.2).")
             if a.type == "eclisse":
                 x.reserves.append("Moment repris par les semelles, effort tranchant par l'âme (2.5). Boulons non précontraints : glissement possible dans les trous. La section nette de la barre au droit du joint reste à couvrir par la vérification de la barre.")
             if a.type == "plat_ame":
@@ -343,7 +347,23 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
             x.motif = str(e)
         except ZeroDivisionError:
             x.motif = "Cotes incompatibles entre elles."
+    _rigidites(m, r, profils, materiaux, sortie)
     return sortie
+
+
+def _rigidites(m, r, profils, materiaux, sortie) -> None:
+    from . import rigidites as rg
+
+    faits, refus = rg.calculer(m, r, profils, materiaux)
+    oublies = set(rg.negligees(m, faits))
+    n = lambda v: f"{v:,.0f}".replace(",", " ")  # noqa: E731
+    for i, x in faits.items():
+        sortie[i].rigidite = x
+        sortie[i].reserves.append(f"Rigidité en rotation (6.3) : Sj,ini = {n(x.courbe.Sini / 1e6)} kN.m/rad, assemblage {x.classe} (5.2.2). "
+                                  + ("L'analyse le suppose parfaitement rigide : reprenez les rigidités calculées dans l'analyse." if i in oublies else
+                                     "L'analyse le prend rigide." if x.classe == "rigide" else f"L'analyse emploie la raideur inscrite dans la barre ; {n(x.kN_m)} kN.m/rad d'après ce calcul."))
+    for i, t in refus.items():
+        sortie[i].reserves.append(f"Rigidité en rotation : {t[:1].lower() + t[1:]}.")
 
 
 def bilan(v: dict[str, VerificationAssemblage], m: ModeleStructure) -> list[str]:

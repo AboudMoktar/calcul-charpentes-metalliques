@@ -9,12 +9,13 @@ import math
 from dataclasses import dataclass, field
 
 from ..domaine.erreurs import DonneesInvalides
-from . import ancrages_beton as ab
 from ..domaine.qualification import Controle, Exigence, Methode, Statut, declarer
+from . import ancrages_beton as ab
 from .ec3_barres import Acier, Coefficients, Section
+from .platine_contact import traction_elastique
 
 NORME = "EN 1993-1-8:2005"
-NON_TRAITE = ["fatigue et séisme", "incendie", "rigidité en rotation des assemblages", "robustesse et efforts accidentels", "soudabilité et choix de la nuance",
+NON_TRAITE = ["fatigue et séisme", "incendie", "rigidité en rotation des éclissages et des nœuds de tubes", "robustesse et efforts accidentels", "soudabilité et choix de la nuance",
               "armatures d'ancrage et béton armé de la fondation (EN 1992-1-1)", "gousset comprimé : voilement"]
 CLASSES = {"4.6": (240, 400), "4.8": (320, 400), "5.6": (300, 500), "5.8": (400, 500), "6.8": (480, 600), "8.8": (640, 800), "10.9": (900, 1000)}  # tableau 3.1
 # d : (section résistante As, surplat de l'écrou) ; ISO 898-1 et ISO 4032
@@ -667,11 +668,16 @@ def _kwc(sigma: float | None, fy: float) -> Controle:
                     valeurs={"σcom,Ed": (max(0.0, sigma), "MPa"), "kwc": (kwc(sigma, fy), "-")})
 
 
+def retourner(p: PlatineEncastrement, poutre: Section, M: float) -> PlatineEncastrement:
+    """Platine lue depuis la semelle tendue : elle-même si M > 0, à l'envers sinon."""
+    if M >= 0:
+        return p
+    return PlatineEncastrement(p.bp, p.hp, p.tp, p.hp - p.u_haut - poutre.d["h"], [p.hp - y for y in p.rangees], p.w, p.boulon, p.a_f, p.a_w, p.acier, p.raidisseur_comprime, p.t_raidisseur)
+
+
 def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Poteau | None, k: Coefficients, M: float, V: float, N: float) -> list[Controle]:
     """M > 0 : semelle supérieure tendue. Pour M < 0, la platine est lue à l'envers."""
-    q = p
-    if M < 0:
-        q = PlatineEncastrement(p.bp, p.hp, p.tp, p.hp - p.u_haut - poutre.d["h"], [p.hp - y for y in p.rangees], p.w, p.boulon, p.a_f, p.a_w, p.acier, p.raidisseur_comprime, p.t_raidisseur)
+    q = retourner(p, poutre, M)
     r = encastrement(q, poutre, ap, poteau, k)
     M, V, b = abs(M), abs(V), p.boulon
     Npl = poutre.c.A * ap.fy / k.gamma_m0
@@ -968,6 +974,15 @@ def traction_des_tiges(p: PiedPoteau, s: Section, k: Coefficients, comp: float, 
     return T
 
 
+def traction_avant_redistribution(p: PiedPoteau, s: Section, comp: float, M: float) -> float:
+    """Traction de la file la plus chargée, platine souple sur un béton qui ne tire pas. Longueur de tige du tableau 6.11 (8 diamètres dans le béton), béton diffusant sur la largeur de la platine."""
+    h, t = s.d.get("h") or s.d["d"], s.d.get("tf") or s.d.get("t") or 0.0
+    Lb = 8.8 * p.d_tige + p.tp + 30.0
+    Ec = 22000 * ((p.fck + 8) / 10) ** 0.3
+    prof = min(p.bp, p.beton.h) if p.beton else p.bp
+    return traction_elastique(round(comp, 1), round(M, 0), p.hp, p.bp, p.tp, h - t, p.entraxe, p.tiges / 2 * BOULONS[p.d_tige][0], Lb, Ec, prof)[0]
+
+
 def pied_poteau(p: PiedPoteau, s: Section, ac: Acier, k: Coefficients, N: float, M: float = 0.0, V: float = 0.0) -> list[Controle]:
     """N > 0 : traction dans le poteau (convention du logiciel).
 
@@ -1017,7 +1032,13 @@ def pied_poteau(p: PiedPoteau, s: Section, ac: Acier, k: Coefficients, N: float,
     elif p.tiges:
         r.append(Controle("interaction_tige", "Tiges, traction et cisaillement ensemble", "tableau 3.4", None, sans_objet="les tiges ne sont pas à la fois tendues et cisaillées"))
     if p.tiges:
-        r += _ancrage(p, T, Vt, comp, M if flechi else 0.0, As)
+        Te = T
+        if flechi and p.entraxe:  # rupture fragile du béton : la répartition élastique compte aussi (EN 1992-4, 6.1)
+            try:
+                Te = max(T, traction_avant_redistribution(p, s, comp, M))
+            except DonneesInvalides as e:
+                r.append(Controle("repartition_elastique", "Traction des tiges avant redistribution", "EN 1992-4, 6.1", None, motif=str(e)))
+        r += _ancrage(p, Te, Vt, comp, M if flechi else 0.0, As)
     lg = 2 * (2 * s.d["b"] - s.d["tw"] - 2 * (s.d.get("r") or 0)) + 2 * (s.d["h"] - 2 * s.d["tf"] - 2 * (s.d.get("r") or 0)) if plein else s.c.u * 1000
     f = soudure_simplifiee(_faible(p.acier, ac), k)
     Wc = s.c.Wely / max(s.c.A, 1)

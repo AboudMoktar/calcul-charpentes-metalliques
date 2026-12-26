@@ -37,10 +37,16 @@ class Ligne:
     flechie: bool = True
 
 
-def _efforts(e: np.ndarray, troncons: list[int], h: float) -> np.ndarray:
-    """Plus forte compression de semelle (h > 0) ou de barre, par combinaison (kN). e : efforts d'extrémité de l'analyse."""
+def moments(e: np.ndarray, q: np.ndarray, longueurs: np.ndarray, troncons: list[int]) -> np.ndarray:
+    """My au début, au milieu et à la fin de chaque tronçon : (combinaisons, tronçons, 3). Sans le milieu, une travée chargée entre deux nœuds paraîtrait moins fléchie."""
+    a, b, L = e[:, troncons, 4], -e[:, troncons, 10], longueurs[troncons]
+    return np.stack([a, (a + b) / 2 - (q[:, troncons, 2, 0] + q[:, troncons, 2, 1]) / 16 * L**2, b], -1)
+
+
+def _efforts(e: np.ndarray, q: np.ndarray, longueurs: np.ndarray, troncons: list[int], h: float) -> np.ndarray:
+    """Plus forte compression de semelle (h > 0) ou de barre, par combinaison (kN). e, q : efforts d'extrémité et charges réparties de l'analyse."""
     N = np.maximum(0.0, np.maximum(e[:, troncons, 0], -e[:, troncons, 6]))
-    M = np.maximum(np.abs(e[:, troncons, 4]), np.abs(e[:, troncons, 10]))
+    M = np.abs(moments(e, q, longueurs, troncons)).max(-1)
     return (M / h + N / 2 if h else N).max(1)
 
 
@@ -57,8 +63,8 @@ def efforts_des_lignes(r: ResultatAnalyse, lignes: list[Ligne], bras: dict[str, 
     elu = r.sources("ELU")
     if not elu:
         return [0.0] * len(lignes)
-    e = _extremites(r, elu)[0]
-    return [max(float(_efforts(e, list(r._t[b]), bras[b] if g.flechie else 0.0).max()) for b in g.barres) for g in lignes]
+    e, q = _extremites(r, elu)
+    return [max(float(_efforts(e, q, r.longueur, list(r._t[b]), bras[b] if g.flechie else 0.0).max()) for b in g.barres) for g in lignes]
 
 
 def fleche_du_systeme(r: ResultatAnalyse, m: ModeleStructure, lignes: list[Ligne]) -> float:
@@ -166,7 +172,7 @@ def maintiens(m: ModeleStructure, r: ResultatAnalyse, sorties: dict, section_de)
     appuis = {a.point for a in m.appuis}
     deja = {c.point for c in m.charges_points if c.cas == CAS}  # points où l'analyse porte déjà l'effort jusqu'aux appuis
     elu = r.sources("ELU")
-    e = _extremites(r, elu)[0]
+    e, q = _extremites(r, elu)
     par_id = {b.id: b for b in m.barres}
     for i, x in sorties.items():
         v, b = m.parametres(i), par_id[i]
@@ -175,7 +181,7 @@ def maintiens(m: ModeleStructure, r: ResultatAnalyse, sorties: dict, section_de)
         a, c = P[b.i], P[b.j]
         L = float(np.linalg.norm(c - a))
         u = (c - a) / L
-        F = PART * float(_efforts(e, list(r._t[i]), _bras(section_de(b)[0])).max())
+        F = PART * float(_efforts(e, q, r.longueur, list(r._t[i]), _bras(section_de(b)[0])).max())
         pire = None
         for t in v.maintiens:
             if not 1e-3 < t.x < L - 1e-3:

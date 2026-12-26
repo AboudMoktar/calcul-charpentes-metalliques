@@ -135,6 +135,7 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     f += _structure(d, st, P, titre)
     f += _eurocode(d, st, P, titre)
     f += _assemblages(d, st, P, titre)
+    f += _fondations(d, st, P, titre)
     f += _nomenclatures(d, st, P, titre)
 
     f += [titre("Éléments étudiés")]
@@ -355,6 +356,40 @@ def _assemblages(d, st, P, titre):
               _tableau(["Contrôle", "Taux", "Calcul"], [
                   (f"{c.libelle} ({c.article})", _issue(c) if c.taux is None else fini(c.taux),
                    " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(v, 4)}{'' if u in ('-', '') else ' ' + u}" for k, (v, u) in c.valeurs.items()), c.source, c.motif or c.sans_objet) if z)) for c in x.controles], [52, 18, 104], st)]
+        f += [P("• " + r, "p") for r in x.reserves]
+    return f
+
+
+def _fondations(d, st, P, titre):
+    from ..normes import ec7_fondations as e7
+
+    if d.modele is None or not d.modele.fondations:
+        return []
+    f, n, m = [titre("Vérification des fondations")], nombre_fr, d.modele
+    if d.fondations is None:
+        return [*f, P("Non réalisée. " + d.verifications_motif, "alerte")]
+    f += [P(f"{e7.EC7} et {e7.EC2}. {e7.APPROCHES[m.approche_sol].nom}, valeurs recommandées de l'annexe A : à confirmer avec l'annexe nationale."),
+          P("Non traité : sols stratifiés, pentes, butée, consolidation, tassements différentiels, pieux, longrines, séisme, recouvrement des tiges d'ancrage avec les barres du fût.", "alerte"), P("Sol", "h2")]
+    v = lambda x, u: "—" if x is None else f"{n(x)} {u}".strip()  # noqa: E731
+    f.append(_tableau(["Sol", "γ ; γsat", "φ'k ; c'k", "cu,k", "δk", "Nappe", "σRd du rapport", "E ; ν", "Origine"], [
+        (f"{x.id} {x.description}".strip(), f"{v(x.gamma, '')} ; {v(x.gamma_sat, 'kN/m³')}", f"{v(x.phi, '°')} ; {v(x.c, 'kPa')}", v(x.cu, "kPa"), v(x.delta, "°"), v(x.nappe, "m"), v(x.resistance, "kPa"), f"{v(x.E, 'MPa')} ; {v(x.nu, '')}", x.origine or "Non renseignée") for x in m.sols],
+        [18, 24, 22, 15, 12, 14, 18, 22, 29], st))
+    coul = {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Impossible": MINIUM}
+    fini = lambda t: "—" if t is None else "∞" if t == float("inf") else n(t, 3)  # noqa: E731
+    par, nappe = {x.id: x for x in m.fondations}, lambda a, b: f"HA{a}/{b:g}" if a and b else "—"
+    f += [Spacer(1, 2 * mm), P("Fondations", "h2"), _tableau(["Nom", "Appuis", "Bx × By × h (m)", "D (m)", "Nappe inf. X ; Y", "Béton ; acier", "Taux", "État"], [
+        (x.id, ", ".join(par[x.id].points), f"{n(par[x.id].Bx)} × {n(par[x.id].By)} × {n(par[x.id].h)}", n(par[x.id].D), f"{nappe(par[x.id].phix, par[x.id].sx)} ; {nappe(par[x.id].phiy, par[x.id].sy)}", f"{n(round(x.beton, 2))} m³ ; {n(round(x.acier, 1))} kg", fini(x.taux),
+         Paragraph(f'<font color="{coul.get(x.etat, ACIER).hexval().replace("0x", "#")}"><b>{escape(x.etat)}</b></font>', st["p"])) for x in d.fondations.values()], [13, 36, 30, 12, 27, 26, 12, 18], st)]
+    for x in d.fondations.values():
+        a = par[x.id]
+        f += [P(f"{x.id} — sol {a.sol}", "h2"), P(f"Fût ou platine {n(a.ax)} × {n(a.ay)} m" + (f", hauteur {n(a.hf)} m, " + (f"{a.fut_n} HA{a.fut_phi}, cadres HA{a.fut_cadre}/{a.fut_esp:g}" if a.fut_n else "ferraillage non défini") if a.hf else "") + f". Béton fck {n(a.fck)} MPa, acier fyk {n(a.fyk)} MPa, enrobage {n(a.enrobage)} mm. "
+              f"Nappe supérieure : {nappe(a.phixs, a.sxs)} ; {nappe(a.phiys, a.sys)}." + (" Barres inférieures avec crochets." if a.crochets else ""), "p"), Spacer(1, 1.5 * mm)]
+        if not x.controles:
+            f.append(P("Vérification impossible : " + x.motif, "alerte"))
+            continue
+        f.append(_tableau(["Contrôle", "Taux", "Calcul"], [
+            (f"{c.libelle} ({c.article})", _issue(c) if c.taux is None else fini(c.taux),
+             " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(q, 4)}{'' if u == '-' else ' ' + u}" for k, (q, u) in c.valeurs.items()), c.source, c.motif or c.sans_objet) if z)) for c in x.controles], [52, 18, 104], st))
         f += [P("• " + r, "p") for r in x.reserves]
     return f
 

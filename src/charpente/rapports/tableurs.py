@@ -105,6 +105,12 @@ def _structure(d: DonneesRapport) -> dict:
                             [[x.id, x.type, x.etat, c.libelle, c.article, None if c.taux is None or c.taux == float("inf") else c.taux, c.source, c.formule,
                               " ; ".join(f"{k} = {a:.6g} {u}" for k, (a, u) in c.valeurs.items()), c.motif or (f"Sans objet : {c.sans_objet}" if c.sans_objet else "")] for x in d.assemblages.values() for c in x.controles]
                             + [[x.id, x.type, x.etat, "", "", None, "", "", "", x.motif] for x in d.assemblages.values() if not x.controles])
+    if d.fondations:
+        t["Fondations"] = (["Fondation", "Dimensions", "État", "Contrôle", "Article", "Taux", "Appui et combinaison", "Formule", "Valeurs", "Motif"],
+                           [[x.id, f"{f.Bx:g} × {f.By:g} × {f.h:g} m", x.etat, c.libelle, c.article, None if c.taux is None or c.taux == float("inf") else c.taux, c.source, c.formule,
+                             " ; ".join(f"{k} = {a:.6g} {u}" for k, (a, u) in c.valeurs.items()), c.motif or (f"Sans objet : {c.sans_objet}" if c.sans_objet else "")]
+                            for f in d.modele.fondations for x in [d.fondations[f.id]] for c in x.controles or []]
+                           + [[x.id, "", x.etat, "", "", None, "", "", "", x.motif] for x in d.fondations.values() if not x.controles])
     t["Réactions"] = (["Combinaison", "Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], reac)
     t["Analyse"] = (["Rubrique", "Contenu"], [["Solveur", r.solveur], ["Révision du modèle", d.analyse_info.revision], *([k, v] for k, v in r.qualite.items()),
                                               *(["Hypothèse", h] for h in r.hypotheses), *(["Non traité", x] for x in r.non_traite),

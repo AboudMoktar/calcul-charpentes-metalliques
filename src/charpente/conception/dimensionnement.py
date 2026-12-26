@@ -78,6 +78,7 @@ class Conception:
     verification: dict = field(default_factory=dict)
     attaches: object = None  # conception.attaches.Attaches
     stabilisation: dict | None = None  # efforts posés dans le cas STAB
+    finir: object = field(default=None, repr=False)  # contrôle final différé, tant que la conception est en cours
 
     @property
     def etat(self) -> str:
@@ -147,6 +148,8 @@ class Dimensionneur:
         self.seuil = p.annexe.v("alpha_cr") if p.ordre == "premier" else 4.0
         self.etapes: list[Etape] = []
         self.par_barre: dict[str, set[str]] = {}
+        self._aciers: dict = {}
+        self.texte_bracons = ""
         self.des_barres: set[str] = set()  # combinaisons gardées pour les barres ; vide pendant la recherche
         self.bouts: dict = {}
 
@@ -359,6 +362,20 @@ class Dimensionneur:
                 r.append(Critere("alpha_propre", "Stabilité d'ensemble, valeurs propres", 1 / a, f"αcr = {a:.1f} ({src}) : analyse au second ordre obligatoire, et employée. Formule (5.2) écartée : {raison}", (), float(a) if math.isfinite(a) else 1e6))
         return r
 
+    def _bracons(self, m, r) -> str:
+        """Bracons du modèle : la plus légère cornière qui convienne aux efforts de cette analyse."""
+        from ..structure import bracons
+        from ..structure.verification import acier_du_catalogue
+
+        def section_de(b):
+            s = self.sec.get(b.profil) or sel._section(b.profil, self.P, section_du_catalogue)
+            cle = b.materiau, s.t_max
+            if cle not in self._aciers:
+                self._aciers[cle] = acier_du_catalogue(b.materiau, self.M[b.materiau], cle[1])
+            return s, self._aciers[cle]
+
+        return bracons.dimensionner(m, r, section_de, self.P) if m.bracons else ""
+
     def _verifier(self, m, r, ids=None, vite: bool = False) -> dict:
         """vite : chaque barre sous ses combinaisons les plus sévères et celles de son rôle, au lieu de toutes celles gardées pour les barres."""
         if not vite:
@@ -379,8 +396,16 @@ class Dimensionneur:
             return False
         m = self.m.model_copy(update={"barres": [b.model_copy(update={"profil": cand}) if b.id in ids else b for b in self.m.barres],
                                       "verifications": [v.model_copy(update={"fleche_z": None, "fleche_y": None}) if v.barre in ids else v for v in self.m.verifications]})
-        v = verifier_modele(m, r, self.P, self.M, barres=list(ids))
-        return all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values())
+        if m.bracons and any(b.barre in ids for b in m.bracons):  # la cornière suit l'arbalétrier : elle n'a pas à le faire refuser
+            m.bracons = [b.model_copy() for b in m.bracons]
+            self._bracons(m, r)
+        # Les combinaisons les plus sévères de ces barres d'abord : un profilé trop faible y échoue aussitôt. Un profilé admis l'est sous toutes.
+        severes = {i: self.par_barre.get(i, set()) for i in ids} if self.des_barres else {}
+        for cs in ([severes] if severes and all(severes.values()) else []) + [None]:
+            v = verifier_modele(m, r, self.P, self.M, barres=list(ids), combinaisons=cs)
+            if not all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
+                return False
+        return True
 
     def _domine(self, a, b) -> bool:
         x, y = self.sec[a], self.sec[b]
@@ -451,6 +476,31 @@ class Dimensionneur:
         return neuf
 
     def _roles_instables(self, e: Instabilite) -> set[str]:
+        """Rôles à renforcer après un flambement au second ordre.
+
+        Les nœuds qui bougent le plus désignent souvent les barres poussées, pas celles qui flambent. Le rôle retenu est celui dont la compression travaille le plus dans le mode critique
+        de la même combinaison ; à défaut de mode, les barres nommées par l'erreur."""
+        i = str(e).split(" :")[0].removeprefix("Combinaison ").strip()
+        c = next((c for c in self.m.combinaisons if c.id == i), None)
+        if c is not None:
+            o = self.m.options
+            m = self.m.model_copy(update={"combinaisons": [c], "options": o.model_copy(update={"second_ordre": False, "charge_critique": True})})
+            try:
+                r = analyser(m, self.P, self.M)
+                forme = r.formes[f"Flambement {i}"][:, :3]
+            except (ErreurCharpente, KeyError):
+                forme = None
+            if forme is not None:
+                ext = r.extremites[r.cas.index(f"={i}")] if f"={i}" in r.cas else np.tensordot(r.facteurs(i), r.extremites, 1)
+                N = np.maximum(0.0, (ext[:, 0] - ext[:, 6]) / 2)  # compression
+                d = forme[r.connexion[:, 1]] - forme[r.connexion[:, 0]]
+                d = d - np.einsum("ti,ti->t", d, r.rotation[:, 0])[:, None] * r.rotation[:, 0]
+                travail: dict[str, float] = defaultdict(float)
+                for b, w in zip(r.barres, N * (d**2).sum(1) / r.longueur, strict=True):
+                    travail[self.barres[b].groupe] += float(w)
+                libres = {k: v for k, v in travail.items() if v > 0 and self.candidats[k].index(self.profil_du_role(k)) + 1 < len(self.candidats[k])}
+                if libres:
+                    return {max(libres, key=libres.get)}
         a = construire(self.m, self.P, self.M, nl.DIVISIONS)
         noms = {a.points[i] for i in e.noeuds}
         dans = {b.split(" à ")[0] for b in noms}
@@ -458,12 +508,37 @@ class Dimensionneur:
         roles = {self.barres[i].groupe for i in dans if i in self.barres} or {self.barres[i].groupe for i in bouts}
         return roles or set(self.roles)
 
+    def profil_du_role(self, role: str) -> str:
+        """Profilé actuel d'un rôle."""
+        return self.barres[self.roles[role][0]].profil
+
     def _charger_modele(self, complet: bool) -> None:
         self.m, self.notes = charges.charger(self.ouvrage, complet)
         self.barres = {b.id: b for b in self.m.barres}
+        for (i, bout), k in self.raideurs.items():
+            setattr(self.barres[i], f"raideur_{bout}", {"My": k})
 
-    def dimensionner(self, reprise: bool = False) -> Conception:
-        """reprise : les profilés de départ conviennent déjà, à un renfort près ; le contrôle complet commence tout de suite."""
+    def _bilan(self, v: dict) -> tuple[dict, list[str]]:
+        """Taux le plus élevé de chaque rôle, et barres non satisfaites."""
+        taux = {}
+        for role, ids in self.roles.items():
+            pire = max((v[i] for i in ids if i in v), key=lambda z: (z.etat != SATISFAIT, z.taux or 0))
+            taux[role] = (pire.taux, pire.barre, pire.dominant.libelle if pire.dominant else pire.etat)
+        return taux, [f"{i} ({self.barres[i].groupe.lower()}, {z.profil}) : {z.etat.lower()}" + (f", {z.motif}" if z.motif else "") for i, z in v.items() if z.etat != SATISFAIT][:30]
+
+    def finir(self, c: Conception) -> bool:
+        """Contrôle final différé : toutes les barres, sous toutes les combinaisons gardées. Faux si une barre ne convient pas."""
+        if self.final:
+            return True
+        self._dire("Contrôle final de toutes les barres", len(self.etapes))
+        self.final, self.verification = True, self._verifier(self.m, self.resultat)
+        c.verification, (c.taux, c.anomalies) = self.verification, self._bilan(self.verification)
+        return all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in self.verification.values())
+
+    def dimensionner(self, reprise: bool = False, final: bool = True) -> Conception:
+        """reprise : les profilés de départ conviennent déjà, à un renfort près ; le contrôle complet commence tout de suite.
+
+        final : faux si le contrôle de toutes les barres sous toutes les combinaisons est laissé à `finir`, quand les assemblages peuvent encore changer les profilés."""
         t0 = time.monotonic()
         choix = self.depart()
         plancher = dict.fromkeys(self.roles, 0)
@@ -517,9 +592,12 @@ class Dimensionneur:
             if complet and not stabilise and not flambe:  # mêmes profilés, avec les efforts de stabilisation mis à jour : rien n'est vérifié sur des efforts périmés
                 self.etapes.append(Etape(n, dict(choix), self.masse(choix), {}, "contrôle complet, efforts de stabilisation réévalués"))
                 continue
+            self.texte_bracons = self._bracons(self.m, r)
             v = self._verifier(self.m, r, None if complet else sorted(set().union(*sensibles.values())), vite=complet)
             if complet and all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
-                v = self._verifier(self.m, r)  # contrôle final : toutes les barres, toutes les combinaisons gardées
+                self.final = final
+                if final:
+                    v = self._verifier(self.m, r)  # contrôle final : toutes les barres, toutes les combinaisons gardées
             crit = self._criteres(choix, depl, V, self.m, propre)
             taux, ko = {}, set(flambe)
             for role in self.roles:
@@ -553,7 +631,11 @@ class Dimensionneur:
                     continue
                 i = self.candidats[role].index(choix[role])
                 if role in ko and (n > 1 or complet):
-                    plancher[role] = max(plancher[role], min(i + 1, len(self.candidats[role]) - 1))
+                    k = i + 1
+                    if role in flambe:  # un cran d'un pour cent ne sort pas d'un flambement : l'inertie faible doit croître d'un quart
+                        faible = lambda c: min(self.sec[c].c.Iy, self.sec[c].c.Iz)  # noqa: E731
+                        k = next((q for q in range(k, len(self.candidats[role])) if faible(self.candidats[role][q]) >= 1.25 * faible(choix[role])), k)
+                    plancher[role] = max(plancher[role], min(k, len(self.candidats[role]) - 1))
                 neuf[role] = self._choisir(role, choix, r, v, plancher[role])
             raide = self._raidir(neuf, cibles)
             neuf = {r_: c if r_ in imposes else raide[r_] for r_, c in neuf.items()}
@@ -576,6 +658,7 @@ class Dimensionneur:
         else:
             notes.append(f"Recherche arrêtée après {TOURS} tours.")
         if bon is None:
+            self.final = True
             if not complet:  # l'échec est constaté lui aussi sur le contrôle complet des barres
                 v = self._verifier(self.m, r)
             bon = (dict(choix), v, crit, r, phi, len(combis))
@@ -585,17 +668,13 @@ class Dimensionneur:
         choix, v, crit, r, phi, nb = bon
         self.poser(self.m, choix)
         self.resultat, self.verification = r, v
-        taux = {}
-        for role, ids in self.roles.items():
-            pire = max((v[i] for i in ids if i in v), key=lambda z: (z.etat != SATISFAIT, z.taux or 0))
-            taux[role] = (pire.taux, pire.barre, pire.dominant.libelle if pire.dominant else pire.etat)
-        anomalies = [f"{i} ({self.barres[i].groupe.lower()}, {z.profil}) : {z.etat.lower()}" + (f", {z.motif}" if z.motif else "") for i, z in v.items() if z.etat != SATISFAIT][:30]
+        taux, anomalies = self._bilan(v)
         p = self.p.model_copy(update={"profils": choix})
         self.m.programme = p.model_dump(mode="json")
         self.m.options.masses = {}
         sel.tracer(self.m, "determinantes", nb, {"tetes": [list(t[:2]) for t in self.tetes], "hauteur": self.p.hauteur, "files": len(self.p.files), "portiques": self.p.portiques, "stabilisation": self.stab.en_dict()})
         self.m.selection["alpha_cr"] = next((c.valeur for c in crit if c.code == "alpha_propre"), min((c.valeur for c in crit if c.code.startswith("alpha") and c.valeur is not None), default=None))
-        notes = [p.annexe.avertissement(), *notes, *self.ouvrage.notes, *self.notes, f"Défaut d'aplomb par forces équivalentes en tête de poteau, {phi} (EN 1993-1-1, 5.3.2).", *([self.stab.texte] if self.stab.texte else []),
+        notes = [p.annexe.avertissement(), *notes, *self.ouvrage.notes, *self.notes, f"Défaut d'aplomb par forces équivalentes en tête de poteau, {phi} (EN 1993-1-1, 5.3.2).", *([self.stab.texte] if self.stab.texte else []), *([self.texte_bracons + " (EN 1993-1-1, 6.3.5.2(5)B). Leur raideur n'entre pas dans l'analyse d'ensemble."] if self.texte_bracons else []),
                  f"{nb} combinaisons analysées. Le modèle garde celles qui peuvent gouverner une barre ({len(self.des_barres) or len(self.m.combinaisons)}) ou un assemblage, soit {len(self.m.combinaisons)} en tout. "
                  "Toute modification du modèle les fait rechercher de nouveau avant l'analyse.",
                  "Analyse " + ("au second ordre des combinaisons gardées" if self.m.options.second_ordre else "au premier ordre, admise parce que αcr atteint " + f"{self.p.annexe.v('alpha_cr'):g}") + "."]
@@ -606,15 +685,22 @@ class Dimensionneur:
         if d and len(d["poses"]) == len(self.stab.lignes):
             self.stab.poses, self.stab.fleche = list(d["poses"]), d["fleche"]
 
+    raideurs: dict[tuple[str, str], float] = {}  # (barre, bout) → rigidité calculée de son assemblage, kN.m/rad
+
+    final: bool = True  # le contrôle de toutes les barres sous toutes les combinaisons a été fait
+
     fixes: set[str] = frozenset()  # rôles dont le profilé du programme est imposé
 
 
-def dimensionner(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), minimums=None, reprise: bool = False, stabilisation: dict | None = None) -> Conception:
+def dimensionner(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), minimums=None, reprise: bool = False, stabilisation: dict | None = None,
+                 raideurs: dict[tuple[str, str], float] | None = None, final: bool = True) -> Conception:
     """imposes : rôles dont le profilé donné par le programme ne doit pas changer. minimums : caractéristique à dépasser, par rôle."""
     d = Dimensionneur(p, profils, materiaux, familles_catalogue, avance, minimums)
     d.fixes = set(imposes)
     d.reprendre_stabilisation(stabilisation)
-    c = d.dimensionner(reprise)
+    d.raideurs = raideurs or {}
+    c = d.dimensionner(reprise, final)
+    c.finir = lambda: d.finir(c)
     c.stabilisation = {"poses": d.stab.poses, "fleche": d.stab.fleche} if d.stab.poses else None
     c.resultat, c.verification = d.resultat, d.verification
     return c

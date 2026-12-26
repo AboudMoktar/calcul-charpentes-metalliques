@@ -3,7 +3,7 @@ name: Windows
 
 on:
   push:
-    branches: [main, "v3/**", "v4/**"]
+    branches: [main, "v3/**", "v4/**", "v5/composants*"]
     paths: ["src/**", "tests/**", "packaging/**", "pyproject.toml", ".github/workflows/windows.yml"]
   workflow_dispatch:
 

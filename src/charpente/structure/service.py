@@ -15,6 +15,7 @@ from . import selection
 from .analytique import Constat, controler
 from .assemblages import verifier_assemblages
 from .bilan import Bilan, bilan_projet
+from .fondations import elargir_fut, proposer, regrouper, reporter_beton, verifier_fondations
 from .modele import ModeleStructure
 from .resultats import INEXPLOITABLE, ResultatAnalyse, analyser
 from .solveur import NOM, VERSION
@@ -30,6 +31,7 @@ class ServiceStructure:
         self._etat_connu: tuple = (None, "absente")
         self._verif: tuple | None = None
         self._assem: tuple | None = None
+        self._fond: tuple | None = None
 
     # -- modèle
 
@@ -63,10 +65,11 @@ class ServiceStructure:
 
     # -- catalogues utiles au modèle
 
-    def catalogues(self, m: ModeleStructure) -> tuple[dict[str, dict], dict[str, dict]]:
+    def catalogues(self, m: ModeleStructure, bracons: bool = True) -> tuple[dict[str, dict], dict[str, dict]]:
+        pieces = [*m.barres, *(m.bracons if bracons else [])]
         with self._s() as s:
-            p = {x.cle: x.caracteristiques for x in s.scalars(select(Profil).where(Profil.cle.in_({b.profil for b in m.barres})))}
-            t = {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({b.materiau for b in m.barres})))}
+            p = {x.cle: x.caracteristiques for x in s.scalars(select(Profil).where(Profil.cle.in_({b.profil for b in pieces})))}
+            t = {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({b.materiau for b in pieces})))}
         return p, t
 
     def controler(self, m: ModeleStructure) -> list[Constat]:
@@ -76,7 +79,7 @@ class ServiceStructure:
 
     def _empreinte(self, m: ModeleStructure) -> str:
         """Modèle et valeurs de catalogue : si l'un change, l'analyse est périmée."""
-        return hashlib.sha256((m.empreinte_analyse() + json.dumps(self.catalogues(m), sort_keys=True)).encode()).hexdigest()
+        return hashlib.sha256((m.empreinte_analyse() + json.dumps(self.catalogues(m, bracons=False), sort_keys=True)).encode()).hexdigest()
 
     def analyser(self, pid: str) -> ResultatAnalyse:
         """Un modèle modifié depuis la génération de ses combinaisons les voit refaites d'abord, dans une nouvelle révision."""
@@ -180,16 +183,43 @@ class ServiceStructure:
             return self._verif[1]
         return None
 
+    def creer_bracons(self, pid: str) -> str:
+        """Un bracon à chaque maintien de semelle inférieure déclaré, dans la plus légère cornière du catalogue qui convienne. Remplace les bracons existants."""
+        from . import bracons
+        from .verification import acier_du_catalogue, section_du_catalogue
+
+        self.verifier_pret(pid)
+        m = self.charger(pid)
+        m.bracons = bracons.generer(m)
+        if not m.bracons:
+            raise DonneesInvalides("Aucun bracon à créer : déclarez d'abord, dans les paramètres des arbalétriers, des maintiens de la section entière ou de la semelle inférieure au droit de pannes du modèle.")
+        profils, materiaux = self.catalogues(m)
+        with self._s() as s:
+            corn = {x.cle: x.caracteristiques for x in s.scalars(select(Profil).where(Profil.cle.in_(bracons.CORNIERES)))}
+        profils = {**corn, **profils}
+
+        def section_de(b):
+            x = section_du_catalogue(b.profil, profils[b.profil])
+            return x, acier_du_catalogue(b.materiau, materiaux[b.materiau], x.t_max)
+
+        t = bracons.dimensionner(m, self.derniere(pid)[1], section_de, corn)
+        self.enregistrer(pid, m, "Bracons créés")
+        return t
+
+    def _catalogues_assemblages(self, m: ModeleStructure) -> tuple[dict, dict]:
+        """Avec les aciers propres aux platines."""
+        profils, materiaux = self.catalogues(m)
+        with self._s() as s:
+            materiaux |= {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({a.acier for a in m.assemblages if a.acier})))}
+        return profils, materiaux
+
     def assemblages(self, pid: str) -> dict:
         """Contrôles EN 1993-1-8 des assemblages définis."""
         self.verifier_pret(pid)
         m, d = self.charger(pid), self.derniere(pid)
         cle = (d[0].id, m.empreinte())
         if self._assem is None or self._assem[0] != cle:
-            profils, materiaux = self.catalogues(m)
-            with self._s() as s:
-                materiaux |= {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({a.acier for a in m.assemblages if a.acier})))}
-            self._assem = (cle, verifier_assemblages(m, d[1], profils, materiaux))
+            self._assem = (cle, verifier_assemblages(m, d[1], *self._catalogues_assemblages(m)))
         return self._assem[1]
 
     def assemblages_connus(self, pid: str) -> dict | None:
@@ -199,10 +229,71 @@ class ServiceStructure:
             return self._assem[1]
         return None
 
+    def fondations(self, pid: str) -> dict:
+        """Contrôles EN 1997-1 et EN 1992-1-1 des fondations définies."""
+        self.verifier_pret(pid)
+        m, d = self.charger(pid), self.derniere(pid)
+        cle = (d[0].id, m.empreinte())
+        if self._fond is None or self._fond[0] != cle:
+            self._fond = (cle, verifier_fondations(m, d[1], self.catalogues(m)[0]))
+        return self._fond[1]
+
+    def fondations_connues(self, pid: str) -> dict | None:
+        """Derniers contrôles, seulement s'ils correspondent au modèle et à l'analyse actuels."""
+        d = self.derniere(pid)
+        if d and self._fond and self.etat(pid) == "à jour" and self._fond[0] == (d[0].id, self.charger(pid).empreinte()):
+            return self._fond[1]
+        return None
+
+    def dimensionner_fondations(self, pid: str, modele=None, ids: list[str] | None = None) -> list[str]:
+        """modele : fondation type dont on reprend le sol, la profondeur, les matériaux et le fût, pour tous les appuis. Sinon, redimensionne celles de `ids`.
+
+        Les combinaisons déterminantes sont recherchées de nouveau, réactions d'appui comprises, puis l'analyse refaite. Rend ce qui n'a pas pu être dimensionné."""
+        m = self.charger(pid)
+        profils, materiaux = self._catalogues_assemblages(m)
+        if modele is not None:
+            m.fondations = regrouper(m, modele, profils)
+        if not m.fondations:
+            raise DonneesInvalides("Aucune fondation à dimensionner.")
+        self.enregistrer(pid, m, "Fondations à dimensionner")
+        r = self.analyser(pid) if self.etat(pid) != "à jour" else self.derniere(pid)[1]
+        m, refus = self.charger(pid), []
+        for i, f in enumerate(m.fondations):
+            if ids is None or f.id in ids:
+                try:
+                    if modele is not None:  # un fût choisi par l'utilisateur n'est pas changé
+                        f, alerte = elargir_fut(m, r, profils, materiaux, f)
+                        refus += [alerte] if alerte else []
+                    m.fondations[i] = proposer(m, r, profils, f)
+                except DonneesInvalides as e:
+                    refus.append(str(e))
+        reporter_beton(m)
+        self.enregistrer(pid, m, "Fondations dimensionnées")
+        return refus
+
+    def reprendre_rigidites(self, pid: str) -> dict:
+        """Rigidité calculée de chaque assemblage, inscrite dans le modèle, jusqu'à accord avec l'analyse. Enregistre une nouvelle révision et son analyse."""
+        from . import rigidites as rg
+
+        self.verifier_pret(pid)
+        m = self.charger(pid)
+        profils, materiaux = self.catalogues(m)
+
+        def calcul(x):
+            if selection.perimee(x):
+                selection.regenerer(x, profils, materiaux)
+            return analyser(x, profils, materiaux)
+
+        _, rig, refus = rg.reprendre(m, profils, materiaux, calcul)
+        n = sum(x.classe != "rigide" for x in rig.values())
+        self.enregistrer(pid, m, f"Rigidités des assemblages reprises dans l'analyse : {n} semi-rigide(s) sur {len(rig)}")
+        self.analyser(pid)
+        return {"rigidites": rig, "refus": refus}
+
     def bilan(self, pid: str) -> Bilan:
         """Qualification du projet, d'après les seuls résultats à jour."""
         d = self.derniere(pid)
-        return bilan_projet(self.charger(pid), self.etat(pid), d[1] if d else None, self.verifications_connues(pid), self.assemblages_connus(pid))
+        return bilan_projet(self.charger(pid), self.etat(pid), d[1] if d else None, self.verifications_connues(pid), self.assemblages_connus(pid), self.fondations_connues(pid))
 
     def verifier_pret(self, pid: str) -> None:
         if self.etat(pid) != "à jour":

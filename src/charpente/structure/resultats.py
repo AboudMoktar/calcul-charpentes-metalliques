@@ -295,7 +295,12 @@ def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str
     from . import nonlineaire as nl
 
     r: list = []
-    for _, f, depart in taches:
+    try:
+        departs = nl.premier_ordre(a, dict(taches), souples, depart=True)
+    except DonneesInvalides:
+        departs = {}
+    for i, f in taches:
+        depart = departs.get(i)
         try:
             r.append(nl.combinaison(a, f, True, souples, phi, direction, depart))
         except DonneesInvalides as e:
@@ -379,18 +384,11 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
         avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
     if separe:
-        etats, departs = {}, {}
-        try:
-            departs = nl.premier_ordre(a, facteurs, souples)
-        except DonneesInvalides:
-            if not o.second_ordre:
-                raise
-        if not o.second_ordre:
-            etats = departs
+        etats = {} if o.second_ordre else nl.premier_ordre(a, facteurs, souples)
         if o.second_ordre:
-            taches = [(i, f, departs.get(i)) for i, f in facteurs.items()]
+            taches = list(facteurs.items())
             faits = repartir(_second_ordre, taches, a, souples, o.defaut_aplomb, o.direction_aplomb) if len(taches) * len(a.longueur) > SEUIL_PARALLELE else None
-            for (i, _, _), e in zip(taches, faits or _second_ordre(taches, a, souples, o.defaut_aplomb, o.direction_aplomb), strict=True):
+            for (i, _), e in zip(taches, faits or _second_ordre(taches, a, souples, o.defaut_aplomb, o.direction_aplomb), strict=True):
                 if isinstance(e, tuple):
                     raise e[0](f"Combinaison {i} : {e[1]}", *e[2])
                 etats[i] = e
@@ -423,7 +421,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
         if fini and min(fini) <= 1:
             r.avertissements.insert(0, f"{INEXPLOITABLE} : la charge critique est dépassée (αcr = {min(fini):.2f}).".replace(".", ",", 1))
     if o.modes:
-        freq, formes, part = nl.modes_propres(a, np.array([o.masses.get(c, 0.0) for c in a.cas]), o.modes, m.gravite)
+        freq, formes, part = nl.modes_propres(a, np.array([o.masses.get(c, 0.0) for c in a.cas]), o.modes, m.gravite, sum(o.masses.get(c.id, 0.0) for c in m.cas if c.poids_propre))
         r.complements["modes"] = [{"frequence": float(f), "masses": [float(x) for x in p]} for f, p in zip(freq, part, strict=True) if np.isfinite(f)]
         for k in range(len(r.complements["modes"])):
             r.formes[f"Mode {k + 1}"] = formes[k]

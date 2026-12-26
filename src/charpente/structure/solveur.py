@@ -128,7 +128,7 @@ def liaisons(a: Analytique) -> tuple[np.ndarray, np.ndarray]:
     return a.relache | (s > 0), np.where(a.relache, 0.0, s)
 
 
-def _condenser(a: Analytique, k: np.ndarray, f: np.ndarray) -> None:
+def _condenser(a: Analytique, k: np.ndarray, f: np.ndarray, controler: bool = True) -> None:
     """Élimine les bouts libres ou semi-rigides, par groupes de tronçons liés de la même façon.
 
     Bout r relié à son nœud par une raideur S : (krr + S)·ur = S·Ur - krg·Ug - fr. S = 0 redonne la liaison libre."""
@@ -143,8 +143,10 @@ def _condenser(a: Analytique, k: np.ndarray, f: np.ndarray) -> None:
         s = S[np.ix_(t, r)]
         Dg = s[:, :, None] * np.eye(len(r))
         krr, krg = k[np.ix_(t, r, r)] + Dg, k[np.ix_(t, r, g)]
-        d = np.sqrt(np.einsum("tii->ti", krr))
-        mauvais = np.nonzero(~(np.linalg.cond(krr / (d[:, :, None] * d[:, None, :])) <= 1e12))[0]
+        mauvais = ()
+        if controler:
+            d = np.sqrt(np.einsum("tii->ti", krr))
+            mauvais = np.nonzero(~(np.linalg.cond(krr / (d[:, :, None] * d[:, None, :])) <= 1e12))[0]
         if len(mauvais):
             m = t[mauvais[0]]
             raise Instabilite(f"{a.barre_du_troncon[m]} : ses liaisons d'extrémité la laissent tourner ou glisser librement sur elle-même.", list(a.connexion[m]))
@@ -164,14 +166,19 @@ def _condenser(a: Analytique, k: np.ndarray, f: np.ndarray) -> None:
         k[t] = (neuf + neuf.transpose(0, 2, 1)) / 2
 
 
+def imposer(a: Analytique, K, F: np.ndarray, imposes: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+    """Reporte les déplacements imposés aux appuis dans F. Rend (F corrigé, U imposé) ; F garde sa valeur pour les réactions."""
+    if imposes is None or not imposes.any():
+        return F, np.zeros(F.shape)
+    U = np.where(a.bloque.ravel(), imposes.reshape(F.shape), 0.0)
+    return F - (K @ U.T).T, U
+
+
 def appuis(a: Analytique, K, F: np.ndarray, imposes: np.ndarray | None):
-    """Ajoute les appuis élastiques à K, et reporte les déplacements imposés dans F. Rend (K, F corrigé, U imposé) ; F garde sa valeur pour les réactions."""
+    """Ajoute les appuis élastiques à K, puis les déplacements imposés."""
     if a.ressorts is not None and a.ressorts.any():
         K = (K + sp.diags(a.ressorts.ravel())).tocsc()
-    if imposes is None or not imposes.any():
-        return K, F, np.zeros(F.shape)
-    U = np.where(a.bloque.ravel(), imposes.reshape(F.shape), 0.0)
-    return K, F - (K @ U.T).T, U
+    return K, *imposer(a, K, F, imposes)
 
 
 def reactions(a: Analytique, R: np.ndarray, U: np.ndarray, libre: np.ndarray) -> None:
@@ -218,7 +225,66 @@ def resoudre(a: Analytique) -> Solution:
     return Solution(U.reshape(nc, n, 6), R.reshape(nc, n, 6), ext, rcond, residu, equilibre, avert)
 
 
-def _rotations_libres(a, K, F, libre, avert):
+class Gabarit:
+    """Structure creuse de la matrice d'une ossature : la même pour toutes ses combinaisons et toutes ses itérations. Seules les valeurs sont refaites."""
+
+    def __init__(self, a: Analytique):
+        n = 6 * len(a.noeuds)
+        self.n, self.T, self.k0 = n, transformation(a), _rigidites(a)
+        self.ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
+        cle = np.tile(self.ddl, (1, 12)).ravel().astype(np.int64) * n + np.repeat(self.ddl, 12, axis=1).ravel()
+        self._cles, self._ou = np.unique(cle, return_inverse=True)
+        self._ou = self._ou.ravel()
+        self.lignes, self.colonnes = (self._cles % n).astype(np.int32), (self._cles // n).astype(np.int32)
+        self.debuts = np.concatenate([[0], np.cumsum(np.bincount(self.colonnes, minlength=n))]).astype(np.int32)
+        self.libre = ~a.bloque.ravel()
+        rang = np.cumsum(self.libre) - 1
+        self._libres = np.nonzero(self.libre[self.lignes] & self.libre[self.colonnes])[0]
+        self._lf, cf = rang[self.lignes[self._libres]].astype(np.int32), rang[self.colonnes[self._libres]]
+        self.nf = int(self.libre.sum())
+        self._df = np.concatenate([[0], np.cumsum(np.bincount(cf, minlength=self.nf))]).astype(np.int32)
+        i = 6 * np.arange(len(a.noeuds))[:, None, None] + 3
+        self._blocs = self.position(i + np.arange(3)[None, :, None], i + np.arange(3)[None, None, :])
+        if a.ressorts is not None and a.ressorts.any():
+            q = np.nonzero(a.ressorts.ravel())[0]
+            self._ressorts = self.position(q, q), a.ressorts.ravel()[q]
+        else:
+            self._ressorts = None
+
+    def position(self, lignes, colonnes) -> np.ndarray:
+        return np.searchsorted(self._cles, np.asarray(colonnes, np.int64) * self.n + lignes)
+
+    def valeurs(self, k: np.ndarray) -> np.ndarray:
+        """Valeurs assemblées, appuis élastiques compris. k : (t, 12, 12) en repère local, liaisons condensées."""
+        g = np.matmul(self.T.transpose(0, 2, 1), np.matmul(k, self.T))
+        v = np.bincount(self._ou, g.ravel(), minlength=len(self._cles))
+        if self._ressorts:
+            v[self._ressorts[0]] += self._ressorts[1]
+        return v
+
+    def matrice(self, v: np.ndarray):
+        return sp.csc_matrix((v, self.lignes, self.debuts), shape=(self.n, self.n))
+
+    def matrice_libre(self, v: np.ndarray, fixes) -> sp.csc_matrix:
+        """Partie des mouvements libres ; fixes : rotations sans rigidité, ajoutées sur les blocs des nœuds."""
+        if fixes.nnz:
+            c = fixes.tocoo()
+            v = v.copy()
+            np.add.at(v, self.position(c.row, c.col), c.data)
+        return sp.csc_matrix((v[self._libres], self._lf, self._df), shape=(self.nf, self.nf))
+
+    def blocs(self, v: np.ndarray) -> np.ndarray:
+        return v[self._blocs]
+
+
+def gabarit(a: Analytique) -> Gabarit:
+    g = getattr(a, "_gabarit", None)
+    if g is None:
+        g = a._gabarit = Gabarit(a)
+    return g
+
+
+def _rotations_libres(a, K, F, libre, avert, blocs=None):
     """Un nœud dont toutes les barres sont articulées tourne sans rien solliciter : on fixe cette rotation, sans effet sur le reste.
 
     K est semi-définie positive : une direction sans rigidité dans le bloc du nœud n'est couplée à rien. L'opération est donc exacte,
@@ -226,10 +292,11 @@ def _rotations_libres(a, K, F, libre, avert):
     """
     n = len(a.noeuds)
     lignes, colonnes, valeurs, fixes = [], [], [], 0
-    coo = K.tocoo()
-    meme = (coo.row // 6 == coo.col // 6) & (coo.row % 6 >= 3) & (coo.col % 6 >= 3)
-    blocs = np.zeros((n, 3, 3))
-    np.add.at(blocs, (coo.row[meme] // 6, coo.row[meme] % 6 - 3, coo.col[meme] % 6 - 3), coo.data[meme])
+    if blocs is None:
+        coo = K.tocoo()
+        meme = (coo.row // 6 == coo.col // 6) & (coo.row % 6 >= 3) & (coo.col % 6 >= 3)
+        blocs = np.zeros((n, 3, 3))
+        np.add.at(blocs, (coo.row[meme] // 6, coo.row[meme] % 6 - 3, coo.col[meme] % 6 - 3), coo.data[meme])
     ref = np.zeros(n)
     for e in (0, 1):  # rigidité de flexion usuelle au nœud, pour juger ce qui est nul
         np.maximum.at(ref, a.connexion[:, e], a.proprietes[:, 1:4].max(axis=1) / a.longueur)

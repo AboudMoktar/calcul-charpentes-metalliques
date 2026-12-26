@@ -88,11 +88,14 @@ class PageMaquette(Page):
         if cle != self._cle:
             neuf = self._cle is None or self._cle[0] != self.pid
             self.d, self._cle = modele_detail(self.m, P), cle
+            self.m = self.d.modele or self.m  # bracons compris
             self.vue.isolees = None
             self.b_iso.setText("Isoler")
             self.vue.definir(self.d, ajuster=neuf)
             self._arbre()
             self._couper()
+        else:
+            self.m = self.d.modele or self.m
         self._colorer()
         self._noter()
 

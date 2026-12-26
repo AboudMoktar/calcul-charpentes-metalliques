@@ -32,6 +32,10 @@ d'autant le temps.
 
 Serveur Linux à 2 cœurs, assemblages compris, le 25/12/2026.
 
+**0.12.0** : hall 20 × 30 m, **3 min 15 s**, reprise de la rigidité des assemblages comprise (deux tours de calcul de plus). Sans les optimisations de cette version, le même calcul demandait 4 min 28 s ; profilés, taux et masse sont
+identiques. Gains : structure creuse de la matrice réemployée d'une combinaison à l'autre, premier ordre réparti entre processus, contrôle de toutes les barres sous toutes les combinaisons fait une seule fois, sur la solution retenue.
+Hall 12 × 15 m : 1 min 22 s. Hall à fermes 18 × 24 m : **14 min**, vingt-trois tours de calcul ; c'est le point faible actuel. Aucune tolérance ni aucun nombre d'itérations n'a changé.
+
 **0.11.0** : petit hall 8 × 10 m, 40 à 75 s ; hall 20 × 30 m, 5 min 45 s au lieu de 31 s. La formule approchée d'αcr ne s'appliquait pas à ce hall : il est maintenant calculé au second ordre, avec les efforts de stabilisation. Le calcul
 se répartit sur huit processeurs au plus ; il sera plus court sur un PC à quatre cœurs ou davantage, non mesuré.
 

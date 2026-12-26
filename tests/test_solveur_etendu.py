@@ -186,3 +186,33 @@ def test_ressorts_tassements_et_raideurs_suivent_les_transformations():
     assert not c.barre("B0").raideur_j and c.barre(neuf).raideur_j == {"My": 700} and not c.barre(neuf).raideur_i
     m.supprimer_point("Z9")
     assert not m.deplacements_imposes
+
+
+def test_croix_detendues_ensemble_au_second_ordre():
+    """D18 : hall à fermes réel de la conception (αcr = 2,97) que le second ordre déclarait instable. Ses croix, presque sans effort, se détendaient et se retendaient sans fin."""
+    import gzip
+    import json
+    from pathlib import Path
+
+    from charpente.sections import bibliotheque as bib
+    from charpente.structure.modele import ModeleStructure
+    from charpente.structure.resultats import analyser
+
+    m = ModeleStructure.model_validate(json.loads(gzip.decompress((Path(__file__).parent / "ossature_croix_detendues.json.gz").read_bytes())))
+    P = {p["cle"]: p["caracteristiques"] for p in bib.lignes()}
+    M = {(p.get("cle") or p["designation"].replace(" ", "")): p["caracteristiques"] for p in bib.lignes_aciers()}
+    m.options.second_ordre = True
+    r = analyser(m, P, M)
+    detendues = set(r.complements["detendues"]["ELU1b"])
+    croix = [b for b in m.barres if b.traction_seule]
+    pos = {p.id: k for k, p in enumerate(m.points)}
+    U = r.deplacement_noeuds("ELU1b")[[r.points.index(p.id) for p in m.points], :3]
+    X = np.array([p.xyz for p in m.points])
+    assert detendues and detendues < {b.id for b in croix}
+    for b in croix:
+        i, j = pos[b.i], pos[b.j]
+        N = float(r.efforts("ELU1b", b.id, 3)["N"].max())
+        if b.id in detendues:  # détendue : elle est plus courte qu'à vide
+            assert (X[j] - X[i]) @ (U[j] - U[i]) < 1e-6, b.id
+        else:
+            assert N > -0.05, b.id

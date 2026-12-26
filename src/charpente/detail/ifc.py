@@ -112,6 +112,7 @@ class _Export:
 
 
 def exporter(d: ModeleDetail, m: ModeleStructure, cible: Path, reference: str, designation: str, auteur: str = "", cle: str = "") -> int:
+    m = d.modele or m
     pieces = [p for p in d.pieces if p.genre not in SOUDURES]
     if not pieces:
         raise DonneesInvalides("Aucune pièce à exporter.")

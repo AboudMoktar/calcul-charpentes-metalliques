@@ -51,7 +51,7 @@ class PageStructure(Page):
     def construire(self):
         gen, menu = bouton("Générer     "), QMenu(self)
         for nom, a in (("Portiques", self.gen_portiques), ("Poutre continue", self.gen_poutre), ("Ferme à treillis", self.gen_ferme),
-                       ("Répéter la sélection", self.repeter), ("Charge de surface sur la sélection", self.surface), ("Neige et vent", self.climat)):
+                       ("Répéter la sélection", self.repeter), ("Charge de surface sur la sélection", self.surface), ("Neige et vent", self.climat), ("Séisme", self.seisme)):
             menu.addAction(nom).triggered.connect(lambda _=False, a=a: a())
         gen.setMenu(menu)
         mod, menu2 = bouton("Transformer     "), QMenu(self)
@@ -962,6 +962,39 @@ class PageStructure(Page):
         remp.setChecked(True)
         if f.exec():
             information(self, "\n\n".join(self._notes_climat), "Neige et vent")
+
+    @tenter
+    def seisme(self):
+        from ...structure import seisme as si
+
+        if not self.m.barres or not self.m.appuis:
+            raise DonneesInvalides("Créez d'abord la structure, ses appuis et ses charges permanentes.")
+
+        def remplir():
+            for w, v in zip((S, TB, TC, TD), si.SOLS[genre.currentData()][sol.currentData()], strict=True):
+                w.setText(ecrire_nombre(v))
+
+        def ok():
+            sp = si.Spectre(_nb(ag, "ag"), _nb(S, "S"), _nb(TB, "TB"), _nb(TC, "TC"), _nb(TD, "TD"), _nb(q, "q"), _nb(beta, "β"))
+            x = si.generer(self.m, *self.n.structure.catalogues(self.m), sp, org.text(), reg.isChecked())
+            self.changer(x.modele)
+            self._notes_seisme = x.notes
+
+        f = self._former("Séisme, EN 1998-1, forces latérales", ok, action="Générer", largeur=640,
+                         intro="Structure en acier peu dissipative (DCL). ag se lit sur la carte sismique de votre pays, la classe de sol dans le rapport géotechnique ; rien n'est proposé. S, TB, TC et TD sont les valeurs recommandées, à confirmer avec l'annexe nationale.")
+        ag = f.ajouter("ag = γI·agR (m/s²) *", QLineEdit())
+        genre = f.ajouter("Type de spectre (3.2.2.2)", liste([("Type 1, magnitude au-delà de 5,5", 1), ("Type 2, magnitude jusqu'à 5,5", 2)], 1))
+        sol = f.ajouter("Classe de sol (tableau 3.1)", liste(list("ABCDE"), "B"))
+        S, TB, TC, TD = (f.ajouter(t, QLineEdit()) for t in ("S", "TB (s)", "TC (s)", "TD (s)"))
+        q = f.ajouter("Coefficient de comportement q, de 1 à 2", QLineEdit("1,5"))
+        beta = f.ajouter("Borne inférieure β", QLineEdit("0,2"))
+        org = f.ajouter("Origine de ag et du sol *", QLineEdit())
+        reg = f.ajouter("", QCheckBox("Bâtiment régulier en élévation (4.2.3.3), à justifier par vous"))
+        for w in (genre, sol):
+            w.currentIndexChanged.connect(lambda _: remplir())
+        remplir()
+        if f.exec():
+            information(self, "\n\n".join([*self._notes_seisme, "Les combinaisons générées par le logiciel seront refaites à la prochaine analyse ; sinon, générez-les."]), "Séisme")
 
     @tenter
     def options(self):

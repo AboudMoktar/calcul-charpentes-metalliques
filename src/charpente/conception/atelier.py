@@ -9,11 +9,12 @@ from datetime import datetime
 from .. import __version__
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..structure.verification import section_du_catalogue
+from ..structure import rigidites as rg
 from . import attaches as att
 from .dimensionnement import AVERTISSEMENT, SATISFAIT, Conception, dimensionner
 from .programme import Programme
 
-REPRISES = 5
+REPRISES = 9
 
 
 def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, float]]:
@@ -30,6 +31,10 @@ def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, floa
             car = "A"
         elif x.type == "plat_ame":
             car = "Avz"
+            if s is not None and any(z.code.startswith("paroi") and (z.taux or 0) > 1 for z in v.controles):  # c'est l'âme du support qui cède
+                role = s.groupe
+        elif x.type == "soude" and "tw" not in section_du_catalogue(b.profil, profils[b.profil]).d:
+            car = "A"  # tube : paroi trop mince pour son cordon
         elif x.type in ("encastrement", "soude") and s is not None:
             faible = " ".join(z.motif + z.libelle for z in v.controles if z.taux and z.taux > 1)
             if "oteau" in faible or "support" in faible:
@@ -44,17 +49,28 @@ def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, floa
     return r
 
 
+def _raideurs(c: Conception, profils: dict, materiaux: dict, reduits: set[str]) -> tuple[dict[tuple[str, str], float], set[str]]:
+    """Raideurs des assemblages semi-rigides de la solution. reduits : ceux qui ont déjà pris Sj,ini/η et le gardent."""
+    rig, _ = rg.calculer(c.modele, c.resultat, profils, materiaux)
+    reduits = reduits | {i for i, x in rig.items() if x.classe != "rigide" and abs(x.M) > 2 / 3 * x.courbe.MRd}
+    return {(x.barre, x.bout): float(f"{(x.courbe.Sini / x.courbe.eta if i in reduits else x.courbe.Sini) / 1e6:.4g}") for i, x in rig.items() if x.classe != "rigide"}, reduits
+
+
 def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None, imposes: set[str] = frozenset(), assemblages: bool = True) -> Conception:
     """Tout le chemin. Le résultat est toujours cohérent : modèle, efforts, barres et assemblages sortent du même calcul."""
     t0, minimums, historique = time.monotonic(), {}, []
     q, c, arret = p, None, ""
+    raideurs: dict[tuple[str, str], float] = {}
+    reduits: set[str] = set()
+    accord = True
+    final = not assemblages  # les assemblages peuvent encore changer les profilés : le contrôle de toutes les barres sous toutes les combinaisons attend la solution retenue
     for tour in range(REPRISES):
         try:
-            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums, reprise=tour > 0, stabilisation=c.stabilisation if c else None)
-        except DonneesInvalides:
+            neuf = dimensionner(q, profils, materiaux, familles_catalogue, avance, imposes, minimums, reprise=tour > 0, stabilisation=c.stabilisation if c else None, raideurs=raideurs, final=final)
+        except DonneesInvalides as e:
             if c is None:
                 raise
-            arret = "aucun profilé plus fort n'est disponible dans les familles proposées"
+            arret = f"reprise impossible : {str(e)[:1].lower()}{str(e)[1:].rstrip('.')}"
             break
         c = neuf
         historique += c.etapes
@@ -66,18 +82,39 @@ def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None,
             break
         besoin = {r: m for r, m in _retour(c, a, profils).items() if r not in imposes}
         if not besoin:
-            break
+            if not p.rigidites:
+                if c.finir():
+                    break
+                final, q = True, p.model_copy(update={"profils": c.programme.profils})
+                continue
+            neuves, reduits = _raideurs(c, profils, materiaux, reduits)
+            accord = neuves.keys() == raideurs.keys() and all(abs(neuves[k] / raideurs[k] - 1) <= rg.ECART for k in neuves)
+            if accord and c.finir() or tour + 1 == REPRISES:
+                break
+            final = final or accord
+            raideurs = neuves
+            historique[-1].note += f" ; repris avec la rigidité calculée de {len(neuves)} assemblage(s) semi-rigide(s)"
+            q = p.model_copy(update={"profils": c.programme.profils})
+            continue
         for r, m in besoin.items():
             for k, v in m.items():
                 minimums.setdefault(r, {})[k] = max(v, minimums.get(r, {}).get(k, 0))
         if tour + 1 < REPRISES:
             historique[-1].note += " ; repris, assemblages à justifier : " + ", ".join(sorted(besoin))
             q = p.model_copy(update={"profils": c.programme.profils})
+    if c.abouti and not c.finir():
+        c.abouti = False
+        c.notes.insert(0, "Contrôle final non satisfait : une barre dépasse la limite sous une combinaison que les tours de recherche n'avaient pas retenue pour elle.")
+    c.finir = None
     c.etapes = historique
     for i, e in enumerate(historique, 1):
         e.numero = i
     if c.attaches:
         c.notes += c.attaches.notes
+        if raideurs and accord:
+            c.notes.append(f"Rigidité des assemblages calculée par la méthode des composants (EN 1993-1-8, 6.3) : {len(raideurs)} bouts de barre semi-rigides, pris comme tels dans l'analyse finale.")
+        elif not accord:
+            c.notes.insert(0, "La rigidité des assemblages et l'analyse ne s'accordent pas après plusieurs reprises : reprenez-les depuis l'écran « Assemblages ».")
         ko = [g for g in c.attaches.groupes if g[3].startswith(("Non satisfait", "Impossible"))]
         if ko:
             c.notes.insert(0, "Assemblages non justifiés : " + " ; ".join(g[0] for g in ko) + (f" ({arret})" if arret else "") + ". Prévoyez un jarret, un renfort, une autre famille ou une autre trame.")

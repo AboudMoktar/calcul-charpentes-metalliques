@@ -46,7 +46,7 @@ def fenetre(app, noyau, messages):
 
 
 def test_tous_les_ecrans_sans_projet(app, fenetre, messages):
-    assert len(fenetre.boutons) == 20
+    assert len(fenetre.boutons) == 21
     for nom in fenetre.boutons:
         fenetre.aller(nom)
         app.processEvents()
@@ -467,3 +467,125 @@ def test_appui_elastique_tassement_et_liaison_semi_rigide_a_l_ecran(app, fenetre
     assert page.m.barres[0].raideur_i == {"My": 900}
     page.options()
     assert not messages, messages
+
+
+def test_ecran_fondations(app, fenetre, noyau, messages, monkeypatch):
+    """Sol saisi, fondations proposées puis modifiées : l'écran, le bilan, les plans et le rapport suivent."""
+    import pypdfium2 as pdfium
+    from PySide6.QtCore import QTimer
+    from test_fondations import _modele
+
+    from charpente.interface.pages import fondations as pf
+    from charpente.sections import bibliotheque as bib
+
+    p = next(x for x in bib.lignes() if x["cle"] == "HEA200")
+    noyau.catalogues.enregistrer("profil", p["designation"], p["caracteristiques"], "bibliothèque", p["famille"])
+    a = next(x for x in bib.lignes_aciers() if x["designation"].replace(" ", "") == "S235")
+    noyau.catalogues.enregistrer("materiau", a["designation"], a["caracteristiques"], "bibliothèque")
+    m = _modele()
+    m.fondations, m.sols = [], []
+    pid = noyau.projets.creer(reference="F", designation="Fondations").id
+    noyau.structure.enregistrer(pid, m)
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Fondations")
+    page = fenetre.page("Fondations")
+    monkeypatch.setattr(pf, "confirmer", lambda *a, **k: True)
+    page.proposer()
+    assert "géotechnique" in messages.pop()  # aucun sol : rien n'est supposé
+
+    def remplir(faire):
+        def go():
+            d = app.activeModalWidget()
+            faire(d, d.findChildren(QtWidgets.QLineEdit))
+            d._valider()
+            if d.isVisible():
+                messages.append(d.message.text())
+                d.reject()
+
+        QTimer.singleShot(50, go)
+
+    def sol(d, e):
+        for k, t in enumerate(["S1", "Sable", "", "18", "", "30", "0", "", "30", "", "", "20", "0,3"]):
+            e[k].setText(t)
+
+    remplir(sol)
+    page.sols()
+    assert "origine" in messages.pop() and not noyau.structure.charger(pid).sols
+    remplir(lambda d, e: (sol(d, e), e[2].setText("Rapport d'essai")))
+    page.sols()
+    assert noyau.structure.charger(pid).sols[0].phi == 30 and not messages
+
+    def base(d, e):
+        for w, t in zip(e, ("1", "0,6", "25", "50", "25"), strict=True):
+            w.setText(t)
+
+    assert any("Fondations et sol" in x for x in noyau.structure.bilan(pid).manques)
+    remplir(base)
+    page.proposer()
+    attendre(app)
+    assert not messages, messages
+    assert page.t.modele.rowCount() == 1 and page.v["F1"].etat == "Contrôles satisfaits"
+    b = noyau.structure.bilan(pid)
+    assert b.fondations.taux <= 1 and not any("ondation" in x for x in b.manques)
+    noyau.structure.verifications(pid)
+    texte = "\n".join(q.get_textpage().get_text_range() for q in pdfium.PdfDocument(noyau.rapports.generer(pid, "pdf")))
+    assert "Vérification des fondations" in texte and "Rapport d'essai" in texte and "Portance du sol" in texte
+    page.t.selectionner("F1")
+    remplir(lambda d, e: next(x for x in e if x.text() == ec(page.m.fondations[0].Bx)).setText("0,7"))
+    from charpente.interface.composants import ecrire_nombre as ec
+
+    page.modifier()
+    assert page.m.fondations[0].Bx == 0.7 and not page.v  # l'ancien résultat a disparu
+    page.verifier()
+    attendre(app)
+    assert page.v["F1"].etat != "Contrôles satisfaits"
+    page.t.selectionner("F1")
+    page.supprimer()
+    assert not noyau.structure.charger(pid).fondations
+
+
+def test_tous_les_plans_du_dossier_sont_proposes_a_l_ecran(app, fenetre):
+    from charpente.detail.plans import CONTENU
+
+    fenetre.aller("Plans d'exécution")
+    assert set(fenetre.page("Plans d'exécution").k) == set(CONTENU) >= {"toiture", "montage", "percage", "fondations"}
+
+
+def test_seisme_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
+    from PySide6.QtCore import QTimer
+    from test_seisme import _portique
+
+    from charpente.sections import bibliotheque as bib
+
+    for p in bib.lignes():
+        if p["cle"] in ("HEA200", "IPE300"):
+            noyau.catalogues.enregistrer("profil", p["designation"], p["caracteristiques"], "b", p["famille"])
+    a = next(x for x in bib.lignes_aciers() if x["designation"].replace(" ", "") == "S235")
+    noyau.catalogues.enregistrer("materiau", a["designation"], a["caracteristiques"], "b")
+    pid = noyau.projets.creer(reference="SE", designation="Séisme").id
+    noyau.structure.enregistrer(pid, _portique())
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Structure")
+    page = fenetre.page("Structure")
+
+    def saisir(origine):
+        def go():
+            d = app.activeModalWidget()
+            e = [d.form.itemAt(i, d.form.ItemRole.FieldRole).widget() for i in range(d.form.rowCount())]
+            assert [x.text() for x in e[3:7]] == ["1,2", "0,15", "0,5", "2"]  # tableau 3.2, sol B
+            e[0].setText("2")
+            e[9].setText(origine)
+            e[10].setChecked(True)
+            d._valider()
+            if d.isVisible():
+                messages.append(d.message.text())
+                d.reject()
+        QTimer.singleShot(50, go)
+
+    saisir("")
+    page.seisme()
+    assert "origine" in messages[0] and len(page.m.cas) == 2
+    messages.clear()
+    saisir("Valeur d'essai")
+    page.seisme()
+    assert "effort à la base" in messages[0] and {"SX", "SY"} <= {c.id for c in page.m.cas}

@@ -146,6 +146,7 @@ class Programme(_P):
     ancrage_tete: float = Field(0, ge=0)  # diamètre d'appui de la tête, en multiple du diamètre de la tige
     beton_fissure: bool = True
     armature_fendage: bool = False
+    rigidites: bool = True  # rigidité des assemblages calculée et reprise dans l'analyse finale ; sinon ils sont supposés parfaitement rigides, et le bilan le signale
     annexe: Annexe = Field(default_factory=Annexe)
     prix: dict[str, float] = Field(default_factory=dict)  # « acier » par kg, « assemblage » par pièce, « montage » par kg
 

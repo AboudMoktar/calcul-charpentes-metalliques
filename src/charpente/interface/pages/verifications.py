@@ -21,7 +21,7 @@ POSITIONS = {"s": "superieure", "i": "inferieure", "a": "axe", "t": "section"}
 
 def html_verification(x) -> str:
     h = [f"<h3 style='margin:0'>{escape(x.barre)} — {escape(x.profil)}</h3><p><b>{escape(x.etat)}</b>"
-         + (f", taux maximal {nombre_fr(x.taux, 3)}, classe {x.classe}" if x.taux is not None else "") + "</p>"]
+         + (f", taux maximal {nombre_fr(x.taux, 3)}" + (f", classe {x.classe}" if x.classe != "—" else "") if x.taux is not None else "") + "</p>"]
     if getattr(x, "qualification", None):
         h.append(f"<p>Statut : {escape(x.qualification.texte)}.</p>")
     if x.motif:
@@ -45,6 +45,7 @@ class PageVerifications(Page):
 
     def construire(self):
         self.actions.addWidget(bouton("Coefficients", self.reglages))
+        self.actions.addWidget(bouton("Créer les bracons", self.bracons, aide="Un bracon à chaque maintien de semelle inférieure déclaré, dans la plus légère cornière qui convienne"))
         self.actions.addWidget(bouton("Vérifier", self.verifier, "principal"))
         self.t = Tableau(["Barre", "Profilé", "Taux max.", "Contrôle dominant", "Combinaison", "Classe", "État"], multiple=True, etirer=3)
         self.t.choisi.connect(self._montrer)
@@ -66,6 +67,15 @@ class PageVerifications(Page):
         self.corps_l.addWidget(self.resume)
         self.corps_l.addLayout(ligne(bouton("Paramètres des barres choisies", self.parametres, aide="Longueurs de flambement, maintiens, flèche admissible")))
         self.v = {}
+
+    @tenter
+    def bracons(self):
+        t = self.n.structure.creer_bracons(self.pid)
+        p = self.f.page("Structure")
+        if p._pid == self.pid:
+            p._pid = None
+        self.charger()
+        information(self, t + ". Relancez la vérification : arbalétriers et pannes sont contrôlés avec eux.")
 
     def charger(self):
         """N'affiche que des résultats correspondant au modèle et à l'analyse actuels."""

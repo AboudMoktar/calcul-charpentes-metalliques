@@ -138,6 +138,7 @@ def files(m: ModeleStructure) -> tuple[dict[float, str], dict[float, str]]:
 
 def vue_ensemble(d: ModeleDetail, m: ModeleStructure, o: Options, numero: str, titre: str, barres: set[str], droite, haut, reperes=True, plats=True, horizontales=None, verticales=None, niveaux=True) -> PlanGenere:
     """Projection à lignes cachées d'un choix de barres, axes, files, cotes et repères d'ensemble."""
+    m = d.modele or m
     from . import solides as so
 
     droite, haut = np.asarray(droite, float), np.asarray(haut, float)
@@ -226,6 +227,7 @@ def _rect(c, w, h, ang):
 
 def plans_ensemble(d: ModeleDetail, m: ModeleStructure, o: Options, premier=1) -> list[PlanGenere]:
     """Toiture en plan, implantation, puis une élévation par file, les files identiques regroupées."""
+    m = d.modele or m
     r, num = [], premier
     pts = {p.id: np.array(p.xyz) * 1000 for p in m.points}
     dispo = {p.id for p in d.pieces if p.genre in PROFILES}
@@ -255,6 +257,7 @@ def plans_ensemble(d: ModeleDetail, m: ModeleStructure, o: Options, premier=1) -
 
 def coupe(d: ModeleDetail, m: ModeleStructure, o: Options, numero: str, axe: str, position: float, profondeur: float, sens: int = 1) -> PlanGenere:
     """Vue des barres rencontrées entre `position` et `position + sens × profondeur` (m), selon x, y ou z."""
+    m = d.modele or m
     k = "xyz".index(axe)
     a, b = sorted((position * 1000, (position + sens * profondeur) * 1000))
     ids = set()
@@ -647,11 +650,12 @@ def groupes_assemblages(d: ModeleDetail, m: ModeleStructure) -> list[list[str]]:
 
 # ------------------------------------------------------------------ dossier complet
 
-CONTENU = {"ensemble": "Vues d'ensemble et élévations", "toiture": "Plan de toiture", "montage": "Plan et phases de montage", "percage": "Listes de perçage", "ancrages": "Implantation des ancrages", "assemblages": "Détails d'assemblage", "fabrication": "Fiches de fabrication des ensembles", "plats": "Plats"}
+CONTENU = {"ensemble": "Vues d'ensemble et élévations", "toiture": "Plan de toiture", "montage": "Plan et phases de montage", "percage": "Listes de perçage", "ancrages": "Implantation des ancrages", "fondations": "Fondations, coffrage et ferraillage", "assemblages": "Détails d'assemblage", "fabrication": "Fiches de fabrication des ensembles", "plats": "Plats"}
 
 
 def dossier(d: ModeleDetail, m: ModeleStructure, o: Options, contenu=tuple(CONTENU), etats: dict[str, str] | None = None, avance=None) -> list[PlanGenere]:
-    """Plans numérotés : 0xx ensemble (050 toiture, 060 montage, 070 perçage), 1xx assemblages, 2xx fabrication, 9xx plats."""
+    """Plans numérotés : 0xx ensemble (040 fondations, 050 toiture, 060 montage, 070 perçage), 1xx assemblages, 2xx fabrication, 9xx plats."""
+    m = d.modele or m
     if not any(p.genre in PROFILES for p in d.pieces):
         raise DonneesInvalides("La maquette ne contient aucune barre représentable.")
     r: list[PlanGenere] = []
@@ -671,6 +675,10 @@ def dossier(d: ModeleDetail, m: ModeleStructure, o: Options, contenu=tuple(CONTE
         r.append(p)
     pas()
     from . import plans_chantier as pc
+    from .plans_fondations import plans_fondations
+
+    if "fondations" in contenu:
+        r += plans_fondations(m, o)
 
     for cle, faire in (("toiture", lambda q: [pc.plan_toiture(d, m, o, q)]), ("montage", lambda q: pc.plan_montage(d, m, o, q)), ("percage", lambda q: pc.plan_percage(d, o, q))):
         if cle in contenu:

@@ -268,10 +268,13 @@ def test_d8_efforts_de_stabilisation_du_batiment(bati):
     assert nf <= d["poses"][1] * 1.01
 
 
-def test_d8_bracons_supposes_annonces(bati):
-    b = bilan_projet(bati.modele, "à jour", bati.resultat, bati.verification, bati.attaches.verification)
-    assert any("Bracons" in x for x in b.manques) and any("Fondations" in x for x in b.manques)
-    assert b.qualification.statut == Statut.NON_VERIFIE and not b.qualification.conforme
+def test_d8_bracons_modelises_ou_annonces(bati):
+    """Depuis la 0.12.0 la conception modélise ses bracons ; un seul retiré, et le bilan comme l'arbalétrier le disent."""
+    bilan = lambda m, v: bilan_projet(m, "à jour", bati.resultat, v, bati.attaches.verification)  # noqa: E731
+    b = bilan(bati.modele, bati.verification)
+    assert bati.modele.bracons and not any("Bracons" in x for x in b.manques) and any("Fondations" in x for x in b.manques)
+    m = bati.modele.model_copy(update={"bracons": [x for x in bati.modele.bracons if (x.barre, x.x) != (bati.modele.bracons[0].barre, bati.modele.bracons[0].x)]})
+    assert any("Bracons" in x for x in bilan(m, bati.verification).manques)
 
 
 # ------------------------------------------------------------------------------------------ D9

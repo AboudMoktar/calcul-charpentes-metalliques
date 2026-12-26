@@ -101,6 +101,7 @@ class Piece:
 class ModeleDetail:
     pieces: list[Piece]
     anomalies: list[str]
+    modele: object = None  # modèle de structure, bracons compris
 
     def de(self, barre: str) -> list[Piece]:
         return [p for p in self.pieces if p.barre == barre]
@@ -641,4 +642,13 @@ def reperer(pieces: list[Piece]) -> None:
 
 
 def modele_detail(m: ModeleStructure, profils: dict, soudures=True) -> ModeleDetail:
-    return Constructeur(m, profils, soudures).construire()
+    """Les bracons du modèle y sont des barres comme les autres. `modele` : le modèle ainsi complété, pour les plans."""
+    from ..structure.bracons import en_barres
+
+    try:
+        n = en_barres(m, lambda b: (section_du_catalogue(b.profil, profils[b.profil]), None))
+    except (ErreurCharpente, KeyError):
+        n = m
+    d = Constructeur(n, profils, soudures).construire()
+    d.modele = n
+    return d

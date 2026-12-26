@@ -17,7 +17,6 @@ from ...domaine.erreurs import DonneesInvalides
 from ..composants import Formulaire, Page, Tableau, bloc, bouton, information, libelle, ligne, lire_nombre, liste, tenter
 from ..vue_cao import VueCAO
 
-CONTENU = {"ensemble": "Vues d'ensemble et élévations", "ancrages": "Implantation des ancrages", "assemblages": "Détails d'assemblage", "fabrication": "Fiches de fabrication", "plats": "Plats"}
 
 
 class PageExecution(Page):
@@ -39,6 +38,8 @@ class PageExecution(Page):
         self.etat = QLineEdit("À vérifier")
         for n, w in (("Format", self.format), ("Révision", self.rev), ("État", self.etat)):
             f.addRow(n, w)
+        from ...detail.plans import CONTENU  # la même liste que le dossier : aucun plan ne peut manquer à l'écran
+
         self.k = {c: QCheckBox(t) for c, t in CONTENU.items()}
         for x in self.k.values():
             x.setChecked(True)

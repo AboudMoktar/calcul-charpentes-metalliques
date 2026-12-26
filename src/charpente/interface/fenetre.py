@@ -14,6 +14,7 @@ from ..domaine.erreurs import Interrompu
 from ..paths import ressource
 from .composants import Tache, erreur, information, libelle, occupe
 from .pages.assemblages import PageAssemblages
+from .pages.fondations import PageFondations
 from .pages.cao import PageCAO
 from .pages.catalogues import PageCatalogues
 from .pages.conception import PageConception
@@ -36,7 +37,7 @@ from .pages.verifications import PageVerifications
 
 NAVIGATION = [
     ("", [("Tableau de bord", PageTableauBord), ("Projets", PageProjets)]),
-    ("Projet ouvert", [("Plans", PagePlans), ("Dessin 2D", PageCAO), ("Hypothèses", PageHypotheses), ("Conception", PageConception), ("Structure", PageStructure), ("Maquette 3D", PageMaquette), ("Vérification EC3", PageVerifications), ("Assemblages", PageAssemblages), ("Éléments structurels", PageElements),
+    ("Projet ouvert", [("Plans", PagePlans), ("Dessin 2D", PageCAO), ("Hypothèses", PageHypotheses), ("Conception", PageConception), ("Structure", PageStructure), ("Maquette 3D", PageMaquette), ("Vérification EC3", PageVerifications), ("Assemblages", PageAssemblages), ("Fondations", PageFondations), ("Éléments structurels", PageElements),
                        ("Résultats", PageResultats), ("Optimisation", PageOptimisation), ("Plans d'exécution", PageExecution), ("Rapports", PageRapports)]),
     ("Bibliothèque", [("Matériaux et profilés", PageCatalogues), ("Moteurs de calcul", PageMoteurs)]),
     ("Outils", [("Plaques", PagePlaques)]),

@@ -175,3 +175,17 @@ def test_catalogue(noyau, tmp_path):
 
 def test_catalogue_vide_a_l_installation(noyau):
     assert noyau.catalogues.lister("profil") == [] and noyau.catalogues.lister("materiau") == []
+
+
+def test_version_portable(tmp_path, monkeypatch):
+    """Un fichier portable.txt à côté de l'exécutable : les données restent dans son dossier."""
+    import sys
+
+    from charpente.paths import emplacements_par_defaut
+
+    monkeypatch.delenv("CHARPENTECALC_HOME", raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "CalculCharpentes.exe"))
+    assert tmp_path not in emplacements_par_defaut().racine.parents
+    (tmp_path / "portable.txt").write_text("")
+    assert emplacements_par_defaut().racine == tmp_path / "donnees"
