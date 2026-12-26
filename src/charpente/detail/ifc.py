@@ -196,7 +196,7 @@ def exporter(d: ModeleDetail, m: ModeleStructure, cible: Path, reference: str, d
         e("IfcRelAssociatesMaterial", g("mat", nom, prof), None, None, None, objets, mat)
     ranges = set()
     for a in m.assemblages:
-        ids = [p.id for p in pieces if p.assemblage == a.id]
+        ids = [p.id for p in pieces if p.assemblage == a.id]  # une platine prolongée reste dans son joint : une pièce n'appartient qu'à un assemblage
         if ids:
             pl = e("IfcLocalPlacement", le, x.repere((0, 0, 0)))
             o = e("IfcElementAssembly", g("assemblage", a.id), None, a.id, None, TYPES_ASSEMBLAGE[a.type], pl, None, None, Enum("SITE"), Enum("NOTDEFINED"))

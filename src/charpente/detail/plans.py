@@ -6,7 +6,7 @@ Chaque plan est un DXF à l'échelle 1 dans l'espace objet ; textes, cotes et ca
 from __future__ import annotations
 
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -83,8 +83,8 @@ class _Feuille:
         d = self.m.add_linear_dim(base=pos, p1=a, p2=b, angle=90 if vertical else 0, dimstyle=STYLE_COTE, text=texte, location=place, dxfattribs={"layer": calque(self.doc, "COTES")})
         d.render()
 
-    def chaine(self, xs, y0, y, f=None, vertical=False):
-        """Suite de cotes ; f : abscisse dessinée d'une vraie abscisse (vue interrompue). y0 : départ des lignes d'attache."""
+    def chaine(self, xs, y0, y, f=None, vertical=False) -> int:
+        """Suite de cotes ; f : abscisse dessinée d'une vraie abscisse (vue interrompue). y0 : départ des lignes d'attache. Rend le nombre d'étages de textes ajoutés."""
         f = f or (lambda x: x)
         xs = _distincts(xs)
         etages = _etages(xs, f, self.n)
@@ -95,6 +95,7 @@ class _Feuille:
             m = (f(a) + f(b)) / 2
             v = y + vers * (2.6 + (k - (vers == (1 if vertical else -1))) * ETAGE) * self.n  # d'abord de l'autre côté de la ligne si le texte ordinaire est du côté de la pièce
             self.cote(*p, vertical, t, ((v, m) if vertical else (m, v)) if k else None)
+        return max(etages, default=0)
 
     def ecrire(self, p, t, h=2.5, **k):
         return metal.ecrire(self.m, p, t, h, self.n, **k)
@@ -557,11 +558,11 @@ def plans_plats(d: ModeleDetail, o: Options, premier: int) -> list[PlanGenere]:
     for k, v in g.items():
         c = polygone(v[0].corps[0].boucles[0])
         dims.append((k, v, np.ptp(c[:, 0]), np.ptp(c[:, 1])))
-    n = max(2.0, metal.echelle_pour(max(x[2] for x in dims), max(x[3] for x in dims), place_l * 0.42, place_h - 55))
+    n = max(2.0, metal.echelle_pour(max(x[2] for x in dims), max(x[3] for x in dims), place_l * 0.42, place_h - 63))
     n = max(n, 5.0) if len(dims) > 2 else n
     feuilles, f = [], None
     for k, v, l, h in sorted(dims, key=lambda x: (-x[3], x[0])):
-        w, ht = l + 44 * n, h + 50 * n
+        w, ht = l + 48 * n, h + 58 * n
         if f is None or cx + w > x1 and cy - rang - ht < y0:  # noqa: F821 — définis avec la feuille
             f = _Feuille(o, f"{premier + len(feuilles):03d}", "Plats : platines, goussets et raidisseurs", n)
             feuilles.append(f)
@@ -570,7 +571,7 @@ def plans_plats(d: ModeleDetail, o: Options, premier: int) -> list[PlanGenere]:
         if cx + w > x1:
             cx, cy, rang = x0, cy - rang, 0.0
         rang = max(rang, ht)
-        _plat(f, v[0], len(v), cx + 20 * n, cy - 26 * n, n)
+        _plat(f, v[0], len(v), cx + 22 * n, cy - 32 * n, n)
         cx += w
     return [f.rendre() for f in feuilles]
 
@@ -591,15 +592,20 @@ def _plat(f, p, q, x, y, n):
         for s in ((1, 0), (0, 1)):
             f.m.add_line((t[0] - 1.6 * r * s[0], t[1] - 1.6 * r * s[1]), (t[0] + 1.6 * r * s[0], t[1] + 1.6 * r * s[1]), {"layer": calque(f.doc, "AXES")})
     a, b = T(mi), T(ma)
-    f.chaine([a[0], b[0]], a[1], a[1] - 14 * n if trous else a[1] - 7 * n)
-    f.chaine([a[1], b[1]], a[0], a[0] - 14 * n if trous else a[0] - 7 * n, vertical=True)
+    ecart = 7 * n
     if trous:
-        f.chaine([a[0], *(T(t)[0] for t in trous), b[0]], a[1], a[1] - 7 * n)
-        f.chaine([a[1], *(T(t)[1] for t in trous), b[1]], a[0], a[0] - 7 * n, vertical=True)
-    elif len(c) > 4:
-        f.chaine([a[0], *(T(z)[0] for z in c), b[0]], b[1], b[1] + 5 * n)
-    f.ecrire((a[0], b[1] + (15 if len(c) > 4 and not trous else 9) * n), f"{p.repere}   {q} pièce{'s' if q > 1 else ''}", 3.5, gras=True)
-    f.ecrire((a[0], b[1] + (10.5 if len(c) > 4 and not trous else 4.5) * n), f"{p.genre}, ép. {nombre(p.dimensions['t'])} mm, {p.materiau}" + (f", {len(trous)} Ø{2 * trous[0][2]:.0f}" if trous else ""), 2.5)
+        e = f.chaine([a[0], *(T(t)[0] for t in trous), b[0]], a[1], a[1] - 7 * n), f.chaine([a[1], *(T(t)[1] for t in trous), b[1]], a[0], a[0] - 7 * n, vertical=True)
+        ecart = [(14 + (3 + ETAGE * (k - v) if k > v else 0)) * n for k, v in zip(e, (0, 1), strict=True)]  # l'encombrement passe après les textes décalés
+    ex, ez = ecart if trous else (ecart, ecart)
+    f.chaine([a[0], b[0]], a[1], a[1] - ex)
+    f.chaine([a[1], b[1]], a[0], a[0] - ez, vertical=True)
+    haut = 0.0
+    if len(c) > 4:  # tous les coins du contour, dans les deux sens : jusqu'à la 0.14.0, ceux d'un plat percé manquaient
+        haut = 6 + ETAGE * f.chaine([T(z)[0] for z in c], b[1], b[1] + 5 * n)
+        f.chaine([T(z)[1] for z in c], b[0], b[0] + 7 * n, vertical=True)
+    tailles = Counter(round(2 * t[2]) for t in trous)
+    f.ecrire((a[0], b[1] + (9 + haut) * n), f"{p.repere}   {q} pièce{'s' if q > 1 else ''}", 3.5, gras=True)
+    f.ecrire((a[0], b[1] + (4.5 + haut) * n), f"{p.genre}, ép. {nombre(p.dimensions['t'])} mm, {p.materiau}" + "".join(f", {k} Ø{v}" for v, k in sorted(tailles.items(), reverse=True)), 2.5)
 
 
 # ------------------------------------------------------------------ assemblages
@@ -614,7 +620,7 @@ def plan_assemblage(ids: list[str], d: ModeleDetail, m: ModeleStructure, o: Opti
     from . import solides as so
 
     a = next(x for x in m.assemblages if x.id == ids[0])
-    propres = [p for p in d.pieces if p.assemblage == a.id]
+    propres = [p for p in d.pieces if p.sert(a.id)]
     if not propres:
         raise DonneesInvalides(f"{a.id} n'a pas pu être représenté.")
     b = next(p for p in d.pieces if p.id == a.barre)
@@ -668,10 +674,11 @@ def plan_assemblage(ids: list[str], d: ModeleDetail, m: ModeleStructure, o: Opti
     for p in propres:
         if p.genre in PLATS and p.repere not in vus:
             vus.append(p.repere)
-            g = p.monde((p.corps[0].fin[0], *(polygone(p.corps[0].boucles[0]).max(0) - 8)))
+            coins = polygone(p.corps[0].boucles[0])
+            g = p.monde((p.corps[0].fin[0], *(coins[int(coins.sum(1).argmax())] - 8)))  # près d'un vrai coin, même si le contour n'est pas un rectangle
             cible = (zx0 + 18 * n - B[0][0] + float(g @ droite), haut_p - B[0][3] + float(g @ haut))
             metal.repere(f.m, cible, (cible[0] + 7 * n, cible[1] + (5 + 4 * (len(vus) - 1)) * n), des(p), n)
-    lignes = [[COTES[a.type][k][0], nombre(v), COTES[a.type][k][1]] for k, v in a.cotes.items() if k in COTES[a.type] and v]
+    lignes = [[COTES[a.type][k][0], nombre(v), COTES[a.type][k][1]] for k, v in a.cotes.items() if k in COTES[a.type] and v and not (k == "a" and any(a.id in p.aussi for p in propres))]
     if any(p.genre in BOULONS for p in propres):
         lignes += [["Boulons", f"{sum(p.genre in BOULONS for p in propres)} M{a.diametre}", a.classe]]
     moitie = math.ceil(len(lignes) / 2)
@@ -687,13 +694,14 @@ def groupes_assemblages(d: ModeleDetail, m: ModeleStructure) -> list[list[str]]:
     """Assemblages identiques réunis : mêmes données, mêmes profilés, même inclinaison."""
     P = {p.id: p for p in d.pieces if p.genre in PROFILES}
     presents = {p.assemblage for p in d.pieces}
+    prolonge = {p.assemblage: p.repere for p in d.pieces if p.aussi}  # deux joints identiques, mais dont l'un porte une panne et l'autre deux, n'ont pas le même détail
     g = defaultdict(list)
     for a in m.assemblages:
         if a.id not in presents:
             continue
         b, s = P[a.barre], P.get(a.support)
         ang = round(float(abs(b.R[0] @ s.R[0])), 2) if s else round(abs(float(b.R[0][2])), 2)
-        g[(a.type, b.designation, s.designation if s else "", a.diametre, a.classe, a.acier, tuple(sorted(a.cotes.items())), ang, a.face)].append(a.id)
+        g[(a.type, b.designation, s.designation if s else "", a.diametre, a.classe, a.acier, tuple(sorted(a.cotes.items())), ang, a.face, prolonge.get(a.id, ""))].append(a.id)
     return list(g.values())
 
 

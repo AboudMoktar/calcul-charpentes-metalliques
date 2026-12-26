@@ -181,17 +181,17 @@
    {
     "Contrôles satisfaits": 6
    },
-   0.8914285714285715,
-   "PL.59",
-   "Distance p2 minimale",
+   0.8171428571428572,
+   "PL.55",
+   "Distance p1 minimale",
    [],
    12,
    {
-    "bp": 170.0,
+    "bp": 60.0,
     "hp": 74.0,
     "n1": 2.0,
-    "tp": 20.0,
-    "z": 127.5
+    "tp": 6.0,
+    "z": 35.0
    }
   ],
   [
@@ -1020,7 +1020,7 @@
     "αcr = 352.8 ; au moins 10 demandé (EN 1993-1-1, 5.2.1)"
    ]
   ],
-  "date": "26/12/2026 22:40",
+  "date": "27/12/2026 00:17",
   "etapes": [
    [
     1,
@@ -1100,7 +1100,7 @@
    "Arbalétriers : IPE330 essayé à la place de IPE360, calcul complet avec la rigidité de ses assemblages ; retenu.",
    "Poteaux : HEA260 essayé à la place de HEA280, calcul complet avec la rigidité de ses assemblages ; il ne suffit pas.",
    "Interférences entre pièces, solides exacts, boulons compris, au-delà de 1 mm³ : aucune.",
-   "Jeux de montage, 572 boulons : rondelles à plat, passage d'une douille de 1,5 fois le surplat, mise en place des vis, 5 mm au moins entre pièces sans lien. Aucun défaut ; l'outillage réel reste à confirmer."
+   "Jeux de montage, 568 boulons : rondelles à plat, passage d'une douille de 1,5 fois le surplat, mise en place des vis, 5 mm au moins entre pièces sans lien. Aucun défaut ; l'outillage réel reste à confirmer."
   ],
   "profils": [
    [
@@ -1198,7 +1198,7 @@
  "nV": {
   "Contrôles satisfaits": 131
  },
- "octets": 39094,
+ "octets": 39107,
  "options": {
   "charge_critique": false,
   "cisaillement": false,
@@ -1214,7 +1214,7 @@
  "qualite": {
   "equilibre": 2.7481866320320714e-08,
   "noeuds": 278.0,
-  "rcond": 4.122625934019988e-09,
+  "rcond": 4.12322045863552e-09,
   "residu": 4.0437036601787526e-08,
   "troncons": 383.0
  },
@@ -1228,8 +1228,8 @@
    "ELU42"
   ]
  },
- "recalcul_s": 41,
- "sha": "4719a5491e6dab6749034f261f98b17ecf1ed13c6d7691d9deec9cf676af9aaf",
+ "recalcul_s": 51,
+ "sha": "13e14f7ff1984405b741b372b6eff0948d3abcbb02fabed8d9bcf37fd1c5019e",
  "sol": [
   {
    "E": 25.0,

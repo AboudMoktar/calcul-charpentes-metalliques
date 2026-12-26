@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
@@ -23,7 +24,7 @@ COTES: dict[str, dict[str, tuple[str, str]]] = {
                           "e1": ("Pince haute e1", "mm"), "p1": ("Pas vertical p1", "mm"), "w": ("Entraxe des deux files", "mm"), "a": ("Gorge de la soudure", "mm")},
     "plat_ame": {"hp": ("Hauteur du plat", "mm"), "bp": ("Largeur du plat", "mm"), "tp": ("Épaisseur du plat", "mm"), "n1": ("Rangées", ""), "n2": ("Files (1 ou 2)", ""),
                  "e1": ("Pince haute e1", "mm"), "p1": ("Pas vertical p1", "mm"), "p2": ("Pas horizontal p2", "mm"), "z": ("Support au centre des boulons", "mm"),
-                 "e2": ("Pince au bord libre du plat", "mm"), "e2b": ("Pince au bout de la poutre", "mm"), "bord": ("Début du plat, depuis la face du support (platine à contourner)", "mm"), "a": ("Gorge de la soudure", "mm")},
+                 "e2": ("Pince au bord libre du plat", "mm"), "e2b": ("Pince au bout de la poutre", "mm"), "bord": ("Support au bord de la platine prolongée", "mm"), "a": ("Gorge de la soudure", "mm")},
     "semelle": {"w": ("Entraxe des boulons, en travers de la barre", "mm"), "eb": ("Axe du support au centre des boulons", "mm"), "jeu": ("Axe du support au bout de la barre", "mm")},
     "gousset": {"tg": ("Épaisseur du gousset", "mm"), "bg": ("Largeur du gousset", "mm"), "n": ("Nombre de boulons", ""), "e1": ("Pince en bout e1", "mm"), "p1": ("Pas p1", "mm"),
                 "e2": ("Pince latérale e2", "mm"), "a": ("Gorge de la soudure", "mm"), "ls": ("Longueur de soudure par côté", "mm"), "ex": ("Excentrement du cordon par rapport à la barre", "mm"), "plans": ("Plans de cisaillement (1 ou 2)", "")},
@@ -182,6 +183,13 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
             t = (sup.d.get("tw") if a.face == "ame" else sup.d.get("tf")) or sup.d.get("t")
             return ea.platine_articulee(ea.PlatineArticulee(c["hp"], c["bp"], c["tp"], int(c["n1"]), c["e1"], c["p1"], c["w"], bo, c["a"], ap), s, ac, t, asup, k, V, N)
         plat = ea.PlatAme(c["hp"], c["bp"], c["tp"], int(c["n1"]), int(c["n2"]), c["e1"], c["p1"], c["p2"], c["z"], c["e2"], c["e2b"], bo, c["a"], ap)
+        o = x.get("platine")
+        if c["bord"] > 0:
+            if o is None or abs(o["tp"] - c["tp"]) > 0.05 or abs(o["bord"] - c["bord"]) > 0.05 or c["hp"] > o["reste"] + 0.05 or "cordons" not in x:  # projets d'avant la 0.15.0 : plat rapporté au bord des platines
+                return ea.plat_ame(plat, s, ac, k, V, N) + ea.paroi_plat(plat, sup, asup, a.face, k, V, x.get("N_net", N), x.get("n"), x.get("travers"), bout) + [
+                    ec.Controle("liaison_platine", "Liaison du plat au bord d'une platine de joint", "—", None, motif="plat qui ne touche pas l'âme du support, fermée par les platines du joint : sa liaison n'est pas vérifiée. Redimensionnez l'assemblage : la platine sera prolongée d'un seul tenant")]
+            plat.z -= c["bord"]
+            return [z for z in ea.plat_ame(plat, s, ac, k, V, N) if z.code not in ("soudure", "gorge")] + ea.cordons_de_la_platine(sup, asup, *x["cordons"], k, V, N, o["bras"] + c["z"], bool(o["haut"]), x["soudure_joint"], c["tp"])
         return ea.plat_ame(plat, s, ac, k, V, N) + ea.paroi_plat(plat, sup, asup, a.face, k, V, x.get("N_net", N), x.get("n"), x.get("travers"), bout)
     if a.type == "semelle":
         if sup is None or "R" not in x:
@@ -242,7 +250,7 @@ def _non_dominees(efforts: dict[str, dict[str, float]], traction_seule: bool) ->
     """Écarte les combinaisons qu'une autre, de mêmes signes de N et de My, dépasse sur toutes les composantes.
 
     Les contrôles de ces assemblages croissent tous avec la valeur absolue de chaque effort : aucune combinaison écartée ne peut être plus défavorable.
-    Le pied de poteau (la compression y aide) et le nœud de tubes (contrainte de la membrure) font exception et gardent toutes les leurs."""
+    Font exception, et gardent toutes les leurs : le pied de poteau, où la compression aide, et les types d'`AVEC_CONTEXTE`, dont la résistance dépend aussi des barres voisines et du support."""
     noms = list(efforts)
     E = np.array([[e["N"], e["My"], e["Vz"], e["Vy"], e["Mz"], e["Mt"]] for e in efforts.values()])
     if traction_seule:
@@ -286,16 +294,32 @@ def pose(m: ModeleStructure, a: Assemblage, contact: float | None = None) -> tup
     return n, Rb[0], Rs[0]
 
 
+@lru_cache(maxsize=20000)
+def _axes_memorises(p: tuple, q: tuple, angle: float) -> np.ndarray:
+    r = axes_locaux(np.array(p), np.array(q), angle)
+    r.flags.writeable = False
+    return r
+
+
 def face_du_gousset(m: ModeleStructure, a: Assemblage) -> tuple[str, float]:
     """Face du support qui reçoit le gousset, celle que la barre regarde le plus, et sinus de l'angle entre la barre et cette face. Même règle que la maquette."""
     b, s = m.barre(a.barre), m.barre(a.support)
-    x, R = (axes_locaux(np.array(m.point(q.i).xyz), np.array(m.point(q.j).xyz), q.angle) for q in (b, s))
+    x, R = (_axes_memorises(tuple(m.point(q.i).xyz), tuple(m.point(q.j).xyz), q.angle) for q in (b, s))
     c = {"aile": abs(float(R[2] @ x[0])), "ame": abs(float(R[1] @ x[0]))}
     f = max(c, key=c.get)
     return f, c[f]
 
 
 def compression_du_support(r: ResultatAnalyse, support: str, source: str, x: float, sup: ec.Section, asup: ec.Acier) -> float:
+    """`_compression`, calculée une seule fois par point de support, combinaison et analyse : plusieurs attaches partagent le même."""
+    memo = r.__dict__.setdefault("_compressions", {})
+    cle = (support, source, round(x, 6), sup.c.A, asup.fy)
+    if cle not in memo:
+        memo[cle] = _compression(r, support, source, x, sup, asup)
+    return memo[cle]
+
+
+def _compression(r: ResultatAnalyse, support: str, source: str, x: float, sup: ec.Section, asup: ec.Acier) -> float:
     """Contrainte longitudinale de compression la plus forte au point x (m) du support, rapportée à fy. Tube : fibre extrême, effort normal et deux moments. I : N/A et My jusqu'au congé, dans l'âme."""
     e, d = r.efforts(source, support, 3), sup.d
     ecart = np.abs(e["x"] - x)
@@ -334,25 +358,83 @@ def plat_en_travers(m: ModeleStructure, a: Assemblage) -> bool:
     return abs(float(z @ x)) < 0.71
 
 
-def contexte_fixe(m: ModeleStructure, a: Assemblage, hauteur=None) -> dict:
-    """Ce que la géométrie seule dit d'un plat ou d'un gousset, le même sous toutes les combinaisons : son sens et l'extrémité libre de son support."""
+def joint_du_support(m: ModeleStructure, noeud: str, support: str) -> Assemblage | None:
+    """Joint de continuité du support à ce nœud."""
+    return next((q for q in m.assemblages if q.type == "continuite" and support in (q.barre, q.support) and q.support and noeud == (m.barre(q.barre).i if q.bout == "i" else m.barre(q.barre).j)), None)
+
+
+def platine_prolongee(m: ModeleStructure, a: Assemblage, sup: ec.Section) -> dict | None:
+    """Barre attachée au droit d'un joint de continuité de son support. L'âme du support y est fermée par les platines : le plat ne peut pas y être soudé. Il est taillé dans la platine du support du joint, prolongée d'un seul tenant.
+
+    Rend ce que cette platine impose : tp ; bord : de la face du support au bord de la platine, le long de la barre ; bras : du centre du support à sa face, le long de la barre ; haut : 1 si la barre arrive dans la hauteur
+    du support, 0 si elle arrive de côté ; reste : largeur de bord disponible. None s'il n'y a pas de joint, ou si la barre n'est pas dans le plan des platines : la disposition n'est alors pas programmée."""
+    b, n = m.barre(a.barre), None
+    n = b.i if a.bout == "i" else b.j
+    j = joint_du_support(m, n, a.support)
+    if j is None or "tw" not in sup.d:
+        return None
+    axes = lambda q: axes_locaux(np.array(m.point(q.i).xyz), np.array(m.point(q.j).xyz), q.angle)  # noqa: E731
+    dedans = lambda q: axes(q)[0] * (1 if q.i == n else -1)  # noqa: E731
+    B, S = m.barre(j.barre), m.barre(j.support)
+    nj = dedans(B) - dedans(S)
+    nj /= np.linalg.norm(nj)
+    x, z = dedans(b), axes(S)[2]
+    v = z - (z @ nj) * nj
+    v /= np.linalg.norm(v)
+    cy, cz = float(x @ np.cross(v, nj)), float(x @ v)
+    if abs(float(axes(b)[1] @ nj)) < 0.9998 or max(abs(cy), abs(cz)) < 0.9998:
+        return None
+    c = {k: j.cotes[k] for k in ("tp", "bp", "hp", "u")}
+    dessus = sup.d["h"] / 2 / float(v @ z) + c["u"]
+    normale = axes(m.barre(a.support))[1 if a.face == "ame" else 2]
+    bras = (sup.d["tw"] if a.face == "ame" else sup.d["h"]) / 2 / abs(float(x @ normale))
+    if abs(cy) > abs(cz):
+        bord, reste = c["bp"] / 2, 2 * min(dessus, c["hp"] - dessus)
+    else:
+        bord, reste = dessus if cz > 0 else c["hp"] - dessus, c["bp"]
+    return {"joint": j.id, "tp": c["tp"], "bord": bord - bras, "bras": bras, "haut": int(abs(cz) > abs(cy)), "reste": reste}
+
+
+def contexte_fixe(m: ModeleStructure, a: Assemblage, hauteur=None, sup: ec.Section | None = None) -> dict:
+    """Ce que la géométrie seule dit d'un plat ou d'un gousset, le même sous toutes les combinaisons : son sens, l'extrémité libre de son support, et la platine de joint dont il est le prolongement."""
     if a.type not in ("plat_ame", "gousset") or not a.support:
         return {}
-    return {"axe_bout": bout_libre(m, a, hauteur)} | ({"travers": plat_en_travers(m, a)} if a.type == "plat_ame" else {})
+    r = {"axe_bout": bout_libre(m, a, hauteur)}
+    if a.type == "plat_ame":
+        r["travers"] = plat_en_travers(m, a)
+        if sup is not None:
+            r["platine"] = platine_prolongee(m, a, sup)
+    return r
 
 
-def contexte_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, source: str, sup: ec.Section, asup: ec.Acier) -> dict[str, float]:
+def _soudure_du_joint(m: ModeleStructure, r: ResultatAnalyse, j: Assemblage, source: str, sup: ec.Section, asup: ec.Acier) -> float:
+    """Taux des cordons des platines d'un joint de continuité, au plus sollicité de ses deux bouts."""
+    k = ec.Coefficients(m.reglages.gamma_m0, m.reglages.gamma_m1, m.reglages.gamma_m2, m.reglages.origine)
+    n = m.barre(j.barre).i if j.bout == "i" else m.barre(j.barre).j
+    u = 0.0
+    for i, bout in ((j.barre, j.bout), (j.support, "i" if m.barre(j.support).i == n else "j")):
+        e = efforts_du_bout(r, Assemblage(id="x", type="continuite", barre=i, bout=bout), source)
+        cs = _controler(j, sup, asup, None, None, asup, k, e["N"], abs(e["Vz"]), -e["My"], hors_plan(j, e))
+        u = max(u, *(c.taux or 0.0 for c in cs if c.code in ("soudure_semelle", "soudure_ame")))
+    return u
+
+
+def barres_par_noeud(m: ModeleStructure) -> dict[str, list]:
+    r: dict[str, list] = {}
+    for b in m.barres:
+        r.setdefault(b.i, []).append(b)
+        r.setdefault(b.j, []).append(b)
+    return r
+
+
+def contexte_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, source: str, sup: ec.Section, asup: ec.Acier, au_noeud: dict[str, list] | None = None) -> dict[str, float]:
     """Ce qu'un assemblage demande de savoir sur son voisinage, sous une combinaison.
 
     noeud_tube : angle avec la membrure, et contrainte de la membrure la plus comprimée. encastrement, soude : plus forte compression longitudinale de l'âme du
     support au nœud, à la racine du congé (MPa). plat_ame : effort normal que reçoit la paroi du support, résultante des barres qui arrivent au même nœud. plat_ame, gousset : compression
-    longitudinale du support, rapportée à fy."""
-    P = {p.id: np.array(p.xyz) for p in m.points} if len(m.points) < 50 else None
-    xyz = (lambda i: P[i]) if P else (lambda i: np.array(m.point(i).xyz))
-
-    def axe(b):
-        p, q = xyz(b.i), xyz(b.j)
-        return (q - p) / np.linalg.norm(q - p)
+    longitudinale du support, rapportée à fy. au_noeud : `barres_par_noeud`, pour ne pas la refaire à chaque appel."""
+    xyz = lambda i: np.array(m.point(i).xyz)  # noqa: E731
+    axe = lambda b: _axes_memorises(tuple(m.point(b.i).xyz), tuple(m.point(b.j).xyz), b.angle)[0]  # noqa: E731
 
     b, bs = m.barre(a.barre), m.barre(a.support)
     noeud = b.i if a.bout == "i" else b.j
@@ -384,8 +466,8 @@ def contexte_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, sou
     # les barres du nœud avec tous les goussets d'un même sens, ou sans aucun.
     en_gousset = {(x.barre, x.bout) for x in m.assemblages if x.type == "gousset"}
     u, net, goussets = axe(b) * (1 if a.bout == "i" else -1), 0.0, [0.0, 0.0]
-    for q in m.barres:
-        if noeud not in (q.i, q.j) or q.id == a.support or abs(float(axe(q) @ axe(bs))) > 0.98:
+    for q in (au_noeud or barres_par_noeud(m)).get(noeud, ()):
+        if q.id == a.support or abs(float(axe(q) @ axe(bs))) > 0.98:
             continue
         bout = "i" if q.i == noeud else "j"
         f = efforts_du_bout(r, Assemblage(id="x", type="plat_ame", barre=q.id, bout=bout), source)["N"]
@@ -394,7 +476,9 @@ def contexte_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, sou
             goussets[int(v > 0)] += v
         else:
             net += v
-    return {"N_net": max((net + goussets[0], net + goussets[1], net), key=abs), "n": compression_du_support(r, a.support, source, float(np.linalg.norm(xyz(noeud) - xyz(bs.i))), sup, asup)}
+    j = joint_du_support(m, noeud, a.support) if a.type == "plat_ame" else None
+    return {"N_net": max((net + goussets[0], net + goussets[1], net), key=abs), "n": compression_du_support(r, a.support, source, float(np.linalg.norm(xyz(noeud) - xyz(bs.i))), sup, asup)} | (
+        {"soudure_joint": _soudure_du_joint(m, r, j, source, sup, asup), "cordons": (j.cotes["af"], j.cotes["aw"])} if j else {})
 
 
 def _parois_groupees(m: ModeleStructure, r: ResultatAnalyse, elu: list[str], sortie: dict, efforts: dict, section_de, k: ec.Coefficients) -> None:
@@ -454,6 +538,7 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
     k = ec.Coefficients(g.gamma_m0, g.gamma_m1, g.gamma_m2, g.origine)
     barres, sortie = {b.id: b for b in m.barres}, {}
     tires: dict[str, dict[str, float]] = {}
+    au_noeud = barres_par_noeud(m)
     for a in m.assemblages:
         x = sortie[a.id] = VerificationAssemblage(a.id, TYPES_ASSEMBLAGE[a.type], "Impossible", genre=a.type)
         try:
@@ -473,18 +558,19 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
             if a.type == "semelle" and sup:
                 pose(m, a, (s.d["h"] + sup.d["h"]) / 2)
             pires: dict[str, ec.Controle] = {}
-            fixe = contexte_fixe(m, a, lambda b: section_du_catalogue(b.profil, profils[b.profil]).d.get("h", 0.0))
+            fixe = contexte_fixe(m, a, lambda b: section_du_catalogue(b.profil, profils[b.profil]).d.get("h", 0.0), sup)
             efforts = {src: efforts_du_bout(r, a, src) for src in elu}
             if a.type == "gousset":
                 tires[a.id] = {src: max(e["N"], 0.0) if b.traction_seule else e["N"] for src, e in efforts.items()}
-            retenues = elu if a.type in ("pied", "noeud_tube", "semelle") else _non_dominees(efforts, b.traction_seule)
+            # le tri par les seuls efforts du bout ne vaut que si rien d'autre ne change d'une combinaison à l'autre : ni effort net du nœud, ni compression du support (D45)
+            retenues = elu if a.type == "pied" or a.type in AVEC_CONTEXTE else _non_dominees(efforts, b.traction_seule)
             for src in retenues:
                 e = efforts[src]
                 bruit = lambda v, ref: 0.0 if abs(v) < ref else v  # noqa: E731
                 N, V, M = bruit(e["N"], 1.0), bruit(tranchant(a, e, s.forme == "RHS"), 1.0), bruit(-e["My"], 1e3)
                 if b.traction_seule:  # détendue, elle ne garde que la part axiale de son poids
                     N = max(N, 0.0)
-                cs = _controler(a, s, ac, sup, asup, ap, k, N, V, M, (contexte_du_noeud(m, r, a, src, sup, asup) if a.type in AVEC_CONTEXTE and sup else {}) | fixe | hors_plan(a, {q: bruit(e[q], 1.0 if q == "Vy" else 1e3) for q in ("Vy", "Mt", "Mz")}))
+                cs = _controler(a, s, ac, sup, asup, ap, k, N, V, M, (contexte_du_noeud(m, r, a, src, sup, asup, au_noeud) if a.type in AVEC_CONTEXTE and sup else {}) | fixe | hors_plan(a, {q: bruit(e[q], 1.0 if q == "Vy" else 1e3) for q in ("Vy", "Mt", "Mz")}))
                 cs = completer(cs, ea.EXIGENCES[a.type], N=N, V=V, M=abs(M), tiges=int(a.cotes.get("tiges", 0)), Mz=bruit(e["Mz"], 1e3), Mt=bruit(e["Mt"], 1e3))
                 negl = {"N": 0.01 * s.c.A * ac.fy, "Vy": 0.02 * s.c.Avy * ac.fy / math.sqrt(3), "Mz": 0.02 * s.c.Welz * ac.fy, "Mt": 0.02 * ac.fy * s.c.It / s.t_max}
                 if a.type in ("platine_articulee", "plat_ame", "semelle") and abs(M) > 0.02 * s.c.Wely * ac.fy:

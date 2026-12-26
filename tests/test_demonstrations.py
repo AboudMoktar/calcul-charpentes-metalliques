@@ -43,7 +43,7 @@ def test_les_versions_passees_ne_different_que_par_leurs_assemblages(version):
     bracon = {e.split("]")[0] for e in reste if "bracon" in e}  # lignes du relevé dont le contrôle déterminant était celui d'un bracon
     for e in reste:
         assert e.startswith("/nV/") or e.split("]")[1].startswith("[3") or e.split("]")[0] in bracon, e  # [3] : nombre de barres par état
-    etats = {e.split("/")[-1].split(" :")[0] for e in reste if "[3]" in e}
+    etats = {e.split("/")[-1].split(" :")[0] for e in reste if not e.startswith("/nV/") and e.split("]")[1].startswith("[3")}
     assert etats == {"Contrôles satisfaits", "Incomplet"}
 
 

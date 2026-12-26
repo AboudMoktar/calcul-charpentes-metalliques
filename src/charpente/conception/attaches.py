@@ -12,11 +12,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ..detail.montage import JEU_PIECES
 from ..domaine.erreurs import ErreurCharpente
 from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
-from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, action_sur_le_support, contexte_du_noeud, contexte_fixe, efforts_du_bout, hors_plan, pose, proposer, tranchant, verifier_assemblages
+from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, action_sur_le_support, barres_par_noeud, contexte_du_noeud, contexte_fixe, efforts_du_bout, hors_plan, platine_prolongee, pose, proposer, tranchant, verifier_assemblages
 from ..structure.modele import TYPES_ASSEMBLAGE, Assemblage, ModeleStructure
 from ..structure.verification import acier_du_catalogue, section_du_catalogue
 
@@ -133,13 +132,15 @@ def _axes(m, b):
 # ------------------------------------------------------------------------------------------ dispositions essayées, des plus simples aux plus lourdes
 
 
-def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: bool, beta: float, recul: float = 10.0, face: str = "aile", bord: float = 0.0):
-    d_ = s.d
+def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: bool, beta: float, recul: float = 10.0, face: str = "aile", platine: dict | None = None):
+    """platine : platine de joint dont le plat est le prolongement (`platine_prolongee`) ; son épaisseur et son bord sont alors donnés."""
+    d_, bord = s.d, platine["bord"] if platine else 0.0
     c5 = lambda x: 5.0 * math.ceil(x / 5 - 1e-9)  # noqa: E731
     if type_ == "plat_ame":
         clair = d_["h"] - 2 * (d_["tf"] + (d_.get("r") or 0))
         place = ea.place_du_plat(sup, face) if sup else None
-        clair = min(clair, place) if place is not None else clair
+        clair = min(clair, place) if place is not None and not platine else clair
+        clair = min(clair, platine["reste"]) if platine else clair
         r = []
         for d, n2, n1 in itertools.product((12, 16, 20, 24), (1, 2), range(2, 7)):
             d0 = ea.diametre_trou(d)
@@ -154,8 +155,8 @@ def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: b
                         continue
             eb = c5(1.7 * d0)
             z = recul + eb + (n2 - 1) * pas / 2
-            for tp in (6, 8, 10, 12, 15, 20, 25, 30):
-                if not 0.3 * d <= tp <= max(0.75 * d, 8, _plaque(0.15 * z)) or tp < 0.15 * z:
+            for tp in (platine["tp"],) if platine else (6, 8, 10, 12, 15, 20, 25, 30):
+                if tp < max(0.3 * d, 0.15 * (z - bord)) or not platine and tp > max(0.75 * d, 8, _plaque(0.15 * z)):
                     continue
                 r.append((n1 * n2 * d + 2 * tp, d, {"hp": hp, "bp": recul + 2 * eb + (n2 - 1) * pas, "tp": tp, "n1": n1, "n2": n2, "e1": e, "p1": pas, "p2": pas if n2 > 1 else 0, "z": z,
                                                        "e2": eb, "e2b": eb, "bord": bord, "a": float(max(3, math.ceil(0.55 * tp)))}))
@@ -254,19 +255,6 @@ def _recul(m, b, q, s: ec.Section, sup: ec.Section, face: str) -> float:
     return 5.0 * math.ceil(((d["b"] - d["tw"]) / 2 + 10) / 5)
 
 
-def _bord(m, b, bout: str, q, sup: ec.Section, face: str) -> float:
-    """Le plat d'une barre qui arrive sur un joint de continuité de son support part du bord des platines d'about, pas de l'âme : distance de la face du support à ce bord, 0 sans platine."""
-    n = b.i if bout == "i" else b.j
-    au_bout = lambda a: getattr(m.barre(a.barre), a.bout)  # noqa: E731
-    j = next((a for a in m.assemblages if a.type == "continuite" and au_bout(a) == n), None)
-    if j is None or q.id not in (j.barre, j.support):
-        return 0.0
-    x, R, d = _axes(m, b)[0], _axes(m, q), sup.d
-    y, z = abs(float(x @ R[1])), abs(float(x @ R[2]))
-    demi = (d["tw"] if face == "ame" and "tw" in d else d["h"] if face != "ame" else d.get("b", 0.0)) / 2
-    return max(0.0, 5.0 * math.ceil((y * j.cotes["bp"] / 2 + z * j.cotes["hp"] / 2 - demi + JEU_PIECES) / 5))  # jeu de montage devant les platines
-
-
 def _apres_les_boulons(m, b, bout: str, q, s: ec.Section, sup: ec.Section, face: str) -> float:
     """Une barre qui arrive entre les semelles d'un poteau s'arrête avant les boulons de l'encastrement voisin, qui y dépassent : distance de la face du support au bout de la barre, 0 si rien ne gêne."""
     n = b.i if bout == "i" else b.j
@@ -356,15 +344,30 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
         sp = B[sup].profil if sup else ""
         au_joint = t == "plat_ame" and any(x[2] == "continuite" and (x[0].i if x[1] == "i" else x[0].j) == (b.i if bout == "i" else b.j) for x in types)
         groupes[(t, b.groupe, b.profil, B[sup].groupe if sup else "", sp, face, au_joint)].append((b, bout, sup))
-    bilan = []
-    for q, ((t, role, prof, role_sup, sp, face, au_joint), membres) in enumerate(groupes.items(), 1):
+    bilan, au_noeud = [], barres_par_noeud(m)
+    travail = list(groupes.items())  # s'allonge si les platines de joint d'un même groupe diffèrent
+    for q, ((t, role, prof, role_sup, sp, face, au_joint), membres) in enumerate(travail, 1):
         if dire:
-            dire(q, len(groupes), f"Assemblages : {TYPES_ASSEMBLAGE[t].lower()}, {role.lower()}")
+            dire(q, len(travail), f"Assemblages : {TYPES_ASSEMBLAGE[t].lower()}, {role.lower()}")
         s, sup = sec[prof], sec.get(sp)
+        platine = None
+        if au_joint:
+            par: dict[tuple, list] = defaultdict(list)
+            for x in membres:
+                o = platine_prolongee(m, Assemblage(id="x", type=t, barre=x[0].id, bout=x[1], support=x[2], face=face), sup)
+                par[None if o is None else (round(o["tp"], 2), round(o["bord"], 2), round(o["reste"], 1))].append((x, o))
+            if None in par:
+                sans.setdefault("barre qui arrive sur un joint de son support hors du plan des platines : disposition non programmée", []).extend(f"{x[0].id}{x[1]}" for x, _ in par.pop(None))
+            if not par:
+                continue
+            (premier, *autres) = par.values()
+            membres, platine = [x for x, _ in premier], premier[0][1]
+            travail += [((t, role, prof, role_sup, sp, face, au_joint), [x for x, _ in v]) for v in autres]
         b0 = membres[0][0]
         ac = acier_du_catalogue(b0.materiau, materiaux[b0.materiau], s.t_max)
         asup = acier_du_catalogue(B[membres[0][2]].materiau, materiaux[B[membres[0][2]].materiau], sup.t_max) if sup else None
-        cas, moments, hors_du_plan = [], defaultdict(list), set()
+        cas, moments, hors_du_plan, plus, tout = [], defaultdict(list), set(), {}, {}
+        voisinage = t in ("plat_ame", "gousset", "encastrement", "soude")  # la résistance dépend aussi des barres voisines et du support : ces grandeurs entrent dans le choix des combinaisons (D45)
         for b, bout, idsup in membres:
             tmp = Assemblage(id="x", type=t, barre=b.id, bout=bout, support=idsup, face=face)
             E, plan2 = [], []
@@ -382,7 +385,15 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
             E[np.abs(E) < np.array([1.0, 1.0, 1.0 if t == "semelle" else 1e3])] = 0.0
             if t == "encastrement" and role == "Arbalétriers":
                 moments[(idsup, b.j if bout == "j" else b.i)].append(E[:, 2])
-            gardes = _extremes(E, t != "pied")
+            X = E
+            if voisinage:
+                for src in elu:
+                    y = contexte_du_noeud(m, r, tmp, src, sup, asup, au_noeud)
+                    tout[b.id, idsup, src, bout] = y
+                    net = y.get("N_net", 0.0)
+                    plus[b.id, idsup, src, bout] = (max(net, 0.0), max(-net, 0.0), y.get("n") or 0.0, max(y.get("sigma") or 0.0, 0.0), y.get("soudure_joint", 0.0))
+                X = np.column_stack([E, [plus[b.id, idsup, src, bout] for src in elu]])
+            gardes = _extremes(X, t != "pied")
             if t == "pied":  # second moment et torsion : leurs plus fortes valeurs, seules et avec le premier moment
                 Q = np.array(plan2)
                 u = Q / np.maximum(Q.max(0), 1e3)
@@ -393,12 +404,15 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
         for v in moments.values():  # nœud à deux poutres : β = 2 si leurs moments font tourner le poteau dans le même sens (tableau 5.4)
             if len(v) > 1 and (np.sign(v[0]) * np.sign(v[1]) < 0).any():
                 beta = 2.0
-        cas = [cas[i] for i in _extremes(np.array([c[:3] for c in cas]), t != "pied")] if t != "noeud_tube" else sorted(cas, key=lambda c: -abs(c[0]))[:60]
+        cas = [cas[i] for i in _extremes(np.array([(*c[:3], *plus.get(c[3:], ())) for c in cas]), t != "pied")] if t != "noeud_tube" else sorted(cas, key=lambda c: -abs(c[0]))[:60]
         cas += [c for c in sorted(hors_du_plan, key=lambda c: c[3:]) if c not in cas]
         ctx, fixes = {}, {}
         if t in AVEC_CONTEXTE:
             for c in cas:
-                ctx[c[3:]] = contexte_du_noeud(m, r, x := Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4]), c[5], sup, asup) | fixes.setdefault((c[3], c[6]), contexte_fixe(m, x, lambda b: sec[b.profil].d.get("h", 0.0)))
+                x = Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4], face=face)
+                if (c[3], c[6]) not in fixes:
+                    fixes[c[3], c[6]] = contexte_fixe(m, x, lambda b: sec[b.profil].d.get("h", 0.0), sup)
+                ctx[c[3:]] = (tout.get(c[3:]) or contexte_du_noeud(m, r, x, c[5], sup, asup, au_noeud)) | fixes[c[3], c[6]]
         if t in ("encastrement", "continuite", "pied"):
             for c in cas:
                 x = Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4])
@@ -408,9 +422,8 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
         recul = max(max(_recul(m, b, B[i], s, sup, face), _apres_les_boulons(m, b, bout, B[i], s, sup, face)) for b, bout, i in membres) if t == "plat_ame" else 10.0
         if t == "plat_ame" and face == "aile" and role_sup.startswith("Poteaux"):
             recul = max(recul, *(_angle(m, b, bout, B[i], sec, types) for b, bout, i in membres))
-        bord = max(_bord(m, b, bout, B[i], sup, face) for b, bout, i in membres) if au_joint else 0.0
-        recul = max(recul, bord + 10) if bord else recul
-        for d, cotes in _candidats(t, s, sup, p, encastre, beta, recul, face, bord):
+        recul = max(recul, platine["bord"] + 10) if platine else recul
+        for d, cotes in _candidats(t, s, sup, p, encastre, beta, recul, face, platine):
             a = Assemblage(id="x", type=t, barre=b0.id, support=membres[0][2], face=face, diametre=d, cotes=cotes)
             try:
                 ap = acier_du_catalogue(b0.materiau, materiaux[b0.materiau], max((cotes.get(x, 0) for x in ("tp", "tg")), default=0))

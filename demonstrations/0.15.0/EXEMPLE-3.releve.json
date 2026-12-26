@@ -283,17 +283,17 @@
    {
     "Contrôles satisfaits": 6
    },
-   0.8914285714285715,
-   "PL.93",
-   "Distance p2 minimale",
+   0.9067139326080011,
+   "PL.94",
+   "Pression diamétrale, âme de la poutre",
    [],
-   12,
+   16,
    {
-    "bp": 170.0,
-    "hp": 110.0,
-    "n1": 3.0,
-    "tp": 20.0,
-    "z": 127.5
+    "bp": 148.50373136637324,
+    "hp": 105.0,
+    "n1": 2.0,
+    "tp": 10.0,
+    "z": 113.50373136637324
    }
   ],
   [
@@ -1202,7 +1202,7 @@
     "αcr = 168.9 ; au moins 10 demandé (EN 1993-1-1, 5.2.1)"
    ]
   ],
-  "date": "26/12/2026 22:47",
+  "date": "27/12/2026 00:23",
   "etapes": [
    [
     1,
@@ -1266,7 +1266,7 @@
    "Assemblages dimensionnés avec les efforts des combinaisons gardées. Boulons 8.8, béton de fck = 25 MPa sous les pieds, sans jarret d'encastrement.",
    "Bouts de barre sans assemblage défini : 3 × continuité de membrure au faîtage : soudure bout à bout à pleine pénétration à prévoir (4.7.1).",
    "Interférences entre pièces, solides exacts, boulons compris, au-delà de 1 mm³ : aucune.",
-   "Jeux de montage, 748 boulons : rondelles à plat, passage d'une douille de 1,5 fois le surplat, mise en place des vis, 5 mm au moins entre pièces sans lien. Aucun défaut ; l'outillage réel reste à confirmer."
+   "Jeux de montage, 740 boulons : rondelles à plat, passage d'une douille de 1,5 fois le surplat, mise en place des vis, 5 mm au moins entre pièces sans lien. Aucun défaut ; l'outillage réel reste à confirmer."
   ],
   "profils": [
    [
@@ -1396,7 +1396,7 @@
  "nV": {
   "Contrôles satisfaits": 238
  },
- "octets": 44668,
+ "octets": 44686,
  "options": {
   "charge_critique": false,
   "cisaillement": false,
@@ -1426,8 +1426,8 @@
    "ELU42"
   ]
  },
- "recalcul_s": 64,
- "sha": "c511219ea80d4a7548c0bc07a44553ade68d53cff7ca174a5ac8c8042da55e3c",
+ "recalcul_s": 72,
+ "sha": "5b69b6b7348b7a905fb252dd2fdbae06b2c1fbe8058e8ab42413317ffff4f812",
  "sol": [
   {
    "E": 25.0,

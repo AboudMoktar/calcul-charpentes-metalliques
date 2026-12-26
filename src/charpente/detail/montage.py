@@ -137,7 +137,7 @@ def pieces_proches(d: ModeleDetail, jeu: float = JEU_PIECES) -> list[Constat]:
     paires = [(p.id, q.id) for i, p in enumerate(tubes) for q in tubes[i + 1:] if p.nature == q.nature and p.designation == q.designation and bouts[p.id] & bouts[q.id] and not liens[p.id] & liens[q.id]]
     for p_, q_ in paires:
         liens[p_] = liens[q_] = liens[p_] | liens[q_] | {f"{p_}+{q_}"}
-    cle = {p.id: ({p.assemblage} if p.assemblage else set()) | liens[p.id] | ({p.id} if p.genre == "Profilé" else set()) for p in ps}
+    cle = {p.id: ({p.assemblage} if p.assemblage else set()) | set(p.aussi) | liens[p.id] | ({p.id} if p.genre == "Profilé" else set()) for p in ps}
     # un plat soudé à une barre lui est lié, ainsi qu'à ce que porte le même assemblage
     for p in ps:
         if p.barre and p.genre != "Profilé":

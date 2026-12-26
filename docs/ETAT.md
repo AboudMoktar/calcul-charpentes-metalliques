@@ -107,7 +107,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Conception automatique | **Les plans de fabrication restent à relire avant tout usage.** Ni interférence ni défaut de montage dans les trois exemples ; une autre géométrie peut en produire : ils sont comptés et annoncés, et l'état devient « Incomplet » |
 | Cornières de contreventement | La file de boulons est sur l'axe du modèle. Le centre de gravité en est écarté de 10 à 25 mm : couvert par 3.10.3 pour une cornière **tendue** ; pour une diagonale unique, qui peut être comprimée, cet écart n'est pas compté dans le flambement |
 | Jambages de long pan | L'appui est modélisé à sa vraie place, mais la fondation reste centrée sur la ligne des poteaux : elle reçoit le moment N·e |
-| Plat d'une barre qui arrive sur un joint de continuité | Soudé au bord des platines d'about : la résistance de ce bord n'est pas vérifiée à part |
+| Panne ou potelet au droit d'un joint de continuité | Platine du joint prolongée, si la barre est dans le plan des platines ; sinon la barre reste sans assemblage défini. Les cordons sont vérifiés en élastique, sans référence publiée pour cette disposition. L'âme de la barre et la platine peuvent être écartées de 2 mm au plus |
 
 Ces points apparaissent « non traité », « incomplet » ou en note, jamais « satisfait ».
 

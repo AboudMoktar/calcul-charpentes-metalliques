@@ -486,3 +486,95 @@ def test_aucun_texte_de_cote_n_en_recouvre_un_autre(hall, ferme):
                 w, h = (h, w) if abs(a % 180 - 90) < 1 else (w, h)
                 b.append((t.dxf.insert.x - w / 2, t.dxf.insert.y - h / 2, t.dxf.insert.x + w / 2, t.dxf.insert.y + h / 2, t.plain_text()))
             assert not [(x[4], y[4]) for x, y in itertools.combinations(b, 2) if min(x[2], y[2]) - max(x[0], y[0]) > 0.2 * n and min(x[3], y[3]) - max(x[1], y[1]) > 0.2 * n], p.numero
+
+
+# ---------------------------------------------------------------- D44 : panne au droit d'un joint de son support
+
+
+def test_panne_au_faitage_sur_la_platine_prolongee(hall):
+    """D44. Les platines du joint ferment l'âme de l'arbalétrier : le plat de la panne est taillé dans l'une d'elles, sans soudure en l'air, et percé en face de la panne."""
+    c, d = hall
+    X = [a for a in c.modele.assemblages if a.cotes.get("bord")]
+    assert len(X) >= 6
+    for a in X:
+        p = next(q for q in d.pieces if a.id in q.aussi)
+        joint = next(q for q in c.modele.assemblages if q.id == p.assemblage)
+        assert joint.type == "continuite" and p.genre == "Platine" and p.dimensions["t"] == a.cotes["tp"] == joint.cotes["tp"]
+        assert not [q for q in d.pieces if q.assemblage == a.id and q.genre in ("Plat", "Soudure")]
+        v = c.attaches.verification[a.id]
+        assert v.etat == "Contrôles satisfaits" and _un(v.controles, "soudure").valeurs["joint"][0] > 0 and "paroi_normale" not in {z.code for z in v.controles}
+
+
+def test_plat_rapporte_au_bord_d_une_platine_n_est_pas_satisfait(hall):
+    """Disposition des projets passés : un plat plus épais que la platine, posé contre son bord. Rien ne justifie sa liaison : « Incomplet »."""
+    from charpente.structure.assemblages import verifier_assemblages
+    from charpente.structure.resultats import analyser
+
+    m = hall[0].modele.model_copy(deep=True)
+    m.assemblages = [a for a in m.assemblages if a.cotes.get("bord") or a.type == "continuite"]
+    a = next(a for a in m.assemblages if a.cotes.get("bord"))
+    a.cotes["tp"] += 5
+    v = verifier_assemblages(m, analyser(m, P, M), P, M)[a.id]
+    assert v.etat == "Incomplet" and _un(v.controles, "liaison_platine").taux is None
+
+
+def test_cordons_de_la_platine_a_la_main():
+    """Groupe de cordons d'un IPE 270 : gorge totale et torsion refaites avec les seules intégrales de lignes ; le taux du joint s'ajoute."""
+    s = sec("IPE270")
+    f = lambda **k: _un(ea.cordons_de_la_platine(s, S235, 5.0, 4.0, K, **{"V": 10e3, "N": 0.0, "bras": 100.0, "dans_la_hauteur": False, "joint": 0.0, "tp": 10.0, **k}), "soudure")  # noqa: E731
+    h, b, tf, tw, r = 270.0, 135.0, 10.2, 6.6, 15.0
+    y0, hw = tw / 2 + r, h / 2 - tf - r
+    A = 2 * 5 * b + 4 * 5 * (b / 2 - y0) + 2 * 4 * 2 * hw
+    J = 2 * 5 * (b * (h / 2) ** 2 + b**3 / 12) + 4 * 5 * ((b / 2 - y0) * (h / 2 - tf) ** 2 + ((b / 2) ** 3 - y0**3) / 3) + 2 * 4 * (2 * hw * (tw / 2) ** 2 + 2 * hw**3 / 3)
+    w = 10e3 * 100 / J
+    attendu = math.hypot(w * h / 2, 10e3 / A + w * b / 2)
+    assert f().valeurs["τ"][0] == pytest.approx(attendu, rel=1e-6)
+    assert f(joint=0.3).taux == pytest.approx(f().taux + 0.3) and f(N=20e3).taux > f().taux
+
+
+def test_plat_a_deux_files_centre_sur_z():
+    """D46. z va du support au centre des boulons, dans le calcul ; la maquette plaçait la première file à z, soit un demi-pas trop loin."""
+    from charpente.structure.modele import Assemblage, Barre, ModeleStructure, Point
+
+    c = {"hp": 110.0, "bp": 170.0, "tp": 10.0, "n1": 2, "n2": 2, "e1": 35.0, "p1": 40.0, "p2": 50.0, "z": 100.0, "e2": 40.0, "e2b": 35.0, "a": 6.0}
+    m = ModeleStructure(points=[Point(id="A", x=0), Point(id="B", x=0, z=4), Point(id="C", x=0, z=2), Point(id="D", x=0, y=4, z=2)],
+                        barres=[Barre(id="P", i="A", j="B", profil="HEA200", materiau="S235", angle=90), Barre(id="S", i="C", j="D", profil="IPE270", materiau="S235")],
+                        assemblages=[Assemblage(id="X", type="plat_ame", barre="S", support="P", face="aile", diametre=16, cotes=c)])
+    d = modele_detail(m, P)
+    y = sorted({round(float(p.origine[1]), 1) for p in d.pieces if p.genre == "Boulon"})
+    face = 190 / 2 if abs(d.pieces[0].R[2][1]) > 0.7 else 6.5 / 2
+    assert np.mean(y) - face == pytest.approx(100.0, abs=0.1) and y[1] - y[0] == pytest.approx(50.0, abs=0.1)
+
+
+# ---------------------------------------------------------------- D45 : combinaisons vérifiées
+
+
+def test_aucun_controle_sous_estime_par_le_tri_des_combinaisons(ferme, monkeypatch):
+    """La résistance de la paroi dépend de l'effort net du nœud et de la compression du support : le tri par les seuls efforts du bout écartait des combinaisons. Dans EXEMPLE-3, un contrôle passait de 0,128 à 0,204, sans gouverner."""
+    from charpente.structure import assemblages as sa
+    from charpente.structure.resultats import analyser
+
+    m = ferme[0].modele
+    r = analyser(m, P, M)
+    ordinaire = sa.verifier_assemblages(m, r, P, M)
+    monkeypatch.setattr(sa, "_non_dominees", lambda e, t: list(e))
+    for i, x in sa.verifier_assemblages(m, r, P, M).items():
+        a, b = ({c.code: c.taux or 0.0 for c in y.controles} for y in (ordinaire[i], x))
+        assert a.keys() == b.keys() and all(a[k] >= b[k] - 1e-9 for k in b), (i, {k: (a[k], b[k]) for k in b if a[k] < b[k] - 1e-9})
+
+
+def test_tous_les_coins_d_un_gousset_sont_cotes(hall):
+    """D41. Un plat percé n'avait que ses trous et son encombrement : un gousset ne pouvait pas être tracé à l'atelier."""
+    from charpente.detail.pieces import polygone
+    from charpente.detail.plans import Options, plans_plats
+
+    _, d = hall
+    lus = []
+    for f in plans_plats(d, Options(), 901):
+        lus += [float(t.dxf.text.replace(",", ".")) if t.dxf.text not in ("", "<>") else t.get_measurement() for t in f.doc.modelspace().query("DIMENSION")]
+    g = next(p for p in d.pieces if p.genre == "Gousset")
+    c = polygone(g.corps[0].boucles[0])
+    for k in (0, 1):
+        e = np.diff(np.unique(np.round(c[:, k], 1)))
+        for v in e[e > 0.6]:
+            assert any(x == pytest.approx(v, abs=0.2) for x in lus), (k, v)

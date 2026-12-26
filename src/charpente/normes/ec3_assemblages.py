@@ -467,6 +467,28 @@ def plat_ame(p: PlatAme, poutre: Section, ap: Acier, k: Coefficients, V: float, 
     return r + _pinces(b, min(p.tp, tw), p.e1, p1, min(p.e2, p.e2b), p2) + [_gorge(p.a, p.tp)]
 
 
+def cordons_de_la_platine(sup: Section, asup: Acier, a_f: float, a_w: float, k: Coefficients, V: float, N: float, bras: float, dans_la_hauteur: bool, joint: float, tp: float) -> list[Controle]:
+    """Plat taillé dans une platine de joint prolongée : l'effort de la barre entre dans le support par les cordons de cette platine, qui portent déjà le joint.
+
+    Calcul élastique du groupe de cordons (2.5(1) et 4.5.3.3) : N et V répartis sur toute la gorge, torsion V·bras répartie comme la distance au centre. bras : du centre du support au centre des boulons.
+    joint : taux des mêmes cordons sous les efforts du joint, ajouté tel quel, bien que les deux maximums ne soient pas au même point : côté sûr."""
+    d, V, N = sup.d, abs(V), abs(N)
+    h, b, hw, vide = d["h"] / 2, d["b"] / 2, d["h"] / 2 - d["tf"] - (d.get("r") or 0.0), d["tw"] / 2 + (d.get("r") or 0.0)
+    L = [((-b, s * h), (b, s * h), a_f) for s in (1, -1)]
+    L += [((t * vide, s * (h - d["tf"])), (t * b, s * (h - d["tf"])), a_f) for s in (1, -1) for t in (1, -1)]
+    L += [((t * d["tw"] / 2, -hw), (t * d["tw"] / 2, hw), a_w) for t in (1, -1)]
+    A = sum(a * math.dist(p, q) for p, q, a in L)
+    J = sum(a * math.dist(p, q) * ((p[0] ** 2 + p[0] * q[0] + q[0] ** 2) + (p[1] ** 2 + p[1] * q[1] + q[1] ** 2)) / 3 for p, q, a in L)
+    Fy, Fz = (V, N) if dans_la_hauteur else (N, V)
+    w = V * bras / J
+    pire = max(math.hypot(Fy / A + w * abs(z), Fz / A + w * abs(y)) for p, q, _ in L for y, z in (p, q))
+    f = soudure_simplifiee(asup, k)
+    Wp = tp * (2 * h) ** 2 / 6  # section de la platine au droit de l'âme, sur la seule hauteur du support
+    return [Controle("soudure", "Cordons de la platine prolongée : attache et joint ensemble", "4.5.3.3", pire / f + joint, formule="τ / fvw,d + taux des cordons du joint", valeurs={"τ": (pire, "MPa"), "fvw,d": (f, "MPa"), "joint": (joint, "-")}),
+            Controle("paroi_support", "Platine prolongée, dans son plan", "EN 1993-1-1, 6.2.1(5)", math.sqrt(((V * bras) / Wp + N / (2 * h * tp)) ** 2 + 3 * (V / (2 * h * tp)) ** 2) * k.gamma_m0 / asup.fy if not dans_la_hauteur else
+                     math.sqrt((N / (2 * b * tp) + V * bras / (tp * (2 * b) ** 2 / 6)) ** 2 + 3 * (V / (2 * b * tp)) ** 2) * k.gamma_m0 / asup.fy, formule="√(σ² + 3·τ²) / (fy/γM0)", valeurs={"tp": (tp, "mm")})]
+
+
 # ------------------------------------------------------------------------------------------ barre de treillis en tube carré (7.5)
 
 

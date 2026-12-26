@@ -15,7 +15,7 @@ from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..normes import ec3_assemblages as ea
 from ..sections.geometrie import centre, contour, contour_exact
 from ..structure.analytique import axes_locaux
-from ..structure.assemblages import normaliser
+from ..structure.assemblages import normaliser, platine_prolongee
 from ..structure.modele import TYPES_ASSEMBLAGE, Assemblage, Barre, ModeleStructure
 from ..structure.verification import section_du_catalogue
 from . import disposition as dp
@@ -65,6 +65,10 @@ class Piece:
     repere: str = ""
     A: float = 0.0  # mm², section brute
     masse_m: float | None = None  # kg/m du catalogue, pour les profilés
+    aussi: list[str] = field(default_factory=list)  # autres assemblages que la pièce sert : platine de joint prolongée jusqu'à une panne
+
+    def sert(self, assemblage: str) -> bool:
+        return self.assemblage == assemblage or assemblage in self.aussi
 
     def monde(self, p) -> np.ndarray:
         return self.origine + np.asarray(p, float) @ self.R
@@ -195,6 +199,9 @@ def _hexagone(s):
 # ------------------------------------------------------------------ construction
 
 
+JEU_MAX = 2.0  # mm, différence d'épaisseur admise dans un même plan d'attache (EN 1090-2, 8.1, boulons non précontraints)
+
+
 class _Bout:
     """Un bout de barre : point, direction vers la matière, axes de la section."""
 
@@ -245,7 +252,13 @@ class Constructeur:
                                       nature=b.nature, dimensions=dict(s.d), forme=s.forme, A=s.c.A, masse_m=self.masses.get(b.profil))
 
     def construire(self) -> ModeleDetail:
-        for a in sorted(self.m.assemblages, key=lambda a: a.type == "gousset"):  # les goussets en dernier : ils contournent le reste
+        self.prolongees = {}  # attache par plat → ce que lui impose la platine de joint qu'elle prolonge
+        for a in self.m.assemblages:
+            if a.type == "plat_ame" and a.cotes.get("bord") and a.support in self.pieces and a.barre in self.pieces:
+                o = platine_prolongee(self.m, a, self.sections[self.m.barre(a.support).profil])
+                if o and abs(o["tp"] - a.cotes["tp"]) < 0.05 and abs(o["bord"] - a.cotes["bord"]) < 0.05 and a.cotes["hp"] <= o["reste"] + 0.05:
+                    self.prolongees[a.id] = o
+        for a in sorted(self.m.assemblages, key=lambda a: (a.type == "gousset") - (a.type == "continuite")):  # les joints d'abord : une panne peut en prolonger la platine ; les goussets en dernier : ils contournent le reste
             try:
                 if a.barre not in self.pieces or (a.support and a.support not in self.pieces):
                     raise DonneesInvalides("profilé non représentable")
@@ -434,14 +447,15 @@ class Constructeur:
         q = e.P + y * e.y + z * e.z
         return q + e.dedans * (float((plan - q) @ n) / float(e.dedans @ n))
 
-    def _platine_de_bout(self, a, c, e, F, n, haut_fibre, rangs, gorges, support=None, appui=None):
-        """Platine soudée au bout de la barre, contre le plan (F, n). haut_fibre : cote de la section (z local) où commence le dessus de la platine, moins le débord."""
+    def _platine_de_bout(self, a, c, e, F, n, haut_fibre, rangs, gorges, centre_=None):
+        """Platine soudée au bout de la barre, contre le plan (F, n). haut_fibre : cote de la section (z local) où commence le dessus de la platine, moins le débord.
+        centre_ : centre commun aux deux platines d'un joint, pour que leurs trous soient en face."""
         tp, w = c["tp"], c["w"]
         self._couper(e, F + n * tp, n)
         d0 = ea.diametre_trou(a.diametre)
         v = e.z - (e.z @ n) * n
         v /= np.linalg.norm(v)
-        C = e.percer(F, n)
+        C = e.percer(F, n) if centre_ is None else centre_
         haut = haut_fibre[0] / float(v @ e.z) + haut_fibre[1]
         zs = [haut - r for r in rangs]
         trous = [(s * w / 2, z, d0) for z in zs for s in (-1, 1)]
@@ -549,10 +563,13 @@ class Constructeur:
         n /= np.linalg.norm(n)
         rangs = [c[f"r{i}"] for i in range(1, 7) if c[f"r{i}"] > 0]
         g = lambda dy, dz, lg: c["af"] if dy > 0.9 else c["aw"] if dz > 0.9 else None  # noqa: E731
-        _, _, _, pts, _ = self._platine_de_bout(a, c, e, e.P, n, (e.s.d["h"] / 2, c["u"]), rangs, g)
+        # une platine prolongée jusqu'à une panne touche l'âme de cette panne, qui reste dans l'axe du nœud : le plan du joint recule d'une demi-épaisseur d'âme
+        ames = [self.sections[self.m.barre(q.barre).profil].d["tw"] for q in self.m.assemblages if self.prolongees.get(q.id, {}).get("joint") == a.id]
+        plan = e.P - n * max(ames, default=0.0) / 2
+        _, _, _, pts, _ = self._platine_de_bout(a, c, e, plan, n, (e.s.d["h"] / 2, c["u"]), rangs, g, plan)
         jumelle = a.model_copy(update={"id": a.id + "b", "barre": autre.id, "bout": f.bout})
         n_av = len(self.autres)
-        self._platine_de_bout(jumelle, c, f, e.P, -n, (f.s.d["h"] / 2, c["u"]), rangs, g)
+        self._platine_de_bout(jumelle, c, f, plan, -n, (f.s.d["h"] / 2, c["u"]), rangs, g, plan)
         for p in self.autres[n_av:]:
             p.assemblage = a.id
         for i, q in enumerate(pts, 1):
@@ -636,7 +653,49 @@ class Constructeur:
             q = p.monde((0, y, z))
             self._boulon(a, i, q + n * (a.diametre * 1.6 + 5), -n, 0, tige=True, longueur=15 * a.diametre + c["tp"] + a.diametre * 1.6 + 5)
 
+    def _oreille(self, a, c, e, o):
+        """Plat taillé dans la platine du joint, du côté du support : son contour est prolongé et percé, sans soudure. La barre se boulonne sur la face du joint."""
+        p = next((q for q in self.autres if q.id == o["joint"] + "b-P"), None)
+        if p is None:
+            raise DonneesInvalides(f"la platine du joint {o['joint']} n'est pas représentée")
+        x, h, tw, debut, fin = e.dedans, c["hp"] / 2, e.s.d["tw"], c["z"] - (c["n2"] - 1) * c["p2"] / 2, o["bras"] + c["bp"]
+        plan = lambda u, w: p.local(e.P + x * u + e.z * w)[1:]  # noqa: E731
+        pts = [np.array(q) for q in polygone(p.corps[0].boucles[0])]
+        racine = [plan(o["bras"] + c["bord"], w) for w in (-h, h)]
+        for k in range(len(pts)):
+            A, B = pts[k], pts[(k + 1) % len(pts)]
+            t = B - A
+            L = float(np.linalg.norm(t))
+            t = t / L if L else t
+            s = [float((q - A) @ t) for q in racine]
+            if all(abs(float(np.cross((*(q - A), 0.0), (*t, 0.0))[2])) < 0.1 for q in racine) and min(s) > -0.1 and max(s) < L + 0.1:
+                break
+        else:
+            raise DonneesInvalides(f"le plat ne touche pas le bord de la platine du joint {o['joint']}")
+        ordre = (-h, h) if s[0] < s[1] else (h, -h)
+        ajout = [plan(o["bras"] + c["bord"], ordre[0]), plan(fin, ordre[0]), plan(fin, ordre[1]), plan(o["bras"] + c["bord"], ordre[1])]
+        contour_ = [*pts[: k + 1], *ajout, *pts[k + 1:]]
+        net = [q for i, q in enumerate(contour_) if np.linalg.norm(q - contour_[i - 1]) > 0.05]
+        d0 = ea.diametre_trou(a.diametre)
+        trous = [plan(o["bras"] + debut + j * c["p2"], h - c["e1"] - i * c["p1"]) for i in range(int(c["n1"])) for j in range(int(c["n2"]))]
+        p.corps[0].boucles[:] = [poly(net), *p.corps[0].boucles[1:], *(cercle(y, z, d0, True) for y, z in trous)]
+        b = np.array(net)
+        lg, ht = np.ptp(b, axis=0)
+        p.designation = f"PL {c['tp']:g} × {lg:.0f} × {ht:.0f}".replace(".", ",")
+        p.dimensions.update(l=float(lg), h=float(ht))
+        p.aussi.append(a.id)
+        self._couper(e, e.P + x * (o["bras"] + debut - c["e2b"]), x)
+        joint = p.R[0]  # du plan du joint vers le support
+        vide = float((p.origine - e.P) @ joint) - tw / 2  # deux barres d'épaisseurs d'âme différentes sur la même platine : la plus mince en est écartée d'autant, ce que le serrage ferme
+        if not -0.05 < vide <= JEU_MAX:
+            self.anomalies.append(f"{a.id} : {vide:.1f} mm entre l'âme de {a.barre} et la platine prolongée. Fourrure à prévoir.".replace(".", ",", 1))
+        for i, (y, z) in enumerate(trous, 1):
+            self._boulon(a, i, p.monde((c["tp"], y, z)), -joint, c["tp"] + tw + vide)
+            self._percer(a.barre, p.monde((-vide, y, z)), joint, d0, tw)
+
     def _plat_ame(self, a, c, e):
+        if a.id in self.prolongees:
+            return self._oreille(a, c, e, self.prolongees[a.id])
         F, n = self._face(e, a, a.face)
         C, s = e.percer(F, n), e.s.d
         t0 = (s["tw"] / 2) if e.s.forme in ("I", "IPN", "PRS") else (s["tw"] - centre(e.s.forme, s)[0])
@@ -644,12 +703,13 @@ class Constructeur:
         # distance de l'axe au support, à la hauteur z, sur la face du plat qui en est la plus loin : une barre biaise ne le fait pas entrer dans la paroi
         bord = lambda z: c["bord"] + max(float((F - (C + e.z * z + e.y * y)) @ n / (x @ n)) for y in (t0, t0 + c["tp"]))  # noqa: E731
         h, nx, d0 = c["hp"] / 2, int(c["n2"]), ea.diametre_trou(a.diametre)
-        self._couper(e, C + x * (c["z"] - c["e2b"]), x)
+        debut = c["z"] - (nx - 1) * c["p2"] / 2  # première file ; z va au centre du groupe
+        self._couper(e, C + x * (debut - c["e2b"]), x)
         # contour dans le repère (haut × normale, haut) ; normale : y local de la barre
         yl = np.cross(e.z, e.y)
         sx = math.copysign(1, yl @ x)
         q = [(sx * bord(-h), -h), (sx * c["bp"], -h), (sx * c["bp"], h), (sx * bord(h), h)]
-        trous = [(sx * (c["z"] + j * c["p2"]), h - c["e1"] - i * c["p1"], d0) for i in range(int(c["n1"])) for j in range(nx)]
+        trous = [(sx * (debut + j * c["p2"]), h - c["e1"] - i * c["p1"], d0) for i in range(int(c["n1"])) for j in range(nx)]
         p = self._plaque(a, "P", "Plat", C + e.y * t0, e.y, e.z, poly(q), trous, c["tp"], a.support)
         if self.soudures:  # deux cordons sur la hauteur du plat, un sur chaque face
             for i, (dy, sg) in enumerate(((t0, -1), (t0 + c["tp"], 1)), 1):
@@ -660,9 +720,9 @@ class Constructeur:
             self._percer(a.barre, p.monde((0, y, z)), e.y, d0, s["tw"])
         q, k = self.pieces[a.support], self.sections[self.m.barre(a.support).profil].d
         if a.face == "ame" and "tf" in k:  # la poutre entre-t-elle entre les semelles du support ? Un tube n'en a pas : elle s'arrête devant sa face
-            clair = k["h"] - 2 * k["tf"] - (0 if c["z"] - c["e2b"] >= (k.get("r") or 0) else 2 * (k.get("r") or 0))  # sans les congés si la poutre s'arrête avant eux
+            clair = k["h"] - 2 * k["tf"] - (0 if debut - c["e2b"] >= (k.get("r") or 0) else 2 * (k.get("r") or 0))  # sans les congés si la poutre s'arrête avant eux
             pris = abs(float(e.y @ q.R[2])) * (s.get("b") or 0) + abs(float(e.z @ q.R[2])) * s["h"]
-            recul = c["z"] - c["e2b"]  # la poutre s'arrête à cette distance de l'âme
+            recul = debut - c["e2b"]  # la poutre s'arrête à cette distance de l'âme
             if pris > clair and recul < (k["b"] - k["tw"]) / 2:
                 self.anomalies.append(f"{a.id} : {a.barre} n'entre pas entre les semelles de {a.support} ({pris:.0f} mm pour {clair:.0f} mm libres). Grugeage non représenté : à prévoir, ou éloignez les boulons du support.")
 
