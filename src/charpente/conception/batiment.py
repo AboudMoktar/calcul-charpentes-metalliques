@@ -17,6 +17,9 @@ from .programme import ROLES, Ouverture, Programme
 
 ARTICULEE = LIAISONS_USUELLES["Articulée"]
 COULISSANTE = ["N", *ARTICULEE]
+# du nœud à l'attache d'une diagonale, m : place des plats de panne, des platines d'about, des semelles de poteau et des platines de pied
+LISSE_HAUTE = 0.45  # m sous l'axe de l'arbalétrier, pour laisser la tête du potelet s'attacher sous les platines du faîtage
+RETRAIT, RETRAIT_RIVE, RETRAIT_TETE, RETRAIT_PIED = 0.15, 0.40, 0.25, 0.30
 
 
 @dataclass
@@ -205,17 +208,29 @@ def generer(p: Programme) -> Ouvrage:
     # -- poutre au vent
     croix = p.contreventement == "croix"
 
-    def panneau(q00, q01, q10, q11, sens):
-        """Contreventement d'un panneau : q00-q11 et q01-q10."""
-        ds = [(q00, q11), (q01, q10)]
-        for u, v in ds if croix else [ds[sens % 2]]:
-            i = c.barre("Contreventements", u, v, ARTICULEE, ARTICULEE, traction_seule=croix)
+    def panneau(q00, q01, q10, q11, sens, r0, r1):
+        """Contreventement d'un panneau : q00-q11 et q01-q10. Les montants du panneau sont q00-q01 et q10-q11.
+
+        Chaque diagonale aboutit sur son montant à r0 ou r1 m du nœud, là où son gousset trouve la place de se souder : l'excentrement est ainsi dans l'analyse."""
+        X_ = {q: np.array(c.m.point(q).xyz) for q in (q00, q01, q10, q11)}
+
+        def retrait(q, vers, r):
+            v = X_[vers] - X_[q]
+            return c.pt(*(X_[q] + v * min(r, 0.3 * np.linalg.norm(v)) / np.linalg.norm(v)))
+
+        ds = [(retrait(q00, q01, r0), retrait(q11, q10, r1)), (retrait(q01, q00, r1), retrait(q10, q11, r0))]
+        A, B, D = (np.array(c.m.point(q).xyz) for q in (q00, q01, q10))
+        N = np.cross(B - A, D - A)
+        for k, (u, v) in enumerate(ds if croix else [ds[sens % 2]]):
+            # ailes boulonnées dans le plan du panneau, une de chaque côté : les deux diagonales d'une croix passent sans se toucher
+            normale = np.cross(np.array(c.m.point(v).xyz) - np.array(c.m.point(u).xyz), N if k == 0 else -N)
+            i = c.barre("Contreventements", u, v, ARTICULEE, ARTICULEE, normale=normale, traction_seule=croix)
             c.verif(i, deversement="empeche", flexion_negligee="croix de contreventement, fléchie par son seul poids propre." if croix else "")
 
     for t in bay:
         ya, yb = Y[t - 1], Y[t]
         for s, (a, b) in enumerate(zip(noeuds_vent, noeuds_vent[1:], strict=False)):
-            panneau(c.pt(a, ya, Z(a)), c.pt(b, ya, Z(b)), c.pt(a, yb, Z(a)), c.pt(b, yb, Z(b)), s)
+            panneau(c.pt(a, ya, Z(a)), c.pt(b, ya, Z(b)), c.pt(a, yb, Z(a)), c.pt(b, yb, Z(b)), s, *(RETRAIT_RIVE if any(abs(v - f) < 1e-6 for f in X) else RETRAIT for v in (a, b)))
     # -- façades de long pan : contreventement, lisses, ouvertures
     occupe = {f: {k + 1 for k in range(len(Y) - 1) for q in p.ouvertures if q.face == f and q.bords[0] < Y[k + 1] and q.bords[1] > Y[k]} for f in ("gauche", "droite")}
     files = [("gauche", 0.0), ("droite", X[-1])] + ([("intérieure", x) for x in X[1:-1]] if p.contreventement_interieur else [])
@@ -232,7 +247,7 @@ def generer(p: Programme) -> Ouvrage:
         for t in choix:
             for q in range(niv):
                 z0, z1 = h * q / niv, h * (q + 1) / niv
-                panneau(c.pt(x, Y[t - 1], z0), c.pt(x, Y[t - 1], z1), c.pt(x, Y[t], z0), c.pt(x, Y[t], z1), q + t)
+                panneau(c.pt(x, Y[t - 1], z0), c.pt(x, Y[t - 1], z1), c.pt(x, Y[t], z0), c.pt(x, Y[t], z1), q + t, RETRAIT if q else RETRAIT_PIED, RETRAIT_TETE if q == niv - 1 else RETRAIT)
                 if q:
                     c.occupes.add(z0)
                     c.barre("Butons", c.pt(x, Y[t - 1], z0), c.pt(x, Y[t], z0), ARTICULEE, ARTICULEE)
@@ -263,7 +278,7 @@ def generer(p: Programme) -> Ouvrage:
             for t, (a, b) in enumerate(zip(Y[1:-1], Y[2:-1], strict=False), 2):
                 c.barre("Butons", c.pt(x, a, bas[k]), c.pt(x, b, bas[k]), ARTICULEE, ARTICULEE)
                 if t in stables:
-                    panneau(c.pt(x, a, bas[k]), c.pt(x, a, Z(x)), c.pt(x, b, bas[k]), c.pt(x, b, Z(x)), t)
+                    panneau(c.pt(x, a, bas[k]), c.pt(x, a, Z(x)), c.pt(x, b, bas[k]), c.pt(x, b, Z(x)), t, RETRAIT_TETE, RETRAIT_TETE)
     if fermes:
         o.notes.append("Pignons : portiques en profilés portés par les potelets ; les fermes commencent au deuxième portique.")
     for k, mz in enumerate(p.mezzanines):
@@ -312,7 +327,7 @@ def _ferme(c: _Chantier, p: Programme, k: int, y: float, pannes: list[float], zb
 def _facade(c: _Chantier, o: Ouvrage, p: Programme, face, a, b, q: Ouverture | None, pt, za, zb, normale, sommet=None) -> None:
     """Lisses entre deux montants, avec linteau et jambages autour d'une ouverture."""
     pignon = sommet is None
-    niveaux = _niveaux(p, min(za, zb) - (0.6 if pignon else 0), c.occupes)
+    niveaux = _niveaux(p, min(za, zb) - (LISSE_HAUTE + 0.3 if pignon else 0), c.occupes)
     fl = {"fleche_z": p.fleche_lisses, "origine_fleche": p.origine_fleches}
 
     def lisse(u, v, z, role="Lisses"):
@@ -321,9 +336,9 @@ def _facade(c: _Chantier, o: Ouvrage, p: Programme, face, a, b, q: Ouverture | N
         return i
 
     if pignon:  # lisse haute, parallèle à la rive : elle évite de charger l'arbalétrier de travers
-        i = c.barre("Lisses", pt(a, za - 0.3), pt(b, zb - 0.3), ARTICULEE, COULISSANTE, normale=normale)
+        i = c.barre("Lisses", pt(a, za - LISSE_HAUTE), pt(b, zb - LISSE_HAUTE), ARTICULEE, COULISSANTE, normale=normale)
         c.verif(i, **fl)
-        haut = [(za - 0.3, zb - 0.3, i)]
+        haut = [(za - LISSE_HAUTE, zb - LISSE_HAUTE, i)]
     else:  # long pan : la sablière porte le haut du bardage
         x = c.m.point(pt(a, za)).x
         haut = [(za, zb, next(t.barre for t in sommet if abs(t.x - x) < 1e-6 and abs(t.y0 - a) < 1e-6))]

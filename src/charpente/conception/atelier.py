@@ -29,6 +29,8 @@ def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, floa
         role, car = b.groupe, "Wely"
         if x.type in ("gousset", "noeud_tube"):
             car = "A"
+            if x.type == "gousset" and s is not None and any(z.code.startswith("paroi") and (z.taux or 0) > 1 for z in v.controles):
+                role, car = s.groupe, "Avz"
         elif x.type == "plat_ame":
             car = "Avz"
             if s is not None and any(z.code.startswith("paroi") and (z.taux or 0) > 1 for z in v.controles):  # c'est l'âme du support qui cède

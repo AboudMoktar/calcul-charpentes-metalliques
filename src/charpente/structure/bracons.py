@@ -3,7 +3,7 @@
 Chaque bracon est une pièce du modèle : géométrie, profilé, boulon et patte. Il figure dans la maquette, le débit et les plans, et il est vérifié :
 - effort Fm = 2,5 % de la plus forte compression de la semelle inférieure (EN 1993-1-1, 6.3.5.2(5)B), pris entièrement par un seul bracon, en traction comme en compression ;
 - cornière : flambement et section nette à un boulon ; boulon : cisaillement et pression diamétrale ; patte soudée ;
-- panne : flexion ajoutée par la composante verticale du bracon, et rigidité offerte à la semelle, comparée à celle qu'exige un appui rigide.
+- panne : flexion ajoutée par le couple qui tient la semelle, et rigidité offerte à la semelle, comparée à celle qu'exige un appui rigide.
 
 Il n'entre pas dans l'analyse d'ensemble : sa raideur n'y est pas comptée, et aucun effort des cas de charge ne lui est attribué. C'est une limite déclarée.
 """
@@ -31,35 +31,41 @@ PATTE = {"t": 6.0, "l": 80.0, "a": 4.0}  # patte sous la semelle : épaisseur, l
 
 @dataclass(frozen=True)
 class Geometrie:
-    e: float  # de l'axe de la semelle inférieure au milieu de la panne, m
-    d: float  # le long de la panne, m
-    L: float  # longueur de la panne, m
+    """Bracon entre deux pattes : au bord de la semelle inférieure de l'arbalétrier, et sous la panne. Cotes en m, depuis l'axe commun à la panne et à l'arbalétrier."""
+
+    a: float  # bras : de l'axe de la panne à l'effort horizontal transmis
+    ya: float  # départ, le long de la panne
+    za: float
+    d: float  # arrivée sous la panne
+    zb: float
+    L: float  # longueur de la panne
 
     @property
     def longueur(self) -> float:
-        return math.hypot(self.e, self.d)
+        return math.hypot(self.d - self.ya, self.zb - self.za)
 
     @property
     def cos(self) -> float:
-        return self.d / self.longueur
-
-    @property
-    def tan(self) -> float:
-        return self.e / self.d
+        return (self.d - self.ya) / self.longueur
 
 
-def geometrie(m: ModeleStructure, b: Bracon, arba, panne) -> Geometrie:
-    """arba, panne : sections. Panne posée sur la semelle supérieure ou affleurante : l'axe de la panne est pris au niveau de l'axe de l'arbalétrier, comme dans l'analyse, et l'attache au tiers bas de son âme."""
-    h, tf = arba.d.get("h"), arba.d.get("tf")
+def geometrie(m: ModeleStructure, b: Bracon, arba, panne, aile: float = 50.0) -> Geometrie:
+    """arba, panne : sections ; aile de la cornière en mm. Le bracon passe à côté de la semelle de l'arbalétrier et reste sous la panne : il ne traverse ni l'une ni l'autre."""
+    h, tf, hp = arba.d.get("h"), arba.d.get("tf"), panne.d.get("h")
     if not h or not tf:
         raise DonneesInvalides(f"{b.id} : l'arbalétrier n'a pas de semelle inférieure à tenir.")
-    e = max((h - tf) / 2 - (panne.d.get("h", 0.0)) / 6, 60.0) / 1e3
-    e = round(e, 4)
-    d = b.d or max(0.30, math.ceil(e / 0.05 - 1e-9) * 0.05)
+    if not hp:
+        raise DonneesInvalides(f"{b.id} : la panne doit être un profilé en I ou en U.")
+    zb = -(hp / 2 + 0.75 * aile + 3)
+    za = min(-(h - tf) / 2, zb)
+    ya = arba.d["b"] / 2 + 10 + 0.6 * aile
+    d = b.d * 1e3 or max(350.0, math.ceil((ya + max(200.0, zb - za)) / 50 - 1e-9) * 50)
     L = m.longueur(m.barre(b.panne))
-    if d > L / 2:
+    if d / 1e3 > L / 2:
         raise DonneesInvalides(f"{b.id} : il dépasse le milieu de la panne {b.panne}.")
-    return Geometrie(e, d, L)
+    if d < ya + 100:
+        raise DonneesInvalides(f"{b.id} : il arrive trop près de l'arbalétrier, il faut au moins {ya + 100:.0f} mm.")
+    return Geometrie(round(max((h - tf) / 2, -za) / 1e3, 4), round(ya / 1e3, 4), round(za / 1e3, 4), d / 1e3, round(zb / 1e3, 4), L)
 
 
 def _noeud(m: ModeleStructure, b: Bracon) -> str:
@@ -94,7 +100,7 @@ def _boulon(d: int, classe: str, e2: float, t: float, fu: float, gm2: float) -> 
 
 def _verifier_un(m, b: Bracon, F: float, s, ac, arba, aa, panne, ap, espacement: float) -> tuple[list[Controle], list[Controle]]:
     """(contrôles du bracon, contrôles de la panne). F : effort transversal à la semelle, kN."""
-    g, k = geometrie(m, b, arba, panne), m.reglages
+    g, k = geometrie(m, b, arba, panne, s.d.get("h", 0.0)), m.reglages
     N = F / g.cos
     v = {"Fm": (F, "kN"), "N": (N, "kN"), "longueur": (g.longueur, "m")}
     src = b.id
@@ -119,18 +125,17 @@ def _verifier_un(m, b: Bracon, F: float, s, ac, arba, aa, panne, ap, espacement:
          Controle("bracon_net", "Bracon tendu, section nette à un boulon", a1 + "3.10.3 (3.11)", N * 1e3 / min(Nu, s.c.A * ac.fy / k.gamma_m0), src, formule="N / [2·(e2 - 0,5·d0)·t·fu/γM2]", valeurs={"Nu,Rd": (Nu / 1e3, "kN")}),
          Controle("bracon_boulon", "Bracon, boulon", a1 + "tableau 3.4", N * 1e3 / min(Fv, Fb), src, formule="N / min(Fv,Rd ; Fb,Rd)", valeurs={"Fv,Rd": (Fv / 1e3, "kN"), "Fb,Rd": (Fb / 1e3, "kN")}),
          Controle("bracon_soudure", "Bracon, soudure de la patte sur la semelle", a1 + "4.5.3.3", N * 1e3 / Fw, src, formule="N / (2·l·a·fvw,d)", valeurs={"Fw,Rd": (Fw / 1e3, "kN")})]
-    # panne : charge concentrée V à la distance d de son appui
-    V, d, o = F * g.tan, g.d, g.L - g.d
-    M = V * d * o / g.L
+    # panne : la semelle est tenue par le couple Fm·a que la panne équilibre en flexion, compté en entier au droit de l'arbalétrier
+    M = F * g.a
     MR = panne.c.Wely * ap.fy / k.gamma_m1 / 1e6
-    kp = 3 * ap.E * panne.c.Iy * g.L * 1e3 / ((d * 1e3) ** 2 * (o * 1e3) ** 2) / g.tan**2  # N/mm, flexion de la panne ramenée à la semelle
+    kp = 3 * ap.E * panne.c.Iy / (g.L * 1e3 * (g.a * 1e3) ** 2)  # N/mm : poutre simple sous un couple d'extrémité, rotation M·L/(3·E·I), ramenée à la semelle
     kb = ac.E * s.c.A / lcr * g.cos**2
     C = 1 / (1 / kp + 1 / kb)
     h, tw, tf, l_ = arba.d["h"], arba.d["tw"], arba.d["tf"], arba.d["b"]
     If = tf * l_**3 / 12 + (h / 6 - tf) * tw**3 / 12
     a_ = espacement * 1e3
     NE = math.pi**2 * aa.E * If / a_**2
-    return r, [Controle("bracon_panne", "Panne : flexion ajoutée par un bracon", "6.2.5", M / MR, src, formule="Fm·tanα·d·(L - d)/L / (Wel·fy/γM1)", valeurs={"V": (V, "kN"), "M": (M, "kN.m"), "MRd": (MR, "kN.m")}),
+    return r, [Controle("bracon_panne", "Panne : flexion ajoutée par un bracon", "6.2.5", M / MR, src, formule="Fm·a / (Wel·fy/γM1)", valeurs={"a": (g.a, "m"), "M": (M, "kN.m"), "MRd": (MR, "kN.m")}),
                Controle("bracon_raideur", "Panne : rigidité offerte au bracon", "EN 1993-2, 6.3.4.2", 4 * NE / a_ / C, src, formule="(4·NE/a) / C, semelle seule et sixième d'âme", valeurs={"C": (C / 1e3, "kN/mm"), "NE": (NE / 1e3, "kN"), "a": (espacement, "m")})]
 
 
@@ -254,12 +259,11 @@ def en_barres(m: ModeleStructure, section_de) -> ModeleStructure:
             continue
         a, q = m.barre(b.barre), m.barre(b.panne)
         arba, panne = section_de(a)[0], section_de(q)[0]
-        g, k = geometrie(m, b, arba, panne), _noeud(m, b)
+        g, k = geometrie(m, b, arba, panne, section_de(Barre(id=b.id, i="x", j="y", profil=b.profil, materiau=b.materiau))[0].d["h"]), _noeud(m, b)
         R = axes_locaux(P[a.i], P[a.j], a.angle)
         w = P[q.j] - P[q.i] if k == q.i else P[q.i] - P[q.j]
         w = w / np.linalg.norm(w)
-        bas = P[k] - R[2] * (arba.d["h"] - arba.d["tf"]) / 2e3
-        haut = P[k] + w * g.d - R[2] * ((arba.d["h"] - arba.d["tf"]) / 2e3 - g.e)
+        bas, haut = P[k] + w * g.ya + R[2] * g.za, P[k] + w * g.d + R[2] * g.zb
         n.points += [Point(id=f"{b.id}.a", x=bas[0], y=bas[1], z=bas[2]), Point(id=f"{b.id}.b", x=haut[0], y=haut[1], z=haut[2])]
         n.barres.append(Barre(id=b.id, i=f"{b.id}.a", j=f"{b.id}.b", profil=b.profil, materiau=b.materiau, nature="Bracon", groupe="Bracons"))
     return n

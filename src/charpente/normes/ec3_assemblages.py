@@ -422,6 +422,12 @@ class Gousset:
     ls: float  # longueur de soudure, chaque côté
     plans: int = 1  # 2 : deux cornières dos à dos
     angle_soudure: float = 0.0  # angle entre l'effort et la soudure, degrés
+    ex: float = 0.0  # du milieu du cordon au point où l'axe de la barre atteint le support
+
+    @property
+    def majoration(self) -> float:
+        """Cordon excentré : contrainte moyenne et flexion ajoutées en élastique, tout l'effort étant compté perpendiculaire au cordon."""
+        return 1 + 6 * self.ex / self.ls
 
 
 def gousset(g: Gousset, barre: Section, ab: Acier, k: Coefficients, N: float) -> list[Controle]:
@@ -461,7 +467,17 @@ def gousset(g: Gousset, barre: Section, ab: Acier, k: Coefficients, N: float) ->
     bw = beta_lw(leff, g.a)
     r.append(_c("soudure", "Soudure du gousset, deux cordons", "4.5.3.3 et 4.11", E, 2 * g.a * leff * bw * soudure_simplifiee(g.acier, k), "NEd / (2·a·leff·βLw·fvw,d)", a=(g.a, "mm"), leff=(leff, "mm"), βLw=(bw, "-")))
     r.append(Controle("soudure_longueur", "Longueur minimale de la soudure", "4.5.1(2)", max(30.0, 6 * g.a) / leff if leff else math.inf, formule="max(30 ; 6·a) / leff"))
+    if g.ex > 0:
+        r.append(_c("soudure_excentree", "Soudure du gousset, cordon excentré", "4.5.3.3, répartition élastique", E * g.majoration, 2 * g.a * leff * soudure_simplifiee(g.acier, k), "NEd·(1 + 6·ex/ls) / (2·a·leff·fvw,d)", ex=(g.ex, "mm"), ls=(g.ls, "mm")))
+        r.append(_c("gousset_pied", "Gousset, section le long du support", "EN 1993-1-1, 6.2.1(5)", E * g.majoration, g.ls * g.tg * g.acier.fy / RAC3 / k.gamma_m0, "NEd·(1 + 6·ex/ls) / (ls·tg·fy/(√3·γM0))", ex=(g.ex, "mm")))
     return r + _pinces(b, min(t, g.tg), g.e1, p1, g.e2, None) + [_gorge(g.a, g.tg)]
+
+
+def paroi_gousset(g: Gousset, sup: Section | None, asup: Acier | None, face: str, k: Coefficients, N: float, sinus: float = 1.0) -> list[Controle]:
+    """Paroi du support qui reçoit le gousset, soudé le long de son axe. sinus : entre la barre et la paroi. L'effort perpendiculaire est majoré si le cordon est excentré."""
+    plat = PlatAme(g.ls, 0, g.tg, 0, 0, 0, 0, 0, 0, 0, 0, g.boulon, g.a, g.acier)
+    r = paroi_plat(plat, sup, asup, face, k, N * math.sqrt(max(0.0, 1 - sinus**2)), N * sinus * g.majoration)
+    return [c for c in r if c.code != "paroi_hauteur"]
 
 
 # ------------------------------------------------------------------------------------------ encastrement par platine d'about (6.2.7)
@@ -686,8 +702,11 @@ def retourner(p: PlatineEncastrement, poutre: Section, M: float) -> PlatineEncas
     return PlatineEncastrement(p.bp, p.hp, p.tp, p.hp - p.u_haut - poutre.d["h"], [p.hp - y for y in p.rangees], p.w, p.boulon, p.a_f, p.a_w, p.acier, p.raidisseur_comprime, p.t_raidisseur)
 
 
-def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Poteau | None, k: Coefficients, M: float, V: float, N: float) -> list[Controle]:
-    """M > 0 : semelle supérieure tendue. Pour M < 0, la platine est lue à l'envers."""
+def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Poteau | None, k: Coefficients, M: float, V: float, N: float, hors_plan: tuple[float, float, float] = (0.0, 0.0, 0.0)) -> list[Controle]:
+    """M > 0 : semelle supérieure tendue. Pour M < 0, la platine est lue à l'envers.
+
+    hors_plan : (Vy, Mt, Mz), pris en compte par des sommes linéaires, côté sûr : Vy et Mt sur les boulons et les cordons de semelle, Mz par une file des seules rangées tendues par My, au bras de l'entraxe w."""
+    Vy, Mt, Mz = (abs(x) for x in hors_plan)
     q = retourner(p, poutre, M)
     r = encastrement(q, poutre, ap, poteau, k)
     M, V, b = abs(M), abs(V), p.boulon
@@ -707,9 +726,16 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
         NR = min(NR, Npl)
         cs.append(Controle("moment_normal", "Moment et effort normal supérieur à 5 % de Npl,Rd", "6.2.7.1(3), formule (6.24)", (M / r.MRd if r.MRd else math.inf) + (abs(N) / NR if NR > 0 else math.inf),
                            formule="Mj,Ed/Mj,Rd + Nj,Ed/Nj,Rd", valeurs={"NEd": (N / 1e3, "kN"), "5 % Npl,Rd": (0.05 * Npl / 1e3, "kN"), "Nj,Rd": (NR / 1e3, "kN")}))
+    if Mz > 0:
+        MzR = min(sum(r.FRd) / 2 * p.w, poutre.c.Welz * ap.fy / k.gamma_m0)
+        cs.append(Controle("moment_biaxial", "Moments dans les deux plans", "6.2.7.1(2), somme linéaire", (M / r.MRd if r.MRd else math.inf) + (Mz / MzR if MzR else math.inf), formule="My,Ed/My,Rd + Mz,Ed/Mz,Rd",
+                           valeurs={"Mz,Ed": (Mz / 1e6, "kN.m"), "Mz,Rd": (MzR / 1e6, "kN.m")}))
     nt = 2 * len(r.FRd)
     ntot = 2 * len(p.rangees)
     Fv = b.Fv(k)
+    ym = sum(p.rangees) / len(p.rangees)
+    r2 = [(p.w / 2) ** 2 + (y - ym) ** 2 for y in p.rangees]
+    Vn, V = V, math.hypot(V, Vy) + ntot * Mt * math.sqrt(max(r2)) / (2 * sum(r2))  # torsion : l'effort du boulon le plus éloigné, étendu à tous
     cs.append(_c("boulons_v", f"Boulons au cisaillement, {ntot} {b.nom}", "6.2.2(2)", V, Fv * ((ntot - nt) + nt * 0.4 / 1.4), "VEd / (nc·Fv,Rd + nt·Fv,Rd·0,4/1,4)"))
     e = (p.bp - p.w) / 2
     rangs = sorted(p.rangees)
@@ -720,11 +746,12 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
     af = _faible(p.acier, ap)
     Ff = min(sum(r.FRd) * M / r.MRd if r.MRd else 0.0, poutre.d["b"] * poutre.d["tf"] * ap.fy / k.gamma_m0)
     lg = 2 * poutre.d["b"] - poutre.d["tw"] - 2 * (poutre.d.get("r") or 0)
-    s = math.sqrt(2) * Ff / (p.a_f * lg)
+    Ff += 3 * Mz / poutre.d["b"]  # Mz : la moitié à chaque semelle, contrainte au bout de l'aile étendue à tout le cordon
+    s = math.sqrt(2 * Ff**2 + 3 * (Vy + 2 * Mt / poutre.d["h"]) ** 2) / (p.a_f * lg)
     lim = af.fu / (beta_w(af) * k.gamma_m2)
     cs.append(Controle("soudure_semelle", "Soudure de la semelle tendue", "4.5.3.2", s / lim, formule="√(σ⊥² + 3·τ⊥²) / (fu/(βw·γM2))", valeurs={"Ff": (Ff / 1e3, "kN"), "contrainte": (s, "MPa"), "a": (p.a_f, "mm")}))
     hw = poutre.d["h"] - 2 * (poutre.d["tf"] + (poutre.d.get("r") or 0))
-    cs.append(_c("soudure_ame", "Soudure de l'âme", "4.5.3.3", V, 2 * p.a_w * hw * soudure_simplifiee(af, k), "VEd / (2·a·hw·fvw,d)", a=(p.a_w, "mm")))
+    cs.append(_c("soudure_ame", "Soudure de l'âme", "4.5.3.3", Vn, 2 * p.a_w * hw * soudure_simplifiee(af, k), "VEd / (2·a·hw·fvw,d)", a=(p.a_w, "mm")))
     return cs + _pinces(b, p.tp, min(rangs[0], p.hp - rangs[-1]), pas, e, p.w) + [_gorge(min(p.a_f, p.a_w), p.tp)]
 
 
@@ -1116,7 +1143,8 @@ EXIGENCES: dict[str, tuple[Exigence, ...]] = {
     "gousset": (
         _x("boulons", nom="Boulons au cisaillement", art="tableau 3.4"), _x("pression_barre", nom="Pression diamétrale, barre", art="tableau 3.4"),
         _x("section_nette", nom="Section nette de la barre", art="3.10.3", si=lambda N, **_: N > 1.0), _x("gousset_brut", nom="Gousset, section brute", art="6.2.3"),
-        _x("gousset_net", "gousset_voilement", nom="Gousset, section nette ou voilement", art="6.2.3", si=lambda N, **_: abs(N) > 1.0), _x("soudure", nom="Soudure du gousset", art="4.5.3.3")),
+        _x("gousset_net", "gousset_voilement", nom="Gousset, section nette ou voilement", art="6.2.3", si=lambda N, **_: abs(N) > 1.0), _x("soudure", nom="Soudure du gousset", art="4.5.3.3"),
+        _x("paroi_support", nom="Paroi du support au droit du gousset", art="6.2.6 et 7.5", si=lambda N, **_: abs(N) > 1.0)),
     "soude": (_x("soudure", nom="Cordon le plus sollicité", art="4.5.3.3"), _x("paroi", "semelle_poteau", nom="Paroi du support", art="6.2.6 ou 7")),
     "eclisse": tuple(_x(c, nom=n, art=a) for c, n, a in (
         ("semelle_boulons", "Boulons de semelle", "tableau 3.4"), ("semelle_barre", "Semelle de la barre, section nette", "6.2.3"), ("semelle_brute", "Couvre-joint de semelle", "6.2.3"),
@@ -1133,6 +1161,6 @@ declarer(Methode(Statut.CAS_REFERENCE, _JRC8, "Barre tendue, une file"), "gousse
 declarer(Methode(Statut.CAS_REFERENCE, "Weynand et Jaspart, IPE 220 / HEB 140 ; Dlubal 001497", "Poutre et poteau en I ou H, sans raidisseur tendu"), "encastrement:*", "continuite:*")
 declarer(Methode(Statut.CAS_REFERENCE, _JRC8 + " ; " + _SBE + ", exemple 6.5", "Poteau en I ou H, platine non raidie"), "pied:*")
 declarer(Methode(Statut.CAS_REFERENCE, "Notes publiées CivilAxis et SkyCiv", ab.__doc__.splitlines()[2]), "pied:ancrage_acier", "pied:ancrage_cone", "pied:ancrage_extraction", "pied:ancrage_eclatement")
-_NEUFS = {"plat_ame": ("paroi_hauteur", "paroi_support", "paroi_poinconnement", "paroi_normale", "plat_bloc_N", "ame_bloc_N", "plat_net_N", "plat_flambement"), "encastrement": ("moment_normal", "contrainte_poteau"), "continuite": ("moment_normal",),
+_NEUFS = {"plat_ame": ("paroi_hauteur", "paroi_support", "paroi_poinconnement", "paroi_normale", "plat_bloc_N", "ame_bloc_N", "plat_net_N", "plat_flambement"), "encastrement": ("moment_normal", "contrainte_poteau", "moment_biaxial"), "continuite": ("moment_normal", "moment_biaxial"), "gousset": ("soudure_excentree", "gousset_pied", "paroi_support", "paroi_poinconnement", "paroi_normale"),
           "pied": ("tige_traction", "interaction_tige", "cisaillement", "ancrage_acier_V", "ancrage_levier", "ancrage_bord", "ancrage_interaction_acier", "ancrage_interaction_beton")}
 declarer(Methode(Statut.IMPLEMENTE), *(f"{t}:{c}" for t, cs in _NEUFS.items() for c in cs))

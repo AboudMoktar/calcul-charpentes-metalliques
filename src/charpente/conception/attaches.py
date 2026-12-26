@@ -15,7 +15,7 @@ import numpy as np
 from ..domaine.erreurs import ErreurCharpente
 from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
-from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, contexte_du_noeud, efforts_du_bout, proposer, verifier_assemblages
+from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, contexte_du_noeud, efforts_du_bout, hors_plan, proposer, tranchant, verifier_assemblages
 from ..structure.modele import TYPES_ASSEMBLAGE, Assemblage, ModeleStructure
 from ..structure.verification import acier_du_catalogue, section_du_catalogue
 
@@ -88,7 +88,12 @@ def _choisir_types(m: ModeleStructure, sec: dict) -> tuple[list[tuple], dict[str
                     q = porteur(b, n, ["Poteaux", "Poteaux intérieurs"])
                     r.append((b, bout, "soude", q.id, "aile"))
             elif g == "Contreventements":
-                q = porteur(b, n, PORTEURS)
+                N = _axes(m, b)[1]  # normale au gousset : il se soude au porteur qui est dans son plan (arbalétrier en toiture, poteau en façade)
+                vers = axe(b) * (1 if bout == "i" else -1)
+                cote = lambda x: abs(axe(x) @ vers) if x in passe[n] else (axe(x) if x.i == n else -axe(x)) @ vers  # noqa: E731, B023 — du côté où part la barre
+                roles = [*PORTEURS, "Âmes de ferme"]  # entre deux fermes, le montant est dans le plan du contreventement
+                dans = [x for x in [*passe[n], *au_noeud[n]] if x is not b and x.groupe in roles and abs(axe(x) @ axe(b)) < 0.98 and abs(axe(x) @ N) < 0.3 and cote(x) > 0.05]
+                q = min(dans, key=lambda x: (roles.index(x.groupe), -cote(x)), default=None) or porteur(b, n, PORTEURS)
                 if s.forme != "L":
                     sans["diagonale en tube : gousset fendu non programmé"].append(ici)
                 elif q is None:
@@ -124,7 +129,7 @@ def _axes(m, b):
 # ------------------------------------------------------------------------------------------ dispositions essayées, des plus simples aux plus lourdes
 
 
-def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: bool, beta: float, recul: float = 10.0, face: str = "aile"):
+def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: bool, beta: float, recul: float = 10.0, face: str = "aile", bord: float = 0.0):
     d_ = s.d
     c5 = lambda x: 5.0 * math.ceil(x / 5 - 1e-9)  # noqa: E731
     if type_ == "plat_ame":
@@ -149,7 +154,7 @@ def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: b
                 if not 0.3 * d <= tp <= max(0.75 * d, 8, _plaque(0.15 * z)) or tp < 0.15 * z:
                     continue
                 r.append((n1 * n2 * d + 2 * tp, d, {"hp": hp, "bp": recul + 2 * eb + (n2 - 1) * pas, "tp": tp, "n1": n1, "n2": n2, "e1": e, "p1": pas, "p2": pas if n2 > 1 else 0, "z": z,
-                                                       "e2": eb, "e2b": eb, "a": float(max(3, math.ceil(0.55 * tp)))}))
+                                                       "e2": eb, "e2b": eb, "bord": bord, "a": float(max(3, math.ceil(0.55 * tp)))}))
         yield from ((d, c) for _, d, c in sorted(r, key=lambda x: x[0]))
     elif type_ == "gousset":
         b, t = min(d_["h"], d_["b"]), d_["t"]
@@ -238,6 +243,36 @@ def _recul(m, b, q, s: ec.Section, sup: ec.Section, face: str) -> float:
     return 5.0 * math.ceil(((d["b"] - d["tw"]) / 2 + 10) / 5)
 
 
+def _bord(m, b, bout: str, q, sup: ec.Section, face: str) -> float:
+    """Le plat d'une barre qui arrive sur un joint de continuité de son support part du bord des platines d'about, pas de l'âme : distance de la face du support à ce bord, 0 sans platine."""
+    n = b.i if bout == "i" else b.j
+    au_bout = lambda a: getattr(m.barre(a.barre), a.bout)  # noqa: E731
+    j = next((a for a in m.assemblages if a.type == "continuite" and au_bout(a) == n), None)
+    if j is None or q.id not in (j.barre, j.support):
+        return 0.0
+    x, R, d = _axes(m, b)[0], _axes(m, q), sup.d
+    y, z = abs(float(x @ R[1])), abs(float(x @ R[2]))
+    demi = (d["tw"] if face == "ame" and "tw" in d else d["h"] if face != "ame" else d.get("b", 0.0)) / 2
+    return max(0.0, 5.0 * math.ceil((y * j.cotes["bp"] / 2 + z * j.cotes["hp"] / 2 - demi) / 5))
+
+
+def _angle(m, b, bout: str, q, sec: dict, types: list[tuple]) -> float:
+    """Au même nœud, une lisse sur l'âme du poteau et une autre sur sa semelle (angle du bâtiment) : celle de la semelle recule si leurs hauteurs se rencontrent. 0 sinon."""
+    n, x = b.i if bout == "i" else b.j, _axes(m, b)
+    S, d = _axes(m, q), sec[q.profil].d
+    r = 0.0
+    for b2, bout2, t2, sup2, face2 in types:
+        if b2 is b or t2 != "plat_ame" or sup2 != q.id or face2 != "ame" or (b2.i if bout2 == "i" else b2.j) != n:
+            continue
+        y, d1, d2 = _axes(m, b2), sec[b.profil].d, sec[b2.profil].d
+        demi = lambda R, v, g: (abs(float(R[1] @ v)) * g["b"] + abs(float(R[2] @ v)) * g["h"]) / 2  # noqa: E731
+        debut = d.get("tw", 0) / 2 + _recul(m, b2, q, sec[b2.profil], sec[q.profil], "ame")
+        haut = np.cross(x[0], y[0])
+        if demi(x, y[0], d1) + 5 > debut and demi(x, haut, d1) + demi(y, haut, d2) > 0:
+            r = max(r, demi(y, x[0], d2) + 10 - (abs(float(x[0] @ S[2])) * d["h"] + abs(float(x[0] @ S[1])) * d["b"]) / 2)
+    return 5.0 * math.ceil(r / 5) if r > 10 else 0.0
+
+
 def _extremes(E: np.ndarray, exact: bool = True) -> list[int]:
     """Indices des lignes (N, V, M) qui peuvent gouverner.
 
@@ -264,6 +299,20 @@ def _extremes(E: np.ndarray, exact: bool = True) -> list[int]:
     return r[: CAS_MAX * 2]
 
 
+def _poser_goussets(m: ModeleStructure, profils: dict) -> list[str]:
+    """Longueur et excentrement réels des cordons, tirés de la maquette : chaque gousset y contourne les pièces voisines. Rend ceux qui n'ont pas trouvé de place."""
+    from ..detail.pieces import modele_detail
+
+    A, vus = {a.id: a for a in m.assemblages if a.type == "gousset"}, set()
+    if not A:
+        return []
+    for q in modele_detail(m, profils, soudures=False).pieces:
+        if q.genre == "Gousset" and "ls" in q.dimensions:
+            A[q.assemblage].cotes |= {"ls": round(q.dimensions["ls"], 1), "ex": round(q.dimensions["ex"], 1)}
+            vus.add(q.assemblage)
+    return sorted(set(A) - vus)
+
+
 def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=None) -> Attaches:
     """Définit et dimensionne les assemblages d'un modèle analysé. m0 n'est pas modifié."""
     m = m0.model_copy(deep=True)
@@ -275,11 +324,12 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
     elu = r.sources("ELU")
     groupes: dict[tuple, list] = defaultdict(list)
     n_type = defaultdict(int)
-    for b, bout, t, sup, face in types:
+    for b, bout, t, sup, face in sorted(types, key=lambda x: x[2] != "continuite"):  # les joints de continuité d'abord : pannes et potelets contournent leurs platines
         sp = B[sup].profil if sup else ""
-        groupes[(t, b.groupe, b.profil, B[sup].groupe if sup else "", sp, face)].append((b, bout, sup))
+        au_joint = t == "plat_ame" and any(x[2] == "continuite" and (x[0].i if x[1] == "i" else x[0].j) == (b.i if bout == "i" else b.j) for x in types)
+        groupes[(t, b.groupe, b.profil, B[sup].groupe if sup else "", sp, face, au_joint)].append((b, bout, sup))
     bilan = []
-    for q, ((t, role, prof, role_sup, sp, face), membres) in enumerate(groupes.items(), 1):
+    for q, ((t, role, prof, role_sup, sp, face, au_joint), membres) in enumerate(groupes.items(), 1):
         if dire:
             dire(q, len(groupes), f"Assemblages : {TYPES_ASSEMBLAGE[t].lower()}, {role.lower()}")
         s, sup = sec[prof], sec.get(sp)
@@ -292,7 +342,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
             E = []
             for src in elu:
                 e = efforts_du_bout(r, tmp, src)
-                E.append((max(e["N"], 0.0) if b.traction_seule else e["N"], abs(e["Vz"]), -e["My"]))
+                E.append((max(e["N"], 0.0) if b.traction_seule else e["N"], tranchant(tmp, e), -e["My"]))
             E = np.array(E)
             E[np.abs(E) < np.array([1.0, 1.0, 1e3])] = 0.0
             if t == "encastrement" and role == "Arbalétriers":
@@ -308,10 +358,18 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
         if t in AVEC_CONTEXTE:
             for c in cas:
                 ctx[c[3:]] = contexte_du_noeud(m, r, Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4]), c[5], sup, asup)
+        if t in ("encastrement", "continuite"):
+            for c in cas:
+                x = Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4])
+                ctx[c[3:]] = ctx.get(c[3:], {}) | hors_plan(x, efforts_du_bout(r, x, c[5]))
         encastre = role.startswith("Poteaux") and p.pied == "Encastrement" and role != "Poteaux de mezzanine"
         meilleur = None
         recul = max(_recul(m, b, B[i], s, sup, face) for b, _, i in membres) if t == "plat_ame" else 10.0
-        for d, cotes in _candidats(t, s, sup, p, encastre, beta, recul, face):
+        if t == "plat_ame" and face == "aile" and role_sup.startswith("Poteaux"):
+            recul = max(recul, *(_angle(m, b, bout, B[i], sec, types) for b, bout, i in membres))
+        bord = max(_bord(m, b, bout, B[i], sup, face) for b, bout, i in membres) if au_joint else 0.0
+        recul = max(recul, bord + 10) if bord else recul
+        for d, cotes in _candidats(t, s, sup, p, encastre, beta, recul, face, bord):
             a = Assemblage(id="x", type=t, barre=b0.id, support=membres[0][2], face=face, diametre=d, cotes=cotes)
             try:
                 ap = acier_du_catalogue(b0.materiau, materiaux[b0.materiau], max((cotes.get(x, 0) for x in ("tp", "tg")), default=0))
@@ -343,12 +401,15 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
             m.assemblages.append(Assemblage(id=f"{ {'pied': 'PI', 'encastrement': 'EN', 'continuite': 'CT', 'plat_ame': 'PL', 'gousset': 'GO', 'soude': 'SO', 'noeud_tube': 'NT'}[t]}.{n_type[t]}", type=t, barre=b.id, bout=bout,
                                             support=idsup, face=face, diametre=meilleur[2], cotes={x: float(y) for x, y in meilleur[3].items()}))
         bilan.append(((t, role, prof, role_sup, sp), [a.id for a in m.assemblages[-len(membres):]]))
+    genes = _poser_goussets(m, profils)
     v = verifier_assemblages(m, r, profils, materiaux)
     gr = []
     for (t, role, prof, role_sup, sp), ids in bilan:
         pire = max((v[i] for i in ids), key=lambda x: (x.etat != "Contrôles satisfaits", x.taux or 0))
         gr.append((f"{TYPES_ASSEMBLAGE[t]} : {role.lower()} {prof} sur " + (f"{role_sup.lower()} {sp}" if sp else "béton"), len(ids), pire.taux, pire.etat + (f" ({pire.motif})" if pire.motif else "")))
     notes = ["Assemblages dimensionnés avec les efforts des combinaisons gardées. Boulons 8.8, béton de fck = " + f"{p.fck:g} MPa sous les pieds, sans jarret d'encastrement."]
+    if genes:
+        notes.append(f"Goussets sans place entre les pièces voisines : {len(genes)}, dont {genes[0]}. Disposition à étudier.")
     if sans:
         notes.append("Bouts de barre sans assemblage défini : " + " ; ".join(f"{len(x)} × {r_}" for r_, x in sans.items()) + ".")
     return Attaches(m, v, gr, sans, notes)

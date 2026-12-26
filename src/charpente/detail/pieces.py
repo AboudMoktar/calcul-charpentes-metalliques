@@ -18,6 +18,7 @@ from ..structure.analytique import axes_locaux
 from ..structure.assemblages import normaliser
 from ..structure.modele import TYPES_ASSEMBLAGE, Assemblage, Barre, ModeleStructure
 from ..structure.verification import section_du_catalogue
+from . import disposition as dp
 
 RHO = 7850.0
 PROFILES, PLATS, BOULONS, SOUDURES = ("Profilé",), ("Platine", "Plat", "Gousset", "Raidisseur", "Couvre-joint"), ("Boulon", "Tige"), ("Soudure",)
@@ -193,6 +194,12 @@ class Constructeur:
         self.anomalies: list[str] = []
         self.sections, self.contours, self.pieces, self.axes, self.extremites = {}, {}, {}, {}, {}
         self.autres: list[Piece] = []
+        self.adosses: dict[str, float] = {}  # barre → décalage vers le gousset, mm
+        self.places: set[tuple[str, str]] = set()  # bouts déjà posés sur leur gousset
+        self.a_goussets: dict[str, set] = {}
+        for a in m.assemblages:
+            if a.type == "gousset":
+                self.a_goussets.setdefault(a.barre, set()).add((a.barre, a.bout))
         for nom in {b.profil for b in m.barres}:
             try:
                 self.sections[nom] = s = section_du_catalogue(nom, profils[nom])
@@ -215,7 +222,7 @@ class Constructeur:
                                       nature=b.nature, dimensions=dict(s.d), forme=s.forme, A=s.c.A, masse_m=self.masses.get(b.profil))
 
     def construire(self) -> ModeleDetail:
-        for a in self.m.assemblages:
+        for a in sorted(self.m.assemblages, key=lambda a: a.type == "gousset"):  # les goussets en dernier : ils contournent le reste
             try:
                 if a.barre not in self.pieces or (a.support and a.support not in self.pieces):
                     raise DonneesInvalides("profilé non représentable")
@@ -229,8 +236,27 @@ class Constructeur:
             if ((c.fin[0] - c.debut[0]) + q @ (np.array(c.fin[1:]) - c.debut[1:])).min() < 1:
                 self.anomalies.append(f"{p.id} : ses assemblages ne lui laissent plus de longueur.")
                 pieces.remove(p)
+        self._onglets()
         reperer(pieces)
         return ModeleDetail(pieces, self.anomalies)
+
+    def _onglets(self):
+        """Deux barres de même profilé qui se font face sans assemblage défini (membrures au faîtage) sont coupées sur leur bissectrice, pour une soudure bout à bout."""
+        pris = {(a.barre, a.bout) for a in self.m.assemblages}
+        bouts: dict[str, list] = {}
+        for b in self.m.barres:
+            if b.id in self.pieces:
+                for bout, n in (("i", b.i), ("j", b.j)):
+                    if (b.id, bout) not in pris:
+                        bouts.setdefault(n, []).append((b, bout))
+        for v in bouts.values():
+            if len(v) != 2 or v[0][0].profil != v[1][0].profil:
+                continue
+            e, f = (_Bout(self, *x) for x in v)
+            n = e.dedans - f.dedans
+            if float(e.dedans @ f.dedans) < -0.5:
+                self._couper(e, e.P, n / np.linalg.norm(n))
+                self._couper(f, f.P, -n / np.linalg.norm(n))
 
     # -- outils
 
@@ -487,7 +513,8 @@ class Constructeur:
         C, s = e.percer(F, n), e.s.d
         t0 = (s["tw"] / 2) if e.s.forme in ("I", "IPN", "PRS") else (s["tw"] - centre(e.s.forme, s)[0])
         x = e.dedans
-        bord = lambda z: float((F - (C + e.z * z)) @ n / (x @ n))  # noqa: E731 — distance de l'axe au support, à la hauteur z
+        # distance de l'axe au support, à la hauteur z, sur la face du plat qui en est la plus loin : une barre biaise ne le fait pas entrer dans la paroi
+        bord = lambda z: c["bord"] + max(float((F - (C + e.z * z + e.y * y)) @ n / (x @ n)) for y in (t0, t0 + c["tp"]))  # noqa: E731
         h, nx, d0 = c["hp"] / 2, int(c["n2"]), ea.diametre_trou(a.diametre)
         self._couper(e, C + x * (c["z"] - c["e2b"]), x)
         # contour dans le repère (haut × normale, haut) ; normale : y local de la barre
@@ -520,28 +547,100 @@ class Constructeur:
             y0, zb, ep = -d["b"] / 2, 0.0, d["b"]
         else:
             raise DonneesInvalides("représentation du gousset prévue pour les cornières, les U et les plats seulement")
-        depart = 0.0
         F = n = None
         if a.support:
             r = [z for f in ("aile", "ame") for z in [self._face_ou_rien(e, a, f)] if z]
             if not r:
                 raise DonneesInvalides(f"aucune face de {a.support} ne regarde la barre")
             F, n = max(r, key=lambda z: float(z[1] @ x))
-            hb = max(d["h"], c["bg"]) / 2
-            depart = max(float((F - (e.P + e.z * z)) @ n / (x @ n)) for z in (-hb, hb))
-        depart += 20
-        self._couper(e, e.P + x * depart, x)
+        tg, b2 = c["tg"], c["bg"] / 2
+        piece = self.pieces[e.b.id]
+        if e.b.id not in self.adosses:  # la barre s'adosse au gousset, centré sur le plan des axes : deux cornières en croix passent de part et d'autre
+            self.adosses[e.b.id] = tg / 2 - y0
+            piece.origine = piece.origine + e.y * (tg / 2 - y0)
+        y0 += self.adosses[e.b.id]
+        dist = lambda z: float((F - (e.P + e.z * z)) @ n / (x @ n)) if F is not None else 0.0  # noqa: E731
+        depart = max(dist(z) for z in (-max(d["h"] / 2, b2), max(d["h"] / 2, b2))) + 20
         d0, nb = ea.diametre_trou(a.diametre), int(c["n"])
+        tete = 2 * c["e1"] + (nb - 1) * c["p1"]
+        # la barre et la largeur utile du gousset partent après les pièces voisines du nœud
+        Rx = np.array([x, e.y, np.cross(x, e.y)])
+        s_ = 1.0 if Rx[2] @ e.z > 0 else -1.0
+        q = piece.corps[0].points()[0]
+        dy = self.adosses[e.b.id]
+        L = float(np.linalg.norm(self.extremites[e.b.id][1] - self.extremites[e.b.id][0]))
+        zones = [dp.boite(e.P, Rx, 0, L / 2, r_[:, 0].min() + dy, r_[:, 0].max() + dy, *sorted((s_ * r_[:, 1].min(), s_ * r_[:, 1].max()))) for r_ in dp.rectangles(s.forme, d, q)]
+        zones.append(dp.boite(e.P, Rx, 0, L / 2, y0 - tg, y0, -b2, b2))
+        voisins = self._voisins(e, a, L)
+        iv = dp.intervalles(zones, voisins, e.P, x)
+        depart0, butee = depart, max(0.3 * L, depart + 1)
+        plan = lambda v: np.array([(v - e.P) @ x, (v - e.P) @ e.z])  # noqa: E731
+        extra, cordon = {}, None
+        if F is not None:
+            u = np.cross(e.y, n)
+            u /= np.linalg.norm(u)
+            p0 = e.P + x * dist(0.0)
+            tranche = dp.boite(e.P, Rx, -600, 0.3 * L + 600, y0 - tg, y0, -900, 900).borne(-n, -float(n @ F))  # devant le support seulement
+            traces = dp.empreintes([q for q in voisins + dp.convexes(self.pieces[a.support]) if q.devant(n, float(n @ F))], tranche, e.P, x, e.z)
+            bornes, du = self._bornes(a.support, p0, u, n), plan(e.P + u) - plan(e.P)
+        while True:  # la barre recule tant que le gousset ne peut pas rejoindre son support
+            depart = dp.depart_libre(iv, depart, tete + 20)
+            if depart > butee:
+                depart = min(dp.depart_libre(iv, depart0, tete + 20), butee)
+                self.anomalies.append(f"{a.id} : aucun gousset ne rejoint {a.support or 'le nœud'} depuis {e.b.id} sans toucher une pièce voisine. Disposition à étudier.")
+                break
+            if F is None:
+                break
+            tete_ = np.array([(depart, -b2), (depart + tete, -b2), (depart + tete, b2), (depart, b2)])
+            cordon = dp.contact(tete_, plan(p0), du, bornes, max(c["bg"], c["ls"]), 40.0, traces)
+            if cordon:
+                break
+            depart += 20
+        self._couper(e, e.P + x * depart, x)
+        self.places.add((e.b.id, e.bout))
         xs = [depart + c["e1"] + i * c["p1"] for i in range(nb)]
-        fin = xs[-1] + c["e1"]
+        fin = depart + tete
         sx = math.copysign(1, np.cross(e.z, e.y) @ x)
-        b2 = c["bg"] / 2
-        bord = (lambda z: float((F - (e.P + e.z * z)) @ n / (x @ n))) if F is not None else (lambda z: 0.0)
-        p = self._plaque(a, "G", "Gousset", e.P + e.y * (y0 - c["tg"]), e.y, e.z, poly([(sx * bord(-b2), -b2), (sx * fin, -b2), (sx * fin, b2), (sx * bord(b2), b2)]),
-                         [(sx * v, zb, d0) for v in xs], c["tg"], a.support or a.barre)
+        contour_ = [(depart, -b2), (fin, -b2), (fin, b2), (depart, b2)]
+        if cordon:
+            contour_ += [plan(p0 + u * v) for v in cordon]
+            extra = {"ls": cordon[1] - cordon[0], "ex": abs(cordon[0] + cordon[1]) / 2}
+        elif F is not None:
+            contour_ += [(dist(-b2), -b2), (dist(b2), b2)]
+        contour_ = dp.enveloppe(contour_)
+        p = self._plaque(a, "G", "Gousset", e.P + e.y * (y0 - tg), e.y, e.z, poly([(sx * v, w) for v, w in contour_]), [(sx * v, zb, d0) for v in xs], tg, a.support or a.barre)
+        p.dimensions.update(extra)
         for i, v in enumerate(xs, 1):
-            self._boulon(a, i, p.monde((0, sx * v, zb)), e.y, c["tg"] + ep)
-            self._percer(a.barre, p.monde((c["tg"], sx * v, zb)), -e.y, d0, ep)
+            self._boulon(a, i, p.monde((0, sx * v, zb)), e.y, tg + ep)
+            self._percer(a.barre, p.monde((tg, sx * v, zb)), -e.y, d0, ep)
+
+    def _voisins(self, e: _Bout, a: Assemblage, L: float) -> list:
+        """Pièces d'acier autour du nœud, à éviter. Une barre de contreventement dont le bout n'est pas encore posé au même nœud est ignorée : elle évitera celle-ci à son tour."""
+        R = min(1200.0, L / 2)
+        r = []
+        for p in [*self.pieces.values(), *self.autres]:
+            if p.id == e.b.id or p.genre in BOULONS or p.genre in SOUDURES or p.assemblage == a.id:
+                continue
+            if p.genre == "Profilé" and p.id in self.a_goussets:
+                P = self.extremites[p.id]
+                k = int(np.linalg.norm(P[1] - e.P) < np.linalg.norm(P[0] - e.P))
+                if np.linalg.norm(P[k] - e.P) < 5 and (p.id, "ij"[k]) in self.a_goussets[p.id] and (p.id, "ij"[k]) not in self.places:
+                    continue
+            r += [q.gonfle(dp.JEU) for q in dp.convexes(p) if (q.bas < e.P + R).all() and (q.haut > e.P - R).all()] if p.id != a.support else []
+        return r
+
+    def _bornes(self, support: str, p0, u, n) -> tuple[float, float]:
+        """Étendue de la face du support le long de u, depuis p0."""
+        p, d = self.pieces[support], self.sections[self.m.barre(support).profil].d
+        c, o, w = p.corps[0], p.local(p0), p.R @ u
+        aile = abs(float(p.R[2] @ n)) > 0.7
+        demi = (d.get("b") or d["d"]) / 2 if aile else d.get("h", d.get("d")) / 2 - (d.get("tf") or 0) - (d.get("r") or 0)
+        lo, hi = -1e4, 1e4
+        for q, v, a, b in ((o[0], w[0], c.debut[0], c.fin[0]), (o[1] if aile else o[2], w[1] if aile else w[2], -demi, demi)):
+            if abs(v) > 1e-6:
+                s = sorted(((a - q) / v, (b - q) / v))
+                lo, hi = max(lo, s[0]), min(hi, s[1])
+        return lo, hi
 
     def _face_ou_rien(self, e, a, f):
         try:

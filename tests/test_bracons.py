@@ -65,31 +65,31 @@ def test_efforts_et_resistances_a_la_main(cat):
     v = verifier_modele(m, r, P, M)
     c = {x.code: x for x in v["AR"].controles if x.code.startswith("bracon")}
     F = 0.025 * Nf
-    ez = (0.330 - 0.0115) / 2 - 0.160 / 6
-    assert c["bracon_flambement"].valeurs["Fm"][0] == pytest.approx(F) and c["bracon_flambement"].valeurs["N"][0] == pytest.approx(F * math.hypot(0.3, ez) / 0.3, rel=1e-3)
+    # bracon entre le bord de la semelle inférieure (160 / 2 + 10 + 0,6·50 = 120 mm) et le dessous de la panne (80 + 0,75·50 + 3 = 120,5 mm), arrivée à 350 mm
+    a, dy, dz = (0.330 - 0.0115) / 2, 0.350 - 0.120, (0.330 - 0.0115) / 2 - 0.1205
+    assert c["bracon_flambement"].valeurs["Fm"][0] == pytest.approx(F) and c["bracon_flambement"].valeurs["N"][0] == pytest.approx(F * math.hypot(dy, dz) / dy, rel=1e-3)
     d0, d = 18, 16
     Fv, Fb = 0.6 * 800 * 157 / 1.25 / 1e3, min(2.8 * 25 / d0 - 1.7, 2.5) * min(2 / 3, 1) * 360 * d * 5 / 1.25 / 1e3
     assert c["bracon_boulon"].valeurs["Fv,Rd"][0] == pytest.approx(Fv) and c["bracon_boulon"].valeurs["Fb,Rd"][0] == pytest.approx(min(Fb, 1.5 * 360 * d * 5 / 1.25 / 1e3))
     assert c["bracon_net"].valeurs["Nu,Rd"][0] == pytest.approx(2 * (25 - 9) * 5 * 360 / 1.25 / 1e3)
     p = {x.code: x for x in v["PA1"].controles}
-    V = F * ez / 0.3
-    assert p["bracon_panne"].valeurs["M"][0] == pytest.approx(V * 0.3 * 4.7 / 5, rel=1e-3)
+    assert p["bracon_panne"].valeurs["M"][0] == pytest.approx(F * a, rel=1e-3)  # couple qui tient la semelle, à l'axe de la panne
     assert p["bracon_raideur"].taux < 1 and "maintien" not in {x.code for x in v["AR"].controles if x.etat == "non_traite"}
     assert not any(x.etat == "non_traite" for x in v["AR"].controles if x.code.startswith("bracon"))
 
 
 def test_flexion_de_la_panne_contre_le_solveur(cat):
-    """La raideur 3·E·I·L/(a²·b²) et le moment V·a·b/L sont ceux que rend l'analyse d'une poutre simplement appuyée."""
+    """La rotation M·L/(3·E·I) sous un couple d'extrémité est celle que rend l'analyse d'une poutre simplement appuyée ; le moment de la panne n'y dépasse jamais ce couple."""
     P, M = cat
     from charpente.structure.modele import ChargePoint
 
-    m = ModeleStructure(points=[Point(id="A", x=0), Point(id="C", x=0.3), Point(id="B", x=5)], barres=[Barre(id="1", i="A", j="C", profil="IPE160", materiau="S235"), Barre(id="2", i="C", j="B", profil="IPE160", materiau="S235")],
-                        appuis=[Appui(point="A", bloques=["dx", "dz"]), Appui(point="B", bloques=["dz"])], cas=[CasCharge(id="F")], charges_points=[ChargePoint(cas="F", point="C", fz=-10)])
+    m = ModeleStructure(points=[Point(id="A", x=0), Point(id="B", x=5)], barres=[Barre(id="2", i="A", j="B", profil="IPE160", materiau="S235")],
+                        appuis=[Appui(point="A", bloques=["dx", "dz"]), Appui(point="B", bloques=["dz"])], cas=[CasCharge(id="F")], charges_points=[ChargePoint(cas="F", point="A", my=10)])
     r = analyser(m, P, M)
     I, E = section_du_catalogue("IPE160", P["IPE160"]).c.Iy, 210000  # noqa: E741
-    u = -r.deplacement_noeuds("F")[r.points.index("C"), 2] * 1e3
-    assert 10e3 / u == pytest.approx(3 * E * I * 5000 / (300**2 * 4700**2), rel=2e-3)
-    assert max(abs(x) for x in r.efforts("F", "2", 3)["My"]) == pytest.approx(10 * 0.3 * 4.7 / 5, rel=1e-6)
+    u = abs(r.deplacement_noeuds("F")[r.points.index("A"), 4])
+    assert u == pytest.approx(10e6 * 5000 / (3 * E * I), rel=5e-3)  # cisaillement compté par le solveur
+    assert max(abs(x) for x in r.efforts("F", "2", 3)["My"]) == pytest.approx(10, rel=1e-6)
 
 
 @pytest.mark.parametrize("travees", [2, 3, 6])
@@ -136,7 +136,11 @@ def test_dimensionnement_et_maquette(cat):
     assert b.nature == "Bracon" and any("L" == str(x[0])[0] for x in tableaux(d)["Métré"][1])
     assert len(m.barres) == 3 and m.empreinte_analyse() == emp  # l'analyse n'en sait rien, le modèle n'est pas modifié
     bas = np.array(next(p for p in d.modele.points if p.id == "BR1.a").xyz)
-    assert bas == pytest.approx([3, 0, -(0.330 - 0.0115) / 2], abs=1e-6)
+    aile = section_du_catalogue(m.bracons[0].profil, P[m.bracons[0].profil]).d["h"]
+    assert bas == pytest.approx([3, (80 + 10 + 0.6 * aile) / 1e3, -(0.330 - 0.0115) / 2], abs=1e-4)
+    from charpente.detail.solides import interferences
+
+    assert not [x for x in interferences(d) if "BR1" in (x.a, x.b)]  # il ne traverse ni la semelle, ni la panne
     m.supprimer_barre("PA1")
     assert [x.panne for x in m.bracons] == ["PA2"]
 
