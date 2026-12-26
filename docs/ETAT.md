@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.12.0
+# État des fonctionnalités — version 0.12.1
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -101,6 +101,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Fondations | Sols stratifiés, pentes, butée, consolidation, tassements différentiels, approche 1, séisme, recouvrement des tiges avec les barres du fût, étriers de poinçonnement |
 | Reprise de plans | Un texte reconnu est une lecture à vérifier, jamais une cote. Dans un DWG : solides 3D, tableaux, repères multiples et objets métier non repris, et signalés |
 | Maquette | Grugeages et coupes en gueule de loup |
+| **Conception automatique** | Disposition des pièces aux nœuds : croix, pannes, goussets et plats s'interpénètrent. Compté et annoncé, non résolu (D21) : **aucun plan de fabrication ne peut en être tiré tel quel** |
 
 Ces points apparaissent « non traité », « incomplet » ou en note, jamais « satisfait ».
 
@@ -117,7 +118,7 @@ Ces points apparaissent « non traité », « incomplet » ou en note, jamais «
 
 ## Essais réalisés
 
-Le détail et les chiffres du dernier passage sont dans la [revue de la 0.12.0](REVUE_0.12.0.md) ; les défauts corrigés, dans le [registre](REGISTRE_CORRECTIONS.md). Toutes les données d'essai sont fictives.
+Le détail et les chiffres du dernier passage sont dans la [revue de la 0.12.0](REVUE_0.12.0.md) et l'[audit révisé 0.12.1](AUDIT_0.12.1.md) ; les défauts corrigés, dans le [registre](REGISTRE_CORRECTIONS.md). Toutes les données d'essai sont fictives.
 
 ## Avant tout usage professionnel
 

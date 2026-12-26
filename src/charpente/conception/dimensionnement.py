@@ -31,8 +31,8 @@ SATISFAIT = "Contrôles satisfaits"
 TOURS = 40
 PENTE_MAX = math.degrees(math.atan(0.5))  # 1 pour 2 : au-delà, la formule (5.2) d'αcr n'est pas applicable
 LIMITE_COMBINAISONS = sel.LIMITE
-LARGEUR_MINI = {"Contreventements": 60, "Âmes de ferme": 40, "Membrures supérieures": 60, "Membrures inférieures": 60}  # mm, pour pouvoir les assembler
-HAUTEUR_MINI = {r: 110 for r in ("Potelets", "Butons", "Sablières", "Jambages et linteaux", "Pannes", "Lisses", "Solives")}  # au moins deux boulons M12 dans l'âme
+LARGEUR_MINI = {"Contreventements": 60, "Âmes de ferme": 40, "Membrures supérieures": 90, "Membrures inférieures": 90}  # mm, pour pouvoir les assembler ; membrures : 62 mm de face plane pour le plat à deux M12 d'une panne
+HAUTEUR_MINI = {r: 110 for r in ("Potelets", "Butons", "Sablières", "Jambages et linteaux", "Pannes", "Lisses", "Solives", "Poteaux", "Poteaux intérieurs", "Arbalétriers")}  # au moins deux boulons M12 dans l'âme
 PRINCIPAUX = ("Poteaux", "Poteaux intérieurs", "Arbalétriers", "Membrures supérieures", "Membrures inférieures")
 AVERTISSEMENT = ("Proposition calculée, non une validation. Les contrôles satisfaits sont ceux que le logiciel programme, avec les hypothèses et les valeurs saisies. "
                  "Un ingénieur structure qualifié doit revoir l'ouvrage, l'annexe nationale, les assemblages et les fondations.")

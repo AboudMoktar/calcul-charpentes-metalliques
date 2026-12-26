@@ -24,6 +24,9 @@ ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Br
 | D16 | Moment au milieu d'un tronçon : signe inversé dans le classement des combinaisons ; oublié dans l'effort de stabilisation des maintiens d'un modèle saisi à la main | Corrigé en 0.12.0 | `structure/selection.py`, `structure/stabilisation.py` | 0.12.0 |
 | D17 | Modes propres : la masse des barres comptée deux fois quand le cas choisi comme masse contient déjà le poids propre. Périodes trop longues | Corrigé en 0.12.0 | `structure/nonlineaire.py`, `structure/resultats.py` | 0.12.0 |
 | D18 | Second ordre : des croix presque sans effort se détendaient et se retendaient sans fin. Une structure stable était déclarée instable, et la conception d'un hall à fermes n'aboutissait pas ; elle renforçait en plus la mauvaise pièce | Corrigé en 0.12.0 | `structure/nonlineaire.py`, `conception/dimensionnement.py`, `conception/atelier.py` | 0.12.0 |
+| D19 | Fausse alerte « n'entre pas entre les semelles » : le contrôle d'encombrement traitait un tube comme un I sans semelles. 54 alertes sans objet sur un hall à fermes | Corrigé en 0.12.1 | `detail/pieces.py` | 0.12.1 |
+| D20 | Plat d'âme plus haut que la partie plane de son support : ni limité à la conception, ni contrôlé. 1 mm de trop sur 44 attaches des exemples 1 et 2 ; 75 mm sur 59 mm possibles sur un tube de 70 | Corrigé en 0.12.1 | `normes/ec3_assemblages.py`, `conception/attaches.py`, `conception/dimensionnement.py` | 0.12.1 |
+| D21 | Une solution de la conception automatique pouvait être annoncée sans dire que des pièces s'interpénètrent (axes concourants, croix dans le même plan, goussets) | **Annoncé et compté en 0.12.1 ; la disposition elle-même n'est pas corrigée** | `conception/atelier.py`, `rapports/pdf.py` | 0.12.1 |
 
 ## Preuves
 
@@ -64,4 +67,12 @@ donnait un effort de maintien trop faible de 11 % dans l'essai. `tests/test_brac
 
 **D18.** Relevé en produisant un projet d'exemple. Le modèle en cause, dont αcr vaut 2,97, sert d'essai (`tests/test_solveur_etendu.py`) : la version précédente du code y échoue. Trois changements : la structure penche dans le sens où les
 charges la poussent, une seule croix change à la fois quand l'état se répète, et l'autre diagonale est essayée si la même répartition revient. L'équilibre final reste contrôlé comme avant. Le rôle renforcé est désormais celui dont la
-compression travaille le plus dans le mode critique. Hall à fermes de 18 × 24 m : 332 combinaisons gardées, toutes résolues ; conception aboutie en 14 min.
+compression travaille le plus dans le mode critique. Hall à fermes de 18 × 24 m : conception aboutie en 14 min, 315 combinaisons gardées. (Rectifié en 0.12.1 : les 332 combinaisons citées ici auparavant étaient celles du modèle intermédiaire de D18, non celles de la solution.)
+
+**D19.** `detail/pieces.py` prenait 0 pour l'épaisseur de semelle d'un tube et comparait la hauteur de la panne (200 mm) à celle du tube (140 mm). Or la panne s'arrête à 10 mm de la face du tube. Sur les solides exacts, aucune panne de l'exemple 3
+ne touche une membrure. L'alerte ne vise plus que les supports à semelles, où elle est confirmée par les solides. `tests/test_attaches_support.py`.
+
+**D20.** Trouvé en vérifiant D19. Le plat se soude entre les congés d'un I ou les arrondis d'un tube (hauteur moins 3·t, comme b0 - 3·t0 au tableau 7.10). Contrôle `paroi_hauteur` ajouté, plats proposés limités à cette place, profilés de
+départ d'au moins 110 mm (poteaux, arbalétriers) et 90 mm (membrures) pour loger deux M12. `tests/test_attaches_support.py`.
+
+**D21.** Compté à l'adoption d'une solution, avec les solides exacts ; l'état passe à « Incomplet » et la note de calcul le dit. Corriger la disposition (décalage des croix, pannes et goussets) reste à faire.

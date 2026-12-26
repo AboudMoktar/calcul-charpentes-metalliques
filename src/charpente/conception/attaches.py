@@ -124,11 +124,13 @@ def _axes(m, b):
 # ------------------------------------------------------------------------------------------ dispositions essayées, des plus simples aux plus lourdes
 
 
-def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: bool, beta: float, recul: float = 10.0):
+def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: bool, beta: float, recul: float = 10.0, face: str = "aile"):
     d_ = s.d
     c5 = lambda x: 5.0 * math.ceil(x / 5 - 1e-9)  # noqa: E731
     if type_ == "plat_ame":
         clair = d_["h"] - 2 * (d_["tf"] + (d_.get("r") or 0))
+        place = ea.place_du_plat(sup, face) if sup else None
+        clair = min(clair, place) if place is not None else clair
         r = []
         for d, n2, n1 in itertools.product((12, 16, 20, 24), (1, 2), range(2, 7)):
             d0 = ea.diametre_trou(d)
@@ -309,7 +311,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
         encastre = role.startswith("Poteaux") and p.pied == "Encastrement" and role != "Poteaux de mezzanine"
         meilleur = None
         recul = max(_recul(m, b, B[i], s, sup, face) for b, _, i in membres) if t == "plat_ame" else 10.0
-        for d, cotes in _candidats(t, s, sup, p, encastre, beta, recul):
+        for d, cotes in _candidats(t, s, sup, p, encastre, beta, recul, face):
             a = Assemblage(id="x", type=t, barre=b0.id, support=membres[0][2], face=face, diametre=d, cotes=cotes)
             try:
                 ap = acier_du_catalogue(b0.materiau, materiaux[b0.materiau], max((cotes.get(x, 0) for x in ("tp", "tg")), default=0))

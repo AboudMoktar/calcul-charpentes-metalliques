@@ -47,7 +47,7 @@ def main(cible: Path) -> None:
             t = time.time()
             c = concevoir(prog, P, M, F)
             m = c.modele
-            m.conception = compte_rendu(c)
+            m.conception = compte_rendu(c, P)
             if "séisme" in nom:
                 m = si.generer(m, P, M, si.Spectre(1.5, *si.SOLS[1]["B"]), NOTE, True).modele
             m.sols = [Sol(id="S1", description="Sable moyen, fictif", gamma=18, phi=32, c=0, delta=30, E=25, nu=0.3, origine=NOTE)]

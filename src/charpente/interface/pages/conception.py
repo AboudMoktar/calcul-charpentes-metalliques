@@ -528,7 +528,7 @@ class PageConception(Page):
 
         def travail(av):
             av(0, 4)
-            c.modele.conception = atelier.compte_rendu(c)
+            c.modele.conception = atelier.compte_rendu(c, s.catalogues(c.modele)[0])
             s.enregistrer(pid, c.modele, "Structure conçue automatiquement")
             av(1, 4)
             s.analyser(pid)

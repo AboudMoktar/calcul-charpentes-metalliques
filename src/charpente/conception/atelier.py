@@ -124,8 +124,40 @@ def concevoir(p: Programme, profils, materiaux, familles_catalogue, avance=None,
     return c
 
 
-def compte_rendu(c: Conception) -> dict:
-    """Ce qui accompagne la solution dans le projet et la note de calcul. `empreinte` dit si le modèle a changé depuis."""
+def bilan_interferences(m, profils) -> dict | None:
+    """Pièces d'acier de la solution qui s'interpénètrent, comptées sur les solides exacts et groupées par nature. None : contrôle impossible sur ce poste."""
+    try:
+        from ..detail.pieces import modele_detail
+        from ..detail.solides import interferences
+
+        d = modele_detail(m, profils, soudures=False)
+        r = interferences(d)
+    except (ImportError, ErreurCharpente, RuntimeError):
+        return None
+    role = {b.id: b.groupe or b.nature or "Barre" for b in d.modele.barres}
+    nom = {p.id: role.get(p.barre, "Barre") if p.genre == "Profilé" else f"{p.genre} ({role.get(p.barre, 'sans barre').lower()})" for p in d.pieces}
+    g: dict[tuple, list] = {}
+    for x in r:
+        g.setdefault(tuple(sorted((nom[x.a], nom[x.b]))), []).append(x)
+    return {"nombre": len(r), "groupes": [[" / ".join(k), len(v), round(v[0].volume / 1000, 2), v[0].a, v[0].b] for k, v in sorted(g.items(), key=lambda z: -len(z[1]))]}
+
+
+def note_interferences(r: dict | None) -> str:
+    if r is None:
+        return "Interférences entre pièces : non contrôlées. Lancez « Maquette 3D > Chercher les interférences »."
+    if not r["nombre"]:
+        return "Interférences entre pièces, solides exacts : aucune."
+    return (f"{r['nombre']} couples de pièces s'interpénètrent (solides exacts, en cm³ au plus) : " + " ; ".join(f"{n} × {k} ({v:.1f})".replace(".", ",") for k, n, v, *_ in r["groupes"][:8])
+            + (f" ; et {len(r['groupes']) - 8} autres natures" if len(r["groupes"]) > 8 else "") + ". Le calcul place les axes au même point : décalages, découpes et goussets sont à étudier avant tout plan de fabrication.")
+
+
+def compte_rendu(c: Conception, profils: dict | None = None) -> dict:
+    """Ce qui accompagne la solution dans le projet et la note de calcul. `empreinte` dit si le modèle a changé depuis. profils : catalogue, pour compter les interférences."""
+    r = bilan_interferences(c.modele, profils) if profils and c.modele.assemblages else None
+    return _compte_rendu(c) | {"interferences": r, "notes": [*c.notes, note_interferences(r)]} | ({"etat": "Incomplet"} if c.etat == SATISFAIT and (r is None or r["nombre"]) else {})
+
+
+def _compte_rendu(c: Conception) -> dict:
     return {"version": __version__, "date": f"{datetime.now():%d/%m/%Y %H:%M}", "abouti": c.abouti, "etat": c.etat, "combinaisons": c.combinaisons_etudiees, "masse": round(c.masse, 1),
             "criteres": [[x.nom, None if x.taux is None else round(float(x.taux), 4), x.detail] for x in c.criteres],
             "profils": [[r, c.programme.profils[r], round(c.masses[r], 1), None if t is None else round(float(t), 4), b, d] for r, (t, b, d) in c.taux.items()],
