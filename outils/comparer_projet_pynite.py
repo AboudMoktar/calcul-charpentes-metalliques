@@ -70,6 +70,7 @@ q = ModeleStructure(
     charges_barres=cb,
     charges_points=cp,
 )
+q.options.excentricites = m.options.excentricites  # lisses décalées : bras rigides ici, vraies barres très raides dans PyNite
 print("points deplaces au plus de mm", t.ramener_sur_les_barres(q) * 1000)  # pour les deux solveurs
 r = analyser(q, P, M)
 U = r.deplacement_noeuds("X")

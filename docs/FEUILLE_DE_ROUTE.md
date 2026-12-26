@@ -31,8 +31,9 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 | Bracons, semelles et massifs de fondation | Fait en 0.12.0 |
 | Isolement des programmes externes | Fait en 0.12.0 |
 | Disposition des pièces aux nœuds : croix décalées, goussets et plats (D21) | Fait en 0.13.0 |
-| Pannes posées sur les arbalétriers et lisses sur les poteaux (échantignoles), pour que les diagonales passent dessous | **À faire en premier** |
-| Nœuds de ferme avec écart entre barres, excentrement compté dans le calcul | À faire ensuite |
+| Poutre au vent maillée sur les pannes, lisses posées sur les poteaux, nœuds de ferme avec écart | Fait en 0.14.0 |
+| Coupe en V du montant de faîtage ; pied de poteau sous Mz ; tête du bardage | **À faire en premier** |
+| Pannes posées sur les arbalétriers, en option : demande la torsion de l'arbalétrier et des raidisseurs | À étudier |
 | Jarrets, efforts de stabilisation des butons de membrure inférieure, longrines | À faire |
 | Gauchissement (septième degré de liberté), sections variables | À faire |
 | Plaques et coques couplées aux barres | À faire |

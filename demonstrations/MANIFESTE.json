@@ -79,5 +79,29 @@
   "ccproj_sha256": "eca9edbaf1ddc869b2fa0162777df11f3f8f3a00e4c2869a1bc3696cf2693ac5",
   "ccproj_octets": 15065978,
   "modele_json_sha256": "3adfddde374b49cd8b1fdf5edddab1e923aea6a9ea14a4ca603a66507ed81e74"
+ },
+ {
+  "version": "0.14.0",
+  "reference": "EXEMPLE-1",
+  "designation": "Petit hall 8 × 10 m, pieds encastrés",
+  "ccproj_sha256": "19e48e564b9b660fc1b666c6e3ce92f05c5752b10acab457887cbc4e43e9274c",
+  "ccproj_octets": 6798007,
+  "modele_json_sha256": "9a834f5f2148a17ebbb5ce85f9507208e01ad1119b7139409687d4e4dbb67eba"
+ },
+ {
+  "version": "0.14.0",
+  "reference": "EXEMPLE-2",
+  "designation": "Hall 12 × 15 m, pieds articulés, séisme",
+  "ccproj_sha256": "83177c860c912810ff97ff0f3af15d9efb7bc364e2e0270cadf0e6fdcd7e7d0f",
+  "ccproj_octets": 12612921,
+  "modele_json_sha256": "3509324f11f193a7b77dca6c56c997bbbb8a963ed2c9fdbd3aaa06445c9297ef"
+ },
+ {
+  "version": "0.14.0",
+  "reference": "EXEMPLE-3",
+  "designation": "Hall à fermes 18 × 24 m",
+  "ccproj_sha256": "6a2634a7dc5a44ad5d7185cabc5f483293713e048148a5514041eca56b584fd5",
+  "ccproj_octets": 19265209,
+  "modele_json_sha256": "c8b99be7f7b9ff9ba471040581137bcc85eaf7a74b07f1260f7e78c8217b8251"
  }
 ]

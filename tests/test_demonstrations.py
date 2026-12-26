@@ -36,7 +36,8 @@ def test_un_ex_aequo_n_est_pas_un_ecart_mais_un_nombre_change_en_est_un():
 def test_les_versions_passees_ne_different_que_par_leurs_assemblages(version):
     """Contrôles d'assemblage ajoutés ou corrigés (D22, D23, D25, D28). Charges, efforts, réactions, déplacements, barres et fondations sont inchangés."""
     x = rj.separer(rj.comparer(version, "EXEMPLE-1"))[0]
-    assert x and all(e.startswith(("/A", "/nA")) for e in x), x
+    assert all(e.startswith(("/A", "/nA")) for e in x), x
+    assert bool(x) == (version == "0.12.1")  # sur ce projet, sans tube, les corrections de la 0.14.0 ne changent aucun nombre de la 0.13.0
 
 
 def test_petit_hall_sans_interference():

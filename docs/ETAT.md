@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.13.0
+# État des fonctionnalités — version 0.14.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -34,7 +34,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | EN 1990, combinaisons (6.10) et ELS | [I] | B |
 | EN 1991-1-3 neige, EN 1991-1-4 vent | [P] bâtiments fermés courants ; voir les limites plus bas | B, C |
 | EN 1993-1-1, barres | [P] sections courantes | B, C (JRC, SOFiSTiK, ECCS) |
-| EN 1993-1-8, assemblages | [P] neuf types | B, C selon le type |
+| EN 1993-1-8, assemblages | [P] dix types, dont **la pose d'une barre sur la semelle de son support** | B, C selon le type |
 | EN 1992-4, tiges à tête dans le béton | [P] béton non armé pour l'effort, massif à saisir | C (trois exemples publiés) |
 | **Rigidité des assemblages, courbe moment-rotation, classement** (EN 1993-1-8, 5.2 et 6.3) | [P] encastrements et continuités par platine, pieds, barres soudées, sur profilés en I ou H | B, C (Weynand et Jaspart, SCIA) |
 | **EN 1997-1, semelles isolées et massifs** : portance, glissement, renversement, soulèvement, excentricité, tassement élastique | [P] sol homogène, terrain horizontal, approches 2 et 3. Aucune valeur de sol n'est supposée | B, C (Dlubal, SkyCiv) |
@@ -101,8 +101,8 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Fondations | Sols stratifiés, pentes, butée, consolidation, tassements différentiels, approche 1, séisme, recouvrement des tiges avec les barres du fût, étriers de poinçonnement |
 | Reprise de plans | Un texte reconnu est une lecture à vérifier, jamais une cote. Dans un DWG : solides 3D, tableaux, repères multiples et objets métier non repris, et signalés |
 | Maquette | Grugeages et coupes en gueule de loup |
-| **Conception automatique** | Disposition des pièces aux nœuds, reprise en 0.13.0 et incomplète (D21). Restent, comptés et annoncés : **les diagonales traversent les pannes et les lisses en travée ; les barres de treillis d'une ferme se chevauchent entre elles, avec le poteau et la sablière**. Aucun plan de fabrication ne peut en être tiré tel quel |
-| Conception automatique, effets non comptés | Décalage des cornières par rapport à leur axe (15 à 25 mm environ) ; flexion locale de la semelle de panne sous un bracon ; moment Mz d'un pied de poteau, annoncé non vérifié. Les boulons sont exclus du contrôle d'interférences |
+| **Conception automatique** | Le montant de faîtage d'une ferme demande une coupe en V, non représentée : un couple par ferme, compté et annoncé (D21). Aucun jeu de montage n'est contrôlé. **Les plans de fabrication restent à relire avant tout usage** |
+| Conception automatique, effets non comptés | Décalage des cornières par rapport à leur axe (15 à 25 mm environ) ; flexion locale de la semelle de panne sous un bracon ; moment Mz d'un pied de poteau, annoncé non vérifié ; appui d'un jambage de long pan, ramené à la ligne des poteaux. La sablière reste dans l'axe du poteau alors que les lisses sont dehors : le haut du bardage demande une costière, non étudiée |
 
 Ces points apparaissent « non traité », « incomplet » ou en note, jamais « satisfait ».
 

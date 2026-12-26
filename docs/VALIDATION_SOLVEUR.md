@@ -34,7 +34,7 @@ excentricités par bras rigides, déformation d'effort tranchant (en option), ap
 
 - Six ossatures 3D tirées au hasard, comparées en direct à **PyNite 3.3** (licence MIT) : déplacements à 1e-7 près, réactions à 1e-6 kN, extrêmes d'efforts à 0,2 %.
 - Vingt ossatures 3D enregistrées dans `tests/reference_pynite.json`, rejouées avec les bibliothèques exactes de l'installateur.
-- **Trois bâtiments entiers** sortis de la conception automatique (deux nefs sous neige, un versant sous vent, mezzanine et ouverture) : déplacements à 1e-5 près, efforts à 0,5 %.
+- **Trois bâtiments entiers** sortis de la conception automatique (deux nefs sous neige, un versant sous vent, mezzanine et ouverture), lisses décalées comprises : déplacements à 1e-5 près, efforts à 0,5 %. PyNite demande une raideur infime aux nœuds libres de tourner : de 10⁻¹ à 10⁻⁹, l'écart lui est proportionnel et tombe de 4·10⁻³ à 2·10⁻¹⁰.
 - 5 000 ossatures comparées à un calcul de rang exact pour la détection des mécanismes : aucun désaccord.
 
 ## 2. Sections et profilés
@@ -65,6 +65,10 @@ retirer de l'acier, ne fait jamais baisser un taux.
 | Pied comprimé et fléchi, traction des tiges | Équilibre à la main, sept cas ; bloc de contraintes en méthode indépendante |
 | Ancrage dans le béton, EN 1992-4 | CivilAxis, SkyCiv, note IDEA StatiCa : cône, extraction, éclatement, acier, bord |
 | Plat d'âme avec effort normal, encastrement avec effort normal (6.24), **barre de treillis en tube carré** | **Calculs à la main seulement** |
+| **Barre posée sur la semelle de son support** | Âme sous réaction d'about : SBE, partie 8, 518 kN (523 kN trouvés, χF non arrondi). Tronçons en T, boulons, âme du support : calculs à la main seulement |
+| **Paroi d'un support en I sous un plat ou un gousset** | Guide SCI P358, contrôle 14 : 405 kN retrouvés ; la formule du logiciel est à 0,62 fois cette valeur. Travail virtuel, calcul de l'auteur |
+| **Platine sous deux moments** | Programmation linéaire, autre méthode du même auteur. Aucun exemple publié trouvé |
+| **Tube soudé sur la semelle d'un poteau (tableau 7.21)** | Calcul à la main seulement |
 | **Barre soudée, éclissage** | **Calculs à la main seulement.** Aucun exemple publié comparé |
 
 | Rigidité d'un encastrement et d'un pied (6.3) | Weynand et Jaspart ; exemple SCIA : chaque composant et Sj,ini à 1 ou 2 % |

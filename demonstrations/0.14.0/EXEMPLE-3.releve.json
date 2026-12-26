@@ -1,0 +1,1504 @@
+{
+ "A": [
+  [
+   "Joint de continuité par platines",
+   "Arbalétriers",
+   "IPE330",
+   "Arbalétriers IPE330",
+   2,
+   {
+    "Contrôles satisfaits": 2
+   },
+   0.75,
+   "CT.1",
+   "Gorge minimale",
+   [],
+   16,
+   {
+    "bp": 160.0,
+    "hp": 470.0,
+    "tp": 10.0
+   }
+  ],
+  [
+   "Encastrement par platine",
+   "Arbalétriers",
+   "IPE330",
+   "Poteaux HEA280",
+   4,
+   {
+    "Contrôles satisfaits": 4
+   },
+   0.75,
+   "EN.1",
+   "Gorge minimale",
+   [],
+   16,
+   {
+    "bp": 160.0,
+    "hp": 470.0,
+    "tp": 10.0
+   }
+  ],
+  [
+   "Pied de poteau",
+   "Poteaux",
+   "HEA280",
+   "béton",
+   10,
+   {
+    "Incomplet": 10
+   },
+   0.42857142857142855,
+   "PI.1",
+   "Gorge minimale",
+   [
+    [
+     "ancrage",
+     "Ancrage des tiges dans le béton",
+     "profondeur d'ancrage, tête ou distances aux bords de la fondation non renseignées",
+     10
+    ],
+    [
+     "ancrage_V",
+     "Tiges cisaillées, béton",
+     "profondeur d'ancrage, tête ou distances aux bords de la fondation non renseignées",
+     10
+    ]
+   ],
+   16,
+   {
+    "bp": 320.0,
+    "hp": 400.0,
+    "tp": 12.0
+   }
+  ],
+  [
+   "Barre soudée sur son support",
+   "Membrures supérieures",
+   "SHS100X100X10H",
+   "Poteaux HEA280",
+   6,
+   {
+    "Contrôles satisfaits": 6
+   },
+   0.48479845715631525,
+   "SO.1",
+   "Cordon le plus sollicité",
+   [],
+   20,
+   {}
+  ],
+  [
+   "Barre soudée sur son support",
+   "Membrures inférieures",
+   "SHS120X120X8H",
+   "Poteaux HEA280",
+   6,
+   {
+    "Contrôles satisfaits": 6
+   },
+   1.0,
+   "SO.7",
+   "Gorge minimale",
+   [],
+   20,
+   {}
+  ],
+  [
+   "Barre de treillis soudée sur sa membrure",
+   "Âmes de ferme",
+   "SHS60X60X3H",
+   "Membrures inférieures SHS120X120X8H",
+   57,
+   {
+    "Contrôles satisfaits": 57
+   },
+   1.0,
+   "NT.1",
+   "Gorge minimale",
+   [],
+   20,
+   {}
+  ],
+  [
+   "Barre de treillis soudée sur sa membrure",
+   "Âmes de ferme",
+   "SHS60X60X3H",
+   "Membrures supérieures SHS100X100X10H",
+   57,
+   {
+    "Contrôles satisfaits": 57
+   },
+   1.0,
+   "NT.58",
+   "Domaine de validité, b0/t0 minimal",
+   [],
+   20,
+   {}
+  ],
+  [
+   "Plat d'âme",
+   "Sablières",
+   "HEA140",
+   "Poteaux HEA280",
+   16,
+   {
+    "Contrôles satisfaits": 16
+   },
+   0.894770050271016,
+   "PL.9",
+   "Paroi du support au droit du plat, effort normal",
+   [],
+   12,
+   {
+    "bp": 60.0,
+    "hp": 75.0,
+    "n1": 2.0,
+    "tp": 6.0,
+    "z": 35.0
+   }
+  ],
+  [
+   "Plat d'âme",
+   "Pannes",
+   "IPE200",
+   "Arbalétriers IPE330",
+   18,
+   {
+    "Contrôles satisfaits": 18
+   },
+   0.9629902455176943,
+   "PL.18",
+   "Paroi du support au droit du plat, effort normal",
+   [],
+   16,
+   {
+    "bp": 80.0,
+    "hp": 150.0,
+    "n1": 3.0,
+    "tp": 10.0,
+    "z": 45.0
+   }
+  ],
+  [
+   "Plat d'âme",
+   "Pannes",
+   "IPE200",
+   "Membrures supérieures SHS100X100X10H",
+   54,
+   {
+    "Contrôles satisfaits": 54
+   },
+   1.0,
+   "PL.33",
+   "Plat sur la partie plane du support",
+   [],
+   12,
+   {
+    "bp": 60.0,
+    "hp": 70.0,
+    "n1": 2.0,
+    "tp": 6.0,
+    "z": 35.0
+   }
+  ],
+  [
+   "Gousset boulonné",
+   "Contreventements",
+   "L60X60X4",
+   "Arbalétriers IPE330",
+   40,
+   {
+    "Contrôles satisfaits": 40
+   },
+   0.8850620342785872,
+   "GO.22",
+   "Paroi du support au droit du plat, effort normal",
+   [],
+   12,
+   {}
+  ],
+  [
+   "Gousset boulonné",
+   "Contreventements",
+   "L60X60X4",
+   "Membrures supérieures SHS100X100X10H",
+   40,
+   {
+    "Contrôles satisfaits": 40
+   },
+   0.8276312202099346,
+   "GO.62",
+   "Barre, arrachement de bloc",
+   [],
+   12,
+   {}
+  ],
+  [
+   "Gousset boulonné",
+   "Contreventements",
+   "L60X60X4",
+   "Poteaux HEA280",
+   16,
+   {
+    "Contrôles satisfaits": 16
+   },
+   0.9196993639391541,
+   "GO.91",
+   "Barre, arrachement de bloc",
+   [],
+   12,
+   {}
+  ],
+  [
+   "Pose sur semelle",
+   "Lisses",
+   "IPE240",
+   "Poteaux HEA280",
+   32,
+   {
+    "Contrôles satisfaits": 32
+   },
+   0.9574468085106385,
+   "SE.1",
+   "Tête et écrou hors des congés",
+   [],
+   12,
+   {}
+  ],
+  [
+   "Pied de poteau",
+   "Potelets",
+   "HEA180",
+   "béton",
+   6,
+   {
+    "Incomplet": 6
+   },
+   0.6,
+   "PI.11",
+   "Gorge minimale",
+   [
+    [
+     "ancrage",
+     "Ancrage des tiges dans le béton",
+     "profondeur d'ancrage, tête ou distances aux bords de la fondation non renseignées",
+     6
+    ],
+    [
+     "ancrage_V",
+     "Tiges cisaillées, béton",
+     "profondeur d'ancrage, tête ou distances aux bords de la fondation non renseignées",
+     6
+    ]
+   ],
+   16,
+   {
+    "bp": 220.0,
+    "hp": 300.0,
+    "tp": 12.0
+   }
+  ],
+  [
+   "Plat d'âme",
+   "Potelets",
+   "HEA180",
+   "Arbalétriers IPE330",
+   6,
+   {
+    "Contrôles satisfaits": 6
+   },
+   0.8914285714285715,
+   "PL.93",
+   "Distance p2 minimale",
+   [],
+   12,
+   {
+    "bp": 165.0,
+    "hp": 110.0,
+    "n1": 3.0,
+    "tp": 20.0,
+    "z": 122.5
+   }
+  ],
+  [
+   "Plat d'âme",
+   "Lisses",
+   "IPE240",
+   "Poteaux HEA280",
+   12,
+   {
+    "Contrôles satisfaits": 12
+   },
+   0.8171428571428572,
+   "PL.95",
+   "Distance p1 minimale",
+   [],
+   12,
+   {
+    "bp": 60.0,
+    "hp": 75.0,
+    "n1": 2.0,
+    "tp": 6.0,
+    "z": 35.0
+   }
+  ],
+  [
+   "Plat d'âme",
+   "Lisses",
+   "IPE240",
+   "Potelets HEA180",
+   36,
+   {
+    "Contrôles satisfaits": 36
+   },
+   0.9016393442622951,
+   "PL.107",
+   "Plat sur la partie plane du support",
+   [],
+   12,
+   {
+    "bp": 150.0,
+    "hp": 110.0,
+    "n1": 3.0,
+    "tp": 20.0,
+    "z": 125.0
+   }
+  ],
+  [
+   "Plat d'âme",
+   "Butons",
+   "HEA120",
+   "Membrures inférieures SHS120X120X8H",
+   8,
+   {
+    "Contrôles satisfaits": 8
+   },
+   0.8171428571428572,
+   "PL.143",
+   "Distance p1 minimale",
+   [],
+   12,
+   {
+    "bp": 60.0,
+    "hp": 74.0,
+    "n1": 2.0,
+    "tp": 6.0,
+    "z": 35.0
+   }
+  ],
+  [
+   "Gousset boulonné",
+   "Contreventements",
+   "L60X60X4",
+   "Âmes de ferme SHS60X60X3H",
+   16,
+   {
+    "Contrôles satisfaits": 16
+   },
+   0.75,
+   "GO.97",
+   "Gorge minimale",
+   [],
+   12,
+   {}
+  ]
+ ],
+ "F": [
+  [
+   "F1",
+   10,
+   {
+    "Bx": 2.2,
+    "By": 2.2,
+    "D": 1.0,
+    "ax": 0.6,
+    "ay": 0.55,
+    "h": 0.45,
+    "hf": 0.5
+   },
+   "Contrôles satisfaits",
+   0.9292834799870602,
+   "Armature minimale selon X",
+   2.3430000000000004,
+   55.636349258013794,
+   [
+    [
+     "As_min_x",
+     0.929,
+     "satisfait"
+    ],
+    [
+     "As_min_y",
+     0.901,
+     "satisfait"
+    ],
+    [
+     "glissement",
+     0.873,
+     "satisfait"
+    ],
+    [
+     "fut_As_min",
+     0.821,
+     "satisfait"
+    ],
+    [
+     "enrobage",
+     0.8,
+     "satisfait"
+    ],
+    [
+     "fut_cadres",
+     0.75,
+     "satisfait"
+    ],
+    [
+     "ancrage_barres_x",
+     0.686,
+     "satisfait"
+    ],
+    [
+     "ancrage_barres_y",
+     0.686,
+     "satisfait"
+    ],
+    [
+     "diametre",
+     0.667,
+     "satisfait"
+    ],
+    [
+     "excentricite",
+     0.565,
+     "satisfait"
+    ],
+    [
+     "soulevement",
+     0.535,
+     "satisfait"
+    ],
+    [
+     "espacement_x",
+     0.5,
+     "satisfait"
+    ],
+    [
+     "espacement_y",
+     0.5,
+     "satisfait"
+    ],
+    [
+     "renversement",
+     0.498,
+     "satisfait"
+    ],
+    [
+     "fut_tranchant_x",
+     0.322,
+     "satisfait"
+    ],
+    [
+     "fut_tranchant_y",
+     0.291,
+     "satisfait"
+    ],
+    [
+     "flexion_sup_y",
+     0.257,
+     "satisfait"
+    ],
+    [
+     "flexion_sup_x",
+     0.239,
+     "satisfait"
+    ],
+    [
+     "fut_flexion",
+     0.215,
+     "satisfait"
+    ],
+    [
+     "tassement",
+     0.126,
+     "satisfait"
+    ],
+    [
+     "portance",
+     0.119,
+     "satisfait"
+    ],
+    [
+     "flexion_inf_x",
+     0.095,
+     "satisfait"
+    ],
+    [
+     "tranchant_x",
+     0.077,
+     "satisfait"
+    ],
+    [
+     "fut_elancement",
+     0.075,
+     "satisfait"
+    ],
+    [
+     "flexion_inf_y",
+     0.069,
+     "satisfait"
+    ],
+    [
+     "tranchant_y",
+     0.058,
+     "satisfait"
+    ],
+    [
+     "poinconnement",
+     0.055,
+     "satisfait"
+    ]
+   ]
+  ],
+  [
+   "F2",
+   6,
+   {
+    "Bx": 1.3,
+    "By": 1.9,
+    "D": 1.0,
+    "ax": 0.45,
+    "ay": 0.5,
+    "h": 0.35,
+    "hf": 0.5
+   },
+   "Contrôles satisfaits",
+   0.9947183943243461,
+   "Fût, armature minimale",
+   0.9769999999999999,
+   26.195447775648162,
+   [
+    [
+     "fut_As_min",
+     0.995,
+     "satisfait"
+    ],
+    [
+     "fut_cadres",
+     0.833,
+     "satisfait"
+    ],
+    [
+     "ancrage_barres_x",
+     0.8,
+     "satisfait"
+    ],
+    [
+     "ancrage_barres_y",
+     0.8,
+     "satisfait"
+    ],
+    [
+     "diametre",
+     0.8,
+     "satisfait"
+    ],
+    [
+     "enrobage",
+     0.8,
+     "satisfait"
+    ],
+    [
+     "glissement",
+     0.78,
+     "satisfait"
+    ],
+    [
+     "As_min_x",
+     0.752,
+     "satisfait"
+    ],
+    [
+     "As_min_y",
+     0.726,
+     "satisfait"
+    ],
+    [
+     "excentricite",
+     0.549,
+     "satisfait"
+    ],
+    [
+     "renversement",
+     0.449,
+     "satisfait"
+    ],
+    [
+     "espacement_x",
+     0.375,
+     "satisfait"
+    ],
+    [
+     "espacement_y",
+     0.375,
+     "satisfait"
+    ],
+    [
+     "soulevement",
+     0.355,
+     "satisfait"
+    ],
+    [
+     "flexion_sup_y",
+     0.304,
+     "satisfait"
+    ],
+    [
+     "fut_tranchant_y",
+     0.223,
+     "satisfait"
+    ],
+    [
+     "fut_flexion",
+     0.199,
+     "satisfait"
+    ],
+    [
+     "flexion_inf_y",
+     0.126,
+     "satisfait"
+    ],
+    [
+     "portance",
+     0.122,
+     "satisfait"
+    ],
+    [
+     "tranchant_y",
+     0.11,
+     "satisfait"
+    ],
+    [
+     "tassement",
+     0.092,
+     "satisfait"
+    ],
+    [
+     "fut_elancement",
+     0.085,
+     "satisfait"
+    ],
+    [
+     "poinconnement",
+     0.048,
+     "satisfait"
+    ],
+    [
+     "flexion_sup_x",
+     0.036,
+     "satisfait"
+    ],
+    [
+     "flexion_inf_x",
+     0.028,
+     "satisfait"
+    ],
+    [
+     "tranchant_x",
+     0.021,
+     "satisfait"
+    ],
+    [
+     "fut_tranchant_x",
+     0.0,
+     "satisfait"
+    ]
+   ]
+  ]
+ ],
+ "V": [
+  [
+   "Poteaux",
+   "HEA280",
+   10,
+   {
+    "Contrôles satisfaits": 10
+   },
+   0.5966053815682757,
+   "PO8",
+   "Flambement avec flexion",
+   "6.3.3 (6.62)",
+   "ELU70"
+  ],
+  [
+   "Arbalétriers",
+   "IPE330",
+   4,
+   {
+    "Contrôles satisfaits": 4
+   },
+   0.34964345878210035,
+   "AR1",
+   "Flambement avec flexion",
+   "6.3.3 (6.62)",
+   "ELU94"
+  ],
+  [
+   "Membrures supérieures",
+   "SHS100X100X10H",
+   6,
+   {
+    "Contrôles satisfaits": 6
+   },
+   0.9804098131062617,
+   "MS5",
+   "Flambement avec flexion",
+   "6.3.3 (6.61)",
+   "ELU101"
+  ],
+  [
+   "Membrures inférieures",
+   "SHS120X120X8H",
+   3,
+   {
+    "Contrôles satisfaits": 3
+   },
+   0.7789581406725947,
+   "MI1",
+   "Flambement avec flexion",
+   "6.3.3 (6.62)",
+   "ELU102"
+  ],
+  [
+   "Âmes de ferme",
+   "SHS60X60X3H",
+   57,
+   {
+    "Contrôles satisfaits": 57
+   },
+   0.9411005161638087,
+   "AM10",
+   "Traction",
+   "6.2.3",
+   "ELU101"
+  ],
+  [
+   "Sablières",
+   "HEA140",
+   8,
+   {
+    "Contrôles satisfaits": 8
+   },
+   0.7025632592252948,
+   "SA1",
+   "Flambement avec flexion",
+   "6.3.3 (6.62)",
+   "ELU38"
+  ],
+  [
+   "Pannes",
+   "IPE200",
+   36,
+   {
+    "Contrôles satisfaits": 36
+   },
+   0.8176241027811054,
+   "PA4",
+   "Flambement avec flexion",
+   "6.3.3 (6.62)",
+   "ELU42"
+  ],
+  [
+   "Contreventements",
+   "L60X60X4",
+   56,
+   {
+    "Contrôles satisfaits": 56
+   },
+   0.7912379752333872,
+   "CV46",
+   "Contraintes normales (axes principaux)",
+   "6.2.1(5)",
+   "ELU118"
+  ],
+  [
+   "Lisses",
+   "IPE240",
+   40,
+   {
+    "Contrôles satisfaits": 40
+   },
+   0.7943039535669301,
+   "LI9",
+   "Déversement avec flexion Mz",
+   "6.3.3, NEd = 0",
+   "ELU102"
+  ],
+  [
+   "Potelets",
+   "HEA180",
+   6,
+   {
+    "Contrôles satisfaits": 6
+   },
+   0.8693198268714951,
+   "PT2",
+   "Flambement avec flexion",
+   "6.3.3 (6.62)",
+   "ELU110"
+  ],
+  [
+   "Butons",
+   "HEA120",
+   4,
+   {
+    "Contrôles satisfaits": 4
+   },
+   0.06579050986626926,
+   "BU1",
+   "Déversement",
+   "6.3.2.2",
+   "ELU1a"
+  ]
+ ],
+ "appuis": 16,
+ "barres": 230,
+ "bloques": {
+  "dx,dy,dz,rz": 16
+ },
+ "bracons": 8,
+ "cas": [
+  [
+   "G",
+   "Poids propre, couverture, bardage",
+   "Permanente",
+   [
+    -0.0,
+    0.0,
+    391.88
+   ]
+  ],
+  [
+   "N1",
+   "Neige sans accumulation",
+   "Neige",
+   [
+    0.0,
+    0.0,
+    172.8
+   ]
+  ],
+  [
+   "N2",
+   "Neige redistribuée, versant gauche chargé",
+   "Neige",
+   [
+    -0.0,
+    0.0,
+    129.6
+   ]
+  ],
+  [
+   "N3",
+   "Neige redistribuée, versant droit chargé",
+   "Neige",
+   [
+    0.0,
+    0.0,
+    129.6
+   ]
+  ],
+  [
+   "V1",
+   "Vent +X, cpi -0,30, toiture 1",
+   "Vent",
+   [
+    -134.06,
+    -0.0,
+    -132.18
+   ]
+  ],
+  [
+   "V2",
+   "Vent +X, cpi +0,20, toiture 1",
+   "Vent",
+   [
+    -134.06,
+    -0.0,
+    -325.79
+   ]
+  ],
+  [
+   "V3",
+   "Vent +X, cpi -0,30, toiture 2",
+   "Vent",
+   [
+    -131.18,
+    0.0,
+    -103.35
+   ]
+  ],
+  [
+   "V4",
+   "Vent +X, cpi +0,20, toiture 2",
+   "Vent",
+   [
+    -131.18,
+    -0.0,
+    -296.96
+   ]
+  ],
+  [
+   "V5",
+   "Vent +X, cpi -0,30, toiture 3",
+   "Vent",
+   [
+    -147.7,
+    -0.0,
+    4.24
+   ]
+  ],
+  [
+   "V6",
+   "Vent +X, cpi +0,20, toiture 3",
+   "Vent",
+   [
+    -147.7,
+    0.0,
+    -189.37
+   ]
+  ],
+  [
+   "V7",
+   "Vent +X, cpi -0,30, toiture 4",
+   "Vent",
+   [
+    -144.82,
+    -0.0,
+    33.07
+   ]
+  ],
+  [
+   "V8",
+   "Vent +X, cpi +0,20, toiture 4",
+   "Vent",
+   [
+    -144.82,
+    0.0,
+    -160.54
+   ]
+  ],
+  [
+   "V9",
+   "Vent -X, cpi -0,30, toiture 1",
+   "Vent",
+   [
+    134.06,
+    -0.0,
+    -132.18
+   ]
+  ],
+  [
+   "V10",
+   "Vent -X, cpi +0,20, toiture 1",
+   "Vent",
+   [
+    134.06,
+    -0.0,
+    -325.79
+   ]
+  ],
+  [
+   "V11",
+   "Vent -X, cpi -0,30, toiture 2",
+   "Vent",
+   [
+    131.18,
+    0.0,
+    -103.35
+   ]
+  ],
+  [
+   "V12",
+   "Vent -X, cpi +0,20, toiture 2",
+   "Vent",
+   [
+    131.18,
+    -0.0,
+    -296.96
+   ]
+  ],
+  [
+   "V13",
+   "Vent -X, cpi -0,30, toiture 3",
+   "Vent",
+   [
+    147.7,
+    0.0,
+    4.24
+   ]
+  ],
+  [
+   "V14",
+   "Vent -X, cpi +0,20, toiture 3",
+   "Vent",
+   [
+    147.7,
+    0.0,
+    -189.37
+   ]
+  ],
+  [
+   "V15",
+   "Vent -X, cpi -0,30, toiture 4",
+   "Vent",
+   [
+    144.82,
+    0.0,
+    33.07
+   ]
+  ],
+  [
+   "V16",
+   "Vent -X, cpi +0,20, toiture 4",
+   "Vent",
+   [
+    144.82,
+    -0.0,
+    -160.54
+   ]
+  ],
+  [
+   "V17",
+   "Vent +Y, cpi -0,30",
+   "Vent",
+   [
+    0.0,
+    -105.63,
+    -140.44
+   ]
+  ],
+  [
+   "V18",
+   "Vent +Y, cpi +0,20",
+   "Vent",
+   [
+    0.0,
+    -105.63,
+    -334.06
+   ]
+  ],
+  [
+   "V19",
+   "Vent -Y, cpi -0,30",
+   "Vent",
+   [
+    -0.0,
+    105.63,
+    -140.44
+   ]
+  ],
+  [
+   "V20",
+   "Vent -Y, cpi +0,20",
+   "Vent",
+   [
+    -0.0,
+    105.63,
+    -334.06
+   ]
+  ],
+  [
+   "G_AX",
+   "Défaut d'aplomb selon X, sous G",
+   "Autre",
+   [
+    -1.01,
+    0.0,
+    -0.0
+   ]
+  ],
+  [
+   "G_AY",
+   "Défaut d'aplomb selon Y, sous G",
+   "Autre",
+   [
+    -0.0,
+    -0.9,
+    0.0
+   ]
+  ],
+  [
+   "N1_AX",
+   "Défaut d'aplomb selon X, sous N1",
+   "Autre",
+   [
+    -0.49,
+    -0.0,
+    -0.0
+   ]
+  ],
+  [
+   "N1_AY",
+   "Défaut d'aplomb selon Y, sous N1",
+   "Autre",
+   [
+    0.0,
+    -0.44,
+    -0.0
+   ]
+  ],
+  [
+   "N2_AX",
+   "Défaut d'aplomb selon X, sous N2",
+   "Autre",
+   [
+    -0.36,
+    0.0,
+    0.0
+   ]
+  ],
+  [
+   "N2_AY",
+   "Défaut d'aplomb selon Y, sous N2",
+   "Autre",
+   [
+    -0.0,
+    -0.32,
+    0.0
+   ]
+  ],
+  [
+   "N3_AX",
+   "Défaut d'aplomb selon X, sous N3",
+   "Autre",
+   [
+    -0.37,
+    0.0,
+    0.0
+   ]
+  ],
+  [
+   "N3_AY",
+   "Défaut d'aplomb selon Y, sous N3",
+   "Autre",
+   [
+    -0.0,
+    -0.33,
+    -0.0
+   ]
+  ],
+  [
+   "STAB",
+   "Stabilisation des semelles et membrures comprimées",
+   "Autre",
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ]
+ ],
+ "combi": {
+  "ELS": 109,
+  "ELU": 199
+ },
+ "conc": {
+  "abouti": true,
+  "criteres": [
+   [
+    "Déplacement en tête de poteau selon X",
+    0.8839,
+    "H/170 pour une limite de H/150 (N7, ELS130)"
+   ],
+   [
+    "Stabilité latérale d'ensemble selon X",
+    0.4034,
+    "αcr = 24.8 ; au moins 10 demandé (EN 1993-1-1, 5.2.1)"
+   ],
+   [
+    "Déplacement en tête de poteau selon Y",
+    0.0982,
+    "H/1528 pour une limite de H/150 (N4, ELS56)"
+   ],
+   [
+    "Stabilité latérale d'ensemble selon Y",
+    0.057,
+    "αcr = 175.4 ; au moins 10 demandé (EN 1993-1-1, 5.2.1)"
+   ]
+  ],
+  "date": "26/12/2026 16:39",
+  "etapes": [
+   [
+    1,
+    21056,
+    "insuffisant : Lisses, Membrures inférieures, Membrures supérieures, Potelets, Âmes de ferme ; raideur latérale X ; efforts de stabilisation réévalués"
+   ],
+   [
+    2,
+    24894,
+    "satisfaisant"
+   ],
+   [
+    3,
+    23981,
+    "efforts de stabilisation réévalués"
+   ],
+   [
+    4,
+    23818,
+    "satisfaisant"
+   ],
+   [
+    5,
+    23818,
+    "contrôle complet, raideur latérale X"
+   ],
+   [
+    6,
+    24537,
+    "contrôle complet,  ; repris, assemblages à justifier : Arbalétriers, Membrures inférieures, Membrures supérieures"
+   ],
+   [
+    7,
+    25552,
+    "contrôle complet, insuffisant : Membrures inférieures"
+   ],
+   [
+    8,
+    24613,
+    "contrôle complet, efforts de stabilisation réévalués"
+   ],
+   [
+    9,
+    24613,
+    "contrôle complet, raideur latérale X"
+   ],
+   [
+    10,
+    25105,
+    "contrôle complet,  ; repris, assemblages à justifier : Arbalétriers"
+   ],
+   [
+    11,
+    25355,
+    "contrôle complet,  ; repris avec la rigidité calculée de 4 assemblage(s) semi-rigide(s)"
+   ],
+   [
+    12,
+    25355,
+    "contrôle complet, "
+   ]
+  ],
+  "etat": "Incomplet",
+  "masse": 25354.6,
+  "notes": [
+   "Proposition calculée, non une validation. Les contrôles satisfaits sont ceux que le logiciel programme, avec les hypothèses et les valeurs saisies. Un ingénieur structure qualifié doit revoir l'ouvrage, l'annexe nationale, les assemblages et les fondations.",
+   "ANNEXE NATIONALE NON CONFIRMÉE : calculs faits avec valeurs recommandées des Eurocodes, sans annexe nationale. Ils ne valent pour aucun pays tant que l'annexe applicable n'est pas renseignée et confirmée (écran « Hypothèses »).",
+   "Pignons : portiques en profilés portés par les potelets ; les fermes commencent au deuxième portique.",
+   "Neige : μ1 = 0,80, charge de 0,400 kN/m² horizontal, Ce = 1,00, Ct = 1,00. Acrotères, obstacles et neige exceptionnelle non traités.",
+   "Vent : qp(6,9 m) = 0,896 kN/m², vm = 24,3 m/s, Iv = 0,203, cscd = 1.",
+   "Vent +X : e = 13,80 m ; façades D 0,72, E -0,34, A -1,20, B -0,80, C -0,50 ; toiture F -1,64, G -1,17, H -0,58, I -0,59, J -0,63 ; F -1,64, G -1,17, H -0,58, I -0,56, J +0,19 ; F +0,01, G +0,01, H +0,01, I -0,59, J -0,63 ; F +0,01, G +0,01, H +0,01, I -0,56, J +0,19 ; cpi -0,30, 0,20.",
+   "Vent -X : e = 13,80 m ; façades D 0,72, E -0,34, A -1,20, B -0,80, C -0,50 ; toiture F -1,64, G -1,17, H -0,58, I -0,59, J -0,63 ; F -1,64, G -1,17, H -0,58, I -0,56, J +0,19 ; F +0,01, G +0,01, H +0,01, I -0,59, J -0,63 ; F +0,01, G +0,01, H +0,01, I -0,56, J +0,19 ; cpi -0,30, 0,20.",
+   "Vent +Y : e = 13,80 m ; façades D 0,70, E -0,31, A -1,20, B -0,80, C -0,50 ; toiture F -1,58, G -1,30, H -0,69, I -0,59 ; cpi -0,30, 0,20.",
+   "Vent -Y : e = 13,80 m ; façades D 0,70, E -0,31, A -1,20, B -0,80, C -0,50 ; toiture F -1,58, G -1,30, H -0,69, I -0,59 ; cpi -0,30, 0,20.",
+   "Vent non traité : acrotères, débords, cpe,1 des petits éléments, tourbillons, bâtiments voisins. Le défaut de corrélation des façades n'est pas déduit, côté sûr.",
+   "Défaut d'aplomb par forces équivalentes en tête de poteau, selon X : φ = 1/283 ; selon Y : φ = 1/316 (EN 1993-1-1, 5.3.2).",
+   "Stabilisation des semelles et membrures comprimées (EN 1993-1-1, 5.3.3) : 5 lignes, αm = 0,84, NEd jusqu'à 252 kN, δq = 12,3 mm, qd jusqu'à 0,26 kN/m par ligne. Ces efforts accompagnent chaque ELU : pannes, sablières et poutre au vent sont vérifiées avec eux.",
+   "8 bracons L40X40X4, un boulon M12 8,8 à chaque bout, effort jusqu'à 3,9 kN (EN 1993-1-1, 6.3.5.2(5)B). Leur raideur n'entre pas dans l'analyse d'ensemble.",
+   "456 combinaisons analysées. Le modèle garde celles qui peuvent gouverner une barre (258) ou un assemblage, soit 310 en tout. Toute modification du modèle les fait rechercher de nouveau avant l'analyse.",
+   "Analyse au premier ordre, admise parce que αcr atteint 10.",
+   "Assemblages dimensionnés avec les efforts des combinaisons gardées. Boulons 8.8, béton de fck = 25 MPa sous les pieds, sans jarret d'encastrement.",
+   "Bouts de barre sans assemblage défini : 3 × continuité de membrure au faîtage : soudure bout à bout à pleine pénétration à prévoir (4.7.1).",
+   "Rigidité des assemblages calculée par la méthode des composants (EN 1993-1-8, 6.3) : 4 bouts de barre semi-rigides, pris comme tels dans l'analyse finale.",
+   "3 couples de pièces s'interpénètrent (solides exacts, boulons compris, en cm³ au plus) : 3 × Membrures supérieures / Âmes de ferme (1,4). Le calcul place les axes au même point : décalages, découpes et goussets sont à étudier avant tout plan de fabrication."
+  ],
+  "profils": [
+   [
+    "Poteaux",
+    "HEA280",
+    4581.2,
+    0.5966,
+    "PO8",
+    "Flambement avec flexion"
+   ],
+   [
+    "Arbalétriers",
+    "IPE330",
+    1778.1,
+    0.3594,
+    "AR1",
+    "Flambement avec flexion"
+   ],
+   [
+    "Membrures supérieures",
+    "SHS100X100X10H",
+    1487.9,
+    0.9868,
+    "MS5",
+    "Flambement avec flexion"
+   ],
+   [
+    "Membrures inférieures",
+    "SHS120X120X8H",
+    1490.1,
+    0.7797,
+    "MI1",
+    "Flambement avec flexion"
+   ],
+   [
+    "Âmes de ferme",
+    "SHS60X60X3H",
+    517.9,
+    0.9419,
+    "AM10",
+    "Traction"
+   ],
+   [
+    "Sablières",
+    "HEA140",
+    1183.8,
+    0.7037,
+    "SA1",
+    "Flambement avec flexion"
+   ],
+   [
+    "Pannes",
+    "IPE200",
+    4829.8,
+    0.8329,
+    "PA4",
+    "Flambement avec flexion"
+   ],
+   [
+    "Contreventements",
+    "L60X60X4",
+    1332.1,
+    0.791,
+    "CV46",
+    "Contraintes normales (axes principaux)"
+   ],
+   [
+    "Lisses",
+    "IPE240",
+    6269.6,
+    0.7943,
+    "LI9",
+    "Déversement avec flexion Mz"
+   ],
+   [
+    "Potelets",
+    "HEA180",
+    1406.7,
+    0.8689,
+    "PT2",
+    "Flambement avec flexion"
+   ],
+   [
+    "Butons",
+    "HEA120",
+    477.3,
+    0.0658,
+    "BU1",
+    "Déversement"
+   ]
+  ],
+  "version": "0.14.0"
+ },
+ "dep": {
+  "x": [
+   0.05444320077632496,
+   "ELS130",
+   "SA5 à 2,760 m"
+  ],
+  "y": [
+   0.029273801211282514,
+   "ELS56",
+   "N284"
+  ],
+  "z": [
+   0.021159768083908133,
+   "ELS35",
+   "LI9 à 2,760 m"
+  ]
+ },
+ "dim": [
+  18.0,
+  24.0,
+  6.9
+ ],
+ "etudiees": 456,
+ "interf": {
+  "groupes": [
+   [
+    "Membrures supérieures / Âmes de ferme",
+    3,
+    1.43,
+    "MS2",
+    "AM5"
+   ]
+  ],
+  "nombre": 3
+ },
+ "nA": {
+  "Contrôles satisfaits": 426,
+  "Incomplet": 16
+ },
+ "nF": {
+  "Contrôles satisfaits": 2
+ },
+ "nV": {
+  "Contrôles satisfaits": 230
+ },
+ "octets": 43944,
+ "options": {
+  "charge_critique": false,
+  "cisaillement": false,
+  "defaut_aplomb": 0.0,
+  "direction_aplomb": "+X",
+  "excentricites": true,
+  "masses": {},
+  "modes": 0,
+  "origine_aplomb": "",
+  "second_ordre": false
+ },
+ "points": 314,
+ "qualite": {
+  "equilibre": 1.6047382368497472e-08,
+  "noeuds": 428.0,
+  "rcond": 2.532002641736994e-08,
+  "residu": 1.5432503173380682e-10,
+  "troncons": 627.0
+ },
+ "reac": {
+  "compression": [
+   87.1404542190736,
+   "ELU101"
+  ],
+  "soulevement": [
+   -46.10082463319553,
+   "ELU42"
+  ]
+ },
+ "recalcul_s": 60,
+ "sha": "7ea2841b8fec7d728763ac026c2025bfec37a54054cd7fd53167352de91b2e38",
+ "sol": [
+  {
+   "E": 25.0,
+   "c": 0.0,
+   "cu": null,
+   "delta": 30.0,
+   "description": "Sable moyen, fictif",
+   "gamma": 18.0,
+   "gamma_sat": null,
+   "id": "S1",
+   "nappe": null,
+   "nu": 0.3,
+   "origine": "Valeurs d'exemple, à remplacer",
+   "phi": 32.0,
+   "resistance": null
+  }
+ ],
+ "version": "0.14.0"
+}
