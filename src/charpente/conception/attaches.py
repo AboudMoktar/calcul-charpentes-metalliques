@@ -15,7 +15,7 @@ import numpy as np
 from ..domaine.erreurs import ErreurCharpente
 from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
-from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, contexte_du_noeud, efforts_du_bout, hors_plan, proposer, tranchant, verifier_assemblages
+from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, action_sur_le_support, contexte_du_noeud, efforts_du_bout, hors_plan, pose, proposer, tranchant, verifier_assemblages
 from ..structure.modele import TYPES_ASSEMBLAGE, Assemblage, ModeleStructure
 from ..structure.verification import acier_du_catalogue, section_du_catalogue
 
@@ -111,7 +111,9 @@ def _choisir_types(m: ModeleStructure, sec: dict) -> tuple[list[tuple], dict[str
                     sans["continuité de membrure au faîtage : soudure bout à bout à pleine pénétration à prévoir (4.7.1)"].append(ici)
             elif g in SECONDAIRES:
                 q = porteur(b, n, PORTEURS)
-                if q is None:
+                if q is not None and b.decalage_z and not q.decalage_z and q.groupe in ("Poteaux", "Poteaux intérieurs"):  # lisse de long pan, posée sur la semelle extérieure
+                    r.append((b, bout, "semelle", q.id, "aile"))
+                elif q is None:
                     sans["barre secondaire sans support reconnu"].append(ici)
                 else:
                     # l'âme du support reçoit ce qui arrive dans la direction de son axe faible
@@ -156,6 +158,13 @@ def _candidats(type_: str, s: ec.Section, sup: ec.Section | None, p, encastre: b
                 r.append((n1 * n2 * d + 2 * tp, d, {"hp": hp, "bp": recul + 2 * eb + (n2 - 1) * pas, "tp": tp, "n1": n1, "n2": n2, "e1": e, "p1": pas, "p2": pas if n2 > 1 else 0, "z": z,
                                                        "e2": eb, "e2b": eb, "bord": bord, "a": float(max(3, math.ceil(0.55 * tp)))}))
         yield from ((d, c) for _, d, c in sorted(r, key=lambda x: x[0]))
+    elif type_ == "semelle":
+        for d in (12, 16, 20, 24):
+            c = proposer(type_, s, sup, d)
+            yield d, c
+            large = 5.0 * math.floor((d_["b"] - 2 * 1.2 * ea.diametre_trou(d)) / 5)
+            if large > c["w"]:
+                yield d, c | {"w": large}
     elif type_ == "gousset":
         b, t = min(d_["h"], d_["b"]), d_["t"]
         for d, n in sorted(itertools.product((12, 16, 20, 24), range(2, 7)), key=lambda x: x[0] * x[1]):
@@ -340,11 +349,17 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
         for b, bout, idsup in membres:
             tmp = Assemblage(id="x", type=t, barre=b.id, bout=bout, support=idsup, face=face)
             E = []
+            if t == "semelle":
+                reperes = pose(m, tmp)
             for src in elu:
+                if t == "semelle":  # réaction, effort dans l'axe du support, effort dans l'axe de la barre
+                    f = action_sur_le_support(m, r, b.id, bout, src)
+                    E.append((float(f @ reperes[0]), float(f @ reperes[2]), float(f @ reperes[1])))
+                    continue
                 e = efforts_du_bout(r, tmp, src)
                 E.append((max(e["N"], 0.0) if b.traction_seule else e["N"], tranchant(tmp, e), -e["My"]))
             E = np.array(E)
-            E[np.abs(E) < np.array([1.0, 1.0, 1e3])] = 0.0
+            E[np.abs(E) < np.array([1.0, 1.0, 1.0 if t == "semelle" else 1e3])] = 0.0
             if t == "encastrement" and role == "Arbalétriers":
                 moments[(idsup, b.j if bout == "j" else b.i)].append(E[:, 2])
             for i in _extremes(E, t != "pied"):
@@ -398,7 +413,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
             continue
         for b, bout, idsup in membres:
             n_type[t] += 1
-            m.assemblages.append(Assemblage(id=f"{ {'pied': 'PI', 'encastrement': 'EN', 'continuite': 'CT', 'plat_ame': 'PL', 'gousset': 'GO', 'soude': 'SO', 'noeud_tube': 'NT'}[t]}.{n_type[t]}", type=t, barre=b.id, bout=bout,
+            m.assemblages.append(Assemblage(id=f"{ {'pied': 'PI', 'encastrement': 'EN', 'continuite': 'CT', 'plat_ame': 'PL', 'semelle': 'SE', 'gousset': 'GO', 'soude': 'SO', 'noeud_tube': 'NT'}[t]}.{n_type[t]}", type=t, barre=b.id, bout=bout,
                                             support=idsup, face=face, diametre=meilleur[2], cotes={x: float(y) for x, y in meilleur[3].items()}))
         bilan.append(((t, role, prof, role_sup, sp), [a.id for a in m.assemblages[-len(membres):]]))
     genes = _poser_goussets(m, profils)

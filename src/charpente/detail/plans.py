@@ -583,6 +583,8 @@ def plan_assemblage(ids: list[str], d: ModeleDetail, m: ModeleStructure, o: Opti
         haut, droite = b.R[2], b.R[0]
         seconde, nom2 = np.cross(droite, haut), "Vue en bout"
     axes = [(droite, haut), (seconde, haut)]
+    if a.type == "semelle":  # de côté, puis face à la semelle : les boulons s'y lisent en vraie grandeur
+        axes, nom2 = [(b.R[0], b.R[2]), (b.R[0], b.R[1])], "Vue sur la semelle"
     if a.type in ("pied", "eclisse"):
         axes[1], nom2 = (droite, np.cross(haut, droite)), "Vue de dessus"
     barres = {p.id for p in d.pieces if p.genre in PROFILES and p.id in {a.barre, a.support, *(q.barre for q in propres)}}

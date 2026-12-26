@@ -31,7 +31,7 @@ SATISFAIT = "Contrôles satisfaits"
 TOURS = 40
 PENTE_MAX = math.degrees(math.atan(0.5))  # 1 pour 2 : au-delà, la formule (5.2) d'αcr n'est pas applicable
 LIMITE_COMBINAISONS = sel.LIMITE
-LARGEUR_MINI = {"Contreventements": 60, "Âmes de ferme": 40, "Membrures supérieures": 90, "Membrures inférieures": 90}  # mm, pour pouvoir les assembler ; membrures : 62 mm de face plane pour le plat à deux M12 d'une panne
+LARGEUR_MINI = {"Contreventements": 60, "Âmes de ferme": 40, "Lisses": 80, "Membrures supérieures": 90, "Membrures inférieures": 90}  # mm, pour pouvoir les assembler ; lisses : deux M12 dans la semelle ; membrures : 62 mm de face plane pour le plat à deux M12 d'une panne
 HAUTEUR_MINI = {r: 110 for r in ("Potelets", "Butons", "Sablières", "Jambages et linteaux", "Pannes", "Lisses", "Solives", "Poteaux", "Poteaux intérieurs", "Arbalétriers")}  # au moins deux boulons M12 dans l'âme
 PRINCIPAUX = ("Poteaux", "Poteaux intérieurs", "Arbalétriers", "Membrures supérieures", "Membrures inférieures")
 AVERTISSEMENT = ("Proposition calculée, non une validation. Les contrôles satisfaits sont ceux que le logiciel programme, avec les hypothèses et les valeurs saisies. "
@@ -93,6 +93,11 @@ class Conception:
         return sum(self.masses.values())
 
 
+def caracteristique(s, car: str) -> float:
+    """Grandeur de section exigée par un assemblage. « t » : épaisseur de la paroi qui reçoit la soudure, âme d'un I ou paroi d'un tube."""
+    return float((s.d.get("tw") or s.d.get("t") or 0.0) if car == "t" else getattr(s.c, car) or 0.0)
+
+
 def familles(p: Programme, role: str) -> tuple[str, ...]:
     f = p.familles.get(role) or ROLES[role][2]
     if role == "Contreventements" and role not in p.familles:
@@ -134,7 +139,7 @@ class Dimensionneur:
                     except (ErreurCharpente, KeyError):
                         continue
             for car, x in ((minimums or {}).get(r) or {}).items():
-                ok = [c for c in ok if (getattr(self.sec[c].c, car) or 0) > x * (1 + 1e-9)]
+                ok = [c for c in ok if caracteristique(self.sec[c], car) > x * (1 + 1e-9)]
             if not ok:
                 raise DonneesInvalides(f"{r} : aucun profilé exploitable dans les familles {', '.join(f)}.")
             self.candidats[r] = sorted(ok, key=lambda c: (self.kg[c], c))
@@ -191,6 +196,7 @@ class Dimensionneur:
     def poser(self, m: ModeleStructure, choix: dict[str, str]) -> ModeleStructure:
         for b in m.barres:
             b.profil = choix[b.groupe]
+        batiment.poser_lisses(m, self.sec)
         return m
 
     def masse(self, choix) -> float:

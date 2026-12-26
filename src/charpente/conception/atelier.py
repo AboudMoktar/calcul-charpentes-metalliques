@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -11,7 +12,7 @@ from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..structure.verification import section_du_catalogue
 from ..structure import rigidites as rg
 from . import attaches as att
-from .dimensionnement import AVERTISSEMENT, SATISFAIT, Conception, dimensionner
+from .dimensionnement import AVERTISSEMENT, SATISFAIT, Conception, caracteristique, dimensionner
 from .programme import Programme
 
 REPRISES = 9
@@ -35,6 +36,9 @@ def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, floa
             car = "Avz"
             if s is not None and any(z.code.startswith("paroi") and (z.taux or 0) > 1 for z in v.controles):  # c'est l'âme du support qui cède
                 role = s.groupe
+        elif x.type == "semelle" and s is not None:
+            pire = v.dominant.code
+            role, car = (s.groupe, "Avz") if pire.startswith("support") else (b.groupe, "Avz")
         elif x.type == "soude" and "tw" not in section_du_catalogue(b.profil, profils[b.profil]).d:
             car = "A"  # tube : paroi trop mince pour son cordon
         elif x.type in ("encastrement", "soude") and s is not None:
@@ -45,9 +49,12 @@ def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, floa
             car = "A"
         if x.type == "noeud_tube" and s is not None and any(z.code in ("face", "poinconnement", "domaine") and (z.taux or 0) > 1 for z in v.controles):
             role = s.groupe
+        depasse = max(1.0, 0.95 * min(v.taux or 1.0, 4.0))
+        if role != b.groupe and v.dominant.code in ("face", "paroi_normale"):  # paroi du support en flexion : sa résistance croît comme le carré de l'épaisseur, pas comme l'aire
+            car, depasse = "t", math.sqrt(depasse)
         sec = section_du_catalogue(c.programme.profils[role], profils[c.programme.profils[role]])
         # besoin estimé en proportion du dépassement, un peu en dessous pour ne pas surdimensionner
-        r.setdefault(role, {})[car] = max(r.get(role, {}).get(car, 0), getattr(sec.c, car) * max(1.0, 0.95 * min(v.taux or 1.0, 4.0)))
+        r.setdefault(role, {})[car] = max(r.get(role, {}).get(car, 0), caracteristique(sec, car) * depasse)
     return r
 
 
@@ -263,7 +270,7 @@ def mesurer(v: Variante) -> None:
     boulons = 0
     for a in ass:
         k = a.cotes
-        boulons += {"plat_ame": k.get("n1", 0) * k.get("n2", 1), "gousset": k.get("n", 0), "pied": k.get("tiges", 0), "platine_articulee": 2 * k.get("n1", 0)}.get(
+        boulons += {"plat_ame": k.get("n1", 0) * k.get("n2", 1), "semelle": 2, "gousset": k.get("n", 0), "pied": k.get("tiges", 0), "platine_articulee": 2 * k.get("n1", 0)}.get(
             a.type, 2 * sum(k.get(f"r{i}", 0) > 0 for i in range(1, 7)) if a.type in ("encastrement", "continuite") else 0)
     L = {b.id: m.longueur(b) for b in m.barres}
     role = {b.id: b.groupe for b in m.barres}

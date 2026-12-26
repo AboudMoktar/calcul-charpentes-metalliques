@@ -535,6 +535,24 @@ class Constructeur:
             if pris > clair and recul < (k["b"] - k["tw"]) / 2:
                 self.anomalies.append(f"{a.id} : {a.barre} n'entre pas entre les semelles de {a.support} ({pris:.0f} mm pour {clair:.0f} mm libres). Grugeage non représenté : à prévoir, ou éloignez les boulons du support.")
 
+    def _semelle(self, a, c, e):
+        """Barre posée sur la semelle de son support : deux boulons au travers des deux semelles, un de chaque côté de l'âme de la barre."""
+        P, R, ks = self.extremites[a.support][0], self.axes[a.support], self.sections[self.m.barre(a.support).profil].d
+        kb = e.s.d
+        ecart = float((e.P - P) @ R[2])
+        n = R[2] * math.copysign(1, ecart)
+        if "tf" not in ks or "tf" not in kb:
+            raise DonneesInvalides("la pose sur semelle demande deux profilés en I ou H")
+        if abs(abs(ecart) - (ks["h"] + kb["h"]) / 2) > 1:
+            raise DonneesInvalides(f"{a.barre} ne touche pas la semelle de {a.support}")
+        d0 = ea.diametre_trou(a.diametre)
+        self._couper(e, e.P + e.dedans * c["jeu"], e.dedans)
+        for i, s in enumerate((-1, 1), 1):
+            q = e.P - n * (kb["h"] / 2) + e.dedans * c["eb"] + e.y * (s * c["w"] / 2)  # plan de contact
+            self._boulon(a, i, q + n * kb["tf"], -n, kb["tf"] + ks["tf"])
+            self._percer(a.barre, q, n, d0, kb["tf"])
+            self._percer(a.support, q, n, d0, ks["tf"])
+
     def _gousset(self, a, c, e):
         s, d, x = e.s, e.s.d, e.dedans
         g = centre(s.forme, d)

@@ -21,6 +21,8 @@ COULISSANTE = ["N", *ARTICULEE]
 LISSE_HAUTE = 0.45  # m sous l'axe de l'arbalétrier, pour laisser la tête du potelet s'attacher sous les platines du faîtage
 RETRAIT, RETRAIT_RIVE, RETRAIT_TETE, RETRAIT_PIED = 0.15, 0.40, 0.25, 0.30
 
+ECART_NOEUD, ECART_POTEAU = 0.05, 0.25  # m, du nœud de ferme au bout d'une diagonale de treillis : place des cordons, et du poteau
+
 
 @dataclass
 class LigneToit:
@@ -73,7 +75,7 @@ class _Chantier:
         self.occupes = {m.niveau for m in p.mezzanines} | {q.niveau_rail for q in p.ponts}
 
     def pt(self, x, y, z) -> str:
-        k = tuple(round(float(v), 4) + 0.0 for v in (x, y, z))
+        k = tuple(round(float(v), 6) + 0.0 for v in (x, y, z))  # au micromètre : un point posé à côté de sa barre inclinée fausse l'équilibre des moments
         if k not in self.index:
             self.index[k] = f"N{len(self.index) + 1}"
             self.m.points.append(Point(id=self.index[k], x=k[0], y=k[1], z=k[2]))
@@ -157,6 +159,20 @@ def _niveaux(p: Programme, haut: float, occupes: set[float]) -> list[float]:
     return r
 
 
+def poser_lisses(m: ModeleStructure, sections: dict) -> None:
+    """Lisses, linteaux et jambages de long pan posés contre la semelle extérieure des poteaux, hors du plan du contreventement. L'analyse compte le bras de levier.
+
+    `sections` : profilé → section. À refaire quand un profilé change. Toutes les barres d'une façade ont le même décalage : lisses et jambages gardent leurs axes dans un même plan."""
+    P = {q.id: q for q in m.points}
+    faces = {min(P[b.i].x for b in m.barres if b.groupe == "Poteaux"), max(P[b.i].x for b in m.barres if b.groupe == "Poteaux")}
+    poteau = next(b for b in m.barres if b.groupe == "Poteaux")
+    for x in faces:
+        bs = [b for b in m.barres if b.groupe in ("Lisses", "Jambages et linteaux") and abs(P[b.i].x - x) < 1e-6 and abs(P[b.j].x - x) < 1e-6]
+        for b in bs:
+            b.decalage_z = round((sections[poteau.profil].d["h"] + sections[b.profil].d["h"]) / 2, 3)
+    m.options.excentricites = True
+
+
 def generer(p: Programme) -> Ouvrage:
     """Modèle complet, sans charge ni combinaison. Les profilés sont ceux du programme, ou vides."""
     notes = p.controler()
@@ -229,7 +245,7 @@ def generer(p: Programme) -> Ouvrage:
 
     for t in bay:
         ya, yb = Y[t - 1], Y[t]
-        for s, (a, b) in enumerate(zip(noeuds_vent, noeuds_vent[1:], strict=False)):
+        for s, (a, b) in enumerate(zip(pannes, pannes[1:], strict=False)):  # une maille par intervalle de pannes : aucune diagonale ne croise une panne
             panneau(c.pt(a, ya, Z(a)), c.pt(b, ya, Z(b)), c.pt(a, yb, Z(a)), c.pt(b, yb, Z(b)), s, *(RETRAIT_RIVE if any(abs(v - f) < 1e-6 for f in X) else RETRAIT for v in (a, b)))
     # -- façades de long pan : contreventement, lisses, ouvertures
     occupe = {f: {k + 1 for k in range(len(Y) - 1) for q in p.ouvertures if q.face == f and q.bords[0] < Y[k + 1] and q.bords[1] > Y[k]} for f in ("gauche", "droite")}
@@ -321,7 +337,11 @@ def _ferme(c: _Chantier, p: Programme, k: int, y: float, pannes: list[float], zb
     for q in range(n):
         a, b = xs[q], xs[q + 1]
         u, v = (a, b) if (a + b) / 2 < milieu else (b, a)
-        c.barre("Âmes de ferme", c.pt(u, y, Z(u)), c.pt(v, y, zb), ARTICULEE, ARTICULEE, nature="Diagonale")
+        s_, L = math.copysign(1, v - u), abs(v - u)
+        # pied et tête écartés du montant voisin, ou de la semelle du poteau : l'excentrement est dans l'analyse et fléchit les membrures
+        tete = min(ECART_POTEAU if u in (xg, xd) else ECART_NOEUD, 0.3 * L)
+        pied = min(ECART_POTEAU if v in (xg, xd) else ECART_NOEUD, 0.3 * L)
+        c.barre("Âmes de ferme", c.pt(u + s_ * tete, y, Z(u + s_ * tete)), c.pt(v - s_ * pied, y, zb), ARTICULEE, ARTICULEE, nature="Diagonale")
 
 
 def _facade(c: _Chantier, o: Ouvrage, p: Programme, face, a, b, q: Ouverture | None, pt, za, zb, normale, sommet=None) -> None:

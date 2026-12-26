@@ -836,6 +836,111 @@ def soude(s: Section, ab: Acier, af: float, aw: float, support: Section | None, 
     return r
 
 
+# ------------------------------------------------------------------------------------------ barre posée et boulonnée sur la semelle de son support
+
+
+@dataclass
+class ChargeLocalisee:
+    F: float
+    ly: float
+    Fcr: float
+    lam: float
+    chi: float
+
+
+def ame_sous_charge(s: Section, a: Acier, ss: float, c: float, k: Coefficients) -> ChargeLocalisee:
+    """Âme non raidie d'un I ou d'un H sous une réaction d'about, type c) (EN 1993-1-5, 6.1 à 6.5). ss : longueur d'appui raide ; c : de l'appui au bout de la barre."""
+    d = s.d
+    hw, tw, tf = d["h"] - 2 * d["tf"], d["tw"], d["tf"]
+    bf = min(d["b"], tw + 30 * math.sqrt(235 / a.fy) * tf)
+    kF = min(6.0, 2 + 6 * (ss + c) / hw)
+    Fcr = 0.9 * kF * a.E * tw**3 / hw
+    le = min(kF * a.E * tw**2 / (2 * a.fy * hw), ss + c)
+    m1 = bf / tw
+
+    def longueur(m2):
+        return min(ss + 2 * tf * (1 + math.sqrt(m1 + m2)), le + tf * math.sqrt(m1 / 2 + (le / tf) ** 2 + m2), le + tf * math.sqrt(m1 + m2))
+
+    ly = longueur(0.02 * (hw / tf) ** 2)
+    if math.sqrt(ly * tw * a.fy / Fcr) <= 0.5:
+        ly = longueur(0.0)
+    lam = math.sqrt(ly * tw * a.fy / Fcr)
+    chi = min(1.0, 0.5 / lam)
+    return ChargeLocalisee(chi * ly * tw * a.fy / k.gamma_m1, ly, Fcr, lam, chi)
+
+
+@dataclass
+class PoseSurSemelle:
+    """Barre en I posée semelle contre semelle sur son support, qu'elle croise à angle droit, et boulonnée par deux boulons, un de chaque côté de son âme.
+
+    Le support peut porter deux barres bout à bout : chacune a ses deux boulons, à `eb` du plan de l'âme du support."""
+
+    w: float  # entraxe des deux boulons, en travers de la barre
+    eb: float  # de l'axe du support au centre des boulons, le long de la barre
+    jeu: float  # de l'axe du support au bout de la barre
+    boulon: Boulon
+
+
+def pose_sur_semelle(p: PoseSurSemelle, barre: Section, ab: Acier, sup: Section, asup: Acier, k: Coefficients, R: float, T: float, W: float,
+                     voisine: tuple[float, float, float] = (0.0, 0.0, 0.0), sigma: float | None = None) -> list[Controle]:
+    """R : réaction, positive si elle écarte la barre du support. T : effort dans l'axe de la barre. W : effort dans l'axe du support, appliqué à l'axe de la barre.
+
+    voisine : les mêmes, pour la barre qui fait suite. La résultante est ramenée dans le plan de l'âme du support : si les deux barres ne tirent pas autant, l'appui du bord de la semelle
+    ajoute son effet de levier aux boulons, et le support n'est pas tordu."""
+    if any(x.forme not in ("I", "IPN", "PRS") for x in (barre, sup)):
+        raise DonneesInvalides("Pose sur semelle : la barre et le support doivent être des profilés en I ou H.")
+    d, c, b = barre.d, sup.d, p.boulon
+    rb, rc = d.get("r") or 0.0, c.get("r") or 0.0
+    e1b, eb2, ec2 = p.eb - p.jeu, (d["b"] - p.w) / 2, c["b"] / 2 - p.eb  # barre : au bout, au bord ; support : au bord
+    mb, mc = (p.w - d["tw"]) / 2 - 0.8 * rb, p.eb - c["tw"] / 2 - 0.8 * rc
+    if min(e1b, eb2, ec2, mb, mc) <= 0:
+        raise DonneesInvalides("Les boulons ne tiennent pas dans les semelles.")
+    r = []
+    # -- traction dans les boulons d'une barre
+    tire, v = max(R, 0.0), max(voisine[0], 0.0)
+    desequilibre = max(0.0, tire - v)
+    levier = desequilibre * p.eb / ec2
+    renvers = abs(W) * d["h"] / 2 / ((p.w + d["b"]) / 2)  # l'effort passe à mi-hauteur de la barre : un boulon tendu, l'autre bord de la semelle en appui
+    Ft = (tire + levier) / 2 + renvers
+    Fv = math.hypot(T, W) / 2
+    val = {"réaction": (R / 1e3, "kN"), "levier": (levier / 1e3, "kN"), "renversement": (renvers / 1e3, "kN")}
+    r.append(_c("boulons_traction", f"Boulon le plus tendu, {b.nom}", "tableau 3.4", Ft, b.Ft(k), "Ft,Ed / Ft,Rd", **val))
+    r.append(_c("boulons_v", "Boulons au cisaillement", "tableau 3.4", Fv, b.Fv(k), "√(T² + W²) / 2 / Fv,Rd"))
+    r.append(traction_cisaillement(b, k, Ft, Fv))
+    # -- semelles en flexion : tronçons en T, rangée d'extrémité pour la barre, groupe de deux rangées pour le support (tableaux 6.2 et 6.4)
+    tb = troncon_t(min(2 * math.pi * mb, math.pi * mb + 2 * e1b), min(4 * mb + 1.25 * eb2, 2 * mb + 0.625 * eb2 + e1b), mb, eb2, d["tf"], ab, b, k)
+    r.append(_c("semelle_barre", "Semelle de la barre en flexion", "6.2.4 et tableau 6.4", 2 * Ft, tb.F, "2·Ft,Ed / FT,Rd", leff=(tb.l1, "mm"), m=(mb, "mm"), mode=(tb.mode, "-")))
+    r.append(_c("ame_barre_tendue", "Âme de la barre tendue", "6.2.6.8", tire + levier, tb.l1 * d["tw"] * ab.fy / k.gamma_m0, "R / (leff·tw·fy/γM0)"))
+    seule = troncon_t(2 * math.pi * mc, 4 * mc + 1.25 * ec2, mc, ec2, c["tf"], asup, b, k)
+    gr = troncon_t(2 * math.pi * mc + 2 * p.w, 4 * mc + 1.25 * ec2 + p.w, mc, ec2, c["tf"], asup, b, k, 4)
+    moitie = min(2 * seule.F, gr.F) / 2  # une barre ne charge qu'un côté de l'âme
+    leff = min(2 * seule.l1, gr.l1)
+    r.append(_c("support_semelle", "Semelle du support en flexion", "6.2.6.4 et tableau 6.4", 2 * Ft, moitie, "2·Ft,Ed / (FT,Rd / 2)", leff=(leff, "mm"), m=(mc, "mm")))
+    r.append(_c("support_ame_tendue", "Âme du support tendue", "6.2.6.3", tire + v, leff * c["tw"] * asup.fy / k.gamma_m0, "ΣR / (beff·twc·fy/γM0)", beff=(leff, "mm")))
+    # -- compression : semelle contre semelle
+    pousse, v = max(-R, 0.0), max(-voisine[0], 0.0)
+    ss = max(0.0, c["tw"] / 2 + rc + c["tf"] - p.jeu)
+    q = ame_sous_charge(barre, ab, ss, 0.0, k)
+    r.append(_c("ame_barre_comprimee", "Âme de la barre sous la réaction d'appui", "EN 1993-1-5, 6.2", pousse, q.F, "R / (χF·ly·tw·fy/γM1)", ss=(ss, "mm"), ly=(q.ly, "mm"), χF=(q.chi, "-")))
+    beff = d["tw"] + 2 * d["tf"] + 5 * (c["tf"] + rc)
+    dwc = c["h"] - 2 * (c["tf"] + rc)
+    lam = 0.932 * math.sqrt(beff * dwc * asup.fy / (asup.E * c["tw"] ** 2))
+    rho, kw = 1.0 if lam <= 0.72 else (lam - 0.2) / lam**2, kwc(sigma or 0.0, asup.fy)
+    r.append(_kwc(sigma, asup.fy))
+    r.append(_c("support_ame_comprimee", "Âme du support comprimée", "6.2.6.2", pousse + v, kw * beff * c["tw"] * asup.fy * min(1 / k.gamma_m0, rho / k.gamma_m1), "ΣR / (kwc·ρ·beff·twc·fy/γM)", beff=(beff, "mm"), **{"ρ": (rho, "-")}))
+    # -- pression diamétrale : T vers le bout de la barre, W vers les bords
+    for nom, t, a, Fbt, Fbw in (("barre", d["tf"], ab, b.Fb(d["tf"], ab, k, e1b, None, eb2, p.w), b.Fb(d["tf"], ab, k, eb2, p.w, e1b, None)),
+                                ("support", c["tf"], asup, b.Fb(c["tf"], asup, k, ec2, None, None, p.w), b.Fb(c["tf"], asup, k, None, p.w, ec2, None))):
+        u = math.hypot(abs(T) / 2 / Fbt if Fbt else math.inf, abs(W) / 2 / Fbw if Fbw else math.inf)
+        r.append(Controle(f"pression_{nom}", f"Pression diamétrale, semelle {'de la barre' if nom == 'barre' else 'du support'}", "tableau 3.4", u, formule="√((T/2/Fb,T)² + (W/2/Fb,W)²)",
+                          valeurs={"Fb,T": (Fbt / 1e3, "kN"), "Fb,W": (Fbw / 1e3, "kN")}))
+    # place de l'écrou hors du congé
+    cle = BOULONS[b.d][1] / 2
+    place = min((p.w - d["tw"]) / 2 - rb, p.eb - c["tw"] / 2 - rc)
+    r.append(Controle("place_ecrou", "Tête et écrou hors des congés", "géométrie", cle / place if place > 0 else math.inf, formule="demi-surangle / place", valeurs={"place": (place, "mm")}))
+    return r + _pinces(b, min(d["tf"], c["tf"]), e1b, None, min(eb2, ec2), p.w)
+
+
 # ------------------------------------------------------------------------------------------ éclissage d'un profilé en I
 
 
@@ -1149,6 +1254,11 @@ EXIGENCES: dict[str, tuple[Exigence, ...]] = {
     "eclisse": tuple(_x(c, nom=n, art=a) for c, n, a in (
         ("semelle_boulons", "Boulons de semelle", "tableau 3.4"), ("semelle_barre", "Semelle de la barre, section nette", "6.2.3"), ("semelle_brute", "Couvre-joint de semelle", "6.2.3"),
         ("ame_boulons", "Boulons d'âme", "tableau 3.4"), ("ame_cisaillement", "Couvre-joints d'âme", "6.2.6"), ("ame_flexion", "Couvre-joints d'âme, flexion", "6.2.1(7)"))),
+    "semelle": tuple(_x(c, nom=n, art=a) for c, n, a in (
+        ("boulons_traction", "Boulon le plus tendu", "tableau 3.4"), ("interaction_boulon", "Boulon, traction et cisaillement", "tableau 3.4"), ("semelle_barre", "Semelle de la barre en flexion", "6.2.4"),
+        ("support_semelle", "Semelle du support en flexion", "6.2.6.4"), ("support_ame_tendue", "Âme du support tendue", "6.2.6.3"), ("ame_barre_comprimee", "Âme de la barre sous la réaction", "EN 1993-1-5, 6.2"),
+        ("support_ame_comprimee", "Âme du support comprimée", "6.2.6.2"), ("contrainte_poteau", "Contrainte longitudinale de l'âme du support (kwc)", "6.2.6.2(2)"), ("pression_barre", "Pression diamétrale, barre", "tableau 3.4"),
+        ("pression_support", "Pression diamétrale, support", "tableau 3.4"))),
     "noeud_tube": (
         _x("angle", "domaine", nom="Domaine de validité", art="tableau 7.8"), _x("angle", "barre", nom="Barre, largeur efficace", art="tableau 7.11"), _x("angle", "soudure", nom="Soudure", art="7.3.1(4)")),
 }
@@ -1161,6 +1271,9 @@ declarer(Methode(Statut.CAS_REFERENCE, _JRC8, "Barre tendue, une file"), "gousse
 declarer(Methode(Statut.CAS_REFERENCE, "Weynand et Jaspart, IPE 220 / HEB 140 ; Dlubal 001497", "Poutre et poteau en I ou H, sans raidisseur tendu"), "encastrement:*", "continuite:*")
 declarer(Methode(Statut.CAS_REFERENCE, _JRC8 + " ; " + _SBE + ", exemple 6.5", "Poteau en I ou H, platine non raidie"), "pied:*")
 declarer(Methode(Statut.CAS_REFERENCE, "Notes publiées CivilAxis et SkyCiv", ab.__doc__.splitlines()[2]), "pied:ancrage_acier", "pied:ancrage_cone", "pied:ancrage_extraction", "pied:ancrage_eclatement")
-_NEUFS = {"plat_ame": ("paroi_hauteur", "paroi_support", "paroi_poinconnement", "paroi_normale", "plat_bloc_N", "ame_bloc_N", "plat_net_N", "plat_flambement"), "encastrement": ("moment_normal", "contrainte_poteau", "moment_biaxial"), "continuite": ("moment_normal", "moment_biaxial"), "gousset": ("soudure_excentree", "gousset_pied", "paroi_support", "paroi_poinconnement", "paroi_normale"),
+declarer(Methode(Statut.CAS_REFERENCE, "Steel Buildings in Europe, partie 8, exemple de résistance d'âme (IPE 500, réaction d'about)", "Charge localisée de type c)"), "semelle:ame_barre_comprimee")
+_NEUFS = {"semelle": ("boulons_traction", "boulons_v", "interaction_boulon", "semelle_barre", "ame_barre_tendue", "support_semelle", "support_ame_tendue", "contrainte_poteau", "support_ame_comprimee", "pression_barre", "pression_support", "place_ecrou",
+                      "pince_e1", "pince_e2", "pince_p2", "pince_max_e1", "pince_max_e2", "pince_max_p2"),
+          "plat_ame": ("paroi_hauteur", "paroi_support", "paroi_poinconnement", "paroi_normale", "plat_bloc_N", "ame_bloc_N", "plat_net_N", "plat_flambement"), "encastrement": ("moment_normal", "contrainte_poteau", "moment_biaxial"), "continuite": ("moment_normal", "moment_biaxial"), "gousset": ("soudure_excentree", "gousset_pied", "paroi_support", "paroi_poinconnement", "paroi_normale"),
           "pied": ("tige_traction", "interaction_tige", "cisaillement", "ancrage_acier_V", "ancrage_levier", "ancrage_bord", "ancrage_interaction_acier", "ancrage_interaction_beton")}
 declarer(Methode(Statut.IMPLEMENTE), *(f"{t}:{c}" for t, cs in _NEUFS.items() for c in cs))

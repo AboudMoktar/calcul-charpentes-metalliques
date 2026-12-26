@@ -287,8 +287,18 @@ def _pynite(m: ModeleStructure, sections: dict | None = None, module_g: float = 
         f.add_node(p.id, p.x, p.y, p.z)
     for a in m.appuis:
         f.def_support(a.point, *[d in a.bloques for d in ("dx", "dy", "dz", "rx", "ry", "rz")])
+    if m.options.excentricites and any(b.decalage_y or b.decalage_z for b in m.barres):  # bras rigides de notre solveur : vraies barres très raides pour PyNite
+        f.add_section("BRAS", 1.0, 1e-2, 1e-2, 1e-2)
+        for b in m.barres:
+            if b.decalage_y or b.decalage_z:
+                R = axes_locaux(m.point(b.i).xyz, m.point(b.j).xyz, b.angle)
+                for bout, n in (("i", b.i), ("j", b.j)):
+                    x = np.array(m.point(n).xyz) + (R[1] * b.decalage_y + R[2] * b.decalage_z) / 1000
+                    f.add_node(f"{b.id}.{bout}", *map(float, x))
+                    f.add_member(f"{b.id}.b{bout}", n, f"{b.id}.{bout}", "M", "BRAS")
     for b in m.barres:
-        f.add_member(b.id, b.i, b.j, "M", b.profil)
+        dec = m.options.excentricites and (b.decalage_y or b.decalage_z)
+        f.add_member(b.id, f"{b.id}.i" if dec else b.i, f"{b.id}.j" if dec else b.j, "M", b.profil)
         # On impose nos axes locaux à PyNite, qui a une autre convention d'orientation.
         ref = axes_locaux(m.point(b.i).xyz, m.point(b.j).xyz, b.angle)
         essai = f.members[b.id].T()[:3, :3]
@@ -467,6 +477,7 @@ def test_batiments_generes_contre_pynite(nom, cas, options, monkeypatch):
     from charpente.conception.programme import Mezzanine, Ouverture, Programme
     from charpente.sections import bibliotheque as bib
     from charpente.structure.resultats import analyser
+    from charpente.structure.verification import section_du_catalogue
 
     P = {x["cle"]: x["caracteristiques"] for x in bib.lignes()}
     M = {x["cle"]: x["caracteristiques"] for x in bib.lignes_aciers()}
@@ -480,6 +491,8 @@ def test_batiments_generes_contre_pynite(nom, cas, options, monkeypatch):
     m.cas = [c.model_copy(update={"id": "G", "poids_propre": False}) for c in m.cas if c.id == cas]
     m.charges_barres = [c.model_copy(update={"cas": "G"}) for c in m.charges_barres if c.cas == cas]
     m.combinaisons = []
+    batiment.poser_lisses(m, {b.profil: section_du_catalogue(b.profil, P[b.profil]) for b in m.barres})
+    assert any(b.decalage_z for b in m.barres)
     assert ramener_sur_les_barres(m) < 1.5e-4  # seul l'arrondi des coordonnées est repris
 
     def resoudre(K, rhs, *_a, **_k):  # les nœuds entièrement articulés tournent librement : une raideur infime, sans effet mesurable, les fixe
