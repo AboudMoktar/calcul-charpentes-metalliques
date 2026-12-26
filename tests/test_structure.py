@@ -465,8 +465,9 @@ def test_enveloppes_groupees_identiques_au_calcul_barre_par_barre():
                 assert np.abs(f[k][np.abs(f["x"] - e.x) < 1e-9] - e.valeur).min() < 1e-9
 
 
+@pytest.mark.parametrize("regularisation, precision", [(1e-7, 1e-5), (1e-5, 1e-5), (1e-3, 3e-4)])
 @pytest.mark.parametrize("nom, cas, options", [("deux nefs, neige", "N2", {"nefs": [20, 15]}), ("un versant, vent", "V1", {"toiture": "monopente"}), ("ouverture et mezzanine, permanentes", "G", {"mezzanine": True})])
-def test_batiments_generes_contre_pynite(nom, cas, options, monkeypatch):
+def test_batiments_generes_contre_pynite(nom, cas, options, regularisation, precision, monkeypatch):
     """Bâtiments entiers sortis du générateur, contreventés en tubes pour rester linéaires : déplacements et efforts contre un solveur indépendant."""
     pytest.importorskip("Pynite")
     import scipy.sparse as sp
@@ -483,6 +484,7 @@ def test_batiments_generes_contre_pynite(nom, cas, options, monkeypatch):
     M = {x["cle"]: x["caracteristiques"] for x in bib.lignes_aciers()}
     profils = {"Poteaux": "HEA260", "Poteaux intérieurs": "HEA200", "Arbalétriers": "IPE400", "Pannes": "IPE160", "Sablières": "HEA140", "Lisses": "IPE140", "Potelets": "IPE240", "Contreventements": "CHS88.9X5H", "Butons": "HEA120",
                "Jambages et linteaux": "IPE160", "Poutres de plancher": "IPE400", "Solives": "IPE240", "Poteaux de mezzanine": "HEA160"}
+    options = dict(options)
     if options.pop("mezzanine", False):
         options = {"mezzanines": [Mezzanine(niveau=3, portique_debut=1, portique_fin=2, permanente=2, exploitation=2.5, origine="essai", poteaux=1)], "ouvertures": [Ouverture(face="avant", axe=15, largeur=4, hauteur=4.5)]}
     # pannes tous les 2,5 m : leurs nœuds tombent exactement sur les arbalétriers, PyNite ne rattache pas un point arrondi au dixième de millimètre
@@ -495,16 +497,16 @@ def test_batiments_generes_contre_pynite(nom, cas, options, monkeypatch):
     assert any(b.decalage_z for b in m.barres)
     assert ramener_sur_les_barres(m) < 1.5e-4  # seul l'arrondi des coordonnées est repris
 
-    def resoudre(K, rhs, *_a, **_k):  # les nœuds entièrement articulés tournent librement : une raideur infime, sans effet mesurable, les fixe
+    def resoudre(K, rhs, *_a, **_k):  # les nœuds entièrement articulés tournent librement : une raideur infime les fixe. De 10⁻⁷ à 10⁻⁵ kN/m, l'accord ne change pas ; à 10⁻³ elle devient visible, jusqu'à 2·10⁻⁴ en relatif
         K = sp.csc_matrix(K)
-        return spl.spsolve(K + 1e-5 * sp.identity(K.shape[0], format="csc"), np.asarray(rhs, float)).reshape(-1, 1)
+        return spl.spsolve(K + regularisation * sp.identity(K.shape[0], format="csc"), np.asarray(rhs, float)).reshape(-1, 1)
 
     monkeypatch.setattr(Analysis, "_solve_unknown_disp", resoudre)
     f, r = _pynite(m, {b.profil: P[b.profil] for b in m.barres}, 210e6 / 2.6, False), analyser(m, P, M)
     u = r.deplacement_noeuds("G")
     ref = np.array([[float(getattr(f.nodes[q.id], k)["Combo 1"]) for k in ("DX", "DY", "DZ")] for q in m.points])
     nous = np.array([u[r.points.index(q.id)][:3] for q in m.points])
-    assert np.abs(ref).max() > 1e-3 and np.abs(nous - ref).max() < 1e-5 * np.abs(ref).max()
+    assert np.abs(ref).max() > 1e-3 and np.abs(nous - ref).max() < precision * np.abs(ref).max()
     forts = {"N": 0.0, "My": 0.0}
     for b in m.barres:
         x, e = f.members[b.id], extremes(r, b.id)

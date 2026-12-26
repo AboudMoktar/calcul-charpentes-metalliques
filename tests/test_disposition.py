@@ -66,7 +66,8 @@ def test_diagonales_aux_goussets_et_de_part_et_d_autre(hall):
     X = {q.id: np.array(q.xyz) for q in hall.points}
     cv = [b for b in hall.barres if b.groupe == "Contreventements"]
     porteurs = [b for b in hall.barres if b.groupe in ("Poteaux", "Arbalétriers")]
-    assert len(cv) == 16
+    files = {round(X[b.i][0], 3) for b in hall.barres if b.groupe in ("Pannes", "Sablières")}
+    assert len(cv) == 2 * 2 * 2 + 2 * 2 * (len(files) - 1)  # long pans, puis une croix par intervalle de pannes et par travée contreventée
     for b in cv:
         for n in (b.i, b.j):
             sur = [q for q in porteurs if np.linalg.norm(np.cross(X[n] - X[q.i], X[q.j] - X[q.i])) / np.linalg.norm(X[q.j] - X[q.i]) < 1e-3]
@@ -87,7 +88,7 @@ def _gousset(**k):
 def test_paroi_du_support_sous_un_gousset_a_la_main():
     """D22. Âme d'IPE 180 (5,3 mm, 146 mm entre congés), 20 kN à 60° : lignes de rupture du tableau 7.13, moitié pour des bords articulés."""
     s = sec("IPE180")
-    c = {x.code: x for x in ea.paroi_gousset(_gousset(), s, S235, "ame", K, 20e3, math.sin(math.radians(60)))}
+    c = {x.code: x for x in ea.paroi_gousset(_gousset(), s, S235, "ame", K, 20e3, math.sin(math.radians(60)), 0.1)}
     libre = 180 - 2 * (8 + 9)
     b, e = 8 / libre, 120 / libre
     R = 235 * 5.3**2 / (1 - b) * (2 * e + 4 * math.sqrt(1 - b)) / 2

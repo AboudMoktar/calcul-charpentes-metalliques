@@ -9,6 +9,7 @@ from datetime import datetime
 
 from .. import __version__
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
+from ..normes.ec3_assemblages import place_du_plat
 from ..structure.verification import section_du_catalogue
 from ..structure import rigidites as rg
 from . import attaches as att
@@ -36,6 +37,11 @@ def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, floa
             car = "Avz"
             if s is not None and any(z.code.startswith("paroi") and (z.taux or 0) > 1 for z in v.controles):  # c'est l'âme du support qui cède
                 role = s.groupe
+            elif s is not None and not v.dominant.code.startswith(("ame", "pression_ame")):  # plat, boulons ou soudure : si c'est le support qui limite la hauteur du plat, alourdir la barre n'y change rien
+                Sb, Ss = (section_du_catalogue(q.profil, profils[q.profil]) for q in (b, s))
+                place = place_du_plat(Ss, x.face)
+                if place is not None and place < Sb.d["h"] - 2 * (Sb.d["tf"] + (Sb.d.get("r") or 0.0)):
+                    role, car = s.groupe, "plat"
         elif x.type == "semelle" and s is not None:
             pire = v.dominant.code
             role, car = (s.groupe, "Avz") if pire.startswith("support") else (b.groupe, "Avz")
@@ -52,6 +58,8 @@ def _retour(c: Conception, a: att.Attaches, profils) -> dict[str, dict[str, floa
         depasse = max(1.0, 0.95 * min(v.taux or 1.0, 4.0))
         if role != b.groupe and v.dominant.code in ("face", "paroi_normale"):  # paroi du support en flexion : sa résistance croît comme le carré de l'épaisseur, pas comme l'aire
             car, depasse = "t", math.sqrt(depasse)
+        if car == "plat":
+            depasse = min(depasse, 1.2)
         sec = section_du_catalogue(c.programme.profils[role], profils[c.programme.profils[role]])
         # besoin estimé en proportion du dépassement, un peu en dessous pour ne pas surdimensionner
         r.setdefault(role, {})[car] = max(r.get(role, {}).get(car, 0), caracteristique(sec, car) * depasse)
@@ -200,8 +208,8 @@ def note_interferences(r: dict | None) -> str:
     if r is None:
         return "Interférences entre pièces : non contrôlées. Lancez « Maquette 3D > Chercher les interférences »."
     if not r["nombre"]:
-        return "Interférences entre pièces, solides exacts : aucune."
-    return (f"{r['nombre']} couples de pièces s'interpénètrent (solides exacts, en cm³ au plus) : " + " ; ".join(f"{n} × {k} ({v:.1f})".replace(".", ",") for k, n, v, *_ in r["groupes"][:8])
+        return "Interférences entre pièces, solides exacts, boulons compris, au-delà de 1 mm³ : aucune."
+    return (f"{r['nombre']} couples de pièces s'interpénètrent (solides exacts, boulons compris, en cm³ au plus) : " + " ; ".join(f"{n} × {k} ({v:.1f})".replace(".", ",") for k, n, v, *_ in r["groupes"][:8])
             + (f" ; et {len(r['groupes']) - 8} autres natures" if len(r["groupes"]) > 8 else "") + ". Le calcul place les axes au même point : décalages, découpes et goussets sont à étudier avant tout plan de fabrication.")
 
 

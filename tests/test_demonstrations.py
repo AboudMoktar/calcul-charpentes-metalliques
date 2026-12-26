@@ -11,7 +11,7 @@ import rejouer_demonstrations as rj  # noqa: E402
 
 def test_les_modeles_conserves_n_ont_pas_change():
     m = rj.manifeste()
-    assert {(e["version"], e["reference"]) for e in m} >= {(v, f"EXEMPLE-{k}") for v in ("0.12.0", "0.12.1", "0.13.0") for k in (1, 2, 3)} | {("0.12.0", "HALL-14-MINUTES")}
+    assert {(e["version"], e["reference"]) for e in m} >= {(v, f"EXEMPLE-{k}") for v in ("0.12.0", "0.12.1", "0.13.0", "0.14.0") for k in (1, 2, 3)} | {("0.12.0", "HALL-14-MINUTES")}
     for e in m:
         assert rj.empreinte(e) == e["modele_json_sha256"], e
 
@@ -22,7 +22,7 @@ def test_la_comparaison_voit_un_ecart():
 
 
 def test_petit_hall_rejoue():
-    assert rj.separer(rj.comparer("0.13.0", "EXEMPLE-1"))[0] == []
+    assert rj.separer(rj.comparer("0.14.0", "EXEMPLE-1"))[0] == []
 
 
 def test_un_ex_aequo_n_est_pas_un_ecart_mais_un_nombre_change_en_est_un():
@@ -32,14 +32,15 @@ def test_un_ex_aequo_n_est_pas_un_ecart_mais_un_nombre_change_en_est_un():
         assert rj.separer(x) == (x, [])
 
 
-def test_petit_hall_0_12_1_ne_differe_que_par_ses_assemblages():
-    """Étape 2 : contrôles d'assemblage ajoutés (D22, D23). Charges, efforts, réactions, déplacements, barres et fondations sont inchangés."""
-    x = rj.separer(rj.comparer("0.12.1", "EXEMPLE-1"))[0]
+@pytest.mark.parametrize("version", ["0.12.1", "0.13.0"])
+def test_les_versions_passees_ne_different_que_par_leurs_assemblages(version):
+    """Contrôles d'assemblage ajoutés ou corrigés (D22, D23, D25, D28). Charges, efforts, réactions, déplacements, barres et fondations sont inchangés."""
+    x = rj.separer(rj.comparer(version, "EXEMPLE-1"))[0]
     assert x and all(e.startswith(("/A", "/nA")) for e in x), x
 
 
-def test_petit_hall_ne_garde_que_les_croisements_declares():
-    """Interférences recalculées sur les solides exacts : seules des diagonales croisent encore des pannes ou des lisses en travée (limite déclarée de D21)."""
+def test_petit_hall_sans_interference():
+    """Interférences recalculées sur les solides exacts et percés, boulons et tiges compris, au-delà de 1 mm³. Le même contrôle retrouve les heurts des versions passées, tracées avec le code actuel."""
     import gzip
     import json
 
@@ -48,15 +49,13 @@ def test_petit_hall_ne_garde_que_les_croisements_declares():
     from charpente.structure.modele import ModeleStructure
 
     P = {p["cle"]: p["caracteristiques"] for p in bib.lignes()}
-    n = {}
-    for v in ("0.12.1", "0.13.0"):
+    r = {}
+    for v in ("0.12.1", "0.13.0", "0.14.0"):
         d = json.loads(gzip.decompress((rj.DOSSIER / v / "EXEMPLE-1.modele.json.gz").read_bytes()))["modele"]
-        n[v] = d["conception"]["interferences"]["nombre"]
-    r = bilan_interferences(ModeleStructure.model_validate(d), P)
-    if r is None:
+        r[v] = bilan_interferences(ModeleStructure.model_validate(d), P)
+    if r["0.14.0"] is None:
         pytest.skip("noyau géométrique absent")
-    assert r["nombre"] == n["0.13.0"] < n["0.12.1"] / 5
-    assert {g[0] for g in r["groupes"]} <= {"Contreventements / Pannes", "Contreventements / Lisses"}
+    assert r["0.14.0"]["nombre"] == 0 and r["0.13.0"]["nombre"] >= 24 and r["0.12.1"]["nombre"] > 100
 
 
 def test_le_fichier_journal_est_libere_a_la_fermeture(tmp_path):

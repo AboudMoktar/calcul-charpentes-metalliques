@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
+from ..normes.ec3_assemblages import place_du_plat
 from ..structure import nonlineaire as nl
 from ..structure import selection as sel
 from ..structure.analytique import construire
@@ -94,7 +95,9 @@ class Conception:
 
 
 def caracteristique(s, car: str) -> float:
-    """Grandeur de section exigée par un assemblage. « t » : épaisseur de la paroi qui reçoit la soudure, âme d'un I ou paroi d'un tube."""
+    """Grandeur de section exigée par un assemblage. « t » : épaisseur de la paroi qui reçoit la soudure, âme d'un I ou paroi d'un tube. « plat » : hauteur plane où souder un plat d'âme."""
+    if car == "plat":
+        return float(place_du_plat(s, "ame") or 0.0)
     return float((s.d.get("tw") or s.d.get("t") or 0.0) if car == "t" else getattr(s.c, car) or 0.0)
 
 

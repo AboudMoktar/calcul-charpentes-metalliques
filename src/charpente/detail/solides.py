@@ -116,11 +116,13 @@ class Interference:
     volume: float  # mm³
 
 
-def interferences(d: ModeleDetail, seuil: float = 50.0, avance=None) -> list[Interference]:
-    """Pièces d'acier qui s'interpénètrent. Boulons et soudures exclus : ils traversent par construction."""
+def interferences(d: ModeleDetail, seuil: float = 1.0, avance=None, boulons: bool = True) -> list[Interference]:
+    """Pièces d'acier qui s'interpénètrent, sur les solides exacts et percés. seuil : volume commun en mm³ au-dessous duquel deux pièces ne font que se toucher.
+
+    Soudures exclues : elles touchent par construction. boulons : compter aussi les tiges, têtes et écrous ; un boulon dans son trou ne coupe rien, un boulon qui heurte une pièce voisine, si."""
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 
-    ps = [p for p in d.pieces if p.genre not in (*BOULONS, *SOUDURES)]
+    ps = [p for p in d.pieces if p.genre not in SOUDURES and (boulons or p.genre not in BOULONS)]
     bornes = []
     for p in ps:
         q = np.concatenate([np.concatenate([np.column_stack([np.column_stack([np.ones(len(b)), b]) @ f, b]) for f in (c.debut, c.fin)]) for c in p.corps for b in c.points()])

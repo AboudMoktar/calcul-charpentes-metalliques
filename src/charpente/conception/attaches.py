@@ -265,6 +265,23 @@ def _bord(m, b, bout: str, q, sup: ec.Section, face: str) -> float:
     return max(0.0, 5.0 * math.ceil((y * j.cotes["bp"] / 2 + z * j.cotes["hp"] / 2 - demi) / 5))
 
 
+def _apres_les_boulons(m, b, bout: str, q, s: ec.Section, sup: ec.Section, face: str) -> float:
+    """Une barre qui arrive entre les semelles d'un poteau s'arrête avant les boulons de l'encastrement voisin, qui y dépassent : distance de la face du support au bout de la barre, 0 si rien ne gêne."""
+    n = b.i if bout == "i" else b.j
+    if face != "ame" or "tf" not in sup.d:
+        return 0.0
+    r = 0.0
+    for a in m.assemblages:
+        if a.type != "encastrement" or a.support != q.id or getattr(m.barre(a.barre), a.bout) != n:
+            continue
+        R, S = _axes(m, b), _axes(m, q)
+        demi = (abs(float(R[1] @ S[2])) * (s.d.get("b") or 0) + abs(float(R[2] @ S[2])) * s.d["h"]) / 2  # encombrement de la barre dans le sens de la hauteur du poteau
+        saillie = 2.0 * a.diametre + 5  # écrou et bout de tige, à l'intérieur du poteau
+        if demi > sup.d["h"] / 2 - sup.d["tf"] - saillie:
+            r = max(r, a.cotes["w"] / 2 + ea.BOULONS[a.diametre][1] / 2 + 5 - sup.d["tw"] / 2)
+    return 5.0 * math.ceil(r / 5)
+
+
 def _angle(m, b, bout: str, q, sec: dict, types: list[tuple]) -> float:
     """Au même nœud, une lisse sur l'âme du poteau et une autre sur sa semelle (angle du bâtiment) : celle de la semelle recule si leurs hauteurs se rencontrent. 0 sinon."""
     n, x = b.i if bout == "i" else b.j, _axes(m, b)
@@ -333,7 +350,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
     elu = r.sources("ELU")
     groupes: dict[tuple, list] = defaultdict(list)
     n_type = defaultdict(int)
-    for b, bout, t, sup, face in sorted(types, key=lambda x: x[2] != "continuite"):  # les joints de continuité d'abord : pannes et potelets contournent leurs platines
+    for b, bout, t, sup, face in sorted(types, key=lambda x: ("continuite", "encastrement").index(x[2]) if x[2] in ("continuite", "encastrement") else 2):  # les platines d'abord : pannes, potelets et sablières les contournent
         sp = B[sup].profil if sup else ""
         au_joint = t == "plat_ame" and any(x[2] == "continuite" and (x[0].i if x[1] == "i" else x[0].j) == (b.i if bout == "i" else b.j) for x in types)
         groupes[(t, b.groupe, b.profil, B[sup].groupe if sup else "", sp, face, au_joint)].append((b, bout, sup))
@@ -357,7 +374,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
                     E.append((float(f @ reperes[0]), float(f @ reperes[2]), float(f @ reperes[1])))
                     continue
                 e = efforts_du_bout(r, tmp, src)
-                E.append((max(e["N"], 0.0) if b.traction_seule else e["N"], tranchant(tmp, e), -e["My"]))
+                E.append((max(e["N"], 0.0) if b.traction_seule else e["N"], tranchant(tmp, e, s.forme == "RHS"), -e["My"]))
             E = np.array(E)
             E[np.abs(E) < np.array([1.0, 1.0, 1.0 if t == "semelle" else 1e3])] = 0.0
             if t == "encastrement" and role == "Arbalétriers":
@@ -379,7 +396,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
                 ctx[c[3:]] = ctx.get(c[3:], {}) | hors_plan(x, efforts_du_bout(r, x, c[5]))
         encastre = role.startswith("Poteaux") and p.pied == "Encastrement" and role != "Poteaux de mezzanine"
         meilleur = None
-        recul = max(_recul(m, b, B[i], s, sup, face) for b, _, i in membres) if t == "plat_ame" else 10.0
+        recul = max(max(_recul(m, b, B[i], s, sup, face), _apres_les_boulons(m, b, bout, B[i], s, sup, face)) for b, bout, i in membres) if t == "plat_ame" else 10.0
         if t == "plat_ame" and face == "aile" and role_sup.startswith("Poteaux"):
             recul = max(recul, *(_angle(m, b, bout, B[i], sec, types) for b, bout, i in membres))
         bord = max(_bord(m, b, bout, B[i], sup, face) for b, bout, i in membres) if au_joint else 0.0

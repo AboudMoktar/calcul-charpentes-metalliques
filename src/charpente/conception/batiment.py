@@ -21,6 +21,7 @@ COULISSANTE = ["N", *ARTICULEE]
 LISSE_HAUTE = 0.45  # m sous l'axe de l'arbalétrier, pour laisser la tête du potelet s'attacher sous les platines du faîtage
 RETRAIT, RETRAIT_RIVE, RETRAIT_TETE, RETRAIT_PIED = 0.15, 0.40, 0.25, 0.30
 
+ANGLE_MINI = 30.5  # degrés, diagonale de ferme sur sa membrure
 ECART_NOEUD, ECART_POTEAU = 0.05, 0.25  # m, du nœud de ferme au bout d'une diagonale de treillis : place des cordons, et du poteau
 
 
@@ -341,6 +342,9 @@ def _ferme(c: _Chantier, p: Programme, k: int, y: float, pannes: list[float], zb
         # pied et tête écartés du montant voisin, ou de la semelle du poteau : l'excentrement est dans l'analyse et fléchit les membrures
         tete = min(ECART_POTEAU if u in (xg, xd) else ECART_NOEUD, 0.3 * L)
         pied = min(ECART_POTEAU if v in (xg, xd) else ECART_NOEUD, 0.3 * L)
+        haut = Z(u + s_ * tete) - zb
+        if haut < (L - tete - pied) * math.tan(math.radians(ANGLE_MINI)):  # le nœud de tubes n'est couvert par l'EN 1993-1-8 qu'à partir de 30° (tableau 7.8)
+            pied = min(L - tete - haut / math.tan(math.radians(ANGLE_MINI)), 0.3 * L)
         c.barre("Âmes de ferme", c.pt(u + s_ * tete, y, Z(u + s_ * tete)), c.pt(v - s_ * pied, y, zb), ARTICULEE, ARTICULEE, nature="Diagonale")
 
 

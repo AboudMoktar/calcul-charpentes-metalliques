@@ -78,6 +78,22 @@ def test_efforts_et_resistances_a_la_main(cat):
     assert not any(x.etat == "non_traite" for x in v["AR"].controles if x.code.startswith("bracon"))
 
 
+def test_poutre_sous_charge_ponctuelle_contre_le_solveur(cat):
+    """La raideur 3·E·I·L/(a²·b²) et le moment V·a·b/L sont ceux que rend l'analyse d'une poutre simplement appuyée.
+
+    Essai de la 0.12.1, retiré par erreur en 0.13.0 et rétabli tel quel. Le contrôle du bracon n'emploie plus cette formule (l'effort se transmet au bord de la semelle), mais le solveur doit toujours la rendre."""
+    P, M = cat
+    from charpente.structure.modele import ChargePoint
+
+    m = ModeleStructure(points=[Point(id="A", x=0), Point(id="C", x=0.3), Point(id="B", x=5)], barres=[Barre(id="1", i="A", j="C", profil="IPE160", materiau="S235"), Barre(id="2", i="C", j="B", profil="IPE160", materiau="S235")],
+                        appuis=[Appui(point="A", bloques=["dx", "dz"]), Appui(point="B", bloques=["dz"])], cas=[CasCharge(id="F")], charges_points=[ChargePoint(cas="F", point="C", fz=-10)])
+    r = analyser(m, P, M)
+    I, E = section_du_catalogue("IPE160", P["IPE160"]).c.Iy, 210000  # noqa: E741
+    u = -r.deplacement_noeuds("F")[r.points.index("C"), 2] * 1e3
+    assert 10e3 / u == pytest.approx(3 * E * I * 5000 / (300**2 * 4700**2), rel=2e-3)
+    assert max(abs(x) for x in r.efforts("F", "2", 3)["My"]) == pytest.approx(10 * 0.3 * 4.7 / 5, rel=1e-6)
+
+
 def test_flexion_de_la_panne_contre_le_solveur(cat):
     """La rotation M·L/(3·E·I) sous un couple d'extrémité est celle que rend l'analyse d'une poutre simplement appuyée ; le moment de la panne n'y dépasse jamais ce couple."""
     P, M = cat

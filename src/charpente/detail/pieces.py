@@ -502,6 +502,8 @@ class Constructeur:
         d0, haut = ea.diametre_trou(a.diametre) if k else 0, e.z
         par = max(1, k // 2)
         zs = [(sz * c["entraxe"] / 2, (i - (par - 1) / 2) * c["ecart"]) for sz in ((-1, 1) if k > 1 else (0,)) for i in range(par)] if k else []
+        if k > 1 and c["entraxe"] <= 0:  # pied articulé : toutes les tiges sur une seule file, dans l'axe
+            zs = [(0.0, (i - (k - 1) / 2) * c["ecart"]) for i in range(k)]
         p = self._plaque(a, "P", "Platine", e.P, -n, haut, rectangle(-c["bp"] / 2, c["bp"] / 2, -c["hp"] / 2, c["hp"] / 2), [(y, z, d0) for z, y in zs], c["tp"], a.barre)
         self._cordons(a, e, e.P, n, lambda dy, dz, lg: c["a"])
         for i, (z, y) in enumerate(zs, 1):
@@ -550,7 +552,7 @@ class Constructeur:
         for i, s in enumerate((-1, 1), 1):
             q = e.P - n * (kb["h"] / 2) + e.dedans * c["eb"] + e.y * (s * c["w"] / 2)  # plan de contact
             self._boulon(a, i, q + n * kb["tf"], -n, kb["tf"] + ks["tf"])
-            self._percer(a.barre, q, n, d0, kb["tf"])
+            self._percer(a.barre, q, -n, d0, kb["tf"])
             self._percer(a.support, q, n, d0, ks["tf"])
 
     def _gousset(self, a, c, e):

@@ -253,7 +253,7 @@ class PageMaquette(Page):
 
         def fini(r):
             if not r:
-                information(self, "Aucune interférence entre pièces d'acier.", "Interférences")
+                information(self, "Aucune interférence entre pièces d'acier, boulons compris.", "Interférences")
                 return
             self.vue.choisir({x for i in r for x in (i.a, i.b)})
             t = "\n".join(f"{i.a} et {i.b} : {nombre_fr(i.volume / 1000, 3)} cm³" for i in r[:18])
