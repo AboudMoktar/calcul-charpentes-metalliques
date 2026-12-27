@@ -82,7 +82,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Exécution d'un classeur par **Excel** | Excel est absent des machines d'essai. Le même mécanisme est essayé avec LibreOffice |
 | **Vos classeurs** | Aucun ne sera transmis. Seul votre poste peut le dire |
 | **Windows 10** | Aucune machine d'essai disponible. L'installateur n'emploie rien qui lui soit étranger, mais ce n'est pas une preuve |
-| **Windows 11 sur processeur Intel ou AMD** | **Jamais essayé.** Essais faits : Windows Server 2025 sur processeur Intel ou AMD, et Windows 11 sur processeur ARM, où le logiciel tourne par émulation |
+| **Windows 11 sur processeur Intel ou AMD** | **Jamais essayé.** Essais faits : Windows Server 2025 sur processeur Intel ou AMD ; Windows 11 sur processeur ARM, par émulation, **jusqu'à la 0.14.0 seulement** |
 | Affichage 3D par la **carte graphique d'un PC** | Essayé en rendu logiciel |
 | Fichiers **NC1** sur une machine de perçage ou de découpe | Repère des vues tiré de deux logiciels libres et du texte de la norme DSTV, sans ses figures ; essayez d'abord une pièce sans valeur |
 | Écriture **DWG** | Demande ODA File Converter. Jamais essayée avec lui |
