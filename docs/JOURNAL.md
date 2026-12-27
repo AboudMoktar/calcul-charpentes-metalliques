@@ -8,6 +8,7 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
+| 0.16.0, **candidate, non fusionnée, non publiée** (branche `v5/composants-audit`) | `0a17657d0378c3eb267560efaa79419e8e932bcf` | n° 52165494415 : Windows Server 2025 et Windows 11 (ARM) réussis | 804 réussis, 4 non exécutés | 776 réussis, 32 non exécutés | 73 réussis | `cfdd894a6c4c8320bffa5e359b8d53dccf998684d9edeba3a45a1d2d056a24eb` |
 | 0.15.1, fusionnée dans `main` le 27/12/2026 avec l'accord de l'utilisateur (`d2b3146463f218d1eb3ae8823867a317dd934b1e`) | `38481c8a7e85aca66f53a4f479d0c33e4c7ddf03` | n° 52125336708, puis n° 52133021199 sur `main` : Windows Server 2025 et Windows 11 (ARM) réussis | 762 réussis, 4 non exécutés | 734 réussis, 32 non exécutés | 73 réussis | `36f16799dcf19f1f0476a640709763ed97b89f967f01b4f6ed6aa75a28d204e1` ; `main` : `26d58e4fdfc3511d2e3574aca2e89d7d7aa6c28ac96417cf9e579b3ca4b83fb2` |
 | 0.15.0, **non fusionnée dans `main`** | `d0fc7784af270fd3deaf1d10faeb0ea15bd07b41` | n° 52026037860 : Windows Server 2025 réussi, **Windows 11 non démarré, puis échoué** (27/12 : plus de dix minutes d'auto-contrôle, D47) | 759 réussis, 4 non exécutés | 731 réussis, 32 non exécutés | 73 réussis | `d5a4a0ed69f3308176ff6196373e72873f0062fa7b2b375f1aaf7a0272a76bda` |
 | 0.14.0 | `f399044af662351259a8ccd6ec527a1d1456878b` | n° 41 | 693 réussis, 4 non exécutés | 665 réussis, 32 non exécutés | 73 réussis | `e587f1d94745c00260878477f2a5bc82eeba22a97a9541f663b47ca62d61edd7` |
@@ -25,6 +26,17 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
 ## Étapes
+
+### Étape 6 : audit contradictoire de la 0.15.1, version 0.16.0 candidate (27/12/2026)
+
+- **Commits**, branche `v5/composants-audit`, créée depuis `d42060d08dc44bf95ae4623ee5bc7c6e2c37d70b` : `e3a5d9099e7be8b85aa1987a4b8ac8c8873519dd`, `ca279ff920a8a523395c5049584a1fe8e8a7522f`, `0ccbee98b484e3b0d033707db00bca179bb5aecd`, `8d13a353a27e8413cc4a67b3d389022f995329fc`, `0a17657d0378c3eb267560efaa79419e8e932bcf` (**commit essayé**). `main` n'est pas modifiée.
+- **Défauts trouvés** : D48 à D61 du [registre](REGISTRE_CORRECTIONS.md) ; D23, D28, D44 et D47 repris. **Du côté non sûr** : D23, D44, D48 et D49. D45 : contre-épreuve sans tri, aucun taux d'assemblage sous-estimé.
+- **Ajouté** : 42 essais (`tests/test_audit_0_15_1.py`), campagne analytique, comparaison de trois bâtiments entiers à OpenSees au second ordre, relecture des exports pièce par pièce, démonstrations 0.16.0.
+- **Essai antérieur modifié, à examiner** : `test_d23_platine_epaisse_sans_redistribution` attend un bras de levier de 65 mm au lieu de 70, donc une résistance plus faible. Aucun essai supprimé.
+- **Démonstrations**, 0.15.0 → 0.16.0 : mêmes masses de profilés, mêmes états. EXEMPLE-1 : 2 combinaisons gardées de plus. EXEMPLE-3 : 1 de plus, taux d'un encastrement 0,835 → 0,840. EXEMPLE-2 : la recherche s'arrête sur une raideur d'encastrement de 15 440 kN.m/rad au lieu de 14 920. Recalculée sur l'assemblage final, elle vaut 14 922, soit 3,5 % d'écart pour un critère d'arrêt de 5 % ; les taux bougent de 0,005 au plus. La masse de la boulonnerie baisse (D60), par exemple 57,4 → 50,0 kg pour EXEMPLE-3.
+- **Essais Windows annulés** par l'auteur, remplacés par un commit plus récent : n° 52154981136, 52160060492, 52161386216, 52164959636.
+- **Reste ouvert** : D23 partiel, sans exemple chiffré ; domaine du tableau 7.13 (D28) non confirmé sur le texte officiel ; D22 comparé à un seul modèle numérique, de l'auteur ; cornières comprimées (BB.1.2) ; trois soudures de faîtage d'EXEMPLE-3 non définies ; NC1 jamais relus par un tiers ; aucun ingénieur n'a relu ces calculs.
+- **Architecture** : inchangée, aucune dépendance nouvelle. **Solveur** : mêmes équations ; seuls les diagnostics d'échec changent.
 
 ### Étape 5 : durée de la conception, version 0.15.1 (27/12/2026)
 
