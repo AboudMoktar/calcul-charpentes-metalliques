@@ -88,6 +88,10 @@ class ResultatAnalyse:
         self._t = {b: np.array(v) for b, v in self._t.items()}
         self._combines: dict[str, tuple] = {}
 
+    def __getstate__(self) -> dict:
+        """Envoi à un processus de calcul : sans les grandeurs mises en mémoire par la vérification des assemblages, longues à transmettre et inutiles là-bas."""
+        return {k: v for k, v in self.__dict__.items() if k != "_memoires"}
+
     # -- stockage exact (aucun arrondi)
 
     def en_json(self) -> dict:

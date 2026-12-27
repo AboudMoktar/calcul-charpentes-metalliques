@@ -557,6 +557,7 @@ def test_aucun_controle_sous_estime_par_le_tri_des_combinaisons(ferme, monkeypat
     m = ferme[0].modele
     r = analyser(m, P, M)
     ordinaire = sa.verifier_assemblages(m, r, P, M)
+    monkeypatch.setenv("CHARPENTECALC_PROCESSUS", "1")  # sur place : un processus fils ne verrait pas le tri désactivé
     monkeypatch.setattr(sa, "_non_dominees", lambda e, t: list(e))
     for i, x in sa.verifier_assemblages(m, r, P, M).items():
         a, b = ({c.code: c.taux or 0.0 for c in y.controles} for y in (ordinaire[i], x))

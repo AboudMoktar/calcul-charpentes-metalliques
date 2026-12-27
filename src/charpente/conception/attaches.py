@@ -15,7 +15,7 @@ import numpy as np
 from ..domaine.erreurs import ErreurCharpente
 from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
-from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, action_sur_le_support, barres_par_noeud, contexte_du_noeud, contexte_fixe, efforts_du_bout, hors_plan, platine_prolongee, pose, proposer, tranchant, verifier_assemblages
+from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, action_sur_le_support, barres_par_noeud, contexte_du_noeud, contextes_du_noeud, contexte_fixe, efforts_du_bout, hors_plan, platine_prolongee, pose, proposer, tranchant, verifier_assemblages
 from ..structure.modele import TYPES_ASSEMBLAGE, Assemblage, ModeleStructure
 from ..structure.verification import acier_du_catalogue, section_du_catalogue
 
@@ -387,8 +387,9 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
                 moments[(idsup, b.j if bout == "j" else b.i)].append(E[:, 2])
             X = E
             if voisinage:
+                contexte = contextes_du_noeud(m, r, tmp, sup, asup, au_noeud)
                 for src in elu:
-                    y = contexte_du_noeud(m, r, tmp, src, sup, asup, au_noeud)
+                    y = contexte(src)
                     tout[b.id, idsup, src, bout] = y
                     net = y.get("N_net", 0.0)
                     plus[b.id, idsup, src, bout] = (max(net, 0.0), max(-net, 0.0), y.get("n") or 0.0, max(y.get("sigma") or 0.0, 0.0), y.get("soudure_joint", 0.0))

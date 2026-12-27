@@ -69,7 +69,15 @@ def rectangles(forme: str, d: dict, q: np.ndarray) -> list[np.ndarray]:
 
 
 def convexes(p) -> list[Convexe]:
-    """Pièce (profilé ou plat) en polyèdres convexes."""
+    """Pièce (profilé ou plat) en polyèdres convexes. Refaits seulement si la pièce a été coupée, déplacée ou retaillée depuis. À ne pas modifier : la liste est partagée."""
+    cle = (p.forme, p.genre, p.R.tobytes(), p.origine.tobytes(), tuple(p.dimensions.items()), *((tuple(c.debut), tuple(c.fin), tuple(q.tobytes() for q in c.leger) if c.leger else repr(c.boucles[0])) for c in p.corps))
+    memo = p.__dict__.get("_convexes")
+    if memo is None or memo[0] != cle:
+        memo = p.__dict__["_convexes"] = (cle, _convexes(p))
+    return memo[1]
+
+
+def _convexes(p) -> list[Convexe]:
     r = []
     for c in p.corps:
         q = np.vstack([c.points()[0]])
