@@ -1,7 +1,7 @@
 """Combinaisons déterminantes : recherche par lots, pour les barres d'un côté, pour chaque bout de barre assemblé de l'autre.
 
 Un modèle peut compter des milliers de combinaisons. Toutes sont analysées ; seules celles qui peuvent gouverner un contrôle sont gardées pour les vérifications.
-- Barres : la combinaison qui rend maximal chacun de dix indicateurs, par tronçon.
+- Barres : la combinaison qui rend maximal chacun de neuf indicateurs, par tronçon, puis la flexion déviée sans compression, par barre.
 - Assemblages : frontière des efforts du bout (N, V, M, par signes). Une combinaison n'est écartée que si une autre, de mêmes signes, est au moins aussi forte sur
   les trois efforts, à TOLERANCE près. S'y ajoutent les plus forts efforts hors plan, le plus fort cumul des deux moments, et la plus forte traction ou poussée nette que les barres d'un même nœud
   exercent ensemble dans l'axe du bout : c'est elle que reçoit la paroi du support, seule puis cumulée avec la compression de ce support. La recherche ne dépend pas de ce qui gouverne les barres.
@@ -61,6 +61,7 @@ class Etude:
     longueurs: dict[str, float]
     assemblages: bool = True
     pires: dict[str, tuple] = field(default_factory=dict)  # ELU, ELS → (valeur, combinaison, barre) par tronçon et indicateur
+    deviee: list[tuple] = field(default_factory=list)  # flexion déviée sans compression : (combinaisons, valeurs par combinaison et par barre, barres)
     appuis_fondes: tuple[str, ...] = ()
     appuis: dict[tuple[str, str], tuple[list[str], np.ndarray]] = field(default_factory=dict)  # (appui, ELU ou ELS) → combinaisons et réactions, pour les fondations
     bouts: dict[tuple[str, str], tuple[list[str], np.ndarray]] = field(default_factory=dict)  # (barre, bout) → combinaisons et efforts (N, V, M, Vy, Mz, Mt, puis efforts nets au nœud, seuls et majorés)
@@ -74,6 +75,8 @@ class Etude:
             v0, q0, _ = self.pires[type_]
             v, q = np.maximum(v, v0), np.where(v > v0, q, q0)
         self.pires[type_] = (v, q, noms)
+        if type_ == "ELU":
+            self.deviee.append((sources, *flexion_deviee(r, sources, self.sections, self.fy)))
         if self.appuis_fondes:
             self._appuis(r, type_, sources)
         if self.assemblages and type_ == "ELU":
@@ -166,6 +169,14 @@ class Etude:
             x, qui, noms = self.pires[type_]
             for t, j in np.argwhere(x > 1e-6):
                 par[str(noms[t])].add(str(qui[t, j]))
+        if type_ == "ELU" and self.deviee:
+            # flexion déviée sans compression (6.3.3, NEd = 0) : un contrôle à part, qu'aucun indicateur ne vise. Une combinaison n'est ajoutée que si aucune de celles déjà gardées ne l'approche
+            noms, E, barres = [c for x in self.deviee for c in x[0]], np.vstack([x[1] for x in self.deviee]), self.deviee[0][2]
+            garde = {c for v in par.values() for c in v}
+            G = np.array([c in garde for c in noms])
+            deja = E[G].max(0) if G.any() else np.zeros(E.shape[1])
+            for j in np.flatnonzero(E.max(0) > np.maximum((1 + TOLERANCE / 2) * deja, 1e-3)):
+                par[str(barres[j])].add(noms[int(E[:, j].argmax())])
         return par
 
     def des_assemblages(self, bouts=None) -> set[str]:
@@ -201,11 +212,24 @@ def indicateurs(r: ResultatAnalyse, sources: list[str], sections: dict, longueur
     t, c = np.maximum(0, np.maximum(N1, N2)), np.maximum(0, np.maximum(-N1, -N2))
     y, z = np.abs(My).max(-1) / Wy, np.abs(Mz).max(-1) / Wz
     v = np.maximum(np.abs(e[..., 2]), np.abs(e[..., 8]))
-    qui, rang = np.unique(np.array(r.barres), return_inverse=True)
-    cb = np.zeros((len(c), len(qui)))  # plus forte compression de toute la barre : au-dessous de 0,1 % de sa résistance, la vérification la néglige
-    np.maximum.at(cb, (slice(None), rang.ravel()), c)
-    ind = np.stack([t / A, c / (chi * A), np.maximum(0, My).max(-1) / Wy, np.maximum(0, -My).max(-1) / Wy, z, v * L / Wy / 100, t / A + y + z, c / (chi * A) + y + z, c / (chi * A) + 1.5 * y + 0.6 * z, np.where(cb[:, rang] < 1e-3 * A, y + z, 0.0)], -1)  # la dernière : flexion déviée sans compression, qu'un contrôle à part juge (6.3.3, NEd = 0)
+    ind = np.stack([t / A, c / (chi * A), np.maximum(0, My).max(-1) / Wy, np.maximum(0, -My).max(-1) / Wy, z, v * L / Wy / 100, t / A + y + z, c / (chi * A) + y + z, c / (chi * A) + 1.5 * y + 0.6 * z], -1)
     return ind, np.array(r.barres)
+
+
+def flexion_deviee(r: ResultatAnalyse, sources: list[str], sections: dict, fy: dict[str, float]) -> tuple[np.ndarray, np.ndarray]:
+    """(combinaisons, barres) : plus forte somme My/My,Rd + Mz/Mz,Rd d'une barre en I ou en U qu'aucune compression ne sollicite ; 0 sinon. Et les barres. Classe, ne vérifie pas."""
+    e, q = _extremites(r, sources)
+    L, prof, f = r.longueur, [sections[b] for b in r.barres], np.array([fy[b] for b in r.barres])
+    Wy, Wz = (np.array([getattr(s.c, "Wpl" + a) or getattr(s.c, "Wel" + a) for s in prof]) * f / 1e6 for a in "yz")
+    y = np.abs(np.stack([e[..., 4], e[..., 10], (e[..., 4] - e[..., 10]) / 2 - (q[..., 2, 0] + q[..., 2, 1]) / 16 * L**2], -1)).max(-1) / Wy
+    z = np.abs(np.stack([e[..., 5], e[..., 11], (-e[..., 5] + e[..., 11]) / 2 - (q[..., 1, 0] + q[..., 1, 1]) / 16 * L**2], -1)).max(-1) / Wz
+    c = np.maximum(0, np.maximum(e[..., 0], -e[..., 6])) / (np.array([s.c.A for s in prof]) * f / 1e3)
+    ouverte = np.array([s.forme in ("I", "IPN", "PRS", "U", "UPN") for s in prof])
+    barres, rang = np.unique(np.array(r.barres), return_inverse=True)
+    Y, Z, C = (np.zeros((len(e), len(barres))) for _ in range(3))  # la vérification prend le plus fort de chaque effort sur toute la barre
+    for S, v in ((Y, y * ouverte), (Z, z), (C, c)):
+        np.maximum.at(S, (slice(None), rang.ravel()), v)
+    return np.where((C < 1e-3) & (np.minimum(Y, Z) > 1e-3), Y + Z, 0.0), barres
 
 
 # ------------------------------------------------------------------ défaut d'aplomb
