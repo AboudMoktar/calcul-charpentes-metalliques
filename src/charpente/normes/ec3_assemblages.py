@@ -374,7 +374,7 @@ def _paroi_de_tube(p: PlatAme, sup: Section, asup: Acier, face: str, k: Coeffici
     if n is None:
         return [Controle("paroi_normale", nom + ", effort normal", art, None, motif="contrainte longitudinale du support non fournie : la réduction km ou kn ne peut pas être établie")]
     be, n = (p.hp if travers else p.tp) / b0, max(0.0, n)
-    dom = {"b0/t0": b0 / t / (30 if travers else 35), "h0/t0": h0 / t / 35} | ({"β minimal": 0.5 / be, "β maximal": be / 0.85} if travers else {})
+    dom = {"b0/t0": b0 / t / 30, "h0/t0": h0 / t / 35} | ({"β minimal": 0.5 / be, "β maximal": be / 0.85} if travers else {})
     pire = max(dom, key=dom.get)
     if dom[pire] > 1 + 1e-9:
         return [Controle("paroi_normale", nom + ", effort normal", art, None, motif=f"hors du domaine des tableaux 7.8 et 7.13 : {pire}")]
@@ -413,8 +413,8 @@ def paroi_groupe(plats: list[tuple[float, float, float, float]], sup: Section, a
     return _c("paroi_groupe", nom, art, E, R, "ΣNEd / N,Rd(longueur enveloppe)", longueur=(hi - lo, "mm"), n=(max(0.0, n), "-"))
 
 
-def plat_ame(p: PlatAme, poutre: Section, ap: Acier, k: Coefficients, V: float, N: float = 0.0) -> list[Controle]:
-    """N : effort normal dans la poutre, partagé également entre les boulons et cumulé aux effets de V."""
+def plat_ame(p: PlatAme, poutre: Section, ap: Acier, k: Coefficients, V: float, N: float = 0.0, asup: Acier | None = None) -> list[Controle]:
+    """N : effort normal dans la poutre, partagé également entre les boulons et cumulé aux effets de V. asup : acier du support, que la soudure relie au plat ; None : celui du plat."""
     V, comp, N = abs(V), N < 0, abs(N)
     b, n, tw = p.boulon, p.n1 * p.n2, poutre.d["tw"]
     pos = [((j - (p.n2 - 1) / 2) * p.p2, (i - (p.n1 - 1) / 2) * p.p1) for i in range(p.n1) for j in range(p.n2)]
@@ -460,18 +460,18 @@ def plat_ame(p: PlatAme, poutre: Section, ap: Acier, k: Coefficients, V: float, 
     Av = poutre.c.Avz
     r += [_c("ame_brute", "Âme de la poutre, section brute", "EN 1993-1-1, 6.2.6", V, Av * ap.fy / RAC3 / k.gamma_m0, "VEd / Vpl,Rd"),
           _c("ame_nette", "Âme de la poutre, section nette", "EN 1993-1-1, 6.2.6", V, (Av - p.n1 * d0 * tw) * ap.fu / (RAC3 * k.gamma_m2), "VEd / (Av,net·fu/(√3·γM2))")]
-    f, Ws = soudure_simplifiee(_faible(p.acier, ap), k), 2 * p.a * (p.hp - 2 * p.a) ** 2 / 6
+    f, Ws = soudure_simplifiee(_faible(p.acier, asup or p.acier), k), 2 * p.a * (p.hp - 2 * p.a) ** 2 / 6  # le cordon relie le plat au support, pas à la poutre, qui est boulonnée
     tau, sig = V / (2 * p.a * (p.hp - 2 * p.a)), V * p.z / Ws + N / (2 * p.a * (p.hp - 2 * p.a))
     r.append(Controle("soudure", "Soudure du plat sur le support", "4.5.3.3", math.hypot(tau, sig) / f, formule="√(τ² + σ²) / fvw,d",
                       valeurs={"τ": (tau, "MPa"), "σ": (sig, "MPa"), "fvw,d": (f, "MPa"), "a": (p.a, "mm")}))
     return r + _pinces(b, min(p.tp, tw), p.e1, p1, min(p.e2, p.e2b), p2) + [_gorge(p.a, p.tp)]
 
 
-def cordons_de_la_platine(sup: Section, asup: Acier, a_f: float, a_w: float, k: Coefficients, V: float, N: float, bras: float, dans_la_hauteur: bool, joint: float, tp: float) -> list[Controle]:
+def cordons_de_la_platine(sup: Section, asup: Acier, a_f: float, a_w: float, k: Coefficients, V: float, N: float, bras: float, dans_la_hauteur: bool, joint: float, tp: float, ap: Acier) -> list[Controle]:
     """Plat taillé dans une platine de joint prolongée : l'effort de la barre entre dans le support par les cordons de cette platine, qui portent déjà le joint.
 
     Calcul élastique du groupe de cordons (2.5(1) et 4.5.3.3) : N et V répartis sur toute la gorge, torsion V·bras répartie comme la distance au centre. bras : du centre du support au centre des boulons.
-    joint : taux des mêmes cordons sous les efforts du joint, ajouté tel quel, bien que les deux maximums ne soient pas au même point : côté sûr."""
+    joint : taux des mêmes cordons sous les efforts du joint, ajouté tel quel, bien que les deux maximums ne soient pas au même point : côté sûr. ap : acier de la platine ; les cordons valent le plus faible des deux aciers réunis."""
     d, V, N = sup.d, abs(V), abs(N)
     h, b, hw, vide = d["h"] / 2, d["b"] / 2, d["h"] / 2 - d["tf"] - (d.get("r") or 0.0), d["tw"] / 2 + (d.get("r") or 0.0)
     L = [((-b, s * h), (b, s * h), a_f) for s in (1, -1)]
@@ -482,11 +482,11 @@ def cordons_de_la_platine(sup: Section, asup: Acier, a_f: float, a_w: float, k: 
     Fy, Fz = (V, N) if dans_la_hauteur else (N, V)
     w = V * bras / J
     pire = max(math.hypot(Fy / A + w * abs(z), Fz / A + w * abs(y)) for p, q, _ in L for y, z in (p, q))
-    f = soudure_simplifiee(asup, k)
+    f = soudure_simplifiee(_faible(ap, asup), k)
     Wp = tp * (2 * h) ** 2 / 6  # section de la platine au droit de l'âme, sur la seule hauteur du support
     return [Controle("soudure", "Cordons de la platine prolongée : attache et joint ensemble", "4.5.3.3", pire / f + joint, formule="τ / fvw,d + taux des cordons du joint", valeurs={"τ": (pire, "MPa"), "fvw,d": (f, "MPa"), "joint": (joint, "-")}),
-            Controle("paroi_support", "Platine prolongée, dans son plan", "EN 1993-1-1, 6.2.1(5)", math.sqrt(((V * bras) / Wp + N / (2 * h * tp)) ** 2 + 3 * (V / (2 * h * tp)) ** 2) * k.gamma_m0 / asup.fy if not dans_la_hauteur else
-                     math.sqrt((N / (2 * b * tp) + V * bras / (tp * (2 * b) ** 2 / 6)) ** 2 + 3 * (V / (2 * b * tp)) ** 2) * k.gamma_m0 / asup.fy, formule="√(σ² + 3·τ²) / (fy/γM0)", valeurs={"tp": (tp, "mm")})]
+            Controle("paroi_support", "Platine prolongée, dans son plan", "EN 1993-1-1, 6.2.1(5)", math.sqrt(((V * bras) / Wp + N / (2 * h * tp)) ** 2 + 3 * (V / (2 * h * tp)) ** 2) * k.gamma_m0 / ap.fy if not dans_la_hauteur else
+                     math.sqrt((N / (2 * b * tp) + V * bras / (tp * (2 * b) ** 2 / 6)) ** 2 + 3 * (V / (2 * b * tp)) ** 2) * k.gamma_m0 / ap.fy, formule="√(σ² + 3·τ²) / (fy/γM0)", valeurs={"tp": (tp, "mm")})]
 
 
 # ------------------------------------------------------------------------------------------ barre de treillis en tube carré (7.5)
@@ -551,7 +551,9 @@ class Gousset:
         return 1 + 6 * self.ex / self.ls
 
 
-def gousset(g: Gousset, barre: Section, ab: Acier, k: Coefficients, N: float) -> list[Controle]:
+def gousset(g: Gousset, barre: Section, ab: Acier, k: Coefficients, N: float, asup: Acier | None = None) -> list[Controle]:
+    """asup : acier du support, que la soudure relie au gousset ; None : celui du gousset."""
+    soude_a = _faible(g.acier, asup or g.acier)
     b, E, comp = g.boulon, abs(N), N < 0
     t = barre.d.get("t") or barre.d.get("tw") or min(barre.d["h"], barre.d["b"])
     nb = 2 if g.plans == 2 else 1
@@ -586,10 +588,10 @@ def gousset(g: Gousset, barre: Section, ab: Acier, k: Coefficients, N: float) ->
         r.append(Controle("gousset_voilement", "Gousset comprimé : voilement", "—", None, motif="stabilité du gousset comprimé non programmée"))
     leff = max(0.0, g.ls - 2 * g.a)
     bw = beta_lw(leff, g.a)
-    r.append(_c("soudure", "Soudure du gousset, deux cordons", "4.5.3.3 et 4.11", E, 2 * g.a * leff * bw * soudure_simplifiee(g.acier, k), "NEd / (2·a·leff·βLw·fvw,d)", a=(g.a, "mm"), leff=(leff, "mm"), βLw=(bw, "-")))
+    r.append(_c("soudure", "Soudure du gousset, deux cordons", "4.5.3.3 et 4.11", E, 2 * g.a * leff * bw * soudure_simplifiee(soude_a, k), "NEd / (2·a·leff·βLw·fvw,d)", a=(g.a, "mm"), leff=(leff, "mm"), βLw=(bw, "-")))
     r.append(Controle("soudure_longueur", "Longueur minimale de la soudure", "4.5.1(2)", max(30.0, 6 * g.a) / leff if leff else math.inf, formule="max(30 ; 6·a) / leff"))
     if g.ex > 0:
-        r.append(_c("soudure_excentree", "Soudure du gousset, cordon excentré", "4.5.3.3, répartition élastique", E * g.majoration, 2 * g.a * leff * soudure_simplifiee(g.acier, k), "NEd·(1 + 6·ex/ls) / (2·a·leff·fvw,d)", ex=(g.ex, "mm"), ls=(g.ls, "mm")))
+        r.append(_c("soudure_excentree", "Soudure du gousset, cordon excentré", "4.5.3.3, répartition élastique", E * g.majoration, 2 * g.a * leff * soudure_simplifiee(soude_a, k), "NEd·(1 + 6·ex/ls) / (2·a·leff·fvw,d)", ex=(g.ex, "mm"), ls=(g.ls, "mm")))
         r.append(_c("gousset_pied", "Gousset, section le long du support", "EN 1993-1-1, 6.2.1(5)", E * g.majoration, g.ls * g.tg * g.acier.fy / RAC3 / k.gamma_m0, "NEd·(1 + 6·ex/ls) / (ls·tg·fy/(√3·γM0))", ex=(g.ex, "mm")))
     return r + _pinces(b, min(t, g.tg), g.e1, p1, g.e2, None) + [_gorge(g.a, g.tg)]
 
@@ -830,7 +832,10 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
     Mz seul l'est par une file verticale de boulons, à FRd/2 par boulon au plus, partagée à parts égales entre les rangées du haut et celles du bas pour ne pas créer de My, et par une compression
     égale, à la distance w au moins, sur les deux semelles. Deux répartitions admissibles prises dans les proportions a et b, avec a + b ≤ 1, s'ajoutent sans dépasser aucune résistance : la somme
     linéaire est une borne inférieure. Elle suppose les deux semelles en contact et, pour redistribuer entre rangées, une platine ou une semelle de poteau assez mince (6.4.2(2)) ; sinon la plus faible des rangées utiles vaut pour toutes. Sans rangée utile en haut et en bas, Mz n'est pas repris. Vy et Mt vont aux boulons et
-    aux cordons de semelle."""
+    aux cordons de semelle.
+    Depuis la 0.16.0, trois limites tirées d'une méthode publiée (Neumann et Nuhic, Eurosteel 2011, telle que la décrit le manuel « Steel Connections » de SCIA Engineer 24, 4.9), qui retient la même somme linéaire :
+    le bras de levier ne dépasse pas la distance de la file tendue au centre de la demi-semelle comprimée ; sur un poteau, Mz ne dépasse pas ce que reprend la torsion de sa semelle, 0,3·bc·tfc²·fyc/√3 (l'appoint de la flexion
+    de l'âme, dont la source lue est illisible, n'est pas compté) ; l'effort normal entre dans la somme au-delà de 5 % de Npl,Rd."""
     Vy, Mt, Mz = (abs(x) for x in hors_plan)
     q = retourner(p, poutre, M)
     r = encastrement(q, poutre, ap, poteau, k)
@@ -841,6 +846,7 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
                    motif="Composant dominant : " + r.dominant)]
     if poteau:
         cs.append(_kwc(poteau.sigma, poteau.acier.fy))
+    part_N = 0.0
     if abs(N) > 0.05 * Npl:  # formule (6.24) ; Nj,Rd : l'assemblage sans moment, composants des deux semelles travaillant ensemble
         if N < 0:
             NR = 2 * min(v for c, v in r.composants.items() if "panneau" not in c.lower())
@@ -849,7 +855,8 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
             moitie = (poutre.d["h"] - poutre.d["tf"]) / 2
             NR = 2 * min(sum(f for f, z in zip(x.FRd, x.z, strict=True) if z > moitie) for x in (r, autre))
         NR = min(NR, Npl)
-        cs.append(Controle("moment_normal", "Moment et effort normal supérieur à 5 % de Npl,Rd", "6.2.7.1(3), formule (6.24)", (M / r.MRd if r.MRd else math.inf) + (abs(N) / NR if NR > 0 else math.inf),
+        part_N = abs(N) / NR if NR > 0 else math.inf
+        cs.append(Controle("moment_normal", "Moment et effort normal supérieur à 5 % de Npl,Rd", "6.2.7.1(3), formule (6.24)", (M / r.MRd if r.MRd else math.inf) + part_N,
                            formule="Mj,Ed/Mj,Rd + Nj,Ed/Nj,Rd", valeurs={"NEd": (N / 1e3, "kN"), "5 % Npl,Rd": (0.05 * Npl / 1e3, "kN"), "Nj,Rd": (NR / 1e3, "kN")}))
     if Mz > 0:
         try:
@@ -865,10 +872,14 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
             hauts, bass = [f for f in r.FRd if f > 0], [f for f in rb if f > 0]  # une rangée contre la semelle comprimée peut n'offrir rien : elle n'est pas comptée
             faible = min(*hauts, *bass) if hauts and bass else 0.0
             haut, bas = len(hauts) * faible, len(bass) * faible
-        MzR = min(haut / 2 * p.w, bas / 2 * p.w, poutre.c.Welz * ap.fy / k.gamma_m0)
-        cs.append(Controle("moment_biaxial", "Moments dans les deux plans", "hors EN 1993-1-8 : somme linéaire, théorème statique", (M / r.MRd if r.MRd else math.inf) + (Mz / MzR if MzR else math.inf), formule="My,Ed/My,Rd + Mz,Ed/Mz,Rd",
+        bras = min(p.w, p.w / 2 + poutre.d["b"] / 4)
+        MzR = min(haut / 2 * bras, bas / 2 * bras, poutre.c.Welz * ap.fy / k.gamma_m0)
+        torsion = 0.3 * poteau.section.d["b"] * poteau.section.d["tf"] ** 2 * poteau.acier.fy / RAC3 / k.gamma_m0 if poteau else math.inf
+        gouverne = "torsion de la semelle du poteau" if torsion < MzR else "platine et boulons"
+        MzR = min(MzR, torsion)
+        cs.append(Controle("moment_biaxial", "Moments dans les deux plans", "hors EN 1993-1-8 : somme linéaire, théorème statique ; Neumann et Nuhic (2011)", (M / r.MRd if r.MRd else math.inf) + (Mz / MzR if MzR else math.inf) + part_N, formule="My,Ed/My,Rd + Mz,Ed/Mz,Rd" + (" + NEd/Nj,Rd" if part_N else ""),
                            valeurs={"Mz,Ed": (Mz / 1e6, "kN.m"), "Mz,Rd": (MzR / 1e6, "kN.m"), "épaisseur ductile": (mince, "mm")},
-                           motif="Méthode partielle, sans référence publiée : " + ("redistribution entre rangées admise (6.4.2(2))" if ductile else "platine épaisse, chaque boulon compté pour le plus faible")))
+                           motif=f"Mz,Rd limité par : {gouverne}. Méthode partielle, hors norme ; somme linéaire et limites d'après une méthode publiée, aucun exemple chiffré comparé : " + ("redistribution entre rangées admise (6.4.2(2))" if ductile else "platine épaisse, chaque boulon compté pour le plus faible")))
     nt = 2 * len(r.FRd)
     ntot = 2 * len(p.rangees)
     Fv = b.Fv(k)
@@ -883,12 +894,26 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
     cs.append(_c("pression", "Pression diamétrale", "tableau 3.4", V, ntot * min(b.Fb(p.tp, p.acier, k, rangs[0], pas, e, p.w), b.Fb(ep, asup, k, None, pas, e, p.w)), "VEd / (n·Fb,Rd)"))
     # soudures : semelle tendue par la méthode directionnelle, âme par la méthode simplifiée
     af = _faible(p.acier, ap)
-    Ff = min(sum(r.FRd) * M / r.MRd if r.MRd else 0.0, poutre.d["b"] * poutre.d["tf"] * ap.fy / k.gamma_m0)
+    plein = poutre.d["b"] * poutre.d["tf"] * ap.fy / k.gamma_m0
+    Ff = min((sum(r.FRd) * M / r.MRd if r.MRd else 0.0) + max(N, 0.0) / 2, plein)  # traction de la barre : la moitié à chaque semelle
     lg = 2 * poutre.d["b"] - poutre.d["tw"] - 2 * (poutre.d.get("r") or 0)
     Ff += 3 * Mz / poutre.d["b"]  # Mz : la moitié à chaque semelle, contrainte au bout de l'aile étendue à tout le cordon
     s = math.sqrt(2 * Ff**2 + 3 * (Vy + 2 * Mt / poutre.d["h"]) ** 2) / (p.a_f * lg)
     lim = af.fu / (beta_w(af) * k.gamma_m2)
     cs.append(Controle("soudure_semelle", "Soudure de la semelle tendue", "4.5.3.2", s / lim, formule="√(σ⊥² + 3·τ⊥²) / (fu/(βw·γM2))", valeurs={"Ff": (Ff / 1e3, "kN"), "contrainte": (s, "MPa"), "a": (p.a_f, "mm")}))
+    # les cordons ne doivent pas limiter le moment résistant du joint : rangées voisines de la semelle tendue pour les siens, chaque rangée intérieure pour ceux de l'âme
+    ys = sorted(q.rangees)
+    interieures = [i for i, y in enumerate(ys[: len(r.FRd)]) if y >= q.u_haut]
+
+    def longueur(i):  # part du cordon d'âme propre à la rangée : sa longueur efficace, arrêtée à mi-distance des rangées voisines
+        demi = r.detail[i]["platine"].l1 / 2
+        return min(demi, (ys[i] - ys[i - 1]) / 2) + (min(demi, (ys[i + 1] - ys[i]) / 2) if i + 1 < len(ys) else demi)
+
+    Fs = min(sum(f for i, f in enumerate(r.FRd) if i not in interieures or i == interieures[0]), plein)
+    s_ame = max((math.sqrt(2) * r.FRd[i] / (2 * p.a_w * longueur(i)) for i in interieures[1:]), default=0.0)
+    s_sem = math.sqrt(2) * Fs / (p.a_f * lg)
+    cs.append(Controle("soudure_joint", "Cordons au moins aussi résistants que les autres composants tendus", "6.2.3(4) et 4.5.3.2", max(s_sem, s_ame) / lim, formule="√2·Ft,Rd/(a·l) / (fu/(βw·γM2)), au moment résistant du joint",
+                       valeurs={"semelle": (s_sem, "MPa"), "âme": (s_ame, "MPa"), "limite": (lim, "MPa")}))
     hw = poutre.d["h"] - 2 * (poutre.d["tf"] + (poutre.d.get("r") or 0))
     cs.append(_c("soudure_ame", "Soudure de l'âme", "4.5.3.3", Vn, 2 * p.a_w * hw * soudure_simplifiee(af, k), "VEd / (2·a·hw·fvw,d)", a=(p.a_w, "mm")))
     return cs + _pinces(b, p.tp, min(rangs[0], p.hp - rangs[-1]), pas, e, p.w) + [_gorge(min(p.a_f, p.a_w), p.tp)]
@@ -1170,6 +1195,9 @@ def eclisse(g: Eclisse, s: Section, ab: Acier, k: Coefficients, N: float, V: flo
 # ------------------------------------------------------------------------------------------ pied de poteau (6.2.5 et 6.2.8)
 
 
+TIGES_PAIRES = "Pied de poteau : {} tiges d'ancrage. Seul un nombre pair est pris en charge, réparti sur deux files égales ou aligné dans l'axe : une tige impaire n'aurait ni place ni effort."
+
+
 @dataclass
 class PiedPoteau:
     hp: float
@@ -1290,6 +1318,8 @@ def pied_poteau(p: PiedPoteau, s: Section, ac: Acier, k: Coefficients, N: float,
     Sans les données de la fondation, l'ancrage est rendu « non vérifié » : le pied ne peut pas être déclaré satisfaisant.
     Mz : moment dans le plan des semelles, équilibré avec N et M par `pied_biaxial`. Mt : torsion, reprise par les seules tiges, sans l'aide du frottement.
     """
+    if p.tiges < 0 or p.tiges % 2:
+        raise DonneesInvalides(TIGES_PAIRES.format(p.tiges))
     comp, M, V, Mz, Mt = -N, abs(M), abs(V), abs(Mz), abs(Mt)
     r = []
     val = {"fjd": (p.fjd, "MPa"), "c": (p.c(k), "mm")}
@@ -1455,7 +1485,7 @@ EXIGENCES: dict[str, tuple[Exigence, ...]] = {
     "encastrement": (
         _x("moment", nom="Moment résistant", art="6.2.7.2"), _x("contrainte_poteau", nom="Contrainte longitudinale de l'âme du poteau (kwc)", art="6.2.6.2(2)"),
         _x("boulons_v", nom="Boulons au cisaillement", art="6.2.2(2)"), _x("pression", nom="Pression diamétrale", art="tableau 3.4"),
-        _x("soudure_semelle", nom="Soudure de la semelle tendue", art="4.5.3.2"), _x("soudure_ame", nom="Soudure de l'âme", art="4.5.3.3")),
+        _x("soudure_semelle", nom="Soudure de la semelle tendue", art="4.5.3.2"), _x("soudure_joint", nom="Cordons au moins aussi résistants que les autres composants", art="6.2.3(4)"), _x("soudure_ame", nom="Soudure de l'âme", art="4.5.3.3")),
     "plat_ame": tuple(_x(c, nom=n, art=a) for c, n, a in (
         ("boulons", "Boulon le plus chargé", "3.6.1"), ("pression_plat", "Pression diamétrale, plat", "tableau 3.4"), ("pression_ame", "Pression diamétrale, âme", "tableau 3.4"),
         ("plat_brut", "Plat, section brute", "6.2.6"), ("plat_net", "Plat, section nette", "6.2.6"), ("plat_bloc", "Plat, arrachement de bloc", "3.10.2"), ("plat_flexion", "Plat en flexion", "6.2.5"),
@@ -1492,6 +1522,6 @@ declarer(Methode(Statut.CAS_REFERENCE, "Notes publiées CivilAxis et SkyCiv", ab
 declarer(Methode(Statut.CAS_REFERENCE, "Steel Buildings in Europe, partie 8, exemple de résistance d'âme (IPE 500, réaction d'about)", "Charge localisée de type c)"), "semelle:ame_barre_comprimee")
 _NEUFS = {"semelle": ("boulons_traction", "boulons_v", "interaction_boulon", "semelle_barre", "ame_barre_tendue", "support_semelle", "support_ame_tendue", "contrainte_poteau", "support_ame_comprimee", "pression_barre", "pression_support", "place_ecrou",
                       "pince_e1", "pince_e2", "pince_p2", "pince_max_e1", "pince_max_e2", "pince_max_p2"),
-          "soude": ("tube_efficace",), "plat_ame": ("paroi_hauteur", "paroi_support", "paroi_poinconnement", "paroi_normale", "paroi_largeur", "paroi_groupe", "plat_bloc_N", "ame_bloc_N", "plat_net_N", "plat_flambement"), "encastrement": ("moment_normal", "contrainte_poteau", "moment_biaxial"), "continuite": ("moment_normal", "moment_biaxial"), "gousset": ("soudure_excentree", "gousset_pied", "paroi_support", "paroi_poinconnement", "paroi_normale", "paroi_groupe"),
+          "soude": ("tube_efficace",), "plat_ame": ("paroi_hauteur", "paroi_support", "paroi_poinconnement", "paroi_normale", "paroi_largeur", "paroi_groupe", "plat_bloc_N", "ame_bloc_N", "plat_net_N", "plat_flambement"), "encastrement": ("moment_normal", "contrainte_poteau", "moment_biaxial", "soudure_joint"), "continuite": ("moment_normal", "moment_biaxial", "soudure_joint"), "gousset": ("soudure_excentree", "gousset_pied", "paroi_support", "paroi_poinconnement", "paroi_normale", "paroi_groupe"),
           "pied": ("moment_biaxial", "torsion", "tige_traction", "interaction_tige", "cisaillement", "ancrage_acier_V", "ancrage_levier", "ancrage_bord", "ancrage_interaction_acier", "ancrage_interaction_beton")}
 declarer(Methode(Statut.IMPLEMENTE), *(f"{t}:{c}" for t, cs in _NEUFS.items() for c in cs))

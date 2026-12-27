@@ -10,6 +10,7 @@ Il ne connaît ni la base, ni les projets, ni les normes.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 
 import numpy as np
 import scipy.sparse as sp
@@ -34,12 +35,21 @@ RCOND_SINGULIER, RCOND_FRAGILE = 1e-12, 1e-9
 EQUILIBRE_MAX = 1e-6
 
 
-class Instabilite(DonneesInvalides):
-    """Mécanisme : la structure peut bouger sans se déformer."""
+class Diagnostic(StrEnum):
+    """Pourquoi une analyse ne rend aucun résultat."""
 
-    def __init__(self, texte: str, noeuds: list[int] | None = None):
+    CONTRAINTE = "Modèle insuffisamment contraint"  # mécanisme : la structure ou une barre bouge sans se déformer
+    INSTABLE = "Modèle instable"  # charge critique dépassée
+    CONVERGENCE = "Calcul non convergent"
+    NUMERIQUE = "Erreur numérique"  # équilibre non vérifié à la précision exigée
+
+
+class Instabilite(DonneesInvalides):
+    """Aucun résultat n'est rendu ; `nature` dit pourquoi."""
+
+    def __init__(self, texte: str, noeuds: list[int] | None = None, nature: Diagnostic = Diagnostic.CONTRAINTE):
         super().__init__(texte)
-        self.noeuds = noeuds or []
+        self.noeuds, self.nature = noeuds or [], nature
 
 
 @dataclass
@@ -219,7 +229,7 @@ def resoudre(a: Analytique) -> Solution:
     equilibre = _equilibre(a, R.reshape(nc, n, 6))
     if not np.isfinite(U).all() or residu > EQUILIBRE_MAX or equilibre > EQUILIBRE_MAX:
         raise Instabilite("L'équilibre n'est pas vérifié avec une précision suffisante : aucun résultat n'est rendu. "
-                          "Cherchez une partie presque instable ou des rigidités très différentes.")
+                          "Cherchez une partie presque instable ou des rigidités très différentes.", nature=Diagnostic.NUMERIQUE)
     ul = np.einsum("tij,ctj->cti", T, U[:, ddl], optimize=True)
     ext = np.einsum("tij,ctj->cti", k, ul, optimize=True) + fe
     return Solution(U.reshape(nc, n, 6), R.reshape(nc, n, 6), ext, rcond, residu, equilibre, avert)

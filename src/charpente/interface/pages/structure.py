@@ -1106,7 +1106,7 @@ class PageStructure(Page):
             self.vue.update()
             from ..composants import erreur
 
-            erreur(self, e, "Analyse impossible")
+            erreur(self, e, str(getattr(e, "nature", "Analyse impossible")))
 
         self.f.lancer("Analyse de la structure", lambda _: n.structure.analyser(pid), fini, echec)
 

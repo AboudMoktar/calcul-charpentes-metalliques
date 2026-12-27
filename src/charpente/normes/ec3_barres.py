@@ -739,8 +739,8 @@ def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list
         res.append("Déversement supposé empêché sur toute la longueur.")
     if p.flexion_negligee:
         res.append("Flexion négligée dans les contrôles de stabilité : " + p.flexion_negligee)
-    if s.forme == "L" and any(e.N.min(initial=0) < 0 for e in efforts):
-        res.append("Cornière : flambement calculé centré, selon les axes principaux. L'excentricité de l'attache par une aile (annexe BB.1.2) reste à vérifier.")
+    if s.forme == "L" and any(e.N.min(initial=0) < -2e-3 * s.c.A * a.fy for e in efforts):
+        garder(Controle("corniere_excentree", "Cornière comprimée attachée par une aile", "annexe BB.1.2", None, motif="flambement calculé centré, selon les axes principaux ; l'excentricité de l'attache et la tenue de ses bouts, dont dépend l'élancement efficace, ne sont pas comptées"))
     if s.forme in ("I", "IPN", "RHS") and s.fabrication == "lamine" and s.forme == "RHS" and not s.d.get("ri"):
         res.append("Tube supposé laminé à chaud.")
     extremes = {}

@@ -18,7 +18,7 @@ import numpy as np
 from ..domaine.erreurs import DonneesInvalides
 from ..domaine.qualification import Controle, etat_global, garder_le_pire, ordonner
 from ..normes import ec3_barres as ec
-from ..normes.ec3_assemblages import BOULONS, CLASSES
+from ..normes.ec3_assemblages import BOULONS, CLASSES, beta_w
 from .modele import Barre, Bracon, ModeleStructure, Point
 from .resultats import ResultatAnalyse
 
@@ -169,8 +169,8 @@ def _verifier_un(m, b: Bracon, F: float, s, ac, arba, aa, panne, ap, espacement:
     flex = N * 1e3 * ((zg - t / 2) + abs(e2 - zg)) / (s.c.Wely * ac.fy / k.gamma_m1) * ampli if ampli < 1e6 else math.inf
     Fv, Fb = _boulon(b.diametre, b.classe, e2, min(t, b.patte_t), min(ac.fu, aa.fu), k.gamma_m2)
     Nu = 2 * (e2 - 0.5 * d0) * t * ac.fu / k.gamma_m2
-    bw = next((v_ for f_, v_ in ((235, 0.8), (275, 0.85), (355, 0.9)) if min(ac.fy, aa.fy) <= f_ + 1), 1.0)
-    fw = min(aa.fu, ap.fu) / (math.sqrt(3) * bw * k.gamma_m2)
+    faible = min((ac, aa, ap), key=lambda x: x.fu)  # pattes de l'acier du bracon, soudées à l'arbalétrier et à la panne : le plus faible des trois, avec son propre βw (4.5.3.2(6))
+    fw = faible.fu / (math.sqrt(3) * beta_w(faible) * k.gamma_m2)
     pt = pattes(b, g, arba, panne)
     F_ = (N * 1e3 * g.cos, N * 1e3 * (pt.boulon_p[1] - pt.boulon_a[1]) / math.dist(pt.boulon_a, pt.boulon_p))
     sa, sp = contrainte_cordons(pt.cordons_a, gorge(b.patte_t), pt.boulon_a, F_), contrainte_cordons(pt.cordons_p, gorge(b.patte_t), pt.boulon_p, F_)
@@ -185,10 +185,10 @@ def _verifier_un(m, b: Bracon, F: float, s, ac, arba, aa, panne, ap, espacement:
     ha_ = pt.contour_a[5][1] - pt.contour_a[3][1]
     zc = (pt.contour_a[5][1] + pt.contour_a[3][1]) / 2
     Ma = abs((pt.boulon_a[0] - bo) * F_[1] - (pt.boulon_a[1] - zc) * F_[0])
-    ua = math.hypot(abs(F_[0]) / (ha_ * ta) + 6 * Ma / (ha_**2 * ta), math.sqrt(3) * F_[1] / (ha_ * ta)) / min(aa.fy, ap.fy)
+    ua = math.hypot(abs(F_[0]) / (ha_ * ta) + 6 * Ma / (ha_**2 * ta), math.sqrt(3) * F_[1] / (ha_ * ta)) / min(ac.fy, aa.fy, ap.fy)
     zp, lp = -panne.d["h"] / 2, b.patte_l
     Mp = abs(F_[0]) * (zp - pt.boulon_p[1])
-    up = math.hypot(abs(F_[1]) / (lp * ta) + 6 * Mp / (lp**2 * ta), math.sqrt(3) * F_[0] / (lp * ta)) / min(aa.fy, ap.fy)
+    up = math.hypot(abs(F_[1]) / (lp * ta) + 6 * Mp / (lp**2 * ta), math.sqrt(3) * F_[0] / (lp * ta)) / min(ac.fy, aa.fy, ap.fy)
     r.append(Controle("bracon_patte", "Pattes du bracon, sections les plus chargées", "EN 1993-1-1, 6.2.1(5)", max(ua, up), src, formule="√((N/A + M/W)² + 3·τ²) / fy", valeurs={"arbalétrier": (ua, "-"), "panne": (up, "-"), "t": (ta, "mm")}))
     # panne : la semelle est tenue par le couple Fm·a que la panne équilibre en flexion, compté en entier au droit de l'arbalétrier
     M = F * g.a

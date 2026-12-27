@@ -251,8 +251,9 @@ def exporter_step(d: ModeleDetail, cible: Path, soudures=False, avance=None) -> 
     ensemble, vus = outil.NewShape(), {}
     nommer(ensemble, "Charpente")
     for k, p in enumerate(ps):  # une forme par pièce différente, placée autant de fois qu'il le faut
-        c = p.corps[0]
-        cle = (signature(p), round(c.debut[0], 3), p.genre)
+        # signature() confond des pièces à 0,5 mm près, comme l'atelier ; le modèle STEP garde la géométrie de chacune, au centième
+        cle = (signature(p), p.genre, tuple(round(float(x), 2) for c in p.corps for x in (*c.debut, *c.fin, *(v for b in c.boucles for t in b for q in t[1:] for v in q))),
+               tuple(round(float(x), 2) for h in p.percages for x in (*h.centre, *h.axe, h.d, h.t)))
         if cle not in vus:
             vus[cle] = outil.AddShape(solide(p), False)
             nommer(vus[cle], f"{p.repere} {p.designation}".strip())

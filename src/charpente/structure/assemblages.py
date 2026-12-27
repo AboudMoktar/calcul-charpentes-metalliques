@@ -49,6 +49,7 @@ COTES: dict[str, dict[str, tuple[str, str]]] = {
 COTES["continuite"] = {k: v for k, v in COTES["encastrement"].items() if k not in ("beta", "tr")}
 NULLES = {"r3", "r4", "r5", "r6", "tr", "tiges", "entraxe", "pince", "ecart", "u", "p2", "p1", "jeu", "ex", "bord", "beta", "hef", "dh", "cx", "cy", "hb", "fissure", "fendage"}
 BETON = ("hef", "dh", "cx", "cy", "hb")
+ENTIERES = ("n", "n1", "n2", "ns", "na", "tiges", "plans")
 
 
 @dataclass
@@ -151,6 +152,12 @@ def proposer(type_: str, s: ec.Section, support: ec.Section | None, d: int = 20)
 
 def normaliser(a: Assemblage) -> dict[str, float]:
     c = {k: float(a.cotes.get(k, 0.0)) for k in COTES[a.type]}
+    if any(not math.isfinite(v) for v in c.values()):
+        raise DonneesInvalides("Cote non définie : " + ", ".join(COTES[a.type][k][0] for k, v in c.items() if not math.isfinite(v)) + ".")
+    if casse := [f"{COTES[a.type][k][0]} = {c[k]:g}" for k in ENTIERES if k in c and abs(c[k] - round(c[k])) > 1e-9]:
+        raise DonneesInvalides("Nombre entier attendu : " + ", ".join(casse) + ".")
+    if a.type == "pied" and (c["tiges"] < 0 or c["tiges"] % 2):
+        raise DonneesInvalides(ea.TIGES_PAIRES.format(int(c["tiges"])))
     if a.type == "pied" and c["tiges"]:
         c["pince"] = (c["hp"] - c["entraxe"]) / 2
     manque = [COTES[a.type][k][0] for k, v in c.items() if v <= 0 and k not in NULLES and (a.type, k) != ("soude", "aw")]
@@ -188,18 +195,21 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
         o = x.get("platine")
         if c["bord"] > 0:
             if o is None or abs(o["tp"] - c["tp"]) > 0.05 or abs(o["bord"] - c["bord"]) > 0.05 or c["hp"] > o["reste"] + 0.05 or "cordons" not in x:  # projets d'avant la 0.15.0 : plat rapporté au bord des platines
-                return ea.plat_ame(plat, s, ac, k, V, N) + ea.paroi_plat(plat, sup, asup, a.face, k, V, x.get("N_net", N), x.get("n"), x.get("travers"), bout) + [
+                return ea.plat_ame(plat, s, ac, k, V, N, asup) + ea.paroi_plat(plat, sup, asup, a.face, k, V, x.get("N_net", N), x.get("n"), x.get("travers"), bout) + [
                     ec.Controle("liaison_platine", "Liaison du plat au bord d'une platine de joint", "—", None, motif="plat qui ne touche pas l'âme du support, fermée par les platines du joint : sa liaison n'est pas vérifiée. Redimensionnez l'assemblage : la platine sera prolongée d'un seul tenant")]
             plat.z -= c["bord"]
-            return [z for z in ea.plat_ame(plat, s, ac, k, V, N) if z.code not in ("soudure", "gorge")] + ea.cordons_de_la_platine(sup, asup, *x["cordons"], k, V, N, o["bras"] + c["z"], bool(o["haut"]), x["soudure_joint"], c["tp"])
-        return ea.plat_ame(plat, s, ac, k, V, N) + ea.paroi_plat(plat, sup, asup, a.face, k, V, x.get("N_net", N), x.get("n"), x.get("travers"), bout)
+            plat.acier = x["acier_platine"]  # c'est la platine du joint, prolongée : son acier, non celui de la barre attachée
+            return [z for z in ea.plat_ame(plat, s, ac, k, V, N) if z.code not in ("soudure", "gorge")] + ea.cordons_de_la_platine(sup, asup, *x["cordons"], k, V, N, o["bras"] + c["z"], bool(o["haut"]), x["soudure_joint"], c["tp"], plat.acier)
+        ferme = [ec.Controle("liaison_platine", "Liaison du plat au droit d'un joint du support", "—", None, motif=f"les platines du joint {x['joint']} ferment le support à cet endroit : un plat soudé au support n'y a pas sa place, et sa liaison n'est pas vérifiée. "
+                             "Redimensionnez l'assemblage, ou déplacez la barre")] if x.get("joint") else []
+        return ferme + ea.plat_ame(plat, s, ac, k, V, N, asup) + ea.paroi_plat(plat, sup, asup, a.face, k, V, x.get("N_net", N), x.get("n"), x.get("travers"), bout)
     if a.type == "semelle":
         if sup is None or "R" not in x:
             raise DonneesInvalides("Choisissez la barre qui porte celle-ci.")
         return ea.pose_sur_semelle(ea.PoseSurSemelle(c["w"], c["eb"], c["jeu"], bo), s, ac, sup, asup, k, x["R"], x["T"], x["W"], x["voisine"], x["sigma"])
     if a.type == "gousset":
         g = ea.Gousset(c["tg"], c["bg"], int(c["n"]), c["e1"], c["p1"], c["e2"], bo, ap, c["a"], c["ls"], int(c["plans"]), ex=c["ex"])
-        return ea.gousset(g, s, ac, k, N) + (ea.paroi_gousset(g, sup, asup, x["face"], k, N, x["sinus"], x.get("n"), bout) if sup and "face" in x else [])
+        return ea.gousset(g, s, ac, k, N, asup) + (ea.paroi_gousset(g, sup, asup, x["face"], k, N, x["sinus"], x.get("n"), bout) if sup and "face" in x else [])
     if a.type in ("encastrement", "continuite"):
         p = _platine(a, c, ap)
         if a.type == "encastrement" and sup is None:
@@ -226,17 +236,14 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
 
 
 def _memoire(r: ResultatAnalyse, nom: str) -> dict:
-    """Grandeurs déjà tirées de cette analyse. Oubliées dès que ses résultats sont remplacés, comme dans `ResultatAnalyse._combiner`."""
-    v = r.__dict__.get("_memoires")
-    if v is None or v[0] is not r.extremites:
-        v = r.__dict__["_memoires"] = (r.extremites, {})
-    return v[1].setdefault(nom, {})
+    """Grandeurs déjà tirées de cette analyse. `ResultatAnalyse` les oublie dès qu'un de ses tableaux est remplacé, et refuse qu'un tableau soit modifié en place : elles ne peuvent pas être périmées."""
+    return r.memoire(nom)
 
 
 def _efforts(r: ResultatAnalyse, barre: str, bout: str, source: str) -> dict[str, float]:
     """`efforts_du_bout`, lu une seule fois par bout, combinaison et analyse. À ne pas modifier : le résultat est partagé."""
     memo = _memoire(r, "efforts_des_bouts")
-    cle = (barre, bout, source)
+    cle = (barre, bout, source, r.signature(source))
     v = memo.get(cle)
     if v is None:
         t = r._t[barre]
@@ -333,7 +340,7 @@ def face_du_gousset(m: ModeleStructure, a: Assemblage) -> tuple[str, float]:
 def compression_du_support(r: ResultatAnalyse, support: str, source: str, x: float, sup: ec.Section, asup: ec.Acier) -> float:
     """`_compression`, calculée une seule fois par point de support, combinaison et analyse : plusieurs attaches partagent le même."""
     memo = _memoire(r, "compressions")
-    cle = (support, source, round(x, 6), sup.c.A, asup.fy)
+    cle = (support, source, r.signature(source), round(x, 6), sup.forme, tuple(sup.d.items()), asup.fy)
     if cle not in memo:
         memo[cle] = _compression(r, support, source, x, sup, asup)
     return memo[cle]
@@ -345,11 +352,12 @@ EFFORTS_GARDES = 20000  # barres × combinaisons ; au-delà, on repart de zéro 
 def _efforts_du_support(r: ResultatAnalyse, source: str, support: str) -> dict[str, np.ndarray]:
     """Efforts le long du support, lus une seule fois par combinaison et analyse. À ne pas modifier."""
     memo = _memoire(r, "efforts_des_supports")
-    v = memo.get((source, support))
+    cle = (source, r.signature(source), support)
+    v = memo.get(cle)
     if v is None:
         if len(memo) >= EFFORTS_GARDES:
             memo.clear()
-        v = memo[source, support] = r.efforts(source, support, 3)
+        v = memo[cle] = r.efforts(source, support, 3)
     return v
 
 
@@ -435,29 +443,55 @@ def contexte_fixe(m: ModeleStructure, a: Assemblage, hauteur=None, sup: ec.Secti
         return {}
     r = {"axe_bout": bout_libre(m, a, hauteur)}
     if a.type == "plat_ame":
+        b = m.barre(a.barre)
+        j = joint_du_support(m, b.i if a.bout == "i" else b.j, a.support)
+        r["joint"] = j.id if j else None
         r["travers"] = plat_en_travers(m, a)
         if sup is not None:
             r["platine"] = platine_prolongee(m, a, sup)
     return r
 
 
-def _soudure_du_joint(m: ModeleStructure, r: ResultatAnalyse, j: Assemblage, source: str, sup: ec.Section, asup: ec.Acier) -> float:
+class Nuances:
+    """Section et acier de chaque barre, acier de chaque platine : lus au catalogue une seule fois, pour ne jamais prendre l'un pour l'autre."""
+
+    def __init__(self, m: ModeleStructure, profils: dict, materiaux: dict):
+        self.m, self.profils, self.materiaux, self._barres = m, profils, materiaux, {}
+
+    def barre(self, i: str) -> tuple[ec.Section, ec.Acier]:
+        b = self.m.barre(i)
+        cle = b.profil, b.materiau
+        if cle not in self._barres:
+            s = section_du_catalogue(b.profil, self.profils[b.profil])
+            self._barres[cle] = s, acier_du_catalogue(b.materiau, self.materiaux[b.materiau], s.t_max)
+        return self._barres[cle]
+
+    def platine(self, a: Assemblage) -> ec.Acier:
+        nom = a.acier or self.m.barre(a.barre).materiau
+        if nom not in self.materiaux:
+            raise DonneesInvalides(f"Acier des platines absent du catalogue : {nom}.")
+        return acier_du_catalogue(nom, self.materiaux[nom], max((a.cotes.get(c, 0.0) for c in ("tp", "tg", "ts", "ta")), default=0.0))
+
+
+def _soudure_du_joint(m: ModeleStructure, r: ResultatAnalyse, j: Assemblage, source: str, nuances: Nuances) -> float:
     """Taux des cordons des platines d'un joint de continuité, au plus sollicité de ses deux bouts. Calculé une seule fois : plusieurs pannes partagent le joint."""
-    g = m.reglages
+    g, ap = m.reglages, nuances.platine(j)
     memo = _memoire(r, "soudures_des_joints")
-    cle = (j.barre, j.bout, j.support, source, j.diametre, j.classe, j.acier, tuple(sorted(j.cotes.items())), sup.nom, sup.c.A, asup.fy, asup.fu, g.gamma_m0, g.gamma_m1, g.gamma_m2)
+    pieces = tuple((s.forme, tuple(s.d.items()), a.fy, a.fu) for s, a in map(nuances.barre, (j.barre, j.support)))
+    cle = (j.barre, j.bout, j.support, source, r.signature(source), j.diametre, j.classe, ap.fy, ap.fu, tuple(sorted(j.cotes.items())), pieces, g.gamma_m0, g.gamma_m1, g.gamma_m2)
     if cle not in memo:
-        memo[cle] = _taux_soudure_du_joint(m, r, j, source, sup, asup)
+        memo[cle] = _taux_soudure_du_joint(m, r, j, source, nuances)
     return memo[cle]
 
 
-def _taux_soudure_du_joint(m: ModeleStructure, r: ResultatAnalyse, j: Assemblage, source: str, sup: ec.Section, asup: ec.Acier) -> float:
+def _taux_soudure_du_joint(m: ModeleStructure, r: ResultatAnalyse, j: Assemblage, source: str, nuances: Nuances) -> float:
+    """Chaque barre avec sa propre section et son propre acier, la platine avec le sien."""
     k = ec.Coefficients(m.reglages.gamma_m0, m.reglages.gamma_m1, m.reglages.gamma_m2, m.reglages.origine)
     n = m.barre(j.barre).i if j.bout == "i" else m.barre(j.barre).j
-    u = 0.0
+    u, ap = 0.0, nuances.platine(j)
     for i, bout in ((j.barre, j.bout), (j.support, "i" if m.barre(j.support).i == n else "j")):
         e = _efforts(r, i, bout, source)
-        cs = _controler(j, sup, asup, None, None, asup, k, e["N"], abs(e["Vz"]), -e["My"], hors_plan(j, e))
+        cs = _controler(j, *nuances.barre(i), None, None, ap, k, e["N"], abs(e["Vz"]), -e["My"], hors_plan(j, e))
         u = max(u, *(c.taux or 0.0 for c in cs if c.code in ("soudure_semelle", "soudure_ame")))
     return u
 
@@ -470,17 +504,17 @@ def barres_par_noeud(m: ModeleStructure) -> dict[str, list]:
     return r
 
 
-def contexte_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, source: str, sup: ec.Section, asup: ec.Acier, au_noeud: dict[str, list] | None = None) -> dict[str, float]:
+def contexte_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, source: str, sup: ec.Section, asup: ec.Acier, au_noeud: dict[str, list] | None = None, nuances: Nuances | None = None) -> dict[str, float]:
     """Ce qu'un assemblage demande de savoir sur son voisinage, sous une combinaison. Voir `contextes_du_noeud`, à préférer pour plusieurs combinaisons."""
-    return contextes_du_noeud(m, r, a, sup, asup, au_noeud)(source)
+    return contextes_du_noeud(m, r, a, sup, asup, au_noeud, nuances)(source)
 
 
-def contextes_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, sup: ec.Section, asup: ec.Acier, au_noeud: dict[str, list] | None = None) -> Callable[[str], dict[str, float]]:
+def contextes_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, sup: ec.Section, asup: ec.Acier, au_noeud: dict[str, list] | None = None, nuances: Nuances | None = None) -> Callable[[str], dict[str, float]]:
     """Fonction qui rend, pour une combinaison, ce qu'un assemblage demande de savoir sur son voisinage. La géométrie n'est lue qu'une fois ; la fonction ne vaut plus si le modèle change.
 
     noeud_tube : angle avec la membrure, et contrainte de la membrure la plus comprimée. encastrement, soude : plus forte compression longitudinale de l'âme du
     support au nœud, à la racine du congé (MPa). plat_ame : effort normal que reçoit la paroi du support, résultante des barres qui arrivent au même nœud. plat_ame, gousset : compression
-    longitudinale du support, rapportée à fy. au_noeud : `barres_par_noeud`, pour ne pas la refaire à chaque appel."""
+    longitudinale du support, rapportée à fy. nuances : aciers et sections du modèle ; sans elles, une attache au droit d'un joint reste non vérifiée. au_noeud : `barres_par_noeud`, pour ne pas la refaire à chaque appel."""
     xyz = lambda i: np.array(m.point(i).xyz)  # noqa: E731
     axe = lambda b: _axes_memorises(tuple(m.point(b.i).xyz), tuple(m.point(b.j).xyz), b.angle)[0]  # noqa: E731
 
@@ -541,7 +575,7 @@ def contextes_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, su
             else:
                 net += v
         return {"N_net": max((net + goussets[0], net + goussets[1], net), key=abs), "n": compression_du_support(r, a.support, source, x, sup, asup)} | (
-            {"soudure_joint": _soudure_du_joint(m, r, j, source, sup, asup), "cordons": (j.cotes["af"], j.cotes["aw"])} if j else {})
+            {"soudure_joint": _soudure_du_joint(m, r, j, source, nuances), "cordons": (j.cotes["af"], j.cotes["aw"]), "acier_platine": nuances.platine(j)} if j and nuances else {})
 
     return paroi
 
@@ -605,6 +639,7 @@ def _part(ids: list[str], m, r, profils, materiaux) -> list[tuple[VerificationAs
 
 def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, materiaux: dict) -> dict[str, VerificationAssemblage]:
     """Chaque assemblage sous toutes les combinaisons ELU, réparti sur les processeurs quand le travail le justifie, puis ce qui demande de les avoir tous : parois communes et rigidités."""
+    r.controler_memoires()
     elu = r.sources("ELU")
     ids = [a.id for a in m.assemblages]
     faits = repartir(_part, ids, m, r, profils, materiaux) if len(ids) * len(elu) > SEUIL_PARALLELE and len(set(ids)) == len(ids) else None
@@ -632,7 +667,7 @@ def _verifier_un_par_un(m: ModeleStructure, r: ResultatAnalyse, profils: dict, m
     k = ec.Coefficients(g.gamma_m0, g.gamma_m1, g.gamma_m2, g.origine)
     barres, sortie = {b.id: b for b in m.barres}, {}
     tires: dict[str, dict[str, float]] = {}
-    au_noeud = barres_par_noeud(m)
+    au_noeud, nuances = barres_par_noeud(m), Nuances(m, profils, materiaux)
     for a in m.assemblages:
         if seuls is not None and a.id not in seuls:
             continue
@@ -646,11 +681,7 @@ def _verifier_un_par_un(m: ModeleStructure, r: ResultatAnalyse, profils: dict, m
                 bs = barres[a.support]
                 sup = section_du_catalogue(bs.profil, profils[bs.profil])
                 asup = acier_du_catalogue(bs.materiau, materiaux[bs.materiau], sup.t_max)
-            nom = a.acier or b.materiau
-            if nom not in materiaux:
-                raise DonneesInvalides(f"Acier des platines absent du catalogue : {nom}.")
-            ep = max((a.cotes.get(c, 0.0) for c in ("tp", "tg", "ts", "ta")), default=0.0)
-            ap = acier_du_catalogue(nom, materiaux[nom], ep)
+            ap = nuances.platine(a)
             if a.type == "semelle" and sup:
                 pose(m, a, (s.d["h"] + sup.d["h"]) / 2)
             pires: dict[str, ec.Controle] = {}
@@ -660,7 +691,7 @@ def _verifier_un_par_un(m: ModeleStructure, r: ResultatAnalyse, profils: dict, m
                 tires[a.id] = {src: max(e["N"], 0.0) if b.traction_seule else e["N"] for src, e in efforts.items()}
             # le tri par les seuls efforts du bout ne vaut que si rien d'autre ne change d'une combinaison à l'autre : ni effort net du nœud, ni compression du support (D45)
             retenues = elu if a.type == "pied" or a.type in AVEC_CONTEXTE else _non_dominees(efforts, b.traction_seule)
-            contexte = contextes_du_noeud(m, r, a, sup, asup, au_noeud) if a.type in AVEC_CONTEXTE and sup else lambda src: {}
+            contexte = contextes_du_noeud(m, r, a, sup, asup, au_noeud, nuances) if a.type in AVEC_CONTEXTE and sup else lambda src: {}
             for src in retenues:
                 e = efforts[src]
                 bruit = lambda v, ref: 0.0 if abs(v) < ref else v  # noqa: E731

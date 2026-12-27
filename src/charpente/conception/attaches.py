@@ -15,7 +15,7 @@ import numpy as np
 from ..domaine.erreurs import ErreurCharpente
 from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
-from ..structure.assemblages import AVEC_CONTEXTE, _controler, _plaque, action_sur_le_support, barres_par_noeud, contexte_du_noeud, contextes_du_noeud, contexte_fixe, efforts_du_bout, hors_plan, platine_prolongee, pose, proposer, tranchant, verifier_assemblages
+from ..structure.assemblages import AVEC_CONTEXTE, Nuances, _controler, _plaque, action_sur_le_support, barres_par_noeud, contexte_du_noeud, contextes_du_noeud, contexte_fixe, efforts_du_bout, hors_plan, platine_prolongee, pose, proposer, tranchant, verifier_assemblages
 from ..structure.modele import TYPES_ASSEMBLAGE, Assemblage, ModeleStructure
 from ..structure.verification import acier_du_catalogue, section_du_catalogue
 
@@ -344,7 +344,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
         sp = B[sup].profil if sup else ""
         au_joint = t == "plat_ame" and any(x[2] == "continuite" and (x[0].i if x[1] == "i" else x[0].j) == (b.i if bout == "i" else b.j) for x in types)
         groupes[(t, b.groupe, b.profil, B[sup].groupe if sup else "", sp, face, au_joint)].append((b, bout, sup))
-    bilan, au_noeud = [], barres_par_noeud(m)
+    bilan, au_noeud, nuances = [], barres_par_noeud(m), Nuances(m, profils, materiaux)
     travail = list(groupes.items())  # s'allonge si les platines de joint d'un même groupe diffèrent
     for q, ((t, role, prof, role_sup, sp, face, au_joint), membres) in enumerate(travail, 1):
         if dire:
@@ -387,7 +387,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
                 moments[(idsup, b.j if bout == "j" else b.i)].append(E[:, 2])
             X = E
             if voisinage:
-                contexte = contextes_du_noeud(m, r, tmp, sup, asup, au_noeud)
+                contexte = contextes_du_noeud(m, r, tmp, sup, asup, au_noeud, nuances)
                 for src in elu:
                     y = contexte(src)
                     tout[b.id, idsup, src, bout] = y
@@ -413,7 +413,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
                 x = Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4], face=face)
                 if (c[3], c[6]) not in fixes:
                     fixes[c[3], c[6]] = contexte_fixe(m, x, lambda b: sec[b.profil].d.get("h", 0.0), sup)
-                ctx[c[3:]] = (tout.get(c[3:]) or contexte_du_noeud(m, r, x, c[5], sup, asup, au_noeud)) | fixes[c[3], c[6]]
+                ctx[c[3:]] = (tout.get(c[3:]) or contexte_du_noeud(m, r, x, c[5], sup, asup, au_noeud, nuances)) | fixes[c[3], c[6]]
         if t in ("encastrement", "continuite", "pied"):
             for c in cas:
                 x = Assemblage(id="x", type=t, barre=c[3], bout=c[6], support=c[4])

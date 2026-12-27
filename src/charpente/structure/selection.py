@@ -1,7 +1,7 @@
 """Combinaisons déterminantes : recherche par lots, pour les barres d'un côté, pour chaque bout de barre assemblé de l'autre.
 
 Un modèle peut compter des milliers de combinaisons. Toutes sont analysées ; seules celles qui peuvent gouverner un contrôle sont gardées pour les vérifications.
-- Barres : la combinaison qui rend maximal chacun de neuf indicateurs, par tronçon.
+- Barres : la combinaison qui rend maximal chacun de dix indicateurs, par tronçon.
 - Assemblages : frontière des efforts du bout (N, V, M, par signes). Une combinaison n'est écartée que si une autre, de mêmes signes, est au moins aussi forte sur
   les trois efforts, à TOLERANCE près. S'y ajoutent les plus forts efforts hors plan, le plus fort cumul des deux moments, et la plus forte traction ou poussée nette que les barres d'un même nœud
   exercent ensemble dans l'axe du bout : c'est elle que reçoit la paroi du support, seule puis cumulée avec la compression de ce support. La recherche ne dépend pas de ce qui gouverne les barres.
@@ -201,7 +201,10 @@ def indicateurs(r: ResultatAnalyse, sources: list[str], sections: dict, longueur
     t, c = np.maximum(0, np.maximum(N1, N2)), np.maximum(0, np.maximum(-N1, -N2))
     y, z = np.abs(My).max(-1) / Wy, np.abs(Mz).max(-1) / Wz
     v = np.maximum(np.abs(e[..., 2]), np.abs(e[..., 8]))
-    ind = np.stack([t / A, c / (chi * A), np.maximum(0, My).max(-1) / Wy, np.maximum(0, -My).max(-1) / Wy, z, v * L / Wy / 100, t / A + y + z, c / (chi * A) + y + z, c / (chi * A) + 1.5 * y + 0.6 * z], -1)
+    qui, rang = np.unique(np.array(r.barres), return_inverse=True)
+    cb = np.zeros((len(c), len(qui)))  # plus forte compression de toute la barre : au-dessous de 0,1 % de sa résistance, la vérification la néglige
+    np.maximum.at(cb, (slice(None), rang.ravel()), c)
+    ind = np.stack([t / A, c / (chi * A), np.maximum(0, My).max(-1) / Wy, np.maximum(0, -My).max(-1) / Wy, z, v * L / Wy / 100, t / A + y + z, c / (chi * A) + y + z, c / (chi * A) + 1.5 * y + 0.6 * z, np.where(cb[:, rang] < 1e-3 * A, y + z, 0.0)], -1)  # la dernière : flexion déviée sans compression, qu'un contrôle à part juge (6.3.3, NEd = 0)
     return ind, np.array(r.barres)
 
 

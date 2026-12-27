@@ -338,13 +338,14 @@ class ServiceProjets:
 
     @classmethod
     def _catalogue_structure(cls, s, pid: str) -> dict:
-        """Profilés et matériaux cités par le modèle, même si aucun élément ne les utilise encore."""
+        """Profilés et matériaux cités par le modèle, bracons et platines compris, même si aucun élément ne les utilise encore."""
         x = cls._structure(s, pid)
-        barres = x["contenu"]["barres"] if x else []
+        c = x["contenu"] if x else {}
+        pieces = [*c.get("barres", []), *c.get("bracons", []), *({"profil": "", "materiau": a.get("acier")} for a in c.get("assemblages", []) if a.get("acier"))]  # acier propre à une platine compris
         r = {}
         for nom, classe, champ in (("profils", Profil, "profil"), ("materiaux", Materiau, "materiau")):
             r[nom] = [{c.key: _iso(getattr(o, c.key)) for c in o.__table__.columns if c.key != "id"}
-                      for o in s.scalars(select(classe).where(classe.cle.in_({b[champ] for b in barres})))]
+                      for o in s.scalars(select(classe).where(classe.cle.in_({b[champ] for b in pieces})))]
         return r
 
     def _relier_catalogue(self, s, d: dict) -> dict | None:
@@ -355,8 +356,12 @@ class ServiceProjets:
         contenu = json.loads(json.dumps(x["contenu"]))
         for nom, classe, champ in (("profils", Profil, "profil"), ("materiaux", Materiau, "materiau")):
             cles = {o["cle"]: s.get(classe, self._retrouver(s, classe, o)).cle for o in d["catalogue_structure"][nom]}
-            for b in contenu["barres"]:
+            for b in [*contenu["barres"], *contenu.get("bracons", [])]:
                 b[champ] = cles.get(b[champ], b[champ])
+            if champ == "materiau":
+                for a in contenu.get("assemblages", []):
+                    if a.get("acier"):
+                        a["acier"] = cles.get(a["acier"], a["acier"])
         if contenu == x["contenu"]:
             return x
         return {"contenu": contenu, "empreinte": ModeleStructure.model_validate(contenu).empreinte()}
@@ -503,6 +508,8 @@ class ServiceProjets:
             return self._importer(source)
         except (KeyError, TypeError, AttributeError, ValueError, StatementError) as e:
             raise IntegriteCompromise("Cet export de projet est incomplet ou altéré : rien n'a été importé.") from e
+        except OSError as e:
+            raise DonneesInvalides(f"Les fichiers du projet n'ont pas pu être écrits ({e.strerror or type(e).__name__}) : rien n'a été importé. Vérifiez la place libre et les droits du dossier de données.") from e
 
     @staticmethod
     def _controler_chemins(d: dict) -> None:
@@ -553,10 +560,30 @@ class ServiceProjets:
             for x in d["rapports"]:
                 s.add(Rapport(**dates(x, "date")))
             self._trace(s, "Projet importé", pid)
-        base = self.dossier(pid).resolve()
-        for n, data in fichiers.items():
-            f = (base / n.removeprefix("fichiers/")).resolve()
-            if f.is_relative_to(base):
-                f.parent.mkdir(parents=True, exist_ok=True)
-                f.write_bytes(data)
+            self._poser_fichiers(pid, fichiers)  # avant la validation de la base : si l'écriture échoue, le projet n'y entre pas non plus
         return self.obtenir(pid)
+
+    def _poser_fichiers(self, pid: str, fichiers: dict[str, bytes]) -> None:
+        """Écrit les fichiers d'un projet importé dans un dossier provisoire, puis le met en place d'un coup."""
+        base = self.dossier(pid).resolve()
+        neuf, ancien = base.with_name(base.name + ".import"), base.with_name(base.name + ".ancien")
+        for x in (neuf, ancien):
+            shutil.rmtree(x, ignore_errors=True)
+        try:
+            for n, data in fichiers.items():
+                f = (neuf / n.removeprefix("fichiers/")).resolve()
+                if f.is_relative_to(neuf):
+                    f.parent.mkdir(parents=True, exist_ok=True)
+                    f.write_bytes(data)
+            if neuf.exists():
+                if base.exists():
+                    os.replace(base, ancien)
+                try:
+                    os.replace(neuf, base)
+                except OSError:
+                    if ancien.exists():
+                        os.replace(ancien, base)
+                    raise
+        finally:
+            shutil.rmtree(neuf, ignore_errors=True)
+        shutil.rmtree(ancien, ignore_errors=True)

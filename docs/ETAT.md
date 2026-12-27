@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.15.1
+# État des fonctionnalités — version 0.16.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -19,7 +19,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Fonction | | Preuve |
 |---|---|---|
 | Barres 2D et 3D, premier ordre | [I] | B, C (PyNite, dont trois bâtiments entiers) |
-| Second ordre P-Δ et P-δ, charge critique αcr, modes propres | [I] | B, C |
+| Second ordre P-Δ et P-δ, charge critique αcr, modes propres | [I] **sans couplage de la flexion avec la torsion, ni défaut de rectitude des barres** | B, **C (OpenSees, trois bâtiments entiers : 0,07 % sur les déplacements, 0,02 % sur les fréquences)** |
 | Déformation d'effort tranchant (Timoshenko) | [I] | B |
 | Appuis élastiques, tassements d'appui | [I] linéaires | B |
 | Liaisons semi-rigides | [P] raideur linéaire, saisie par vous ou calculée à partir de l'assemblage | B |
@@ -35,8 +35,8 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | EN 1991-1-3 neige, EN 1991-1-4 vent | [P] bâtiments fermés courants ; voir les limites plus bas | B, C |
 | EN 1993-1-1, barres | [P] sections courantes | B, C (JRC, SOFiSTiK, ECCS) |
 | EN 1993-1-8, assemblages | [P] dix types ; **sens du plat, extrémité libre du support, goussets voisins** pris en compte | B, C selon le type. **Âme tirée par un plat : C, OpenSees** ([détail](VALIDATION_PAROIS.md)) |
-| **Platine d'encastrement sous deux moments** (hors EN 1993-1-8) | [P] méthode statique du logiciel, restreinte aux platines ductiles pour la redistribution. **Aucune référence extérieure** | B |
-| **Pied de poteau sous N, My, Mz et torsion** (My : 6.2.8 ; Mz, Mt : hors EN) | [P] profilés en I ou H, tiges à l'extérieur des semelles | B ; C pour My seul |
+| **Platine d'encastrement sous deux moments** (hors EN 1993-1-8) | [P] méthode statique du logiciel, **limites et somme linéaire d'une méthode publiée** (Neumann et Nuhic). **Aucun exemple chiffré comparé** | B |
+| **Pied de poteau sous N, My, Mz et torsion** (My : 6.2.8 ; Mz, Mt : hors EN) | [P] profilés en I ou H, tiges à l'extérieur des semelles, **en nombre pair** | B ; C pour My seul |
 | EN 1992-4, tiges à tête dans le béton | [P] béton non armé pour l'effort, massif à saisir | C (trois exemples publiés) |
 | Rigidité des assemblages, courbe moment-rotation, classement (EN 1993-1-8, 5.2 et 6.3) | [P] encastrements et continuités par platine, pieds, barres soudées, sur profilés en I ou H | B, C (Weynand et Jaspart, SCIA) |
 | EN 1997-1, semelles isolées et massifs : portance, glissement, renversement, soulèvement, excentricité, tassement élastique | [P] sol homogène, terrain horizontal, approches 2 et 3. Aucune valeur de sol n'est supposée | B, C (Dlubal, SkyCiv) |
@@ -98,14 +98,14 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Neige | Accumulation contre un obstacle, neige exceptionnelle |
 | Annexes nationales | Aucune n'est fournie |
 | Séisme | Composante verticale, zones dissipatives (q > 2), bâtiments irréguliers, contrôle des déplacements entre étages |
-| Barres | Fatigue, incendie, rupture fragile, charges concentrées sur l'âme, sections variables |
+| Barres | **Défaut de rectitude dans l'analyse (il est couvert par les courbes de flambement, 6.3)**, fatigue, incendie, rupture fragile, charges concentrées sur l'âme, sections variables |
 | Assemblages | Âme de profilé tirée par un plat : règle calée sur des éléments finis, sans essai de laboratoire ; cordons des raidisseurs ; continuité de membrure par soudure bout à bout, à faire à pleine pénétration (4.7.1). Tubes à recouvrement, gousset fendu dans un tube, boulons précontraints, gousset comprimé, encastrement sur l'âme d'un poteau, soulèvement d'une platine à tiges intérieures |
 | Ancrages | Armatures d'ancrage, tiges collées, chevilles, séisme |
 | Fondations | Sols stratifiés, pentes, butée, consolidation, tassements différentiels, approche 1, séisme, recouvrement des tiges avec les barres du fût, étriers de poinçonnement |
 | Reprise de plans | Un texte reconnu est une lecture à vérifier, jamais une cote. Dans un DWG : solides 3D, tableaux, repères multiples et objets métier non repris, et signalés |
 | Maquette | Grugeages et coupes en gueule de loup |
 | Conception automatique | **Les plans de fabrication restent à relire avant tout usage.** Ni interférence ni défaut de montage dans les trois exemples ; une autre géométrie peut en produire : ils sont comptés et annoncés, et l'état devient « Incomplet » |
-| Cornières de contreventement | La file de boulons est sur l'axe du modèle. Le centre de gravité en est écarté de 10 à 25 mm : couvert par 3.10.3 pour une cornière **tendue** ; pour une diagonale unique, qui peut être comprimée, cet écart n'est pas compté dans le flambement |
+| Cornières de contreventement | La file de boulons est sur l'axe du modèle. Le centre de gravité en est écarté de 10 à 25 mm : couvert par 3.10.3 pour une cornière **tendue** ; pour une diagonale unique, qui peut être comprimée, cet écart n'est pas compté dans le flambement : **elle est rendue « Incomplet »** |
 | Jambages de long pan | L'appui est modélisé à sa vraie place, mais la fondation reste centrée sur la ligne des poteaux : elle reçoit le moment N·e |
 | Panne ou potelet au droit d'un joint de continuité | Platine du joint prolongée, si la barre est dans le plan des platines ; sinon la barre reste sans assemblage défini. Les cordons sont vérifiés en élastique, sans référence publiée pour cette disposition. L'âme de la barre et la platine peuvent être écartées de 2 mm au plus |
 

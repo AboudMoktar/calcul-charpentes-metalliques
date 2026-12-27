@@ -141,6 +141,75 @@ Sur de petits portiques, toutes les combinaisons de profilés possibles sont ana
 - DWG : 26 lignes, 8 cercles et 29 textes d'un dessin AutoCAD, identiques au DXF enregistré par le même AutoCAD. Neuf versions du format lues.
 - Textes reconnus : dessins produits par l'essai, droits, verticaux et inclinés, tous lus juste. **Aucun plan ancien ou abîmé n'a été essayé.**
 
+## 10. Campagne de la 0.16.0
+
+Tolérances fixées avant l'essai par la mission d'audit : résidus 0,1 %, déplacements, réactions et efforts 1 %, fréquences et résistances 2 %, reproductibilité 0,01 %. Rejoué par `tests/test_audit_0_15_1.py`.
+
+### Solutions connues (`outils/validation/campagne_analytique.py`)
+
+| Cas | Objectif | Données | Hypothèses | Référence | Grandeur | Logiciel | Référence | Écart | Tolérance | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1a | Flèche d'une console | console de 4 m, IPE 300 (A 53,8 cm², Iy 8 356 cm⁴), E 210 000 MPa ; 10 kN au bout | Euler-Bernoulli, premier ordre | Résistance des matériaux : F·L³/(3·E·I) | flèche au bout (mm) | 12,157 | 12,157 | 2,9223e-14 % | 1 % | satisfait |
+| S1b | Moment d'encastrement | console de 4 m, IPE 300 (A 53,8 cm², Iy 8 356 cm⁴), E 210 000 MPa ; 10 kN au bout | Euler-Bernoulli, premier ordre | Résistance des matériaux : F·L | moment à l'appui (kN.m) | 40 | 40 | 1,7764e-14 % | 1 % | satisfait |
+| S2a | Flèche sous charge répartie | poutre sur deux appuis de 6 m, IPE 300 (A 53,8 cm², Iy 8 356 cm⁴), E 210 000 MPa ; 12 kN/m | Euler-Bernoulli, premier ordre | Résistance des matériaux : 5·q·L⁴/(384·E·I) | flèche à mi-portée (mm) | 11,54 | 11,54 | 7,6965e-14 % | 1 % | satisfait |
+| S2b | Moment en travée | poutre sur deux appuis de 6 m, IPE 300 (A 53,8 cm², Iy 8 356 cm⁴), E 210 000 MPa ; 12 kN/m | Euler-Bernoulli, premier ordre | Résistance des matériaux : q·L²/8 | My maximal (kN.m) | 54 | 54 | 1,1842e-13 % | 1 % | satisfait |
+| S3 | Moment d'encastrement parfait | poutre bi-encastrée de 6 m ; 12 kN/m | Euler-Bernoulli, premier ordre | Résistance des matériaux : q·L²/12 | moment à l'appui (kN.m) | 36 | 36 | 0 % | 1 % | satisfait |
+| S4 | Réaction d'un appui intermédiaire | deux travées de 6 m ; 12 kN/m | Euler-Bernoulli, premier ordre | Théorème des trois moments : 1,25·q·L | réaction centrale (kN) | 90 | 90 | 0 % | 1 % | satisfait |
+| S5a | Portique hyperstatique | portique encastré, h 5 m, l 8 m, même profilé ; 20 kN en tête | Euler-Bernoulli, premier ordre ; raccourcissement des barres compris dans le logiciel, négligé dans la référence | Kleinlogel, Rahmenformeln : H·h/2·(3k+1)/(6k+1), k = h/l | moment en pied (kN.m) | 30,37 | 30,263 | 0,35416 % | 1 % | satisfait |
+| S5b | Équilibre global des forces | portique encastré, h 5 m, l 8 m, même profilé ; 20 kN en tête | somme refaite à partir des charges et des réactions | 0 | résidu relatif, % (-) | 2,2027e-14 | 0 | 2,2027e-12 % | 0,1 % | satisfait |
+| S5c | Équilibre global des moments | portique encastré, h 5 m, l 8 m, même profilé ; 20 kN en tête | idem, moments par rapport à l'origine | 0 | résidu relatif, % (-) | 1,3678e-14 | 0 | 1,3678e-12 % | 0,1 % | satisfait |
+| S6 | Barre de treillis | triangle 6 × 4 m articulé ; 60 kN au sommet | barres articulées | Équilibre du nœud : F/2·5/4 | compression de la barre inclinée (kN) | 37,5 | 37,5 | 3,7896e-14 % | 1 % | satisfait |
+| S7 | Torsion uniforme | console de 3 m ; 0,5 kN.m autour de son axe | Saint-Venant, sans gauchissement | Résistance des matériaux : T·L/(G·It) | rotation au bout (mrad) | 92,395 | 92,395 | 0 % | 1 % | satisfait |
+| S8a | Effet P-Δ | poteau en console de 5 m ; 600 kN en tête et 5 kN horizontaux | second ordre, matériau élastique, barre droite | Équation différentielle : F/(N·k)·(tan kL - kL), k = √(N/EI) | déplacement en tête (mm) | 18,081 | 18,081 | 0,00059761 % | 1 % | satisfait |
+| S8b | Moment du second ordre en pied | poteau en console de 5 m ; 600 kN en tête et 5 kN horizontaux | idem | F·tan(kL)/k | moment en pied (kN.m) | 35,849 | 35,849 | 0,00018085 % | 1 % | satisfait |
+| S9 | Effet P-δ | poutre simple de 8 m, tenue latéralement tous les mètres ; 5 kN/m et 1000 kN de compression | second ordre, barre droite | q/k²·(sec(kL/2) - 1) | My maximal (kN.m) | 64,136 | 64,136 | 0,00071838 % | 1 % | satisfait |
+| S10a | Charge critique, barre bi-articulée | poteau de 5 m, 100 kN en tête | élastique, barre droite | Euler : π²·E·I/(β·L)² | αcr (-) | 5,01 | 5,0074 | 0,051214 % | 1 % | satisfait |
+| S10b | Charge critique, barre en console | poteau de 5 m, 100 kN en tête | élastique, barre droite | Euler : π²·E·I/(β·L)² | αcr (-) | 17,319 | 17,319 | 0,0032766 % | 1 % | satisfait |
+| S11a | Fréquence propre n° 1 | poutre simple de 6 m, masse 42,2 kg/m | masses concentrées, 24 parties | k²·π/(2·L²)·√(E·I/m) | fréquence (Hz) | 28,136 | 28,136 | 2,0472e-05 % | 2 % | satisfait |
+| S11b | Fréquence propre n° 2 | poutre simple de 6 m, masse 42,2 kg/m | masses concentrées, 24 parties | k²·π/(2·L²)·√(E·I/m) | fréquence (Hz) | 112,55 | 112,55 | 0,00033158 % | 2 % | satisfait |
+| S11c | Orthogonalité des deux modes | idem | produit par la matrice de masse | 0 | φ1·M·φ2 normé (-) | 6,467e-13 | 0 | 6,467e-11 % | 0,1 % | satisfait |
+| S12 | Barre décalée par bras rigides | poteau de 4 m, axe décalé de 0,20 m ; 50 kN au point | Euler-Bernoulli, premier ordre | Statique : N·e, constant | My de la barre (kN.m) | 10 | 10 | 0 % | 1 % | satisfait |
+| S13 | Reproductibilité | portique du cas S5, second ordre, calculé deux fois | — | même calcul | plus grand écart sur les efforts (kN) | 0 | 0 | 0 % | 0,01 % | satisfait |
+| R1 | Module plastique | IPE 300, congés compris | contour exact | Catalogue ArcelorMittal : 628,4 cm³ | Wpl,y (cm³) | 628,36 | 628,4 | 0,0065784 % | 2 % | satisfait |
+| R2 | Aire de cisaillement | IPE 300 | EN 1993-1-1, 6.2.6(3)a | Catalogue ArcelorMittal : 25,68 cm² | Avz (cm²) | 25,682 | 25,68 | 0,0075031 % | 2 % | satisfait |
+| R3 | Boulon tendu | M16 classe 8.8 | tableau 3.4, γM2 = 1,25 | Manuel SCIA Engineer « Steel Connections » : 90,43 kN | Ft,Rd (kN) | 90,432 | 90,43 | 0,0022117 % | 2 % | satisfait |
+| R4 | Boulon cisaillé | M16 classe 8.8, filetage cisaillé | tableau 3.4 | Même manuel : 60,29 kN | Fv,Rd (kN) | 60,288 | 60,29 | 0,0033173 % | 2 % | satisfait |
+| R5 | Courbe de flambement b | élancement réduit 1,0 | EN 1993-1-1, 6.3.1.2 | Formule (6.49) à la main ; tables publiées : 0,597 | χ (-) | 0,59702 | 0,59702 | 0 % | 2 % | satisfait |
+| R6 | Cordon d'angle | gorge 1 mm, S235 | EN 1993-1-8, 4.5.3.3 | 360/(√3·0,8·1,25) à la main | fvw,d (MPa) | 207,85 | 207,85 | 0 % | 2 % | satisfait |
+
+### Trois bâtiments entiers contre OpenSees 3.8, second ordre compris (`outils/validation/ossature_opensees.py`)
+
+Seule la résolution est comparée : nœuds, barres, liaisons, charges et propriétés viennent du logiciel. Au second ordre, les charges sont multipliées pour ramener αcr à 3, afin que ses effets soient bien plus grands que l'écart cherché. αcr est ici celui de la barre la plus près de flamber entre ses nœuds, non celui de l'ensemble (48,6 et 23,1 pour EXEMPLE-1 et 3).
+
+| Projet, combinaison, multiplicateur des charges | OpenSees | Déplacement max | Écart | Réactions, écart | N, écart | M, écart | Écart qu'aurait le premier ordre seul : déplacements ; moments |
+|---|---|---|---|---|---|---|---|
+| EXEMPLE-1, ELU70, ordre 1, charges x 1,00, alpha_cr 6,04 | Linear | 26,4 mm | 0,0026 % | 0,0039 % | 0,00437 % | 0,0023 % | — |
+| EXEMPLE-1, ELU70, ordre 2, charges x 2,01, alpha_cr 6,04 | PDelta | 61,5 mm | 0,0665 % | 0,00852 % | 0,00688 % | 0,00607 % | 14,1 % ; 2,38 % |
+| EXEMPLE-1, ELU98, ordre 1, charges x 1,00, alpha_cr 6,67 | Linear | 27,1 mm | 0,00211 % | 0,0209 % | 0,018 % | 0,00518 % | — |
+| EXEMPLE-1, ELU98, ordre 2, charges x 2,22, alpha_cr 6,67 | PDelta | 67,8 mm | 0,0515 % | 0,0293 % | 0,0255 % | 0,00927 % | 11 % ; 1,68 % |
+| EXEMPLE-1, ELU22, ordre 1, charges x 1,00, alpha_cr 5,20 | Linear | 20,2 mm | 0,00271 % | 0,0289 % | 0,0287 % | 0,00545 % | — |
+| EXEMPLE-1, ELU22, ordre 2, charges x 1,73, alpha_cr 5,20 | PDelta | 35,5 mm | 0,0306 % | 0,0314 % | 0,0312 % | 0,008 % | 7,1 % ; 0,777 % |
+| EXEMPLE-2, ELU117, ordre 1, charges x 1,00, alpha_cr 3,31 | Linear | 29,1 mm | 0,00907 % | 0,00169 % | 0,00733 % | 0,00122 % | — |
+| EXEMPLE-2, ELU117, ordre 2, charges x 1,10, alpha_cr 3,31 | PDelta | 32,1 mm | 0,066 % | 0,00302 % | 0,00743 % | 0,00285 % | 13,4 % ; 0,512 % |
+| EXEMPLE-2, ELU98, ordre 1, charges x 1,00, alpha_cr 7,30 | Linear | 53,9 mm | 0,00263 % | 0,00434 % | 0,016 % | 0,00142 % | — |
+| EXEMPLE-2, ELU98, ordre 2, charges x 2,43, alpha_cr 7,30 | PDelta | 142 mm | 0,0461 % | 0,0159 % | 0,0155 % | 0,0268 % | 8,28 % ; 3,97 % |
+| EXEMPLE-2, ELU22, ordre 1, charges x 1,00, alpha_cr 5,31 | Linear | 43,2 mm | 0,00314 % | 0,00564 % | 0,0189 % | 0,00157 % | — |
+| EXEMPLE-2, ELU22, ordre 2, charges x 1,77, alpha_cr 5,31 | PDelta | 77,4 mm | 0,0161 % | 0,0108 % | 0,0188 % | 0,00994 % | 3,51 % ; 1,11 % |
+| EXEMPLE-3, ELU101, ordre 1, charges x 1,00, alpha_cr 4,93 | Linear | 43 mm | 0,0347 % | 0,00583 % | 0,0189 % | 0,0332 % | — |
+| EXEMPLE-3, ELU101, ordre 2, charges x 1,64, alpha_cr 4,93 | PDelta | 78,5 mm | 0,0277 % | 0,00688 % | 0,0251 % | 0,0436 % | 9,98 % ; 6,25 % |
+| EXEMPLE-3, ELU66, ordre 1, charges x 1,00, alpha_cr 4,23 | Linear | 64,4 mm | 0,0363 % | 0,0116 % | 0,0169 % | 0,0155 % | — |
+| EXEMPLE-3, ELU66, ordre 2, charges x 1,41, alpha_cr 4,23 | PDelta | 93,5 mm | 0,0262 % | 0,0122 % | 0,0327 % | 0,0311 % | 4,93 % ; 2,95 % |
+| EXEMPLE-3, ELU222, ordre 1, charges x 1,00, alpha_cr 4,07 | Linear | 55,5 mm | 0,0364 % | 0,0163 % | 0,0169 % | 0,0162 % | — |
+| EXEMPLE-3, ELU222, ordre 2, charges x 1,36, alpha_cr 4,07 | PDelta | 75,7 mm | 0,0258 % | 0,0163 % | 0,0324 % | 0,03 % | 3,15 % ; 1,16 % |
+
+Fréquences des six premiers modes : 0,0002 %, 0,0001 % et 0,019 %.
+
+**Limite mesurée.** Avec la transformation corotationnelle, qui couple la flexion et la torsion en grands déplacements, OpenSees s'écarte de 13 à 51 % sur les déplacements, dans les lisses et pannes fléchies dans les deux sens (et de 0,4 à 17 % sur les moments), et ne trouve pas d'équilibre dans un cas sur neuf. Le logiciel ne calcule pas ce couplage : il vérifie le déversement à part, par l'EN 1993-1-1, 6.3.2 et 6.3.3. Avec la seule influence des efforts normaux (`PDelta`), les deux logiciels s'accordent à 0,07 %.
+
+### Exports relus par d'autres lecteurs (`outils/validation/relecture_exports.py`)
+
+EXEMPLE-1, 592 pièces hors soudures : STEP relu par Open CASCADE, 592 solides, écart d'encombrement nul (0,3 mm sur deux arbalétriers en 0.15.1) ; IFC relu par IfcOpenShell, 592 éléments, 0,02 mm au plus ; NC1, 34 fichiers, relus par le seul lecteur du logiciel. Les soudures ne figurent ni dans le STEP, ni dans les NC1.
+
 ## Reste à faire
 
 Comparaison avec un logiciel du commerce sur des charpentes réelles, relecture par un ingénieur, cas-tests de l'AFNOR ou de NAFEMS.

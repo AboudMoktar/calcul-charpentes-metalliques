@@ -42,6 +42,8 @@ class Controle:
     sans_objet: str = ""  # justification : le contrôle ne s'applique pas à ce cas
 
     def __post_init__(self):
+        if self.taux is not None and self.taux != self.taux:  # taux indéfini : ni satisfait, ni comparable aux autres ; il se perdrait dans un maximum
+            self.taux, self.motif = None, self.motif or "taux indéfini : données incompatibles entre elles"
         if self.taux is not None and self.sans_objet:
             raise ValueError(f"{self.code} : un contrôle calculé ne peut pas être sans objet.")
 

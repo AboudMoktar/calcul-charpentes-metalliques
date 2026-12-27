@@ -7,6 +7,7 @@ dMz/dx = Vy. Efforts en kN et kN.m, déplacements en m dans les tableaux interne
 from __future__ import annotations
 
 import base64
+import hashlib
 import zlib
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -86,11 +87,57 @@ class ResultatAnalyse:
         for k, b in enumerate(self.barres):
             self._t.setdefault(b, []).append(k)
         self._t = {b: np.array(v) for b, v in self._t.items()}
-        self._combines: dict[str, tuple] = {}
+        self.oublier()
+
+    # -- mémoires : ce qui a été tiré de ces tableaux ne doit jamais leur survivre
+
+    def __setattr__(self, nom: str, valeur) -> None:
+        """Un tableau de résultats est posé en lecture seule, et tout ce qui avait été calculé avec l'ancien est oublié. Le modifier en place lève une erreur au lieu de laisser des valeurs périmées ; pour le changer, posez-en un autre."""
+        if nom in _TABLEAUX and isinstance(valeur, np.ndarray):
+            if valeur.flags.writeable:
+                if valeur.base is not None:  # vue d'un tableau que l'appelant pourrait encore modifier
+                    valeur = valeur.copy()
+                valeur.flags.writeable = False
+            self.oublier()
+        object.__setattr__(self, nom, valeur)
+
+    def oublier(self) -> None:
+        self.__dict__.pop("_memoires", None)
+        self.__dict__.pop("_empreinte", None)
+
+    def memoire(self, nom: str) -> dict:
+        """Grandeurs déjà tirées de cette analyse, par famille."""
+        if self.extremites.flags.writeable or self.q.flags.writeable or self.deplacements.flags.writeable:  # verrou levé de force : rien n'est gardé
+            self.oublier()
+        return self.__dict__.setdefault("_memoires", {}).setdefault(nom, {})
+
+    def signature(self, source: str) -> tuple:
+        """Coefficients d'une combinaison : ils entrent dans la clé de tout ce qui est gardé pour elle."""
+        c = self.combinaisons.get(source)
+        return tuple(c["facteurs"].items()) if c else ()
+
+    def controler_memoires(self) -> None:
+        """Avant une vérification : si les tableaux ne sont plus ceux d'où viennent les grandeurs gardées, tout est oublié. Dernier filet, au cas où le verrou aurait été levé puis remis."""
+        h = hashlib.blake2b(digest_size=16)
+        for t in (self.extremites, self.q, self.deplacements):
+            h.update(np.ascontiguousarray(t).data)
+        h.update(repr((self.cas, [(k, v["facteurs"]) for k, v in self.combinaisons.items()])).encode())
+        e = h.hexdigest()
+        if self.__dict__.get("_empreinte") != e:
+            self.oublier()
+            self.__dict__["_empreinte"] = e
 
     def __getstate__(self) -> dict:
-        """Envoi à un processus de calcul : sans les grandeurs mises en mémoire par la vérification des assemblages, longues à transmettre et inutiles là-bas."""
-        return {k: v for k, v in self.__dict__.items() if k != "_memoires"}
+        """Envoi à un processus de calcul : sans les grandeurs gardées en mémoire, longues à transmettre et refaites là-bas."""
+        return {k: v for k, v in self.__dict__.items() if k not in ("_memoires", "_empreinte")}
+
+    def __setstate__(self, d: dict) -> None:
+        self.__dict__.update(d)
+        self.oublier()
+        for nom in _TABLEAUX:  # le verrou ne traverse pas la transmission
+            t = self.__dict__.get(nom)
+            if isinstance(t, np.ndarray) and t.flags.writeable:
+                t.flags.writeable = False
 
     # -- stockage exact (aucun arrondi)
 
@@ -128,15 +175,17 @@ class ResultatAnalyse:
 
     def _combiner(self, source: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """(déplacements, extrémités, charges) d'une source. Une combinaison calculée à part est lue directement, les autres sont superposées une fois."""
-        k = self._combines.get(source)
-        if k is None or k[0] is not self.extremites:
+        s = self.signature(source)
+        combines = self.memoire("combinaisons")
+        k = combines.get(source)
+        if k is None or k[0] != s:
             f = self.facteurs(source)
             i = np.nonzero(f)[0]
             seul = len(i) == 1 and f[i[0]] == 1.0
-            k = (self.extremites, *((t[i[0]] if seul else np.tensordot(f, t, 1)) for t in (self.deplacements, self.extremites, self.q)))
-            if len(self._combines) >= 600:
-                self._combines.clear()
-            self._combines[source] = k
+            k = (s, *((t[i[0]] if seul else np.tensordot(f, t, 1)) for t in (self.deplacements, self.extremites, self.q)))
+            if len(combines) >= 600:
+                combines.clear()
+            combines[source] = k
         return k[1:]
 
     def deplacement_noeuds(self, source: str) -> np.ndarray:
@@ -308,7 +357,7 @@ def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str
         try:
             r.append(nl.combinaison(a, f, True, souples, phi, direction, depart))
         except DonneesInvalides as e:
-            r.append((type(e), str(e), [e.noeuds] if hasattr(e, "noeuds") else []))
+            r.append((type(e), str(e), [e.noeuds, e.nature] if hasattr(e, "noeuds") else []))
             return r + r[-1:] * (len(taches) - len(r))
     return r
 
@@ -403,7 +452,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
         r.qualite["equilibre"] = max(r.qualite["equilibre"], *(e.equilibre for e in etats.values()))
         r.complements["detendues"] = {i: e.inactives for i, e in etats.items() if e.inactives}
         if o.second_ordre:
-            r.hypotheses[0] = "Combinaisons : analyse élastique au second ordre (P-Δ et P-δ), petites rotations. Cas de charge isolés : premier ordre"
+            r.hypotheses[0] = "Combinaisons : analyse élastique au second ordre des efforts normaux (P-Δ et P-δ), petites rotations, sans couplage de la flexion avec la torsion ni défaut de rectitude des barres. Cas de charge isolés : premier ordre"
             r.non_traite = [x for x in non_traite if x != "effets du second ordre"]
             r.complements["second_ordre"] = True
             if o.defaut_aplomb:

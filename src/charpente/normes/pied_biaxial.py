@@ -42,7 +42,9 @@ def positions(tiges: int, entraxe: float, ecart: float) -> np.ndarray:
     """(y, z) des tiges, comme la maquette les pose : deux files de part et d'autre, ou une seule dans l'axe si l'entraxe est nul."""
     if entraxe <= 0:
         return np.array([((i - (tiges - 1) / 2) * ecart, 0.0) for i in range(tiges)]).reshape(-1, 2)
-    par = max(1, tiges // 2)
+    if tiges % 2:
+        raise DonneesInvalides(f"{tiges} tiges d'ancrage : deux files égales demandent un nombre pair.")
+    par = tiges // 2
     return np.array([((i - (par - 1) / 2) * ecart, s * entraxe / 2) for s in (-1, 1) for i in range(par)]).reshape(-1, 2)
 
 

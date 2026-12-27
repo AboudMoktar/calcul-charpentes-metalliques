@@ -642,6 +642,8 @@ class Constructeur:
         n = np.array([0, 0, math.copysign(1.0, e.dedans[2])]) if abs(e.dedans[2]) > 0.2 else e.dedans
         self._couper(e, e.P, n)
         k = int(c["tiges"])
+        if k % 2:
+            raise DonneesInvalides(ea.TIGES_PAIRES.format(k))
         d0, haut = ea.diametre_trou(a.diametre) if k else 0, e.z
         par = max(1, k // 2)
         zs = [(sz * c["entraxe"] / 2, (i - (par - 1) / 2) * c["ecart"]) for sz in ((-1, 1) if k > 1 else (0,)) for i in range(par)] if k else []

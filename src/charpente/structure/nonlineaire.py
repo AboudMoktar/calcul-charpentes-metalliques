@@ -167,7 +167,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
     else:
         if change:
             raise DonneesInvalides("Barres en traction seule : aucune répartition stable des barres tendues et détendues n'a été trouvée.")
-        raise sv.Instabilite("L'analyse au second ordre ne converge pas : la structure est proche de sa charge critique.")
+        raise sv.Instabilite("L'analyse au second ordre ne converge pas : la structure est proche de sa charge critique.", nature=sv.Diagnostic.CONVERGENCE)
     R = (K @ U - F[0])
     residu = np.abs(R[libre]).max(initial=0.0)
     sv.reactions(a, R, U, libre)
@@ -176,7 +176,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
     ech = np.abs(R).sum() + np.abs(Fl).max() + 1e-30
     eq = float(max(np.abs(res + R.reshape(n, 6)[:, :3].sum(axis=0)).max(), residu) / ech)
     if not np.isfinite(U).all() or eq > sv.EQUILIBRE_MAX:
-        raise sv.Instabilite("L'équilibre n'est pas vérifié avec une précision suffisante : aucun résultat n'est rendu.")
+        raise sv.Instabilite("L'équilibre n'est pas vérifié avec une précision suffisante : aucun résultat n'est rendu.", nature=sv.Diagnostic.NUMERIQUE)
     if second_ordre:  # effort tranchant normal à la corde déformée : le moment est alors continu d'un nœud à l'autre, effet P-Δ compris
         L = a.longueur
         for d, r, s in ((1, 5, -1.0), (2, 4, 1.0)):
@@ -256,7 +256,7 @@ def premier_ordre(a: Analytique, facteurs: dict[str, np.ndarray], traction: set[
                 r = r.reshape(n, 6)
                 eq = float(max(np.abs(c @ charge + r[:, :3].sum(axis=0)).max(), residu) / (np.abs(r).sum() + np.abs(c) @ Fmax + 1e-30))
                 if not np.isfinite(u).all() or eq > sv.EQUILIBRE_MAX:
-                    raise sv.Instabilite(f"Combinaison {i} : l'équilibre n'est pas vérifié avec une précision suffisante, aucun résultat n'est rendu.")
+                    raise sv.Instabilite(f"Combinaison {i} : l'équilibre n'est pas vérifié avec une précision suffisante, aucun résultat n'est rendu.", nature=sv.Diagnostic.NUMERIQUE)
                 sorties[i] = Etat(u.reshape(n, 6), r, e, np.tensordot(c, a.q, 1), tour, [noms[j] for j in np.nonzero(~tendues)[0]], rcond, eq, avert)
         attente = suite
         if not attente:
@@ -267,10 +267,10 @@ def premier_ordre(a: Analytique, facteurs: dict[str, np.ndarray], traction: set[
 
 def _flambement(a: Analytique, forme) -> sv.Instabilite:
     if forme is None:
-        return sv.Instabilite("La charge dépasse la charge critique de la structure : elle flambe sous cette combinaison.")
+        return sv.Instabilite("La charge dépasse la charge critique de la structure : elle flambe sous cette combinaison.", nature=sv.Diagnostic.INSTABLE)
     d = np.linalg.norm(forme.reshape(-1, 6)[:, :3], axis=1)
     noeuds = [int(i) for i in np.argsort(-d)[:6] if d[i] > 0.5 * d.max()]
-    return sv.Instabilite("La charge critique est dépassée : flambement en " + ", ".join(a.points[i] for i in noeuds) + ". Renforcez ces barres ou maintenez-les.", noeuds)
+    return sv.Instabilite("La charge critique est dépassée : flambement en " + ", ".join(a.points[i] for i in noeuds) + ". Renforcez ces barres ou maintenez-les.", noeuds, sv.Diagnostic.INSTABLE)
 
 
 def _forme_instable(K, libre) -> np.ndarray | None:
