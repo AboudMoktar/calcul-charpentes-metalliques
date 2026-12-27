@@ -68,9 +68,11 @@ class _Export:
         t = [Type(("IFCARCINDEX" if g == "A" else "IFCLINEINDEX", [[1 if k > total else k for k in ids]])) for g, ids in t]
         return self.e("IfcIndexedPolyCurve", self.e("IfcCartesianPointList2D", pts), t, False)
 
-    def profil(self, p: Piece, c):
-        """Profil normalisé quand IFC sait le décrire exactement, contour libre sinon."""
+    def profil(self, p: Piece, c, entier: bool = False):
+        """Profil normalisé quand IFC sait le décrire exactement, contour libre sinon. Une barre coupée en V est faite de deux moitiés : chacune garde son contour, sauf si le profil entier est demandé."""
         nom, d, f = (p.designation, p.dimensions, p.forme) if p.genre in PROFILES else (None, {}, "")
+        if len(p.corps) > 1 and not entier:
+            f = ""
         aire = Enum("AREA")
         pos = lambda y=0.0, z=0.0: self.e("IfcAxis2Placement2D", self.pt(y, z), None, partage=True)  # noqa: E731
         v = lambda k: float(d[k]) if d.get(k) else None  # noqa: E731
@@ -191,7 +193,7 @@ def exporter(d: ModeleDetail, m: ModeleStructure, cible: Path, reference: str, d
     for (nom, prof), (p, objets) in materiaux.items():
         mat = e("IfcMaterial", nom or "Non défini", None, "Steel", partage=True)
         if prof:
-            st = e("IfcMaterialProfileSet", prof, None, [e("IfcMaterialProfile", prof, None, mat, x.profil(p, p.corps[0]), None, None)], None)
+            st = e("IfcMaterialProfileSet", prof, None, [e("IfcMaterialProfile", prof, None, mat, x.profil(p, p.corps[0], True), None, None)], None)
             mat = e("IfcMaterialProfileSetUsage", st, 10, None)
         e("IfcRelAssociatesMaterial", g("mat", nom, prof), None, None, None, objets, mat)
     ranges = set()

@@ -1,7 +1,7 @@
 """Relit les exports d'un projet avec d'autres lecteurs que celui du logiciel, et mesure les écarts, pièce par pièce. IFC : IfcOpenShell ; STEP : lecteur d'Open CASCADE ; NC1 : lecteur du logiciel seulement.
 
 python outils/validation/relecture_exports.py <projet.ccproj ou .modele.json.gz>
-Critère fixé avant l'essai : 0,1 mm sur l'encombrement de chaque pièce."""
+Critère fixé avant l'essai : 0,1 mm sur l'encombrement de chaque pièce. Le volume est relevé aussi : l'encombrement seul ne voit pas deux solides superposés."""
 
 import gzip
 import json
@@ -72,16 +72,20 @@ def main(f: Path) -> dict:
         reg = geom.settings()
         reg.set("use-world-coords", True)
         reg.set("mesher-linear-deflection", 0.00005)
-        ps, e, vus, absents = {p.id: p for p in D.pieces}, {}, set(), []
+        ps, e, vus, absents, vol = {p.id: p for p in D.pieces}, {}, set(), [], {}
         for o in F.by_type("IfcElement"):
             if o.Representation is None or o.Name not in exact:
                 continue
-            v = np.array(geom.create_shape(reg, o).geometry.verts).reshape(-1, 3) * 1e3
+            maille = geom.create_shape(reg, o).geometry
+            v = np.array(maille.verts).reshape(-1, 3) * 1e3
+            t = (v - v.mean(0))[np.array(maille.faces).reshape(-1, 3)]
+            vol[o.Name] = abs(float(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum()) / 6 / exact[o.Name][1] - 1)  # maillage : les courbes sont des facettes
             e[o.Name] = float(np.abs(np.r_[v.min(0), v.max(0)] - exact[o.Name][0]).max())
             vus.add(o.Name)
         absents = Counter(ps[i].genre for i in exact if i not in vus)
         pire = max(e, key=e.get)
-        r["IFC"] = {"elements relus": len(e), "ecart d'encombrement max mm": e[pire], "piece": f"{pire} {ps[pire].designation}", "au-dela de 0,1 mm": sum(x > 0.1 for x in e.values()), "genres non relus un par un": dict(absents)}
+        r["IFC"] = {"elements relus": len(e), "ecart d'encombrement max mm": e[pire], "piece": f"{pire} {ps[pire].designation}", "au-dela de 0,1 mm": sum(x > 0.1 for x in e.values()),
+                    "ecart de volume max %": 100 * max(vol.values()), "piece la plus ecartee en volume": max(vol, key=vol.get), "genres non relus un par un": dict(absents)}
     fs = dstv.fichiers(D, "AUDIT")
     r["NC1"] = {"reperes": len(fs), "fichiers": sum(bool(x.texte) for x in fs), "refuses": [(x.repere, x.refus) for x in fs if x.refus]}
     t = tableaux(D)

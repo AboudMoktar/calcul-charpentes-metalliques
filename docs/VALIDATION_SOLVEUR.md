@@ -210,6 +210,8 @@ Fréquences des six premiers modes : 0,0002 %, 0,0001 % et 0,019 %.
 
 EXEMPLE-1, 592 pièces hors soudures : STEP relu par Open CASCADE, 592 solides, écart d'encombrement nul (0,3 mm sur deux arbalétriers en 0.15.1) ; IFC relu par IfcOpenShell, 592 éléments, 0,02 mm au plus ; NC1, 34 fichiers, relus par le seul lecteur du logiciel. Les soudures ne figurent ni dans le STEP, ni dans les NC1.
 
+Les trois exemples, après D59 et D60 : 592, 989 et 1 348 pièces retrouvées une par une dans le STEP et dans l'IFC ; écart d'encombrement nul en STEP, 0,019 mm au plus en IFC ; écart de volume nul en STEP, 0,37 % au plus en IFC (cercles relus en facettes). NC1 : 34, 38 et 64 fichiers, relus par le seul lecteur du logiciel. Soudures absentes des trois formats.
+
 ## Reste à faire
 
 Comparaison avec un logiciel du commerce sur des charpentes réelles, relecture par un ingénieur, cas-tests de l'AFNOR ou de NAFEMS.

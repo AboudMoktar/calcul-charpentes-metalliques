@@ -397,9 +397,9 @@ class Constructeur:
         L = longueur or 5 * math.ceil((serrage + h + 0.3 * d + 4) / 5)
         ext = [Corps([cercle(0, 0, d)], (0, 0, 0), (L, 0, 0))]
         if tige:
-            ext.append(Corps([_hexagone(s)], (h * 0.2 + 5, 0, 0), (h * 1.2 + 5, 0, 0)))
+            ext.append(Corps([_hexagone(s), cercle(0, 0, d, True)], (h * 0.2 + 5, 0, 0), (h * 1.2 + 5, 0, 0)))  # écrou percé : la tige qui le traverse ne compte qu'une fois
         else:
-            ext += [Corps([_hexagone(s)], (-k, 0, 0), (0, 0, 0)), Corps([_hexagone(s)], (serrage, 0, 0), (serrage + h, 0, 0))]
+            ext += [Corps([_hexagone(s)], (-k, 0, 0), (0, 0, 0)), Corps([_hexagone(s), cercle(0, 0, d, True)], (serrage, 0, 0), (serrage + h, 0, 0))]
         self.autres.append(Piece(f"{a.id}-{'T' if tige else 'B'}{i}", "Tige" if tige else "Boulon", ext, np.asarray(origine, float), R, a.classe, f"M{d} {a.classe}" + ("" if tige else f" L = {L:g}"),
                                  "", a.id, dimensions={"d": d, "L": L}))
 

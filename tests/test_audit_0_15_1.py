@@ -1,4 +1,4 @@
-"""Audit contradictoire de la 0.15.1 : un essai au moins par défaut confirmé (D48 à D59). Chacun échoue sur la 0.15.1, sauf ceux dits « contre-épreuve ».
+"""Audit contradictoire de la 0.15.1 : un essai au moins par défaut confirmé (D48 à D60). Chacun échoue sur la 0.15.1, sauf ceux dits « contre-épreuve ».
 
 « OpenSees » : résultats d'un logiciel indépendant, conservés dans tests/opensees ; « à la main » : calcul de l'auteur, qui n'est pas une validation indépendante."""
 
@@ -506,3 +506,62 @@ def test_d58_step_garde_la_longueur_de_chaque_piece(tmp_path):
         v.append(so.volume(x.Current()))
         x.Next()
     assert max(v) / min(v) == pytest.approx(lg / 3, rel=1e-7)
+
+
+def _volume_du_maillage(g):
+    """Somme des tétraèdres signés, m³ : deux solides superposés comptent deux fois."""
+    v, f = np.array(g.verts).reshape(-1, 3), np.array(g.faces).reshape(-1, 3)
+    a, b, c = (v[f[:, i]] - v.mean(0) for i in range(3))
+    return abs(np.einsum("ij,ij->i", a, np.cross(b, c)).sum()) / 6
+
+
+def test_d59_ifc_d_une_barre_coupee_en_v(tmp_path):
+    """Buton coupé en V sous un faîtage : l'IFC superposait deux tubes entiers au lieu de ses deux moitiés. Relu par IfcOpenShell."""
+    pytest.importorskip("ifcopenshell")
+    import gzip
+
+    import ifcopenshell
+    from ifcopenshell import geom
+
+    from charpente.detail import ifc
+    from charpente.detail import solides as so
+
+    m = ModeleStructure.model_validate(json.loads(gzip.decompress((R / "demonstrations" / "0.16.0" / "EXEMPLE-3.modele.json.gz").read_bytes()))["modele"])
+    d = modele_detail(m, P)
+    d.pieces = [p for p in d.pieces if p.genre == "Profilé" and len(p.corps) > 1]
+    assert [p.id for p in d.pieces] == ["AM5", "AM24", "AM43"]
+    ifc.exporter(d, m, tmp_path / "a.ifc", "essai", "essai")
+    f, reg = ifcopenshell.open(str(tmp_path / "a.ifc")), geom.settings()
+    reg.set("use-world-coords", True)
+    reg.set("mesher-linear-deflection", 0.00001)
+    for p in d.pieces:
+        o = next(o for o in f.by_type("IfcElement") if o.Name == p.id)
+        g = geom.create_shape(reg, o).geometry
+        assert _volume_du_maillage(g) * 1e9 == pytest.approx(so.volume(so.dans_le_modele(p)), rel=2e-3)
+        assert (np.array(g.verts).reshape(-1, 3) * 1e3).max(0)[2] == pytest.approx(_haut(so.dans_le_modele(p)), abs=0.1)
+    lues, _ = ifc.lire(tmp_path / "a.ifc")
+    assert {b.profil for b in lues} == {"SHS60X60X3H"}  # le profilé reste reconnu à l'importation
+
+
+def _haut(forme):
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    b = Bnd_Box()
+    BRepBndLib.AddOptimal_s(forme, b, False, False)
+    return b.CornerMax().Z()
+
+
+def test_d60_l_ecrou_est_perce(halle):
+    """La tige traversait un écrou plein : comptée deux fois dans la masse de la boulonnerie (jusqu'à 16 %) et dans l'IFC. À la main : tige + tête + écrou annulaire."""
+    pytest.importorskip("OCP")
+    from charpente.detail import solides as so
+    from charpente.normes.ec3_assemblages import BOULONS
+
+    vus = [p for p in modele_detail(halle, P).pieces if p.genre in ("Boulon", "Tige")]
+    assert {p.genre for p in vus} == {"Boulon", "Tige"}
+    for p in vus:
+        x, L = p.dimensions["d"], p.dimensions["L"]
+        hexa, rond = math.sqrt(3) / 2 * BOULONS[int(x)][1] ** 2, math.pi * x**2 / 4
+        v = rond * L + (hexa - rond) * 0.85 * x + (hexa * 0.65 * x if p.genre == "Boulon" else 0)
+        assert p.volume == pytest.approx(v, rel=1e-3) and so.volume(so.solide(p)) == pytest.approx(v, rel=1e-3)
