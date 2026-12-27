@@ -8,7 +8,8 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
-| 0.15.0, **non fusionnée dans `main`** | `d0fc7784af270fd3deaf1d10faeb0ea15bd07b41` | n° 52026037860 : Windows Server 2025 réussi, **Windows 11 non démarré** | 759 réussis, 4 non exécutés | 731 réussis, 32 non exécutés | 73 réussis | `d5a4a0ed69f3308176ff6196373e72873f0062fa7b2b375f1aaf7a0272a76bda` |
+| 0.15.1, non fusionnée dans `main` : accord de l'utilisateur attendu | `38481c8a7e85aca66f53a4f479d0c33e4c7ddf03` | n° 52125336708 : Windows Server 2025 et Windows 11 (ARM) réussis | 762 réussis, 4 non exécutés | 734 réussis, 32 non exécutés | 73 réussis | `36f16799dcf19f1f0476a640709763ed97b89f967f01b4f6ed6aa75a28d204e1` |
+| 0.15.0, **non fusionnée dans `main`** | `d0fc7784af270fd3deaf1d10faeb0ea15bd07b41` | n° 52026037860 : Windows Server 2025 réussi, **Windows 11 non démarré, puis échoué** (27/12 : plus de dix minutes d'auto-contrôle, D47) | 759 réussis, 4 non exécutés | 731 réussis, 32 non exécutés | 73 réussis | `d5a4a0ed69f3308176ff6196373e72873f0062fa7b2b375f1aaf7a0272a76bda` |
 | 0.14.0 | `f399044af662351259a8ccd6ec527a1d1456878b` | n° 41 | 693 réussis, 4 non exécutés | 665 réussis, 32 non exécutés | 73 réussis | `e587f1d94745c00260878477f2a5bc82eeba22a97a9541f663b47ca62d61edd7` |
 | 0.13.0 | `b15c8d9a29582e618d2e94acb88f8f181f8adbfc` | n° 37 | 656 réussis, 4 non exécutés | 634 réussis, 26 non exécutés | 67 réussis | `006d217e811bee26d96a8b41c2ef442415adb98c078d6a8edd876de9ce8bc51f` |
 | 0.12.1 | `d43cdd242d6cb01944b0a350062f727613ef91ea` | n° 31 | 642 réussis, 4 non exécutés (sur `c2c40ad`) | 620 réussis, 26 non exécutés | 67 réussis | `6bea9ec833d1af82f86f6949360883289c0f9eadb3669e4a1bf608bf4e88f81b` |
@@ -24,6 +25,17 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
 ## Étapes
+
+### Étape 5 : durée de la conception, version 0.15.1 (27/12/2026)
+
+- **Commits**, branche `v5/composants-noeuds` : `23e44098efdfe28459ef6bef24495d0db2c69072` (code et essais), `38481c8a7e85aca66f53a4f479d0c33e4c7ddf03` (documents ; commit essayé). La 0.15.0 n'est pas modifiée.
+- **Défaut** : D47. L'essai de la 0.15.0 sur Windows 11, relancé le 27/12, a échoué : auto-contrôle interrompu à 600 s.
+- **Modifié** : géométrie des nœuds et efforts des bouts de barre lus une seule fois par analyse ; assemblages vérifiés sur plusieurs processeurs, comme les barres l'étaient déjà. Aucune formule, tolérance, combinaison ou limite de temps modifiée. **Solveur inchangé.**
+- **Durée de la conception du bâtiment d'essai**, sur les postes de GitHub, 0.14.0 → 0.15.0 → 0.15.1 : Windows Server 2025, 103 à 150 → 195 à 230 → 114 s ; Windows 11 ARM, 268 à 274 → non mesurée → 307 s. Auto-contrôle entier sur Windows 11 : environ 400 s pour 600 admises.
+- **Résultats** : modèle et vérifications identiques au bit près sur le bâtiment d'essai ; les trois démonstrations, recalculées en entier, ne diffèrent que par la date et le numéro de version. Celles de la 0.15.0 restent donc la référence ; aucune n'a été ajoutée.
+- **Essais** : trois ajoutés (`test_parallele.py`). Un modifié : `test_aucun_controle_sous_estime_par_le_tri_des_combinaisons` se fait maintenant sur place, car un processus séparé ne verrait pas le tri désactivé par l'essai.
+- **Essai Windows en échec** : n° 52121612924, sur `23e4409` ; `ETAT.md` portait encore l'ancien numéro de version.
+- **Limites** : celles de l'étape 4 restent toutes ouvertes, sauf l'essai sur Windows 11 ARM.
 
 ### Étape 4 : clôture technique, version 0.15.0 (26/12/2026)
 
