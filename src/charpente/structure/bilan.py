@@ -5,9 +5,11 @@ Une somme de barres et d'assemblages satisfaits ne fait pas un ouvrage vérifié
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from ..domaine.qualification import Qualification, Statut, reunir
+from .analytique import TOLERANCE, _Nuage
 from .combinaisons import APLOMB
 from .modele import ModeleStructure
 from .resultats import ResultatAnalyse
@@ -33,6 +35,31 @@ class Bilan:
 
 def _raides(m: ModeleStructure) -> bool:
     return any(c.categorie == APLOMB for c in m.cas) or bool(m.options.second_ordre and m.options.defaut_aplomb)
+
+
+def sans_assemblage(m: ModeleStructure) -> list[str]:
+    """Barres dont un bout touche une autre barre ou un appui sans qu'un assemblage l'y attache. Nœud par nœud : une barre qui porte d'autres attaches ailleurs, ou au même nœud, doit elle aussi être attachée.
+
+    Au nœud où des barres s'attachent sur un bout libre, ce bout est celui du support : un seul par nœud, et aucun sur un appui ou contre une barre qui passe."""
+    barres, appuyes, faits = {b.id: b for b in m.barres}, {a.point for a in m.appuis}, {(x.barre, x.bout) for x in m.assemblages}
+    porte = {(x.support, getattr(barres[x.barre], x.bout)) for x in m.assemblages if x.support and x.barre in barres}
+    sur = _Nuage({p.id: p for p in m.points})
+    bouts: dict[str, list] = {}
+    for b in m.barres:
+        for bout, n in (("i", b.i), ("j", b.j)):
+            bouts.setdefault(n, []).append((b.id, bout))
+    passent = {n for b in m.barres if math.dist(m.point(b.i).xyz, m.point(b.j).xyz) > TOLERANCE for _, n in sur.sur(b)[1:-1]}
+    r = []
+    for n, tous in bouts.items():
+        if len(tous) < 2 and n not in appuyes and n not in passent:
+            continue  # bout libre
+        libres = [x for x in tous if x not in faits]
+        support = next((x for x in libres if (x[0], n) in porte), None)
+        if support and n not in appuyes and n not in passent:
+            libres.remove(support)
+        r += [i for i, _ in libres]
+    rang = {b.id: k for k, b in enumerate(m.barres)}
+    return sorted(r, key=rang.get)
 
 
 def bilan_projet(m: ModeleStructure, etat_analyse: str, r: ResultatAnalyse | None, verif: dict | None, assem: dict | None, fond: dict | None = None) -> Bilan:
@@ -63,13 +90,7 @@ def bilan_projet(m: ModeleStructure, etat_analyse: str, r: ResultatAnalyse | Non
     if mous:
         manques.append(f"Rigidité des assemblages : {len(mous)} semi-rigide(s) que l'analyse traite comme rigides ({', '.join(mous[:6])}{'…' if len(mous) > 6 else ''}) (EN 1993-1-8, 5.1)")
     if m.assemblages:
-        faits = {(x.barre, x.bout) for x in m.assemblages}
-        appuyes = {a.point for a in m.appuis}
-        noeuds: dict[str, int] = {}
-        for b in m.barres:
-            noeuds[b.i], noeuds[b.j] = noeuds.get(b.i, 0) + 1, noeuds.get(b.j, 0) + 1
-        portes = {b.id for b in m.barres} & {x.support for x in m.assemblages}
-        sans = [b.id for b in m.barres for bout, n in (("i", b.i), ("j", b.j)) if (b.id, bout) not in faits and (noeuds[n] > 1 or n in appuyes) and b.id not in portes]
+        sans = sans_assemblage(m)
         if sans:
             manques.append(f"Assemblages : {len(sans)} bout(s) de barre sans assemblage défini ({', '.join(dict.fromkeys(sans[:6]))}{'…' if len(sans) > 6 else ''})")
     poses = {(b.barre, round(b.x, 2)) for b in m.bracons}

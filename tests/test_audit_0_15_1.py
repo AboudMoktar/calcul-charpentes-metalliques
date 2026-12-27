@@ -1,4 +1,4 @@
-"""Audit contradictoire de la 0.15.1 : un essai au moins par défaut confirmé (D48 à D60). Chacun échoue sur la 0.15.1, sauf ceux dits « contre-épreuve ».
+"""Audit contradictoire de la 0.15.1 : un essai au moins par défaut confirmé (D48 à D61). Chacun échoue sur la 0.15.1, sauf ceux dits « contre-épreuve ».
 
 « OpenSees » : résultats d'un logiciel indépendant, conservés dans tests/opensees ; « à la main » : calcul de l'auteur, qui n'est pas une validation indépendante."""
 
@@ -565,3 +565,21 @@ def test_d60_l_ecrou_est_perce(halle):
         hexa, rond = math.sqrt(3) / 2 * BOULONS[int(x)][1] ** 2, math.pi * x**2 / 4
         v = rond * L + (hexa - rond) * 0.85 * x + (hexa * 0.65 * x if p.genre == "Boulon" else 0)
         assert p.volume == pytest.approx(v, rel=1e-3) and so.volume(so.solide(p)) == pytest.approx(v, rel=1e-3)
+
+
+def test_d61_le_bilan_nomme_les_liaisons_non_definies():
+    """EXEMPLE-3 : les trois soudures de faîtage manquantes n'étaient pas citées par le bilan du projet, parce que ces membrures portent d'autres attaches. EXEMPLE-1 et 2 n'en ont aucune."""
+    import gzip
+
+    from charpente.structure.bilan import bilan_projet, sans_assemblage
+
+    lire = lambda n: ModeleStructure.model_validate(json.loads(gzip.decompress((R / "demonstrations" / "0.16.0" / f"EXEMPLE-{n}.modele.json.gz").read_bytes()))["modele"])  # noqa: E731
+    m = lire(3)
+    assert any(x.startswith("Assemblages : 3 bout(s) de barre sans assemblage défini (MS2, MS4, MS6)") for x in bilan_projet(m, "à jour", None, None, None).manques)
+    for n in (1, 2):
+        m = lire(n)
+        assert sans_assemblage(m) == []
+        for x in m.assemblages:  # tout assemblage retiré est réclamé, quel que soit son nœud
+            reste = m.model_copy(update={"assemblages": [y for y in m.assemblages if y is not x]})
+            r = sans_assemblage(reste)
+            assert len(r) == 1 and r[0] in (x.barre, x.support), (x.id, r)  # joint entre deux barres : l'une ou l'autre

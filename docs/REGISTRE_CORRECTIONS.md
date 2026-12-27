@@ -66,6 +66,7 @@ ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Br
 | D58 | Export STEP : deux pièces de même repère, à 0,3 mm près, dessinées identiques | Corrigé en 0.16.0 : géométrie de chacune au centième | `detail/solides.py` | 0.16.0 |
 | D59 | Export IFC : un buton coupé en V était écrit comme deux tubes entiers superposés (volume doublé, 1 mm de trop) ; 3 pièces d'EXEMPLE-3 | Corrigé en 0.16.0 : chaque moitié garde son contour ; volumes relus par IfcOpenShell | `detail/ifc.py` | 0.16.0 |
 | D60 | Écrou représenté plein : la tige qui le traverse comptait deux fois, dans la masse de la boulonnerie (jusqu'à 16 % par boulon, 7,4 kg sur les 57,4 kg d'EXEMPLE-3) et dans l'IFC | Corrigé en 0.16.0 : écrou percé | `detail/pieces.py` | 0.16.0 |
+| D61 | Bilan du projet : une barre qui porte d'autres attaches n'était jamais comptée parmi les bouts sans assemblage. Les 3 soudures de faîtage manquantes d'EXEMPLE-3 n'y figuraient donc pas ; la conception, elle, les signalait et restait « Incomplet » | Corrigé en 0.16.0 : examen nœud par nœud ; retirer n'importe lequel des 393 assemblages d'EXEMPLE-1 et 2 est signalé | `structure/bilan.py` | 0.16.0 |
 
 ## Preuves
 
@@ -172,4 +173,4 @@ En 0.14.0 : une maille de poutre au vent par intervalle de pannes, lisses de lon
 
 **D50.** Texte de 6.2.3(4) lu dans une transcription publique de la norme, non dans l'exemplaire officiel. `test_d50_*`.
 
-**D49, D51 à D60.** Un essai du même numéro dans `tests/test_audit_0_15_1.py`. Tous échouent sur la 0.15.1.
+**D49, D51 à D61.** Un essai du même numéro dans `tests/test_audit_0_15_1.py`. Tous échouent sur la 0.15.1.
