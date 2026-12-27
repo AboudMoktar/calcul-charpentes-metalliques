@@ -467,11 +467,12 @@ def plat_ame(p: PlatAme, poutre: Section, ap: Acier, k: Coefficients, V: float, 
     return r + _pinces(b, min(p.tp, tw), p.e1, p1, min(p.e2, p.e2b), p2) + [_gorge(p.a, p.tp)]
 
 
-def cordons_de_la_platine(sup: Section, asup: Acier, a_f: float, a_w: float, k: Coefficients, V: float, N: float, bras: float, dans_la_hauteur: bool, joint: float, tp: float, ap: Acier) -> list[Controle]:
+def cordons_de_la_platine(sup: Section, asup: Acier, a_f: float, a_w: float, k: Coefficients, V: float, N: float, bras: float, dans_la_hauteur: bool, joint: float, tp: float, ap: Acier | None = None) -> list[Controle]:
     """Plat taillé dans une platine de joint prolongée : l'effort de la barre entre dans le support par les cordons de cette platine, qui portent déjà le joint.
 
     Calcul élastique du groupe de cordons (2.5(1) et 4.5.3.3) : N et V répartis sur toute la gorge, torsion V·bras répartie comme la distance au centre. bras : du centre du support au centre des boulons.
-    joint : taux des mêmes cordons sous les efforts du joint, ajouté tel quel, bien que les deux maximums ne soient pas au même point : côté sûr. ap : acier de la platine ; les cordons valent le plus faible des deux aciers réunis."""
+    joint : taux des mêmes cordons sous les efforts du joint, ajouté tel quel, bien que les deux maximums ne soient pas au même point : côté sûr. ap : acier de la platine, None : celui du support ; les cordons valent le plus faible des deux."""
+    ap = ap or asup
     d, V, N = sup.d, abs(V), abs(N)
     h, b, hw, vide = d["h"] / 2, d["b"] / 2, d["h"] / 2 - d["tf"] - (d.get("r") or 0.0), d["tw"] / 2 + (d.get("r") or 0.0)
     L = [((-b, s * h), (b, s * h), a_f) for s in (1, -1)]

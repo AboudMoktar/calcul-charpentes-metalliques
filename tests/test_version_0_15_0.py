@@ -381,7 +381,8 @@ def test_d23_platine_epaisse_sans_redistribution():
     assert f(10.0).valeurs["épaisseur ductile"][0] == pytest.approx(mince) and "admise" in f(10.0).motif and "plus faible" in f(12.0).motif
     p = ea.PlatineEncastrement(124, 370, 12.0, 65, [40, 99.8, 270.2, 330], 70, ea.Boulon(16, "8.8"), 5, 4, S235)
     r, b = ea.encastrement(p, s, S235, None, K).FRd, ea.encastrement(ea.retourner(p, s, -1.0), s, S235, None, K).FRd
-    attendu = min(min(len(r), len(b)) * min(*r, *b) / 2 * 70, s.c.Welz * 235) / 1e6
+    bras = 70 / 2 + 120 / 4  # 0.16.0 : de la file tendue au centre de la demi-semelle comprimée, 65 mm au lieu des 70 mm de l'entraxe (plus sévère, voir D23 au registre)
+    attendu = min(min(len(r), len(b)) * min(*r, *b) / 2 * bras, s.c.Welz * 235) / 1e6
     assert f(12.0).valeurs["Mz,Rd"][0] == pytest.approx(attendu)
     assert attendu < min(sum(r), sum(b)) / 2 * 70 / 1e6
 
