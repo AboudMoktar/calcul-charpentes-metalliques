@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.17.1
+# État des fonctionnalités — version 0.17.2
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -20,12 +20,12 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Fonction | | Preuve |
 |---|---|---|
 | Barres 2D et 3D, premier ordre | [I] | B, C (PyNite, dont trois bâtiments entiers ; **OpenSees, sept structures modélisées deux fois**, [bibliothèque](BIBLIOTHEQUE_REFERENCES.md)) |
-| Second ordre P-Δ et P-δ, charge critique αcr, modes propres | [I] **sans couplage de la flexion avec la torsion, ni défaut de rectitude des barres** | B, **C (OpenSees, trois bâtiments entiers : 0,07 % sur les déplacements, 0,02 % sur les fréquences)** |
+| Second ordre P-Δ et P-δ, charge critique αcr, modes propres | [I] sans couplage de la flexion avec la torsion | B, **C (OpenSees, trois bâtiments entiers : 0,07 % sur les déplacements, 0,02 % sur les fréquences)** |
 | Déformation d'effort tranchant (Timoshenko) | [I] | B |
 | Appuis élastiques, tassements d'appui | [I] linéaires ; **tassement sans effort accepté (D63)** | B, **C** |
 | **Grandes structures** | [P] 50 000 barres **au premier ordre** ; second ordre mesuré jusqu'à 25 000, une combinaison à la fois. [Mesures](PERFORMANCES.md) | A |
 | **Analyse interruptible** entre deux combinaisons ; rien n'est enregistré, elle repart du début | [I] | A |
-| **Défaut en arc des barres (5.3.2(6))** | [N] ; **condition contrôlée sur la longueur entre points tenus, la barre concernée est « Incomplet »** (D64) | B pour la condition |
+| **Défaut en arc des barres (5.3.2(6))** | [P] **introduit dans l'analyse au second ordre, sur option**, par charges équivalentes : d'un côté, de l'autre, puis du côté de la déformée. Sans l'option, la barre concernée est « Incomplet ». Cornières non traitées, conception automatique sans l'option (D64) | B, **C (OpenSees, un portique aux poteaux réellement courbés)** |
 | Liaisons semi-rigides | [P] raideur linéaire, saisie par vous ou calculée à partir de l'assemblage | B, **C** |
 | Barres en traction seule, températures, excentricités | [I] | B, **C** |
 | Plaques | [P] calculées à part, sans lien avec les barres | B |
@@ -119,7 +119,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Jambages de long pan | L'appui est modélisé à sa vraie place, mais la fondation reste centrée sur la ligne des poteaux : elle reçoit le moment N·e |
 | Panne ou potelet au droit d'un joint de continuité | Platine du joint prolongée, si la barre est dans le plan des platines ; sinon la barre reste sans assemblage défini. Les cordons sont vérifiés en élastique, sans référence publiée pour cette disposition. L'âme de la barre et la platine peuvent être écartées de 2 mm au plus |
 
-Un taux tiré d'une méthode hors norme pour deux moments donne l'état « Partiel ». Celui de l'âme de support et de la platine prolongée ne porte encore qu'une réserve.
+**Tout taux tiré d'une méthode hors norme donne l'état « Partiel »** : deux moments, âme de support sous un plat, attaches proches, platine prolongée.
 
 Ces points apparaissent « non traité », « incomplet » ou en note, jamais « satisfait ».
 

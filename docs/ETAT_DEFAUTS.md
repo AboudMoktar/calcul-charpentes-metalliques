@@ -1,6 +1,6 @@
 # État des défauts D1 à D70
 
-Mission corrective du 28/12/2026, version 0.17.1 candidate. Causes et commits : [registre](REGISTRE_CORRECTIONS.md).
+Mission corrective du 28/12/2026, version 0.17.1 candidate, et compléments de la 0.17.2. Causes et commits : [registre](REGISTRE_CORRECTIONS.md).
 
 ## Niveaux de preuve
 
@@ -28,8 +28,9 @@ Mission corrective du 28/12/2026, version 0.17.1 candidate. Causes et commits : 
 | **Essais** | 14 `test_d64_*` dans `tests/test_corrections_0_17_1.py`, `test_defaut_en_arc_*` |
 | **Références** | ДСТУ-Н Б EN 1993-1-1:2010, adoption nationale bilingue identique à l'EN 1993-1-1:2005 et AC:2009. Lue par extraction de texte : (5.8) n'y est pas rendue, elle est reprise d'autres publications |
 | **Preuve** | **3, calculé à la main**, pour la condition ([calcul](VALIDATION_SOLVEUR.md#défaut-en-arc-calcul-à-la-main)) |
-| **Limites** | Le défaut lui-même **n'est pas modélisé**. « Longueur entre points tenus » est une interprétation, à faire relire |
-| **Statut** | **PARTIEL** : condition contrôlée, traitement absent. Une barre concernée reste « Incomplet » |
+| **0.17.2** | Défaut introduit dans l'analyse au second ordre, sur option : [méthode et contrôles](VALIDATION_SOLVEUR.md#défaut-en-arc-introduit-dans-lanalyse), 11 essais `test_d64_*` de `tests/test_version_0_17_2.py`. Preuve **4, comparé** (OpenSees, modèle de l'auteur) |
+| **Limites** | « Longueur entre points tenus » est une interprétation, à faire relire. Trois répartitions de sens étudiées. Cornières non traitées. La conception automatique n'emploie pas l'option |
+| **Statut** | **PARTIEL** : traité sur option, dans ce domaine ; « Incomplet » au-delà |
 
 ### D56, cornière comprimée attachée par une aile
 
@@ -88,8 +89,9 @@ Mission corrective du 28/12/2026, version 0.17.1 candidate. Causes et commits : 
 | **Essais** | `test_d69_*` : échoue sans la correction, réussit avec |
 | **Références** | Sans objet |
 | **Preuve** | **2, essayé** |
-| **Limites** | Le champ ne se voit toujours pas dans le formulaire. **Un projet déjà enregistré après ce passage a perdu le réglage** : à contrôler |
-| **Statut** | **Corrigé** dans cette branche seulement |
+| **0.17.2** | Case à cocher dans le formulaire ; à demi cochée si les barres choisies diffèrent |
+| **Limites** | **Un projet déjà enregistré après ce passage a perdu le réglage** : à contrôler |
+| **Statut** | **Corrigé** hors de `main` |
 
 ### D70, cisaillement des boulons sous Mz
 
@@ -122,7 +124,7 @@ Le registre donne la cause, les fichiers et les essais de chacun. Le niveau est 
 | D38 pied sous deux moments | **Partiel** | 3 | Programmation linéaire ; aucune référence publiée |
 | D39 NC1 | **Non vérifiable ici** | 2 | Relu par le seul lecteur du logiciel ; aucune machine |
 | D40, D45, D54 combinaisons | Corrigés | 2 | Contre-épreuve sans tri : 13 285 et 4 032 taux |
-| D44 platine prolongée | Corrigé | 3 | Aucune référence publiée pour cette disposition |
+| D44 platine prolongée | **Partiel** | 3 | Aucune référence publiée pour cette disposition |
 | D47, D52 résultats périmés | Corrigés | 2 | Empreintes, tableaux en lecture seule |
 | D48 acier des cordons | Corrigé | 4 | Règle confirmée par deux sources publiques |
 | D49 nombre impair de tiges | Corrigé par refus | 2 | 3 et 5 refusées |
@@ -132,7 +134,7 @@ Le registre donne la cause, les fichiers et les essais de chacun. Le niveau est 
 | D58, D59 STEP, IFC | Corrigés | 4 | Relus par Open CASCADE et IfcOpenShell |
 | D60 masse des boulons | Corrigé | 3 | À la main et par les solides |
 | D63 appui déplacé | Corrigé | 4 | OpenSees |
-| **D64** défaut en arc | **Partiel** | 3 | Ci-dessus |
+| **D64** défaut en arc | **Partiel** | 4 | Ci-dessus |
 | **D67** installateur | Corrigé hors de `main` | 2 | Ci-dessus |
 | **D69**, **D70** | Corrigés hors de `main` | 2 et 3 | Ci-dessus |
 
@@ -140,7 +142,7 @@ Le registre donne la cause, les fichiers et les essais de chacun. Le niveau est 
 
 | Question | Réponse |
 |---|---|
-| Une méthode hors norme peut-elle donner « Contrôles satisfaits » ? | Pour deux moments : non (`test_partiel_*`, `test_d23_partiel_*`). **Oui encore pour l'âme de support (D22, D32) et la platine prolongée (D44)**, dont la mise en garde reste une réserve écrite, non un état |
+| Une méthode hors norme peut-elle donner « Contrôles satisfaits » ? | Pour deux moments : non (`test_partiel_*`, `test_d23_partiel_*`). Pour l'âme de support (D22, D32) et la platine prolongée (D44) : non depuis la 0.17.2 (`test_d22_*`, `test_d32_*`) |
 | Un résultat périmé peut-il être affiché ? | Non trouvé (`test_d62_*`, `test_d47_*`, `test_d52_*`) |
 | Le calcul réparti donne-t-il les mêmes valeurs ? | Oui, au bit près (`test_parallele.py`) |
 | Un assemblage manquant peut-il passer inaperçu ? | Non sur 393 essais |

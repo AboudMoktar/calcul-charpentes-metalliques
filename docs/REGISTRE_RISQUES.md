@@ -6,7 +6,7 @@
 |---|---|---|---|---|---|
 | R1 | Même auteur pour le code, les essais et l'audit : une erreur de compréhension peut tout traverser | Critique | Moyenne | Références extérieures, double modélisation, essais publiés | **Revue par un ingénieur structure** |
 | R2 | Un utilisateur prend « Contrôles satisfaits » pour une justification d'ouvrage | Critique | Moyenne | Mentions à l'écran et dans la note, bilan du projet | Formation, notice contractuelle |
-| R3 | Méthodes hors norme : D22, D23, pied sous deux moments, platine prolongée | Majeure | Moyenne | D23 et pied sous deux moments : état « Partiel » partout. D22, D32 et platine prolongée : **réserve écrite seulement**, l'état peut être « Contrôles satisfaits » | Éléments finis d'un tiers : [protocole D23](protocole_d23/README.md) prêt. Étendre l'état « Partiel » aux deux autres |
+| R3 | Méthodes hors norme : D22, D23, pied sous deux moments, platine prolongée | Majeure | Moyenne | État « Partiel » partout, depuis la 0.17.2 pour D22, D32 et la platine prolongée | Éléments finis d'un tiers : [protocole D23](protocole_d23/README.md) prêt |
 | R4 | Annexe nationale non appliquée | Majeure | Forte si l'utilisateur l'oublie | Avertissement permanent | Annexes à intégrer, textes nécessaires |
 | R5 | Formule (6.24) contestée | Majeure | Faible | Annoncée | Autre interaction, à documenter |
 | R6 | Couplage flexion-torsion absent de l'analyse | Modérée | Moyenne pour les pannes | Déversement vérifié à part | Septième degré de liberté |
@@ -31,7 +31,7 @@
 | T3 | D22, D32 : second modèle | Un seul modèle numérique | Majeur | Un tiers | Refaire six parois ailleurs |
 | T4 | Tableau 7.13 | Texte officiel non lu | Majeur | Accès à la norme | Lire, corriger le domaine |
 | T5 | Annexes nationales | Textes non disponibles | Majeur | Choix du pays, textes | Une annexe à la fois, valeurs citées |
-| T6 | Défaut en arc dans l'analyse, seul moyen de sortir ces barres de « Incomplet » | Non programmé | Modéré | — | Charges équivalentes 8·N·e0/L², choix du sens, essais |
+| T6 | Défaut en arc : relire le choix des sens, traiter les cornières, l'employer dans la conception automatique | Programmé en 0.17.2, sur option | Modéré | — | Avis d'un ingénieur ; second cas de référence, dans l'espace |
 | T7 | Cornière à un boulon | 6.2.9 avec excentricité | Modéré | — | N + M selon les axes principaux |
 | T8 | Gauchissement et flexion-torsion | Nouvel élément à 14 degrés de liberté | Modéré | T1 | Formulation écrite, 10 cas publiés |
 | T9 | Sections variables, plasticité, contact, grandes rotations, temporel, coques couplées | Non développés | — | T1, T8 | Un par un, avec validation |

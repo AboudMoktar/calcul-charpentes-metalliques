@@ -47,7 +47,7 @@ Sept structures décrites séparément pour le logiciel et pour OpenSees 3.8, à
 |---|---|---|
 | Flexion-torsion, gauchissement | Second ordre et αcr sans déversement ; 13 à 51 % d'écart sur des barres très élancées, contre un calcul corotationnel | Pannes et arbalétriers non maintenus. Le déversement est vérifié à part (6.3.2) |
 | Grandes rotations | Câbles, structures très souples | Déplacement de plus de 1/20 de la portée |
-| Défaut en arc | Moments sous-estimés si 5.3.2(6) le demande | Barre « Incomplet » (D64), [ci-dessous](#défaut-en-arc-calcul-à-la-main) |
+| Défaut en arc, sans l'option | Moments sous-estimés si 5.3.2(6) le demande | Barre « Incomplet » (D64), [ci-dessous](#défaut-en-arc-calcul-à-la-main) |
 | Plasticité | Pas de redistribution ; résultat prudent | Classe 1 seulement |
 | Sections variables | À découper en tronçons constants | Jarrets, PRS à hauteur variable |
 | Contact, appuis à un seul sens | Soulèvement non suivi | Réaction de traction sur un appui simple |
@@ -62,7 +62,7 @@ EN 1993-1-1, 5.3.2(6). Trois choses distinctes :
 |---|---|
 | **Négliger** le défaut | Permis dans l'analyse qui donne les efforts pour 6.3, dont les courbes de flambement le couvrent déjà |
 | Devoir l'**introduire** | Ossature sensible au second ordre (αcr < 10), **et** une attache résistant au moment à un bout au moins, **et** λ̄ > 0,5·√(A·fy/NEd) |
-| Le **traiter** | Défaut e0 du tableau 5.1, ou charges équivalentes (5.3.2(7)). **Non programmé** |
+| Le **traiter** | Défaut e0 du tableau 5.1, ou charges équivalentes (5.3.2(7)). **Depuis la 0.17.2, sur option**, [ci-dessous](#défaut-en-arc-introduit-dans-lanalyse) |
 
 λ̄ est pris « dans le plan, la barre étant supposée articulée à ses extrémités ». La longueur est donc celle de la barre, non une longueur de flambement.
 
@@ -262,3 +262,16 @@ Les trois exemples, après D59 et D60 : 592, 989 et 1 348 pièces retrouvées un
 ## Reste à faire
 
 Comparaison avec un logiciel du commerce sur des charpentes réelles, relecture par un ingénieur, cas-tests de l'AFNOR ou de NAFEMS.
+
+### Défaut en arc introduit dans l'analyse
+
+Une parabole de flèche e0 sous l'effort N donne le moment N·e0 au milieu : celui d'une charge uniforme 8·N·e0/L², tenue par 4·N·e0/L à chaque bout. e0/L : tableau 5.1, colonne « analyse élastique » (1/350, 1/300, 1/250, 1/200, 1/150 pour a0, a, b, c, d), valeurs lues dans la même adoption nationale et chez Dlubal ; l'annexe du projet peut les changer.
+
+| Contrôle | Référence | Écart |
+|---|---|---|
+| Poteau HEA 200 de 6 m, 400 kN, encastré et articulé ; moment à l'encastrement | Formule fermée de la barre comprimée et fléchie | Moins de 0,5 % |
+| Le même, encastré aux deux bouts | Idem | Moins de 0,5 % |
+| Portique encastré 8 × 6 m, 700 kN par poteau : pied, milieu, tête, dans les deux sens | **OpenSees, poteaux réellement courbés**, éléments corotationnels (`outils/validation/defaut_arc_opensees.py`) | 0,10 kN.m au plus, pour 24,7 |
+| Charges équivalentes d'une barre oblique, tournée et décalée | Résultante et moment nuls | Arrondi |
+
+**Limites.** Trois répartitions de sens : toutes les barres d'un côté, de l'autre, et chacune du côté où elle fléchit déjà. Une autre répartition peut être plus sévère. Un plan à la fois. Le modèle OpenSees est de l'auteur. Aucun cas de référence dans l'espace.

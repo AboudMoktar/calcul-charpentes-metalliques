@@ -22,7 +22,7 @@ Ce que le logiciel applique, dans quel domaine, et ce qu'il ne couvre pas. Unit�
 |---|---|---|---|---|---|
 | Choix de l'ordre | EN 1993-1-1:2005 | 5.2.1, (5.1), (5.2) | αcr par valeurs propres ; second ordre exigé sous 10 | | B |
 | Défaut d'aplomb | idem | 5.3.2(3), (5.5) | Forces équivalentes φ·V | | C |
-| **Défaut en arc** | idem | 5.3.2(6) | **Condition contrôlée, revue en 0.17.1** : αcr, attaches, NEd > 0,25·Ncr sur la longueur entre points tenus ; barre « Incomplet » sinon | **Le défaut lui-même n'est pas introduit** | B |
+| **Défaut en arc** | idem | 5.3.2(6) | Condition : αcr, attaches, NEd > 0,25·Ncr sur la longueur entre points tenus. **0.17.2, sur option** : e0 du tableau 5.1 (analyse élastique, ou annexe nationale), charges 8·N·e0/L² et 4·N·e0/L ; barre « Incomplet » sinon | Cornières ; autres répartitions de sens | B, C |
 | Stabilisation | idem | 5.3.3 | Efforts équivalents sur pannes et poutre au vent | Butons de membrure inférieure | B |
 | Rigidité des assemblages | EN 1993-1-8:2005 | 5.2, 6.3 | Platines, pieds, barres soudées ; raideur linéaire, My | Mz, éclissages, nœuds de tubes | C |
 

@@ -1,6 +1,6 @@
 # Dossier pour le bureau d'études
 
-Version 0.17.1, **candidate**. Ce dossier sert à **évaluer** le logiciel, non à justifier un ouvrage.
+Version 0.17.2, **candidate**. Ce dossier sert à **évaluer** le logiciel, non à justifier un ouvrage.
 
 > Aucun ingénieur structure n'a relu ce logiciel. Il a été écrit, essayé et audité par le même auteur, une intelligence artificielle. N'employez aucun résultat pour un ouvrage réel sans le refaire par un autre moyen.
 
@@ -14,7 +14,7 @@ Version 0.17.1, **candidate**. Ce dossier sert à **évaluer** le logiciel, non 
 | 6 Limites | [ETAT](ETAT.md), partie « Limites » |
 | 7 Bibliothèque de cas | [BIBLIOTHEQUE_REFERENCES](BIBLIOTHEQUE_REFERENCES.md) |
 | 8 Résultats comparatifs | Idem, [VALIDATION_SOLVEUR](VALIDATION_SOLVEUR.md), [VALIDATION_ASSEMBLAGES](VALIDATION_ASSEMBLAGES.md) |
-| 9 Démonstrations | Dossier `demonstrations/` : trois halls, de la 0.12.0 à la 0.17.1, rejoués à chaque envoi |
+| 9 Démonstrations | Dossier `demonstrations/` : trois halls, de la 0.12.0 à la 0.17.2, rejoués à chaque envoi |
 | 10 Défauts connus | [ETAT_DEFAUTS](ETAT_DEFAUTS.md), [REGISTRE_RISQUES](REGISTRE_RISQUES.md) |
 | 11 Protocoles de validation | [PROTOCOLE_ESSAIS_INDEPENDANTS](PROTOCOLE_ESSAIS_INDEPENDANTS.md) |
 | 12 Reproduire les essais | Idem, « Refaire les essais automatiques » |
@@ -54,9 +54,9 @@ Captures : [un hall](captures/exemple-1_moment_taux.png), [une ossature de 5 225
 ### Interdit pour un dimensionnement réel
 
 - Assemblage ou pied sous deux moments, même avec un taux faible.
-- Barre dont le défaut en arc est exigé (« Incomplet », 5.3.2(6)).
+- Barre dont le défaut en arc est exigé et n'a pas été introduit (« Incomplet », 5.3.2(6)).
 - Cornière comprimée à un boulon, ou dont le maintien des bouts n'est pas établi par vous.
-- Âme de support tirée par un plat, platine prolongée au faîtage : méthodes hors norme, signalées par une réserve seulement.
+- Âme de support tirée par un plat, platine prolongée au faîtage : méthodes hors norme, état « Partiel ».
 - Fichiers NC1 et plans, sans relecture.
 
 ## 4. Hypothèses

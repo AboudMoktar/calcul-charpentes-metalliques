@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.17.1-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.17.2-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -141,13 +141,14 @@ Chaque contrôle montre son article, sa formule, ses valeurs et la combinaison l
 | Contrôles satisfaits | Tous les contrôles **réalisés** passent. Lisez aussi ce qui n'est pas traité |
 | Non satisfait | Au moins un taux dépasse 1 |
 | Incomplet | Un contrôle nécessaire n'est pas programmé, ou une donnée manque. Ne pas conclure |
-| **Partiel** | Un taux vient d'une méthode hors norme (deux moments sur une platine ou un pied). Ce n'est pas une vérification : à justifier autrement |
+| **Partiel** | Un taux vient d'une méthode hors norme (deux moments sur une platine ou un pied, plat ou gousset soudé sur l'âme d'un I, attaches proches, platine prolongée au droit d'un joint). **Fréquent** : 113 attaches sur 143 dans le petit hall d'exemple. Ce n'est pas une vérification : à justifier autrement |
 | Impossible | Donnée manquante ou cas hors du domaine |
 
 **Cornière de contreventement comprimée** : elle est calculée si elle va d'une barre à une autre, avec deux boulons au moins à chaque bout, **et si vous déclarez le maintien en rotation de ses bouts, avec sa justification** (**Vérification EC3 > Paramètres**, « Cornière, bouts tenus »). Sinon elle reste « Incomplet », sans taux.
 
-**Défaut en arc** : au second ordre, une barre très comprimée et encastrée peut rester « Incomplet ». Maintenez-la mieux, renforcez-la, ou justifiez-la à part. Réduire la longueur de flambement saisie n'y change rien.
-**« Défaut en arc »** : la barre est trop comprimée pour une analyse sans défaut de rectitude. Maintenez-la mieux, renforcez-la, ou justifiez-la à part.
+**Défaut en arc** : une barre très comprimée et encastrée peut rester « Incomplet ». Écran **Structure**, **Options** : cochez « Second ordre » et « Défaut en arc », puis relancez l'analyse et la vérification. Le calcul est plus long. À défaut, maintenez-la mieux, renforcez-la, ou justifiez-la à part. Une cornière n'est pas traitée. Réduire la longueur de flambement saisie n'y change rien.
+
+**Poutre de roulement** : dans **Vérification EC3 > Paramètres**, la case « Mz repris par la semelle supérieure seule » compte Mz deux fois. Laissez-la cochée. **Projet enregistré avant la 0.17.1 : contrôlez-la**, elle a pu être effacée.
 
 Par défaut, la longueur de flambement est celle de la barre : **corrigez-la** pour un portique qui peut se déplacer.
 

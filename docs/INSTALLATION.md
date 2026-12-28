@@ -28,7 +28,8 @@ Fermez le logiciel, lancez le nouvel installateur. Projets, moteurs, réglages e
 |---|---|---|
 | 0.15.1 | `main` | **S'arrête sur une erreur** |
 | 0.15.2, non fusionnée | `hotfix/0.15.2-d67-installateur` | Fonctionne |
-| 0.17.1, candidate | `v5/corrections-normatives-d64-d56-d23` | Fonctionne |
+| 0.17.1, candidate, **version de référence** | `v5/corrections-normatives-d64-d56-d23` | Fonctionne |
+| 0.17.2, candidate | `v5/corrections-0.17.2` | Fonctionne |
 
 L'auto-contrôle `--essai` de la 0.15.1 **ne montre pas ce défaut**.
 

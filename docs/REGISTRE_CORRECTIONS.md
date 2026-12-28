@@ -196,4 +196,10 @@ En 0.14.0 : une maille de poutre au vent par intervalle de pannes, lisses de lon
 
 **D23, complément 0.17.1.** Audit de la méthode : neuf hypothèses non démontrées, [dossier](VALIDATION_D23.md), partie 5. `test_partiel_*`, `test_d23_*`.
 
+**D22, D32, D44, complément 0.17.2.** Leurs taux viennent de méthodes hors norme : état « Partiel », comme D23. Aucun nombre ne change dans les trois exemples ; 98, 148 et 104 attaches passent de « Contrôles satisfaits » à « Partiel ». Sont restés satisfaits les contrôles que la norme donne : semelle (6.2.6.2 et 6.2.6.3), un plat sur un tube (tableau 7.13).
+
+**D64, complément 0.17.2.** Défaut introduit par charges équivalentes, sur option : `structure/imperfections.py`, classe `Introduction`. [Contrôles](VALIDATION_SOLVEUR.md#défaut-en-arc-introduit-dans-lanalyse). Option éteinte, les empreintes et les résultats des anciens projets ne changent pas.
+
+**D69, complément 0.17.2.** Réglage visible dans le formulaire. **Écran « Plans »** : il annonçait que lire un DWG demande le convertisseur ODA, ce qui est faux depuis la lecture directe ; texte corrigé, de même que l'invite des Paramètres.
+
 **D69.** `test_d69_*` de `tests/test_interface.py`, qui échoue sans la correction. **D70.** `test_d23_aucun_boulon_ne_garde_tout_son_cisaillement`, à la main.
