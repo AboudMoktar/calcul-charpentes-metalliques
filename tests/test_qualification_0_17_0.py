@@ -11,7 +11,7 @@ from charpente.domaine.erreurs import DonneesInvalides
 from charpente.normes import ec3_barres as ec
 from charpente.sections import bibliotheque as bib
 from charpente.structure import analytique, nonlineaire, solveur
-from charpente.structure.modele import Appui, Assemblage, Barre, CasCharge, ChargeBarre, ChargePoint, Combinaison, ModeleStructure, Point
+from charpente.structure.modele import Appui, Assemblage, Barre, CasCharge, ChargePoint, Combinaison, ModeleStructure, Point
 from charpente.structure.resultats import analyser
 from charpente.structure.verification import boulons_par_aile, section_du_catalogue, verifier_modele
 
@@ -210,3 +210,30 @@ def test_feuille_excel_pleine_continuee(tmp_path, monkeypatch):
     w = load_workbook(tableurs.excel({"Efforts": (["n"], [[k] for k in range(250)])}, tmp_path / "e.xlsx"), read_only=True)
     assert w.sheetnames == ["Efforts", "Efforts (2)", "Efforts (3)"]
     assert [x[0] for n in w.sheetnames for x in list(w[n].iter_rows(values_only=True))[1:]] == list(range(250))
+
+
+# ------------------------------------------------------------------ bibliothèque de références
+
+
+def test_sept_structures_modelisees_deux_fois():
+    """Géométrie, poids propre, neige projetée, températures, tassements, appuis élastiques, liaisons semi-rigides, bras rigides, second ordre et fréquences : le modèle OpenSees a été écrit à part, sans rien reprendre du logiciel. Ses résultats sont enregistrés."""
+    import json
+
+    b = _outil("modeles_independants")
+    lignes = b.comparer(b.logiciel(), json.loads((R / "tests" / "opensees" / "independants.json").read_text()))
+    assert len(lignes) > 300 and {x[0] for x in lignes} == set(b.DESCRIPTIONS)
+    assert not [x for x in lignes if x[4] > x[5]]
+
+
+def test_d63_tassement_sans_effort():
+    """Portique à deux articulations : le tassement vertical d'un pied ne crée aucun effort. L'arrondi de ses réactions, 1e-13 kN, faisait refuser l'analyse."""
+    from charpente.structure.modele import DeplacementImpose
+
+    m = ModeleStructure(points=[Point(id="A", x=0), Point(id="B", x=0, z=5), Point(id="C", x=8, z=6.6), Point(id="D", x=16, z=5), Point(id="F", x=16)],
+                        barres=[Barre(id=i, i=a, j=b, profil="HEA200", materiau="S355") for i, a, b in (("P", "A", "B"), ("V", "B", "C"), ("W", "C", "D"), ("Q", "F", "D"))],
+                        appuis=[Appui(point=p, bloques=["dx", "dy", "dz"]) for p in "AF"], cas=[CasCharge(id="G", poids_propre=True), CasCharge(id="T")], deplacements_imposes=[DeplacementImpose(cas="T", point="F", dz=-12)])
+    r = analyser(m, P, M)
+    assert np.abs(r.reactions_noeuds("T")).max() < 1e-9 and r.deplacement_noeuds("T")[r.points.index("F"), 2] == pytest.approx(-0.012)
+    # hyperstatique : le même tassement met la structure en effort, et l'équilibre reste contrôlé
+    m.appuis = [Appui(point=p, bloques=["dx", "dy", "dz", "rx", "ry", "rz"]) for p in "AF"]
+    assert np.abs(analyser(m, P, M).reactions_noeuds("T")).max() > 1.0

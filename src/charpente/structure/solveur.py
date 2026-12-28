@@ -226,7 +226,8 @@ def resoudre(a: Analytique) -> Solution:
     echelle = np.maximum(np.maximum(np.abs(F).max(axis=1), np.abs(fg).max(axis=(1, 2)) if nt else 0), np.abs(Fl).max(axis=1)) + 1e-30
     residu = float((np.abs(R[:, libre]).max(axis=1) / echelle).max()) if libre.any() else 0.0
     reactions(a, R, U, libre)
-    equilibre = _equilibre(a, R.reshape(nc, n, 6))
+    bruit = 1e3 * np.finfo(float).eps * float(np.abs(K.diagonal()).max(initial=0.0)) * np.abs(U).max(axis=1)  # arrondi inévitable du produit K·U, en kN
+    equilibre = _equilibre(a, R.reshape(nc, n, 6), bruit)
     if not np.isfinite(U).all() or residu > EQUILIBRE_MAX or equilibre > EQUILIBRE_MAX:
         raise Instabilite("L'équilibre n'est pas vérifié avec une précision suffisante : aucun résultat n'est rendu. "
                           "Cherchez une partie presque instable ou des rigidités très différentes.", nature=Diagnostic.NUMERIQUE)
@@ -413,8 +414,10 @@ def _signaler(a, noeuds):
                       ". Ajoutez un appui, un contreventement ou encastrez une liaison.", noeuds)
 
 
-def _equilibre(a: Analytique, R: np.ndarray) -> float:
-    """Écart relatif entre la somme des réactions et la somme des charges, forces et moments par rapport à l'origine."""
+def _equilibre(a: Analytique, R: np.ndarray, bruit: np.ndarray | float = 0.0) -> float:
+    """Écart relatif entre la somme des réactions et la somme des charges, forces et moments par rapport à l'origine.
+
+    bruit : arrondi du calcul (kN), cas par cas. Un tassement qui ne met rien en effort laisse des réactions de cet ordre : les comparer à elles-mêmes ferait refuser une structure saine."""
     L, q = a.longueur, a.q
     x0, ux = a.noeuds[a.connexion[:, 0]] + (a.excentre if a.excentre is not None else 0), a.rotation[:, 0]
     res = np.einsum("tji,ctj->cti", a.rotation, (q[..., 0] + q[..., 1]) / 2 * L[None, :, None])
@@ -427,6 +430,6 @@ def _equilibre(a: Analytique, R: np.ndarray) -> float:
     taille = max(float(np.ptp(a.noeuds, axis=0).max()), 1e-3) + float(np.abs(a.noeuds).max())
     ref = np.abs(res).sum(axis=(1, 2)) + np.abs(a.f_noeuds[..., :3]).sum(axis=(1, 2)) + np.abs(a.f_noeuds[..., 3:]).sum(axis=(1, 2)) / taille
     if a.imposes is not None and a.imposes.any():  # sans charge, un tassement met tout de même les appuis en effort
-        ref = ref + np.abs(R[..., :3]).sum(axis=(1, 2))
+        ref = ref + np.abs(R[..., :3]).sum(axis=(1, 2)) + bruit / EQUILIBRE_MAX
     ref = np.where(ref > 0, ref, 1.0)
     return float(max((np.abs(forces + rf).max(axis=1) / ref).max(), (np.abs(moments + rm).max(axis=1) / (ref * taille)).max()))
