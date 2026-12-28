@@ -20,14 +20,15 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
       - run: |
           sudo apt-get update -q
           sudo apt-get install -yq libxcb-cursor0 libxkbcommon-x11-0 libegl1 libopengl0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xkb1 libwayland-cursor0
-          pip install -r packaging/requirements-windows.txt
-          pip install --no-deps -r packaging/requirements-modeles.txt
+          # Python construit pour d'anciennes versions de Linux : celui de setup-python, sur 24.04, ne démarre pas sur 22.04
+          pip install --user --break-system-packages uv
+          ~/.local/bin/uv venv --python 3.13 --python-preference only-managed --seed env
+          . env/bin/activate
+          python -m pip install -q -r packaging/requirements-windows.txt
+          python -m pip install -q --no-deps -r packaging/requirements-modeles.txt
           python packaging/linux/construire_deb.py sortie | tail -5
           cd sortie && sha256sum *.deb | tee SHA256.txt
       - uses: actions/upload-artifact@v4
@@ -56,7 +57,7 @@ jobs:
           sudo apt-get install -yq ./*.deb xvfb imagemagick
       - name: Auto-contrôle, réseau coupé
         run: |
-          sudo unshare -n sudo -u "$USER" env LANG=C.UTF-8 HOME="$HOME" xvfb-run -a -s "-screen 0 1400x850x24 +extension GLX" /opt/calcul-charpentes/CalculCharpentes --essai "$PWD/essai.txt" > /dev/null
+          sudo unshare -n sudo -u "$USER" env LANG=C.UTF-8 HOME="$HOME" xvfb-run -a -s "-screen 0 1400x850x24 +extension GLX" /opt/calcul-charpentes/CalculCharpentes --essai "$PWD/essai.txt" > sortie.txt 2>&1 || { tail -30 sortie.txt; cat essai.txt; exit 1; }
           cat essai.txt
           grep -q "RESULTAT : installation fonctionnelle" essai.txt
       - name: Ouvrir la fenêtre, puis désinstaller sans perdre les données
