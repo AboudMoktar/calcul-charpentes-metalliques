@@ -90,7 +90,8 @@ def ossature(cible: int, combinaisons: int = 12):
                            charges_barres=charges, combinaisons=combis)
 
 
-PHASES = ("modele", "controle", "construction", "resolution", "second", "critique", "enveloppes", "fleches", "barres")
+PHASES = ("modele", "controle", "construction", "resolution", "critique", "enveloppes", "fleches", "barres")
+SECOND = ("second",)
 PROJET = ("enregistrement", "analyse_projet", "relecture", "ecran", "resultats_ecran", "image_mouvement", "image_moment", "image_enveloppe", "tri_tableau", "recherche", "maquette", "ifc", "relecture_ifc")
 
 
@@ -114,6 +115,31 @@ def _chronometre(cible: int, phases, r: dict):
     return mesure, memoire
 
 
+def second_ordre(cible: int, phases: list[str]) -> dict:
+    """Une combinaison au second ordre, dans son propre processus : la phase la plus gourmande. Elle n'est pas lancée si la mémoire libre ne suffit pas, et le résultat le dit."""
+    import numpy as np
+
+    r: dict = {"cible": cible, "phases": {}}
+    mesure, memoire = _chronometre(cible, phases, r)
+    from charpente import parallele
+    from charpente.structure import analytique, nonlineaire, resultats
+
+    P, M = catalogues()
+    m = ossature(cible)
+    f = np.array([m.combinaisons[1].facteurs.get(c.id, 0.0) for c in m.cas])
+    a = analytique.construire(m, P, M, nonlineaire.DIVISIONS)
+    r["ddl_second"] = int((~a.bloque).sum())
+    besoin, libre = resultats._memoire_second(r["ddl_second"]), parallele.memoire_disponible()
+    if libre is not None and besoin > libre:
+        r["non_mesure"] = f"second ordre : environ {besoin / 1000:.0f} Go nécessaires, {libre / 1000:.1f} Go libres"
+        return r
+    e = mesure("second", lambda: nonlineaire.combinaison(a, f, True, set()))
+    if e is not None:
+        r |= {"iterations_second": e.iterations, "equilibre_second": e.equilibre}
+    r["Mo_max"] = round(memoire())
+    return r
+
+
 def une_taille(cible: int, phases: list[str]) -> dict:
     """Calcul seul."""
     import numpy as np
@@ -132,13 +158,6 @@ def une_taille(cible: int, phases: list[str]) -> dict:
     s = mesure("resolution", lambda: solveur.resoudre(a))
     if s is not None:
         r |= {"residu": s.residu, "equilibre": s.equilibre, "rcond": s.rcond}
-    if "second" in phases:
-        f = np.array([m.combinaisons[1].facteurs.get(c.id, 0.0) for c in m.cas])
-        a4 = analytique.construire(m, P, M, nonlineaire.DIVISIONS)
-        r["ddl_second"] = int((~a4.bloque).sum())
-        e = mesure("second", lambda: nonlineaire.combinaison(a4, f, True, set()))
-        if e is not None:
-            r |= {"iterations_second": e.iterations, "equilibre_second": e.equilibre}
     if "critique" in phases and s is not None:
         f = np.array([m.combinaisons[0].facteurs.get(c.id, 0.0) for c in m.cas])
         e = np.tensordot(f, s.extremites, 1)
@@ -244,15 +263,15 @@ if __name__ == "__main__":
     q = argparse.ArgumentParser()
     q.add_argument("tailles", nargs="+", type=int)
     q.add_argument("--sortie", type=Path)
-    q.add_argument("--phases", default=",".join([*PHASES, *PROJET]))
-    q.add_argument("--fils", choices=["calcul", "projet"])
+    q.add_argument("--phases", default=",".join([*PHASES, *SECOND, *PROJET]))
+    q.add_argument("--fils", choices=["calcul", "second", "projet"])
     o = q.parse_args()
     if o.fils:
-        print("RESULTAT " + json.dumps((une_taille if o.fils == "calcul" else un_projet)(o.tailles[0], o.phases.split(","))))
+        print("RESULTAT " + json.dumps({"calcul": une_taille, "second": second_ordre, "projet": un_projet}[o.fils](o.tailles[0], o.phases.split(","))))
         sys.exit()
     tout = {"machine": machine(), "resultats": []}
     for n in o.tailles:
-        for partie, noms in (("calcul", PHASES), ("projet", PROJET)):
+        for partie, noms in (("calcul", PHASES), ("second", SECOND), ("projet", PROJET)):
             if not set(noms) & set(o.phases.split(",")):
                 continue
             p = subprocess.run([sys.executable, __file__, str(n), "--phases", o.phases, "--fils", partie], capture_output=True, text=True, check=False)

@@ -410,6 +410,11 @@ class ResultatAnalyse:
 SEUIL_PARALLELE = 40_000  # combinaisons × tronçons au-delà desquels la répartition fait gagner du temps
 
 
+def _memoire_second(ddl: int) -> float:
+    """Mo demandés par une combinaison au second ordre. Mesuré : 0,55 Go à 102 000 inconnues, 1,15 à 202 000, 4,8 à 511 000 (docs/PERFORMANCES.md)."""
+    return 550.0 * (ddl / 1.02e5) ** 1.35
+
+
 def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str, avance=None) -> list:
     """États du second ordre, ou (type d'erreur, texte, nœuds) pour la première combinaison impossible : les erreurs passent ainsi d'un processus à l'autre."""
     from . import nonlineaire as nl
@@ -511,7 +516,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         if o.second_ordre:
             taches = list(facteurs.items())
             avance = (lambda k: progres(k, total)) if progres else None
-            faits = repartir(_second_ordre, taches, a, souples, o.defaut_aplomb, o.direction_aplomb, avance=avance) if len(taches) * len(a.longueur) > SEUIL_PARALLELE else None
+            faits = repartir(_second_ordre, taches, a, souples, o.defaut_aplomb, o.direction_aplomb, avance=avance, memoire=_memoire_second(int((~a.bloque).sum()))) if len(taches) * len(a.longueur) > SEUIL_PARALLELE else None
             for (i, _), e in zip(taches, faits or _second_ordre(taches, a, souples, o.defaut_aplomb, o.direction_aplomb, avance), strict=True):
                 if isinstance(e, tuple):
                     raise e[0](f"Combinaison {i} : {e[1]}", *e[2])

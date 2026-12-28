@@ -87,7 +87,10 @@ class ServiceStructure:
         if selection.perimee(m):
             bilan = selection.regenerer(m, *self.catalogues(m))
             self.enregistrer(pid, m, f"Combinaisons refaites après modification du modèle : {bilan}")
-        r = analyser(m, *self.catalogues(m), progres=progres)
+        try:
+            r = analyser(m, *self.catalogues(m), progres=progres)
+        except MemoryError:
+            raise DonneesInvalides("Mémoire insuffisante pour analyser cette structure sur ce poste : aucun résultat n'est rendu. Fermez d'autres logiciels, calculez au premier ordre, ou partagez la structure.") from None
         ident, rev = nouvel_id(), self.revision(pid)
         with self._s.begin() as s:
             s.add(AnalyseEnregistree(id=ident, projet_id=pid, revision=rev, empreinte=self._empreinte(m), solveur=r.solveur,

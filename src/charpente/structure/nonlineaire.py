@@ -119,6 +119,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
             provisoire = second_ordre and not final
             try:
                 if x is None:
+                    garde.clear()  # l'ancienne factorisation est rendue avant d'en faire une autre : deux à la fois doublent la mémoire
                     x, rcond = sv._factoriser(a, Kff, Fl[:, libre].T, libre, 1e-17 if (~actives).any() else sv.RCOND_SINGULIER, second_ordre and bool(N.any()), garde if second_ordre and not final else None)
                     x = x[0]
                 if provisoire:

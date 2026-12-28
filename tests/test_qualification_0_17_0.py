@@ -290,3 +290,65 @@ def test_analyse_interrompue_sans_resultat_puis_reprise(noyau):
     r = n.structure.analyser(pid, lambda i, t: vus.append((i, t)))
     assert [i for i, _ in vus] == [1, 2, 3, 4, 5, 6, 6, 7, 8, 9, 10, 11] and n.structure.etat(pid) == "à jour"
     assert np.array_equal(r.extremites, analyser(m, *n.structure.catalogues(m)).extremites)
+
+
+def test_memoire_insuffisante_dite_et_calcul_sur_place(noyau, monkeypatch):
+    """Sans mémoire pour tous les processus, le calcul se fait dans un seul. Si elle manque encore, l'analyse le dit et n'enregistre rien."""
+    from charpente import parallele
+    from charpente.structure import resultats, service
+
+    monkeypatch.setattr(parallele, "ouvriers", lambda: 2)
+    monkeypatch.setattr(parallele, "memoire_disponible", lambda: 1000.0)
+    monkeypatch.setattr(parallele, "ProcessPoolExecutor", lambda *a, **k: pytest.fail("aucun processus ne devait partir"))
+    monkeypatch.setattr(parallele, "_bassin", None)
+    assert parallele.repartir(len, [1] * 8, memoire=450.0) is None
+    assert resultats._memoire_second(511_000) == pytest.approx(4800, rel=0.05)
+
+    def plein(*a, **k):
+        raise MemoryError
+
+    monkeypatch.setattr(service, "analyser", plein)
+    pid = noyau.projets.creer(reference="MEM", designation="Essai").id
+    noyau.structure.enregistrer(pid, ModeleStructure(points=[Point(id="A", x=0)]))
+    with pytest.raises(DonneesInvalides, match="Mémoire insuffisante"):
+        noyau.structure.analyser(pid)
+    assert noyau.structure.derniere(pid) is None
+
+
+def test_memoire_du_poste_lue():
+    from charpente import parallele
+
+    assert 50 < parallele.memoire_disponible() < 1e7
+
+
+def test_d66_aucun_processus_ne_survit_au_logiciel(tmp_path):
+    """Logiciel tué en plein calcul : ses processus de calcul s'arrêtent. Ils restaient, avec leur mémoire, jusqu'à la fin de la session."""
+    import os
+    import subprocess
+    import sys
+    import time
+
+    (tmp_path / "battement.py").write_text("""
+import os, sys, time
+def battre(dossiers):
+    for _ in range(600):
+        with open(os.path.join(dossiers[0], f"{os.getpid()}.txt"), "a") as f:
+            f.write("x")
+        time.sleep(0.05)
+    return dossiers
+if __name__ == "__main__":
+    from charpente import parallele
+    parallele.repartir(battre, [sys.argv[1]] * 16)
+""")
+    t = subprocess.Popen([sys.executable, str(tmp_path / "battement.py"), str(tmp_path)], env={**os.environ, "PYTHONPATH": str(R / "src"), "CHARPENTECALC_PROCESSUS": "2"})
+    fin = time.monotonic() + 60
+    while len(list(tmp_path.glob("*.txt"))) < 2 and time.monotonic() < fin:
+        time.sleep(0.1)
+    assert len(list(tmp_path.glob("*.txt"))) == 2
+    t.kill()
+    t.wait()
+    time.sleep(3)
+    taille = lambda: sum(f.stat().st_size for f in tmp_path.glob("*.txt"))  # noqa: E731
+    avant = taille()
+    time.sleep(1)
+    assert taille() == avant

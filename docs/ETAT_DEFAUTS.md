@@ -1,4 +1,4 @@
-# État final des défauts D1 à D65
+# État final des défauts D1 à D66
 
 Réexamen de la mission du 28/12/2026. Le détail, les causes et les commits sont dans le [registre](REGISTRE_CORRECTIONS.md).
 
@@ -25,7 +25,7 @@ Réexamen de la mission du 28/12/2026. Le détail, les causes et les commits son
 | D58, D59 STEP, IFC | Corrigés | Relus pièce par pièce par Open CASCADE et IfcOpenShell |
 | D60 masse des boulons | Corrigé | Volume à la main et par les solides |
 | D61 bouts sans assemblage | Corrigé | 393 retraits, un par un, tous signalés |
-| D62, D63, D65 | Corrigés | Essais propres |
+| D62, D63, D65, D66 | Corrigés | Essais propres |
 | **D64** défaut en arc | **Partiel** | La barre concernée est « Incomplet » ; le défaut n'est pas introduit dans l'analyse |
 
 ## Contrôlé de nouveau en priorité

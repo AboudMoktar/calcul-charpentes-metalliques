@@ -71,6 +71,7 @@ ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Br
 | D63 | Tassement d'appui qui ne crée aucun effort (portique à deux articulations) : l'analyse était refusée, l'arrondi des réactions étant comparé à zéro. Refus à tort, jamais un résultat faux | Corrigé en 0.17.0 : la référence de l'équilibre comprend l'arrondi du calcul lui-même. La tolérance de 1e-6 ne change pas | `structure/solveur.py` | 0.17.0 |
 | D64 | Défaut en arc (EN 1993-1-1, 5.3.2(6)) : au second ordre, une barre continue très comprimée le demande dans l'analyse. Le logiciel ne l'introduit pas et **ne le disait pas** pour la barre concernée | Annoncé en 0.17.0 : barre « Incomplet » si NEd > 0,25·Ncr. Le défaut lui-même reste à programmer | `structure/verification.py` | 0.17.0 |
 | D65 | Grandes structures : recherche des croisements et des points sur une barre **abandonnée au-delà de 3 000 barres**, avec un simple avertissement ; forme d'instabilité cherchée pendant 283 s à 5 000 barres ; vue, tableaux et rapports limités à quelques centaines de lignes | Corrigé en 0.17.0 | `structure/analytique.py`, `structure/nonlineaire.py`, `interface/`, `rapports/` | 0.17.0 |
+| D66 | Logiciel arrêté brutalement (panne, gestionnaire des tâches) pendant ou après un calcul réparti : ses processus de calcul **restaient en mémoire** jusqu'à la fin de la session, 0,5 Go chacun après une vérification de 25 000 barres. Trouvé par la campagne de performances. Second ordre d'une grande structure : deux factorisations gardées ensemble, et autant de processus que de cœurs sans regarder la mémoire | Corrigé en 0.17.0 : ils s'arrêtent avec le logiciel ; une seule factorisation à la fois ; calcul dans un seul processus si la mémoire manque ; manque de mémoire annoncé (**simulé seulement**) | `parallele.py`, `structure/nonlineaire.py`, `structure/resultats.py`, `structure/service.py` | 0.17.0 |
 
 ## Preuves
 
@@ -181,4 +182,4 @@ En 0.14.0 : une maille de poutre au vent par intervalle de pannes, lisses de lon
 
 **D56, complément 0.17.0.** EN 1993-1-1, BB.1.2(1)B : λeff,v = 0,35 + 0,7·λv et λeff,y ou z = 0,50 + 0,7·λ, courbe b, pour au moins deux boulons à chaque bout. Un seul boulon, bouts non définis ou cornière aussi fléchie : « Incomplet ». Texte lu dans deux publications, non dans la norme. `test_corniere_*`.
 
-**D62 à D65.** `tests/test_qualification_0_17_0.py` et `tests/test_interface.py`. D63 a été trouvé par la [bibliothèque de références](BIBLIOTHEQUE_REFERENCES.md), non par un utilisateur.
+**D62 à D66.** `tests/test_qualification_0_17_0.py` et `tests/test_interface.py`. D63 a été trouvé par la [bibliothèque de références](BIBLIOTHEQUE_REFERENCES.md), non par un utilisateur.
