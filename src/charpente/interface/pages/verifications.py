@@ -12,8 +12,8 @@ from ...structure.modele import MaintienLateral, ParametresBarre, ReglagesEC3
 from ...structure.verification import bilan
 from ..composants import Formulaire, Page, Tableau, bouton, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, recherche, tenter
 
-COULEUR = {"satisfait": "#2B6E4F", "non_satisfait": "#A8261C", "non_traite": "#8A5A00", "non_applicable": "#4C6070"}
-LIBELLES = {"non_traite": "Non vérifié", "non_applicable": "Sans objet"}
+COULEUR = {"satisfait": "#2B6E4F", "non_satisfait": "#A8261C", "non_traite": "#8A5A00", "partiel": "#8A5A00", "non_applicable": "#4C6070"}
+LIBELLES = {"satisfait": "Condition remplie", "non_traite": "Non vérifié", "non_applicable": "Sans objet"}
 DEVERSEMENT = [("Appuis latéraux aux deux bouts", "fourches"), ("Bouts encastrés latéralement et en gauchissement", "encastree"), ("Console, début libre", "debut_libre"),
                ("Console, fin libre", "fin_libre"), ("Empêché sur toute la longueur", "empeche")]
 POSITIONS = {"s": "superieure", "i": "inferieure", "a": "axe", "t": "section"}
@@ -27,12 +27,12 @@ def html_verification(x) -> str:
     if x.motif:
         h.append(f"<p>{escape(x.motif)}</p>")
     for c in x.controles:
-        t = LIBELLES[c.etat] if c.taux is None else nombre_fr(c.taux, 4)
+        t = LIBELLES[c.etat] if c.taux is None else nombre_fr(c.taux, 4) + (" partiel" if c.partiel else "")
         v = " ; ".join(f"{escape(k)} = {nombre_fr(a, 4)}{'' if u == '-' else ' ' + u}" for k, (a, u) in c.valeurs.items())
         ou = ", ".join(z for z in (escape(c.source), f"x = {nombre_fr(c.x / 1000, 4)} m" if c.x is not None else "") if z)
         h.append(f"<p style='margin:9px 0 0 0'><b style='color:{COULEUR[c.etat]}'>{t}</b> &nbsp; <b>{escape(c.libelle)}</b>, {escape(c.article)}"
                  + (f"<br><span style='color:#4C6070'>{ou}</span>" if ou else "") + (f"<br>{escape(c.formule)}" if c.formule else "")
-                 + (f"<br>{v}" if v else "") + (f"<br>{escape(c.motif or c.sans_objet)}" if c.motif or c.sans_objet else "") + "</p>")
+                 + (f"<br>{v}" if v else "") + (f"<br>{escape(c.remarque)}" if c.remarque else "") + "</p>")
     if x.reserves:
         h.append("<p style='margin-top:12px'><b>Réserves</b></p>" + "".join(f"<p style='margin:3px 0'>• {escape(r)}</p>" for r in x.reserves))
     return "".join(h)
@@ -50,7 +50,7 @@ class PageVerifications(Page):
         self.t = Tableau(["Barre", "Profilé", "Taux max.", "Contrôle dominant", "Combinaison", "Classe", "État"], multiple=True, etirer=3)
         self.t.choisi.connect(self._montrer)
         self.t.active.connect(lambda _: self.parametres())
-        self.filtre = liste([("Toutes les barres", ""), ("Non satisfait", "Non satisfait"), ("Incomplet", "Incomplet"), ("Impossible", "Impossible"),
+        self.filtre = liste([("Toutes les barres", ""), ("Non satisfait", "Non satisfait"), ("Incomplet", "Incomplet"), ("Partiel", "Partiel"), ("Impossible", "Impossible"),
                              ("Contrôles satisfaits", "Contrôles satisfaits"), ("Exclue", "Exclue")])
         self.filtre.currentIndexChanged.connect(lambda _: self.t.filtre.definir_colonne(6, self.filtre.currentData()))
         self.corps_l.addLayout(ligne(recherche(self.t, "Rechercher une barre"), self.filtre))
@@ -158,10 +158,12 @@ class PageVerifications(Page):
                 raise DonneesInvalides("Indiquez l'origine de la limite de flèche (norme, annexe nationale, cahier des charges).")
             d = dict(exclue=exclue.isChecked(), Lcr_y=num(ly, "Lcr,y"), Lcr_z=num(lz, "Lcr,z"), Lcr_T=num(lt, "Lcr,T"), deplacable_y=dy.isChecked(), deplacable_z=dz.isChecked(),
                      deversement=dev.currentData(), maintiens=lire_maintiens(mt.text()), charge=ch.currentData(), aire_nette=num(an, "Aire nette"),
-                     flexion_negligee=fn.text().strip(), fleche_z=num(flz, "Flèche z"), fleche_y=num(fly, "Flèche y"), origine_fleche=ofl.text().strip())
+                     flexion_negligee=fn.text().strip(), maintien_bouts=mb.currentData(), origine_maintien=om.text().strip(), fleche_z=num(flz, "Flèche z"), fleche_y=num(fly, "Flèche y"), origine_fleche=ofl.text().strip())
+            if d["maintien_bouts"] == "etabli" and not d["origine_maintien"]:
+                raise DonneesInvalides("Maintien des bouts établi : indiquez sur quoi il repose (détail d'exécution, calcul de rigidité, essai).")
             if any(x is not None and x <= 0 for x in (d["Lcr_y"], d["Lcr_z"], d["Lcr_T"], d["aire_nette"], d["fleche_z"], d["fleche_y"])):
                 raise DonneesInvalides("Les longueurs, aires et limites doivent être strictement positives.")
-            m.verifications = [x for x in m.verifications if x.barre not in ids] + [ParametresBarre(barre=i, **d) for i in ids]
+            m.verifications = [x for x in m.verifications if x.barre not in ids] + [ParametresBarre(barre=i, **d, semelle_seule=m.parametres(i).semelle_seule) for i in ids]  # réglage des poutres de roulement, propre à chaque barre et absent de ce formulaire
             self._enregistrer(m, "Paramètres de vérification modifiés")
 
         f = Formulaire(self, f"Barre {ids[0]}" if len(ids) == 1 else f"{len(ids)} barres", ok, largeur=600,
@@ -178,6 +180,8 @@ class PageVerifications(Page):
         ch = f.ajouter("Charges appliquées", liste([("Sur la semelle supérieure", "haut"), ("À mi-hauteur", "centre"), ("Sur la semelle inférieure", "bas")], v.charge))
         an = w("Aire nette (cm²)", v.aire_nette, "Vide : aucun trou")
         fn = w("Flexion négligée en stabilité", v.flexion_negligee, "Justification, pour une barre de treillis")
+        mb = f.ajouter("Cornière attachée par une aile : rotation des bouts", liste([("Inconnue", "inconnu"), ("Empêchée par les membrures et les attaches", "etabli"), ("Insuffisamment empêchée", "insuffisant")], v.maintien_bouts))
+        om = w("Justification de ce maintien", v.origine_maintien, "Obligatoire si la rotation est empêchée : EN 1993-1-1, BB.1.2(1)B")
         flz, fly = w("Flèche z limitée à L /", v.fleche_z, "Exemple : 200"), w("Flèche y limitée à L /", v.fleche_y)
         ofl = w("Origine de la limite", v.origine_fleche)
         exclue = f.ajouter("", QCheckBox("Exclure de la vérification"))

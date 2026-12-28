@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..domaine.qualification import PARTIEL
 from ..domaine.erreurs import ErreurCharpente
 from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
@@ -460,7 +461,7 @@ def concevoir(m0: ModeleStructure, r, p, profils: dict, materiaux: dict, dire=No
     v = verifier_assemblages(m, r, profils, materiaux)
     gr = []
     for (t, role, prof, role_sup, sp), ids in bilan:
-        pire = max((v[i] for i in ids), key=lambda x: (x.etat != "Contrôles satisfaits", x.taux or 0))
+        pire = max((v[i] for i in ids), key=lambda x: (x.etat not in ("Contrôles satisfaits", PARTIEL), x.etat == PARTIEL, x.taux or 0))
         gr.append((f"{TYPES_ASSEMBLAGE[t]} : {role.lower()} {prof} sur " + (f"{role_sup.lower()} {sp}" if sp else "béton"), len(ids), pire.taux, pire.etat + (f" ({pire.motif})" if pire.motif else "")))
     notes = ["Assemblages dimensionnés avec les efforts des combinaisons gardées. Boulons 8.8, béton de fck = " + f"{p.fck:g} MPa sous les pieds, sans jarret d'encastrement."]
     if genes:

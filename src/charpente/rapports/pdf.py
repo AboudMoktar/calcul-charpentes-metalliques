@@ -216,7 +216,7 @@ def _conception(d, st, P, titre):
     f, n, p = [titre("Conception automatique")], nombre_fr, d.modele.programme or {}
     if c["empreinte"] != d.modele.empreinte_analyse():
         f.append(P("La structure a été modifiée depuis cette conception : ce chapitre décrit la solution d'origine, non le modèle actuel.", "alerte"))
-    f += [P(f"Solution proposée par le logiciel (version {c['version']}, {c['date']}) à partir du programme saisi, {c['combinaisons']} combinaisons étudiées. " + ("" if not c["abouti"] else "Tous les contrôles programmés étaient satisfaits." if c.get("etat", "Contrôles satisfaits") == "Contrôles satisfaits" else "Barres satisfaites ; des assemblages restaient INCOMPLETS.")),
+    f += [P(f"Solution proposée par le logiciel (version {c['version']}, {c['date']}) à partir du programme saisi, {c['combinaisons']} combinaisons étudiées. " + ("" if not c["abouti"] else "Tous les contrôles programmés étaient satisfaits." if c.get("etat", "Contrôles satisfaits") == "Contrôles satisfaits" else "Barres satisfaites ; des assemblages reposaient sur une méthode PARTIELLE, hors norme." if c.get("etat") == "Partiel" else "Barres satisfaites ; des assemblages restaient INCOMPLETS.")),
           *([] if c["abouti"] else [P("Cette solution NE SATISFAIT PAS tous les contrôles.", "alerte")]), P("Une proposition calculée n'est pas une validation : la décision et la responsabilité restent celles de l'ingénieur.", "alerte")]
     if p:
         noms = (("usage", "Usage"), ("longueur", "Longueur (m)"), ("nefs", "Portées des nefs (m)"), ("hauteur", "Hauteur à l'égout (m)"), ("pente", "Pente (%)"), ("toiture", "Toiture"), ("ossature", "Ossature"), ("portiques", "Portiques"),
@@ -306,8 +306,15 @@ def _structure(d, st, P, titre):
     return f
 
 
-def _issue(c) -> str:
-    return "Sans objet" if c.etat == "non_applicable" else "Non vérifié"
+def _issue(c, taux) -> str:
+    """Issue d'un contrôle dans la colonne « Taux » : jamais un nombre seul quand il ne vaut pas une vérification normative."""
+    if c.taux is None:
+        return {"non_applicable": "Sans objet", "satisfait": "Condition remplie"}.get(c.etat, "Non vérifié")
+    return taux(c.taux) + (" (partiel)" if c.partiel else "")
+
+
+ALERTE_PARTIEL = ("« Partiel » : un contrôle au moins repose sur une méthode hors norme, non validée par un ingénieur indépendant. Son taux n'est PAS une vérification normative, "
+                  "et l'assemblage n'est pas déclaré conforme : justifiez-le par un autre moyen.")
 
 
 def _qualification(d, st, P, titre):
@@ -336,7 +343,7 @@ def _eurocode(d, st, P, titre):
           P("Déversement : " + ("cas général, 6.3.2.2" if g.courbes_lt == "generale" else "profilés laminés, 6.3.2.3" + (", facteur f" if g.facteur_f else ""))
             + ". Moment critique calculé numériquement sur le diagramme de moment réel. Interactions : annexe B.", "p"),
           P("Non traité : " + ", ".join(ec.NON_TRAITE) + ".", "alerte")]
-    coul = {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Impossible": MINIUM}
+    coul = {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Partiel": AMBRE, "Impossible": MINIUM}
     ordre = sorted(v.values(), key=lambda x: -(x.taux if x.taux is not None else 99))
     etat = lambda x: Paragraph(f'<font color="{coul.get(x.etat, ACIER).hexval().replace("0x", "#")}"><b>{escape(x.etat)}</b></font>', st["p"])  # noqa: E731
     f.append(_tableau(["Barre", "Profilé", "Taux", "Contrôle dominant", "Article", "Combinaison", "État"], [
@@ -355,9 +362,9 @@ def _eurocode(d, st, P, titre):
     for x in detail:
         f += [P(f"{x.barre} — {x.profil}, classe {x.classe}, taux {'—' if x.taux is None else n(x.taux, 3)}", "h2"),
               _tableau(["Contrôle", "Taux", "Calcul"], [
-                  (f"{c.libelle} ({c.article})", _issue(c) if c.taux is None else n(c.taux, 3),
+                  (f"{c.libelle} ({c.article})", _issue(c, lambda t: n(t, 3)),
                    " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(a, 4)}{'' if u == '-' else ' ' + u}" for k, (a, u) in c.valeurs.items()),
-                                          c.source + (f", x = {n(c.x / 1000, 3)} m" if c.x is not None else ""), c.motif or c.sans_objet) if z)) for c in x.controles], [48, 18, 108], st)]
+                                          c.source + (f", x = {n(c.x / 1000, 3)} m" if c.x is not None else ""), c.remarque) if z)) for c in x.controles], [48, 18, 108], st)]
         f += [P("• " + r, "p") for r in x.reserves]
     if len(detail) < sum(bool(x.controles) for x in ordre):
         f.append(P("Détail donné pour les barres représentatives de chaque profilé et de chaque contrôle dominant. Le détail de toutes les barres figure dans l'export Excel."))
@@ -388,11 +395,13 @@ def _assemblages(d, st, P, titre):
         return [*f, P("Non réalisée. " + d.verifications_motif, "alerte")]
     f.append(P(d.modele.annexe.avertissement(), "p" if d.modele.annexe.confirmee else "alerte"))
     f += [P(f"{ea.NORME}. γM2 = {n(d.modele.reglages.gamma_m2)}."), P("Non traité : " + ", ".join(ea.NON_TRAITE) + ".", "alerte")]
-    par_id, coul = {a.id: a for a in d.modele.assemblages}, {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Impossible": MINIUM}
+    par_id, coul = {a.id: a for a in d.modele.assemblages}, {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Partiel": AMBRE, "Impossible": MINIUM}
     fini = lambda t: "—" if t is None else "∞" if t == float("inf") else n(t, 3)  # noqa: E731
     f.append(_tableau(["Nom", "Type", "Barre", "Boulons", "Taux", "Contrôle dominant", "État"], [
         (x.id, x.type, par_id[x.id].barre, f"M{par_id[x.id].diametre} {par_id[x.id].classe}", fini(x.taux), x.dominant.libelle if x.dominant else x.motif,
          Paragraph(f'<font color="{coul.get(x.etat, ACIER).hexval().replace("0x", "#")}"><b>{escape(x.etat)}</b></font>', st["p"])) for x in d.assemblages.values()], [16, 34, 18, 20, 14, 46, 26], st))
+    if partiels := [x.id for x in d.assemblages.values() if any(c.partiel for c in x.controles)]:
+        f.append(P(f"{len(partiels)} assemblage(s) concerné(s) : {', '.join(partiels[:30])}{'…' if len(partiels) > 30 else ''}. {ALERTE_PARTIEL}", "alerte"))
     vus = set()
     for x in sorted(d.assemblages.values(), key=lambda z: -(z.taux or 0)):
         a = par_id[x.id]
@@ -403,8 +412,8 @@ def _assemblages(d, st, P, titre):
         f += [P(f"{x.id} — {x.type}, {a.barre}" + (f" sur {a.support}" if a.support else ""), "h2"),
               P(" ; ".join(f"{COTES[a.type][k][0]} {n(v)} {COTES[a.type][k][1]}".strip() for k, v in a.cotes.items() if k in COTES[a.type] and v) + ".", "p"), Spacer(1, 1.5 * mm),
               _tableau(["Contrôle", "Taux", "Calcul"], [
-                  (f"{c.libelle} ({c.article})", _issue(c) if c.taux is None else fini(c.taux),
-                   " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(v, 4)}{'' if u in ('-', '') else ' ' + u}" for k, (v, u) in c.valeurs.items()), c.source, c.motif or c.sans_objet) if z)) for c in x.controles], [52, 18, 104], st)]
+                  (f"{c.libelle} ({c.article})", _issue(c, fini),
+                   " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(v, 4)}{'' if u in ('-', '') else ' ' + u}" for k, (v, u) in c.valeurs.items()), c.source, c.remarque) if z)) for c in x.controles], [52, 18, 104], st)]
         f += [P("• " + r, "p") for r in x.reserves]
     return f
 
@@ -423,7 +432,7 @@ def _fondations(d, st, P, titre):
     f.append(_tableau(["Sol", "γ ; γsat", "φ'k ; c'k", "cu,k", "δk", "Nappe", "σRd du rapport", "E ; ν", "Origine"], [
         (f"{x.id} {x.description}".strip(), f"{v(x.gamma, '')} ; {v(x.gamma_sat, 'kN/m³')}", f"{v(x.phi, '°')} ; {v(x.c, 'kPa')}", v(x.cu, "kPa"), v(x.delta, "°"), v(x.nappe, "m"), v(x.resistance, "kPa"), f"{v(x.E, 'MPa')} ; {v(x.nu, '')}", x.origine or "Non renseignée") for x in m.sols],
         [18, 24, 22, 15, 12, 14, 18, 22, 29], st))
-    coul = {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Impossible": MINIUM}
+    coul = {"Contrôles satisfaits": VERT, "Non satisfait": MINIUM, "Incomplet": AMBRE, "Partiel": AMBRE, "Impossible": MINIUM}
     fini = lambda t: "—" if t is None else "∞" if t == float("inf") else n(t, 3)  # noqa: E731
     par, nappe = {x.id: x for x in m.fondations}, lambda a, b: f"HA{a}/{b:g}" if a and b else "—"
     f += [Spacer(1, 2 * mm), P("Fondations", "h2"), _tableau(["Nom", "Appuis", "Bx × By × h (m)", "D (m)", "Nappe inf. X ; Y", "Béton ; acier", "Taux", "État"], [
@@ -437,8 +446,8 @@ def _fondations(d, st, P, titre):
             f.append(P("Vérification impossible : " + x.motif, "alerte"))
             continue
         f.append(_tableau(["Contrôle", "Taux", "Calcul"], [
-            (f"{c.libelle} ({c.article})", _issue(c) if c.taux is None else fini(c.taux),
-             " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(q, 4)}{'' if u == '-' else ' ' + u}" for k, (q, u) in c.valeurs.items()), c.source, c.motif or c.sans_objet) if z)) for c in x.controles], [52, 18, 104], st))
+            (f"{c.libelle} ({c.article})", _issue(c, fini),
+             " ; ".join(z for z in (c.formule, ", ".join(f"{k} = {n(q, 4)}{'' if u == '-' else ' ' + u}" for k, (q, u) in c.valeurs.items()), c.source, c.remarque) if z)) for c in x.controles], [52, 18, 104], st))
         f += [P("• " + r, "p") for r in x.reserves]
     return f
 

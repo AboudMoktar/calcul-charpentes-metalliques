@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..domaine.qualification import PARTIEL
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..normes.ec3_assemblages import place_du_plat
 from ..structure import nonlineaire as nl
@@ -84,11 +85,14 @@ class Conception:
 
     @property
     def etat(self) -> str:
-        """« Contrôles satisfaits » seulement si aucun assemblage n'est absent ou incomplet."""
+        """« Contrôles satisfaits » seulement si aucun assemblage n'est absent, incomplet, ou calculé par une méthode hors norme."""
         if not self.abouti:
             return "Non satisfait"
         a = self.attaches
-        return SATISFAIT if a and not a.non_definis and all(x.etat == SATISFAIT for x in a.verification.values()) else "Incomplet"
+        if not a or a.non_definis:
+            return "Incomplet"
+        e = {x.etat for x in a.verification.values()}
+        return SATISFAIT if e <= {SATISFAIT} else PARTIEL if e <= {SATISFAIT, PARTIEL} else "Incomplet"
 
     @property
     def masse(self) -> float:
@@ -393,14 +397,14 @@ class Dimensionneur:
     def _verifier(self, m, r, ids=None, vite: bool = False) -> dict:
         """vite : chaque barre sous ses combinaisons les plus sévères et celles de son rôle, au lieu de toutes celles gardées pour les barres."""
         if not vite:
-            return verifier_modele(m, r, self.P, self.M, barres=ids, combinaisons=self.des_barres or None)
+            return verifier_modele(m, r, self.P, self.M, barres=ids, combinaisons=self.des_barres or None, imperfections=bool(r.complements.get("second_ordre")))
         cs = {}
         for role in self.roles:
             taux = {i: self.par_barre.get(i, set()) for i in self.roles[role]}
             freq = Counter(c for s in taux.values() for c in s)
             commun = {c for c, _ in freq.most_common(6)}
             cs.update({i: s | commun for i, s in taux.items()})
-        return verifier_modele(m, r, self.P, self.M, barres=ids, combinaisons=cs)
+        return verifier_modele(m, r, self.P, self.M, barres=ids, combinaisons=cs, imperfections=bool(r.complements.get("second_ordre")))
 
     def _convient(self, role, cand, choix, r, ids, souple: dict[str, float]) -> bool:
         """Essai sur efforts figés. La flèche est corrigée du rapport des inerties."""
@@ -416,7 +420,7 @@ class Dimensionneur:
         # Les combinaisons les plus sévères de ces barres d'abord : un profilé trop faible y échoue aussitôt. Un profilé admis l'est sous toutes.
         severes = {i: self.par_barre.get(i, set()) for i in ids} if self.des_barres else {}
         for cs in ([severes] if severes and all(severes.values()) else []) + [None]:
-            v = verifier_modele(m, r, self.P, self.M, barres=list(ids), combinaisons=cs)
+            v = verifier_modele(m, r, self.P, self.M, barres=list(ids), combinaisons=cs, imperfections=bool(r.complements.get("second_ordre")))
             if not all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
                 return False
         return True

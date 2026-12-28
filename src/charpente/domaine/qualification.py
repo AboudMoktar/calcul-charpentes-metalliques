@@ -1,7 +1,7 @@
 """Qualification des résultats : une seule règle pour les barres, les assemblages, les ancrages et le projet.
 
 Deux questions distinctes, jamais confondues :
-- l'issue d'un contrôle : satisfait, échec, non vérifié, non applicable (avec sa raison) ;
+- l'issue d'un contrôle : satisfait, partiel (méthode hors norme, non validée), échec, non vérifié, non applicable (avec sa raison) ;
 - la maturité de la méthode employée : ce qui prouve qu'elle est juste.
 
 Règle : un contrôle obligatoire absent, incomplet ou non exécuté rend l'ensemble « Non vérifié ». Un taux, si bas soit-il, ne le cache jamais.
@@ -21,6 +21,7 @@ class Statut(StrEnum):
     CAS_REFERENCE = "Validé sur cas de référence"
     VALIDE_PERIMETRE = "Validé dans son périmètre déclaré"
     NON_VERIFIE = "Non vérifié"
+    PARTIEL = "Partiel, méthode hors norme"
     ECHEC = "Échec"
     NON_APPLICABLE = "Non applicable"
 
@@ -40,29 +41,43 @@ class Controle:
     valeurs: dict[str, tuple[float, str]] = field(default_factory=dict)
     motif: str = ""
     sans_objet: str = ""  # justification : le contrôle ne s'applique pas à ce cas
+    partiel: str = ""  # méthode hors norme, non validée : pourquoi un taux inférieur à 1 ne vaut pas une vérification normative
+    remplie: bool = False  # condition d'application contrôlée et remplie : satisfait, sans taux de résistance à comparer aux autres
 
     def __post_init__(self):
         if self.taux is not None and self.taux != self.taux:  # taux indéfini : ni satisfait, ni comparable aux autres ; il se perdrait dans un maximum
             self.taux, self.motif = None, self.motif or "taux indéfini : données incompatibles entre elles"
         if self.taux is not None and self.sans_objet:
             raise ValueError(f"{self.code} : un contrôle calculé ne peut pas être sans objet.")
+        if self.remplie and (self.taux is not None or self.sans_objet):
+            raise ValueError(f"{self.code} : une condition remplie n'a ni taux, ni raison d'être sans objet.")
 
     @property
     def etat(self) -> str:
         if self.sans_objet:
             return "non_applicable"
-        return "non_traite" if self.taux is None else "satisfait" if self.taux <= 1.0 else "non_satisfait"
+        if self.remplie:
+            return "satisfait"
+        return "non_traite" if self.taux is None else "non_satisfait" if self.taux > 1.0 else "partiel" if self.partiel else "satisfait"
+
+    @property
+    def remarque(self) -> str:
+        """Ce qui accompagne le contrôle partout où il est montré : écran, note, classeur."""
+        return " ".join(x for x in (f"PARTIEL, hors norme : {self.partiel}." if self.partiel else "", self.motif, f"Sans objet : {self.sans_objet}" if self.sans_objet else "") if x)
 
     @property
     def statut(self) -> Statut:
         """Issue du contrôle ; satisfait, il porte la maturité de sa méthode."""
-        return {"non_applicable": Statut.NON_APPLICABLE, "non_traite": Statut.NON_VERIFIE, "non_satisfait": Statut.ECHEC}.get(self.etat) or maturite(self)
+        return {"non_applicable": Statut.NON_APPLICABLE, "non_traite": Statut.NON_VERIFIE, "non_satisfait": Statut.ECHEC, "partiel": Statut.PARTIEL}.get(self.etat) or maturite(self)
+
+
+PARTIEL = "Partiel"  # état d'une barre ou d'un assemblage ; jamais « Contrôles satisfaits »
 
 
 def garder_le_pire(pires: dict[str, Controle], c: Controle) -> None:
     """Retient pour chaque code le cas le plus défavorable : non vérifié, puis plus fort taux, puis sans objet."""
     v = pires.get(c.code)
-    rang = lambda z: (2, 0.0) if z.etat == "non_traite" else (0, 0.0) if z.etat == "non_applicable" else (1, z.taux)  # noqa: E731
+    rang = lambda z: (2, 0.0) if z.etat == "non_traite" else (0, 0.0) if z.etat == "non_applicable" else (1, z.taux or 0.0)  # noqa: E731
     if v is None or rang(c) > rang(v):
         pires[c.code] = c
 
@@ -73,9 +88,9 @@ def ordonner(cs: Iterable[Controle]) -> list[Controle]:
 
 
 def etat_global(controles: Iterable[Controle]) -> str:
-    """« Non satisfait » dès qu'un contrôle échoue ; « Incomplet » si un contrôle n'est pas vérifié, ou s'il n'y en a aucun."""
+    """« Non satisfait » dès qu'un contrôle échoue ; « Incomplet » si un contrôle n'est pas vérifié, ou s'il n'y en a aucun ; « Partiel » si un contrôle repose sur une méthode hors norme non validée."""
     e = {c.etat for c in controles} - {"non_applicable"}
-    return "Non satisfait" if "non_satisfait" in e else "Incomplet" if "non_traite" in e or not e else "Contrôles satisfaits"
+    return "Non satisfait" if "non_satisfait" in e else "Incomplet" if "non_traite" in e or not e else PARTIEL if "partiel" in e else "Contrôles satisfaits"
 
 
 # ------------------------------------------------------------------ maturité des méthodes
@@ -122,6 +137,7 @@ class Qualification:
     taux: float | None
     non_verifies: list[str] = field(default_factory=list)
     echecs: list[str] = field(default_factory=list)
+    partiels: list[str] = field(default_factory=list)
 
     @property
     def conforme(self) -> bool:
@@ -134,6 +150,8 @@ class Qualification:
             return "Échec : " + ", ".join(self.echecs[:4])
         if self.statut == Statut.NON_VERIFIE:
             return "Non vérifié : " + ", ".join(self.non_verifies[:4] or ["aucun contrôle"])
+        if self.statut == Statut.PARTIEL:
+            return "Partiel, méthode hors norme non validée : " + ", ".join(self.partiels[:4]) + ". À justifier par un autre moyen"
         return f"Contrôles satisfaits. Méthode la moins prouvée : {self.statut.value.lower()}"
 
 
@@ -142,10 +160,13 @@ def qualifier(controles: Iterable[Controle], domaine: str = "", motif: str = "")
     cs = [c for c in controles if c.etat != "non_applicable"]
     t = max((c.taux for c in cs if c.taux is not None), default=None)
     ko, nv = [c.libelle for c in cs if c.etat == "non_satisfait"], [c.libelle for c in cs if c.etat == "non_traite"]
+    pa = [c.libelle for c in cs if c.etat == "partiel"]
     if ko:
-        return Qualification(Statut.ECHEC, t, nv, ko)
+        return Qualification(Statut.ECHEC, t, nv, ko, pa)
     if motif or nv or not cs:
-        return Qualification(Statut.NON_VERIFIE, t, [*([motif] if motif else []), *nv], ko)
+        return Qualification(Statut.NON_VERIFIE, t, [*([motif] if motif else []), *nv], ko, pa)
+    if pa:
+        return Qualification(Statut.PARTIEL, t, [], [], pa)
     return Qualification(min((maturite(c, domaine) for c in cs), key=MATURITES.index), t)
 
 
@@ -155,10 +176,13 @@ def reunir(qs: Iterable[Qualification], manques: Iterable[str] = ()) -> Qualific
     t = max((q.taux for q in qs if q.taux is not None), default=None)
     ko, nv = [x for q in qs for x in q.echecs], [*manques, *(x for q in qs for x in q.non_verifies)]
     uniques = lambda v: list(dict.fromkeys(v))  # noqa: E731
+    pa = uniques(x for q in qs for x in q.partiels)
     if any(q.statut == Statut.ECHEC for q in qs):
-        return Qualification(Statut.ECHEC, t, uniques(nv), uniques(ko))
+        return Qualification(Statut.ECHEC, t, uniques(nv), uniques(ko), pa)
     if not qs or nv or any(q.statut == Statut.NON_VERIFIE for q in qs):
-        return Qualification(Statut.NON_VERIFIE, t, uniques(nv))
+        return Qualification(Statut.NON_VERIFIE, t, uniques(nv), [], pa)
+    if any(q.statut == Statut.PARTIEL for q in qs):
+        return Qualification(Statut.PARTIEL, t, [], [], pa)
     return Qualification(min((q.statut for q in qs), key=MATURITES.index), t)
 
 

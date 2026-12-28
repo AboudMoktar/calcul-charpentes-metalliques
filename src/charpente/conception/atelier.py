@@ -13,7 +13,7 @@ from ..normes.ec3_assemblages import place_du_plat
 from ..structure.verification import section_du_catalogue
 from ..structure import rigidites as rg
 from . import attaches as att
-from .dimensionnement import AVERTISSEMENT, SATISFAIT, Conception, caracteristique, dimensionner
+from .dimensionnement import AVERTISSEMENT, PARTIEL, SATISFAIT, Conception, caracteristique, dimensionner
 from .programme import Programme
 
 REPRISES = 9
@@ -241,7 +241,7 @@ def compte_rendu(c: Conception, profils: dict | None = None) -> dict:
     """Ce qui accompagne la solution dans le projet et la note de calcul. `empreinte` dit si le modèle a changé depuis. profils : catalogue, pour compter les interférences."""
     r = bilan_interferences(c.modele, profils) if profils and c.modele.assemblages else None
     j = bilan_montage(c.modele, profils) if profils and c.modele.assemblages else None
-    return _compte_rendu(c) | {"interferences": r, "montage": j, "notes": [*c.notes, note_interferences(r), note_montage(j)]} | ({"etat": "Incomplet"} if c.etat == SATISFAIT and any(x is None or x["nombre"] for x in (r, j)) else {})
+    return _compte_rendu(c) | {"interferences": r, "montage": j, "notes": [*c.notes, note_interferences(r), note_montage(j)]} | ({"etat": "Incomplet"} if c.etat in (SATISFAIT, PARTIEL) and any(x is None or x["nombre"] for x in (r, j)) else {})
 
 
 def _compte_rendu(c: Conception) -> dict:

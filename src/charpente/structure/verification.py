@@ -8,12 +8,14 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
-from ..domaine.qualification import Qualification, etat_global, qualifier
+from ..domaine.qualification import Qualification, etat_global, ordonner, qualifier
 from ..domaine.unites import convertir
 from ..normes import ec3_barres as ec
 from ..parallele import repartir
 from ..normes.deversement import Conditions, Maintien
 from ..sections.geometrie import FORMES
+from .analytique import _Nuage
+from .imperfections import DefautEnArc
 from .modele import ModeleStructure, ParametresBarre, ReglagesEC3
 from .resultats import ResultatAnalyse
 
@@ -83,7 +85,7 @@ def _efforts(r: ResultatAnalyse, barre: str, source: str, k_mz: float = 1.0) -> 
 
 
 def boulons_par_aile(m: ModeleStructure) -> dict[str, int]:
-    """Boulons en file de chaque barre attachée par gousset à ses deux bouts : le plus petit des deux nombres."""
+    """Boulons en file, dans la direction de la barre, de chaque barre attachée par gousset à ses deux bouts : le plus petit des deux nombres. Un seul bout défini : absente."""
     n: dict[str, dict[str, int]] = {}
     for a in m.assemblages:
         if a.type == "gousset":
@@ -91,7 +93,23 @@ def boulons_par_aile(m: ModeleStructure) -> dict[str, int]:
     return {b: min(v.values()) for b, v in n.items() if len(v) == 2}
 
 
-def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0) -> ec.Parametres:
+def bouts_attaches_a_des_barres(m: ModeleStructure, ids: set[str]) -> set[str]:
+    """Barres dont chaque bout arrive sur une autre barre : seule disposition d'une barre de treillis entre membrures."""
+    n: dict[str, int] = {}
+    for b in m.barres:
+        for p in (b.i, b.j):
+            n[p] = n.get(p, 0) + 1
+    if not (choix := [b for b in m.barres if b.id in ids]):
+        return set()
+    seuls = {p for b in choix for p in (b.i, b.j) if n[p] < 2}
+    if seuls:  # un bout seul peut encore se poser au milieu d'une barre
+        nuage = _Nuage({p.id: p for p in m.points})
+        poses = {q for b in m.barres for _, q in nuage.sur(b)[1:-1]}
+        seuls -= poses
+    return {b.id for b in choix if b.i not in seuls and b.j not in seuls}
+
+
+def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, treillis: bool = False) -> ec.Parametres:
     h = s.d.get("h") or s.d.get("d") or 0.0
     mi = h / 2
     tenue = {"superieure": mi, "inferieure": -mi, "axe": 0.0, "section": 0.0}
@@ -101,7 +119,7 @@ def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0) -
         maintiens=[Maintien(min(t.x, L) * 1e3, tenue[t.position], t.position == "section") for t in v.maintiens if 1e-3 < t.x < L - 1e-3])
     mm = lambda x: (x or L) * 1e3  # noqa: E731
     return ec.Parametres(L * 1e3, mm(v.Lcr_y), mm(v.Lcr_z), v.Lcr_T * 1e3 if v.Lcr_T else None, v.deplacable_y, v.deplacable_z, dev,
-                         {"haut": mi, "centre": 0.0, "bas": -mi}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons)
+                         {"haut": mi, "centre": 0.0, "bas": -mi}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons, v.maintien_bouts, v.origine_maintien, treillis)
 
 
 def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: float) -> tuple[list[ec.Controle], list[str]]:
@@ -130,37 +148,19 @@ def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: floa
     return cs, notes
 
 
-def _defaut_en_arc(b, v: ParametresBarre, L: float, s: ec.Section, a: ec.Acier, efforts: list[ec.Efforts]) -> ec.Controle | None:
-    """EN 1993-1-1, 5.3.2(6) : dans une structure sensible aux effets du second ordre, une barre encastrée à un bout au moins et dont λ̄ > 0,5·√(A·fy/NEd), c'est-à-dire NEd > 0,25·Ncr, demande un défaut en arc dans l'analyse.
-
-    L'analyse n'en introduit pas (elle couvre le défaut d'aplomb) : la barre concernée n'est donc pas entièrement vérifiée. Longueurs de flambement : celles de la barre supposée articulée entre ses maintiens."""
-    pire = None
-    for axe, I, libre, Lcr in (("y", s.c.Iy, "My", v.Lcr_y), ("z", s.c.Iz, "Mz", v.Lcr_z)):
-        if libre in b.relache_i and libre in b.relache_j:
-            continue
-        Ncr = math.pi**2 * a.E * I / (min(Lcr or L, L) * 1e3) ** 2
-        for e in efforts:
-            N = -float(e.N.min(initial=0.0))
-            if N > 0.25 * Ncr and (pire is None or N / Ncr > pire[0]):
-                pire = N / Ncr, axe, N, Ncr, e.source
-    if pire is None:
-        return None
-    t, axe, N, Ncr, source = pire
-    return ec.Controle("defaut_en_arc", "Défaut en arc dans l'analyse au second ordre", "5.3.2(6)", None, source=source, valeurs={"NEd": (N / 1e3, "kN"), f"Ncr,{axe}": (Ncr / 1e3, "kN"), "NEd/Ncr": (t, "-")},
-                       motif=f"NEd dépasse 25 % de Ncr,{axe} : un défaut en arc e0 est à introduire dans l'analyse de l'ensemble, ce que le logiciel ne fait pas. Raidissez ou maintenez la barre, ou justifiez-la à part")
-
-
 SEUIL_PARALLELE = 6000  # vérifications d'une barre sous une combinaison au-delà desquelles la répartition fait gagner du temps
 
 
-def _part(ids: list[str], m, r, profils, materiaux, combinaisons) -> list[VerificationBarre]:
-    v = verifier_modele(m, r, profils, materiaux, ids, None, combinaisons, True)
+def _part(ids: list[str], m, r, profils, materiaux, combinaisons, imperfections) -> list[VerificationBarre]:
+    v = verifier_modele(m, r, profils, materiaux, ids, None, combinaisons, True, imperfections)
     return [v[i] for i in ids]
 
 
 def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, dict], materiaux: dict[str, dict], barres: list[str] | None = None,
-                    progres=None, combinaisons: list[str] | dict[str, set[str]] | None = None, _sur_place: bool = False) -> dict[str, VerificationBarre]:
-    """combinaisons : ELU à considérer, pour toutes les barres ou barre par barre. Sans elle : toutes. _sur_place : une part du travail, sans les maintiens."""
+                    progres=None, combinaisons: list[str] | dict[str, set[str]] | None = None, _sur_place: bool = False, imperfections: bool = True) -> dict[str, VerificationBarre]:
+    """combinaisons : ELU à considérer, pour toutes les barres ou barre par barre. Sans elle : toutes. _sur_place : une part du travail, sans les maintiens.
+
+    imperfections : faux pendant une recherche de profilés au premier ordre, quand αcr n'est pas encore établi. La conception ne garde le premier ordre que si αcr suffit : la clause 5.3.2(6) ne s'applique alors pas."""
     elu = r.sources("ELU")
     if not elu:
         raise DonneesInvalides("Aucune combinaison ELU : la vérification Eurocode 3 a besoin de combinaisons.")
@@ -170,6 +170,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     g: ReglagesEC3 = m.reglages
     k = ec.Coefficients(g.gamma_m0, g.gamma_m1, g.gamma_m2, g.origine, g.courbes_lt, facteur_f=g.facteur_f)
     second = bool(r.complements.get("second_ordre"))
+    arcs = DefautEnArc(m, r) if imperfections else None
     cache: dict = {}
     memoires: dict = {}
     sortie = {}
@@ -184,9 +185,10 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     choisies = None if barres is None else set(barres)
     liste = [b for b in m.barres if choisies is None or b.id in choisies]
     saisis, boulons = m.tous_parametres(), boulons_par_aile(m)
+    treillis = bouts_attaches_a_des_barres(m, {b.id for b in liste} & set(boulons))
     if not _sur_place:
         travail = sum(len(par_barre[b.id]) for b in liste if b.id in par_barre) + sum(b.id not in par_barre for b in liste) * len(elu)
-        faits = repartir(_part, [b.id for b in liste], m, r, profils, materiaux, combinaisons, avance=(lambda n: progres(n, len(liste))) if progres else None) if travail > SEUIL_PARALLELE else None
+        faits = repartir(_part, [b.id for b in liste], m, r, profils, materiaux, combinaisons, imperfections, avance=(lambda n: progres(n, len(liste))) if progres else None) if travail > SEUIL_PARALLELE else None
         if faits is not None:
             sortie, liste = {x.barre: x for x in faits}, []
     for n, b in enumerate(liste, 1):
@@ -202,15 +204,15 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         try:
             cle = (b.profil, b.materiau)
             s, a = section_de(b)
-            p = _parametres(v, L, s, boulons.get(b.id, 0) if s.forme == "L" else 0)
+            p = _parametres(v, L, s, boulons.get(b.id, 0) if s.forme == "L" else 0, b.id in treillis)
             ef = [_efforts(r, b.id, c, 2.0 if v.semelle_seule else 1.0) for c in elu if b.id not in par_barre or c in par_barre[b.id]]
             e = ec.verifier(s, a, k, p, ef, memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}))
         except ErreurCharpente as exc:
             x.etat, x.motif = ETAT_IMPOSSIBLE, str(exc)
             continue
         fl, notes = _fleches(m, r, v, L)
-        arc = _defaut_en_arc(b, v, L, s, a, ef) if second else None
-        x.controles, x.classe = [*e.controles, *([arc] if arc else []), *fl], e.classe
+        arc = [arcs.controler(b, s, a, ef, {"y": v.Lcr_y, "z": v.Lcr_z})] if arcs else []
+        x.controles, x.classe = [*ordonner([*e.controles, *arc]), *fl], e.classe
         x.reserves = [*e.reserves, *notes]
         if not second:
             if not (v.Lcr_y and v.Lcr_z):

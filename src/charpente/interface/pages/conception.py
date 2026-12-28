@@ -3,6 +3,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QFormLayout, QLineEdit, QSpinBox, QSplitter, QStackedWidget, QTabWidget, QVBoxLayout, QWidget
 
+from ...domaine.qualification import PARTIEL
 from ...conception import atelier, batiment, charges
 from ...conception.dimensionnement import AVERTISSEMENT
 from ...conception.programme import FACES, OSSATURES, ROLES, TOITURES, USAGES, Mezzanine, Ouverture, PontRoulant, Programme
@@ -425,12 +426,13 @@ class PageConception(Page):
         self.t_etapes.remplir((e.numero, [e.numero, round(e.masse), e.note, " ; ".join(f"{k} {cat.get(v, v)}" for k, v in e.profils.items())]) for e in c.etapes)
         self.notes.setText("\n\n".join(["• " + x for x in c.notes] + (["Barres non satisfaites ou incomplètes :\n" + "\n".join(c.anomalies)] if c.anomalies else [])))
         inc = sum(g[1] for g in c.attaches.groupes if g[3].startswith("Incomplet")) if c.attaches else 0
+        par = sum(x.etat == PARTIEL for x in c.attaches.verification.values()) if c.attaches else 0
         s = c.programme.largeur * c.programme.longueur
-        t = (f"{'Barres satisfaites, assemblages INCOMPLETS' if inc else 'Contrôles programmés satisfaits'} : {nombre_fr(round(c.masse), 6)} kg de profilés, {nombre_fr(round(c.masse / s, 1))} kg/m² au sol." if c.abouti else
+        t = (f"{'Barres satisfaites, assemblages INCOMPLETS' if inc else 'Barres satisfaites, assemblages PARTIELS' if par else 'Contrôles programmés satisfaits'} : {nombre_fr(round(c.masse), 6)} kg de profilés, {nombre_fr(round(c.masse / s, 1))} kg/m² au sol." if c.abouti else
              f"SOLUTION NON SATISFAISANTE ({nombre_fr(round(c.masse), 6)} kg). Voir l'onglet « Hypothèses et limites ».")
-        t += (f" {inc} assemblage(s) gardent un contrôle à faire par ailleurs." if inc else "") + (f" {sum(map(len, c.attaches.non_definis.values()))} bout(s) de barre sans assemblage." if c.attaches and c.attaches.non_definis else "")
+        t += (f" {inc} assemblage(s) gardent un contrôle à faire par ailleurs." if inc else "") + (f" {par} assemblage(s) sous deux moments : méthode hors norme, non validée, à justifier par un autre moyen." if par else "") + (f" {sum(map(len, c.attaches.non_definis.values()))} bout(s) de barre sans assemblage." if c.attaches and c.attaches.non_definis else "")
         self.bilan.setText(t + "\n" + AVERTISSEMENT)
-        self.bilan.setObjectName("info" if c.abouti and not inc else "alerte")
+        self.bilan.setObjectName("info" if c.abouti and not inc and not par else "alerte")
         self.bilan.style().unpolish(self.bilan)
         self.bilan.style().polish(self.bilan)
         self._dessiner(c.modele)

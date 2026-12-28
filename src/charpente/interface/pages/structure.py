@@ -89,8 +89,8 @@ def html_barre(m, i, r, verif, contrainte=None) -> str:
     h.append(f"<p style='margin:12px 0 3px 0'><b>Contrôles EC3 : <span style='color:{COULEURS_STATUT.get(v.etat, '#1D2A35')}'>{escape(v.etat)}</span></b></p>")
     if v.motif:
         h.append(f"<p>{escape(v.motif)}</p>")
-    for c in sorted((c for c in v.controles if c.etat != "non_applicable"), key=lambda c: -(c.taux if c.taux is not None else 9))[:6]:
-        h.append(f"<p style='margin:5px 0 0 0'><b>{nombre_fr(c.taux, 3) if c.taux is not None else 'Non vérifié'}</b> {escape(c.libelle)}<br><span style='{gris}'>{escape(c.article)}"
+    for c in sorted((c for c in v.controles if c.etat != "non_applicable"), key=lambda c: -(c.taux if c.taux is not None else 0 if c.remplie else 9))[:6]:
+        h.append(f"<p style='margin:5px 0 0 0'><b>{nombre_fr(c.taux, 3) if c.taux is not None else 'Condition remplie' if c.remplie else 'Non vérifié'}{' partiel' if c.partiel else ''}</b> {escape(c.libelle)}<br><span style='{gris}'>{escape(c.article)}"
                  + (f", <a href='combi:{escape(c.source)}:'>{escape(c.source)}</a>" if c.source else "") + "</span></p>")
     h.append("<p style='margin-top:10px'><a href='ecran:Vérification EC3'>Justification complète</a></p>")
     return "".join(h)

@@ -224,10 +224,18 @@ class ParametresBarre(_M):
     charge: Literal["haut", "centre", "bas"] = "haut"
     aire_nette: float | None = Field(None, gt=0)  # cm²
     flexion_negligee: str = ""
+    maintien_bouts: Literal["inconnu", "etabli", "insuffisant"] = "inconnu"  # cornière attachée par une aile : les pièces d'appui et les attaches s'opposent-elles à la rotation des bouts (EN 1993-1-1, BB.1.2(1)B) ?
+    origine_maintien: str = ""  # sur quoi repose cette affirmation ; obligatoire si « etabli »
     semelle_seule: bool = False  # poutre de roulement : l'effort horizontal est repris par la semelle supérieure seule, Mz est compté deux fois
     fleche_z: float | None = Field(None, gt=0)  # limite L/valeur
     fleche_y: float | None = Field(None, gt=0)
     origine_fleche: str = ""
+
+    @model_validator(mode="after")
+    def _maintien_justifie(self):
+        if self.maintien_bouts == "etabli" and not self.origine_maintien.strip():
+            raise ValueError("un maintien des bouts établi se justifie : indiquez sur quoi il repose")
+        return self
 
 
 TYPES_ASSEMBLAGE = {"platine_articulee": "Platine articulée", "plat_ame": "Plat d'âme", "semelle": "Pose sur semelle", "gousset": "Gousset boulonné", "encastrement": "Encastrement par platine",

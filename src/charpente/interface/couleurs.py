@@ -16,7 +16,7 @@ VIOLET = "#7A4E9E"
 # bornes hautes, couleurs distinctes même sans percevoir le rouge et le vert : du bleu pâle au rouge sombre
 CLASSES = [(0.5, "#7FB2D1"), (0.7, "#3E86B5"), (0.85, "#E3B23C"), (1.0, "#D9772B"), (math.inf, "#A8261C")]
 PALETTE = ["#2C5F8A", "#D9772B", "#2B8A6E", "#8C4A8F", "#B59A2E", "#4AA3B8", "#A8261C", "#6B7F2A", "#C25E8C", "#5A6BB0", "#8A6240", "#37474F"]
-ETATS = {"Contrôles satisfaits": "#3E86B5", "Non satisfait": "#A8261C", "Incomplet": "#E3B23C", "Impossible": VIOLET, "Exclue": "#8496A3"}
+ETATS = {"Contrôles satisfaits": "#3E86B5", "Non satisfait": "#A8261C", "Incomplet": "#E3B23C", "Partiel": "#D98032", "Impossible": VIOLET, "Exclue": "#8496A3"}
 MODES = {"Aucune couleur": "", "Taux de travail (EC3)": "taux", "État des contrôles": "etat", "Contrainte normale, enveloppe ELU": "contrainte", "Profilé": "profil", "Groupe": "groupe", "Nature": "nature", "Matériau": "materiau"}
 
 

@@ -826,6 +826,12 @@ def retourner(p: PlatineEncastrement, poutre: Section, M: float) -> PlatineEncas
     return PlatineEncastrement(p.bp, p.hp, p.tp, p.hp - p.u_haut - poutre.d["h"], [p.hp - y for y in p.rangees], p.w, p.boulon, p.a_f, p.a_w, p.acier, p.raidisseur_comprime, p.t_raidisseur)
 
 
+PARTIEL_D23 = ("l'EN 1993-1-8 ne donne pas de règle pour deux moments ; ce taux n'est pas une vérification normative. Méthode non relue par un ingénieur indépendant, rigidité autour de l'axe faible non modélisée. "
+               "À justifier par un autre moyen, éléments finis ou essai")
+PARTIEL_PIED = ("l'EN 1993-1-8 ne donne pas de règle pour deux moments en pied ; ce taux n'est pas une vérification normative. Équilibre plastique contrôlé par le calcul de l'auteur seul, sans référence publiée. "
+                "À justifier par un autre moyen")
+
+
 def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Poteau | None, k: Coefficients, M: float, V: float, N: float, hors_plan: tuple[float, float, float] = (0.0, 0.0, 0.0)) -> list[Controle]:
     """M > 0 : semelle supérieure tendue. Pour M < 0, la platine est lue à l'envers.
 
@@ -880,9 +886,10 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
         MzR = min(MzR, torsion)
         cs.append(Controle("moment_biaxial", "Moments dans les deux plans", "hors EN 1993-1-8 : somme linéaire, théorème statique ; Neumann et Nuhic (2011)", (M / r.MRd if r.MRd else math.inf) + (Mz / MzR if MzR else math.inf) + part_N, formule="My,Ed/My,Rd + Mz,Ed/Mz,Rd" + (" + NEd/Nj,Rd" if part_N else ""),
                            valeurs={"Mz,Ed": (Mz / 1e6, "kN.m"), "Mz,Rd": (MzR / 1e6, "kN.m"), "épaisseur ductile": (mince, "mm")},
+                           partiel=PARTIEL_D23,
                            motif=f"Mz,Rd limité par : {gouverne}. Méthode partielle, hors norme ; somme linéaire et limites d'après une méthode publiée, aucun exemple chiffré comparé ; quatre essais publiés, côté sûr, un seul poteau. Rigidité autour de l'axe faible non traitée : " + ("redistribution entre rangées admise (6.4.2(2))" if ductile else "platine épaisse, chaque boulon compté pour le plus faible")))
-    nt = 2 * len(r.FRd)
     ntot = 2 * len(p.rangees)
+    nt = ntot if Mz > 0 else 2 * len(r.FRd)  # Mz tend aussi les rangées que My laisse au repos : aucun boulon ne garde tout son cisaillement
     Fv = b.Fv(k)
     ym = sum(p.rangees) / len(p.rangees)
     r2 = [(p.w / 2) ** 2 + (y - ym) ** 2 for y in p.rangees]
@@ -1414,7 +1421,7 @@ def _moments_du_pied(p: PiedPoteau, s: Section, k: Coefficients, comp: float, M:
     F = 2 * min(i["FT,3"], i["FT,1-2"]) / p.tiges if "FT,3" in i else 0.0  # tiges placées entre les semelles : non comptées
     a = lambda x, q: round(x / q) * q  # noqa: E731
     lam = multiple(_dims(p, s, k), tuple(map(tuple, positions(p.tiges, p.entraxe, p.ecart).tolist())), round(p.fjd, 6), round(F, 3), a(comp, 1.0), a(M, 1e2), a(Mz, 1e2))
-    return Controle("moment_biaxial", nom, art, 1 / lam if lam > 0 else math.inf, formule="1/λ, avec (N ; λ·My ; λ·Mz) en équilibre",
+    return Controle("moment_biaxial", nom, art, 1 / lam if lam > 0 else math.inf, partiel=PARTIEL_PIED, formule="1/λ, avec (N ; λ·My ; λ·Mz) en équilibre",
                     valeurs={"My,Ed": (M / 1e6, "kN.m"), "Mz,Ed": (Mz / 1e6, "kN.m"), "NEd": (comp / 1e3, "kN"), "λ": (lam, "-"), "FT,Rd par tige": (F / 1e3, "kN"), "fjd": (p.fjd, "MPa")})
 
 

@@ -1,6 +1,6 @@
 # Dossier pour le bureau d'études
 
-Version 0.17.0, **candidate**. Ce dossier sert à **évaluer** le logiciel, non à justifier un ouvrage.
+Version 0.17.1, **candidate**. Ce dossier sert à **évaluer** le logiciel, non à justifier un ouvrage.
 
 > Aucun ingénieur structure n'a relu ce logiciel. Il a été écrit, essayé et audité par le même auteur, une intelligence artificielle. N'employez aucun résultat pour un ouvrage réel sans le refaire par un autre moyen.
 

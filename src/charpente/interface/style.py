@@ -16,7 +16,7 @@ COULEURS_STATUT = {
     "Vérifications satisfaites": VERT, "Non satisfait": ROUGE, "Non concluant": AMBRE,
     "À valider": AMBRE, "Validé par vous": VERT, "Validées": VERT, "À jour": VERT, "Périmé": ROUGE,
     "Actif": VERT, "Archivé": ACIER, "Corbeille": AMBRE, "Hors tolérance": ROUGE, "Concordant": VERT,
-    "Manquante": ROUGE, "Contrôles satisfaits": VERT, "Incomplet": AMBRE, "Impossible": ROUGE, "Exclue": ACIER, "À vérifier": ACIER, "Disponible": VERT, "Indisponible": ROUGE,
+    "Manquante": ROUGE, "Contrôles satisfaits": VERT, "Incomplet": AMBRE, "Partiel": AMBRE, "Impossible": ROUGE, "Exclue": ACIER, "À vérifier": ACIER, "Disponible": VERT, "Indisponible": ROUGE,
 }
 
 

@@ -821,3 +821,24 @@ def test_diagramme_avec_une_barre_choisie_mais_masquee(app):
                 v.isoler(reste)
                 assert not v.grab().isNull()
             v.tout_montrer()
+
+
+def test_d69_poutre_de_roulement_garde_son_reglage(app, noyau, monkeypatch):
+    """Ouvrir puis valider les paramètres d'une poutre de roulement effaçait « semelle_seule » : Mz n'était plus compté deux fois."""
+    from charpente.interface.fenetre import Fenetre
+    from charpente.interface.pages import verifications as pv
+    from charpente.structure.modele import Barre, ModeleStructure, ParametresBarre, Point
+
+    pid = noyau.projets.creer(reference="D69", designation="Essai").id
+    m = ModeleStructure(points=[Point(id="A", x=0), Point(id="B", x=6), Point(id="C", x=12)], barres=[Barre(id="R", i="A", j="B"), Barre(id="S", i="B", j="C")], verifications=[ParametresBarre(barre="R", semelle_seule=True)])
+    noyau.structure.enregistrer(pid, m)
+    f = Fenetre(noyau)
+    f.ouvrir_projet(pid, aller=False)
+    f.aller("Vérification EC3")
+    page = f.page("Vérification EC3")
+    monkeypatch.setattr(page.t, "cles", lambda: ["R", "S"])
+    monkeypatch.setattr(pv.Formulaire, "exec", lambda self: self._valider())
+    page.parametres()
+    v = noyau.structure.charger(pid).tous_parametres()
+    assert len(v) == 2 and v["R"].semelle_seule and not v["S"].semelle_seule
+    f.close()

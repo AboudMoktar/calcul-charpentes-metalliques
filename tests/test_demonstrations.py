@@ -1,5 +1,7 @@
 """Démonstrations conservées : fichiers intacts, et mêmes nombres que le relevé de leur version. Un écart voulu s'explique dans docs/JOURNAL.md."""
 
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -11,7 +13,7 @@ import rejouer_demonstrations as rj  # noqa: E402
 
 def test_les_modeles_conserves_n_ont_pas_change():
     m = rj.manifeste()
-    assert {(e["version"], e["reference"]) for e in m} >= {(v, f"EXEMPLE-{k}") for v in ("0.12.0", "0.12.1", "0.13.0", "0.14.0", "0.15.0") for k in (1, 2, 3)} | {("0.12.0", "HALL-14-MINUTES")}
+    assert {(e["version"], e["reference"]) for e in m} >= {(v, f"EXEMPLE-{k}") for v in ("0.12.0", "0.12.1", "0.13.0", "0.14.0", "0.15.0", "0.16.0", "0.17.1") for k in (1, 2, 3)} | {("0.12.0", "HALL-14-MINUTES")}
     for e in m:
         assert rj.empreinte(e) == e["modele_json_sha256"], e
 
@@ -22,7 +24,17 @@ def test_la_comparaison_voit_un_ecart():
 
 
 def test_petit_hall_rejoue():
-    assert rj.separer(rj.comparer("0.15.0", "EXEMPLE-1"))[0] == []
+    assert rj.separer(rj.comparer("0.17.1", "EXEMPLE-1"))[0] == []
+
+
+@pytest.mark.parametrize("version", ["0.15.0", "0.16.0"])
+def test_depuis_la_0_15_0_seul_l_etat_partiel_differe(version):
+    """0.17.1, D23 : les assemblages sous deux moments ne sont plus dits « Contrôles satisfaits » mais « Partiel ». Aucun nombre ne change : ni taux, ni effort, ni déplacement, ni réaction, ni barre, ni fondation."""
+    x = rj.separer(rj.comparer(version, "EXEMPLE-1"))[0]
+    etats = {e.split(" : ")[0] for e in x}
+    assert x and all(re.fullmatch(r"/A\[\d+\]\[5\]/(Contrôles satisfaits|Partiel)|/nA/(Contrôles satisfaits|Partiel)", c) for c in etats), x
+    a, b = (json.loads(Path(rj.DOSSIER / v / "EXEMPLE-1.releve.json").read_text("utf-8"))["nA"] for v in (version, "0.17.1"))
+    assert a == {"Contrôles satisfaits": 143} and b == {"Contrôles satisfaits": 128, "Partiel": 15}
 
 
 def test_un_ex_aequo_n_est_pas_un_ecart_mais_un_nombre_change_en_est_un():

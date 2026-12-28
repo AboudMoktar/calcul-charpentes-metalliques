@@ -12,7 +12,7 @@ from charpente.domaine.erreurs import DonneesInvalides
 from charpente.normes import ec3_barres as ec
 from charpente.sections import bibliotheque as bib
 from charpente.structure import analytique, nonlineaire, solveur
-from charpente.structure.modele import Appui, Assemblage, Barre, CasCharge, ChargePoint, Combinaison, ModeleStructure, Point
+from charpente.structure.modele import Appui, Assemblage, Barre, CasCharge, ChargePoint, Combinaison, ModeleStructure, ParametresBarre, Point
 from charpente.structure.resultats import analyser
 from charpente.structure.verification import boulons_par_aile, section_du_catalogue, verifier_modele
 
@@ -126,7 +126,8 @@ def test_contrainte_affichee_calculee_a_la_main():
 def test_corniere_par_une_aile_a_la_main():
     """L 80×80×8 S235 de 2 m, deux boulons à chaque bout. À la main, EN 1993-1-1, BB.1.2(1)B et 6.3.1, courbe b."""
     s, a, k = section_du_catalogue("L80X80X8", P["L80X80X8"]), ec.Acier("S235", 235, 360, 210000, 81000), ec.Coefficients()
-    c = ec.corniere_par_une_aile(s, a, k, 2000.0, 60e3, 2, "ELU1")
+    c = ec.corniere_par_une_aile(s, a, k, 2000.0, 60e3, 2, "ELU1", "etabli", "goussets rigides, essai", True)  # 0.17.1 : le maintien des bouts est à déclarer
+    assert ec.corniere_par_une_aile(s, a, k, 2000.0, 60e3, 2, "ELU1").taux is None
     l1 = math.pi * math.sqrt(210000 / 235)
     iv, iy = 15.5, 24.3  # mm, catalogue : L 80×80×8, iv = 1,55 cm ; iy = 2,43 cm
     eff = max(0.35 + 0.7 * 2000 / iv / l1, 0.50 + 0.7 * 2000 / iy / l1)
@@ -150,8 +151,19 @@ def test_corniere_suivie_jusqu_au_modele():
     m.assemblages = [*m.assemblages, Assemblage(id="G2", type="gousset", barre="D", bout="j", cotes={**cotes, "n": 1})]
     assert boulons_par_aile(m) == {"D": 1} and etat().etat == "Incomplet"
     m.assemblages[1].cotes = cotes
+    # 0.17.1 : deux boulons ne suffisent plus. Il faut des membrures aux deux bouts, et un maintien déclaré et justifié
     v = etat()
-    assert v.etat == "Contrôles satisfaits" and next(c for c in v.controles if c.code == "corniere_excentree").taux > 0.3 and any("rotation des bouts" in x for x in v.reserves)
+    assert v.etat == "Incomplet" and "n'arrive pas sur une autre barre" in next(c for c in v.controles if c.code == "corniere_excentree").motif
+    m.points += [Point(id="A1", x=0, z=-1), Point(id="B1", x=2, z=-1)]
+    m.barres += [Barre(id="M1", i="A1", j="A", profil="HEA200", materiau="S235"), Barre(id="M2", i="B1", j="B", profil="HEA200", materiau="S235")]
+    m.appuis += [Appui(point="A1", bloques=["dx", "dy", "dz", "rx", "ry", "rz"]), Appui(point="B1", bloques=["dy", "dz", "rx", "ry", "rz"])]
+    r = analyser(m, P, M)
+    etat = lambda: verifier_modele(m, r, P, M)["D"]  # noqa: E731
+    v = etat()
+    assert v.etat == "Incomplet" and "rotation des bouts inconnu" in next(c for c in v.controles if c.code == "corniere_excentree").motif
+    m.verifications = [ParametresBarre(barre="D", maintien_bouts="etabli", origine_maintien="membrures HEA 200, note N1")]
+    v = etat()
+    assert v.etat == "Contrôles satisfaits" and next(c for c in v.controles if c.code == "corniere_excentree").taux > 0.3 and any("rotation des bouts" in x and "note N1" in x for x in v.reserves)
 
 
 def test_defaut_en_arc_non_introduit_jamais_passe_sous_silence():
@@ -166,12 +178,14 @@ def test_defaut_en_arc_non_introduit_jamais_passe_sous_silence():
                             appuis=[Appui(point="A", bloques=["dx", "dy", "dz", "rz"] if libre else ["dx", "dy", "dz", "rx", "ry", "rz"]), Appui(point="B", bloques=["dx", "dy"])], cas=[CasCharge(id="Q")],
                             charges_points=[ChargePoint(cas="Q", point="B", fz=-part * Ncr)], combinaisons=[Combinaison(id="ELU1", facteurs={"Q": 1.0}, origine="essai")], options=OptionsAnalyse(second_ordre=True))
         v = verifier_modele(m, analyser(m, P, M), P, M)["C"]
-        return v.etat, {c.code for c in v.controles}
+        return v.etat, next(c for c in v.controles if c.code == "defaut_en_arc")
 
-    etat, codes = poteau(0.4)
-    assert etat == "Incomplet" and "defaut_en_arc" in codes
-    etat, codes = poteau(0.2)
-    assert etat == "Contrôles satisfaits" and "defaut_en_arc" not in codes
+    etat, c = poteau(0.4)
+    assert etat == "Incomplet" and c.etat == "non_traite"
+    etat, c = poteau(0.2)
+    assert etat == "Contrôles satisfaits" and c.remplie and c.taux is None  # 0.17.1 : la condition est toujours écrite, remplie ou non
+    etat, c = poteau(0.4, ("My", "Mz"))
+    assert c.etat == "non_applicable"
 
 
 # ------------------------------------------------------------------ D23

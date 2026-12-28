@@ -10,7 +10,7 @@ from functools import lru_cache
 import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
-from ..domaine.qualification import Qualification, completer, garder_le_pire, ordonner, qualifier
+from ..domaine.qualification import PARTIEL, Qualification, completer, garder_le_pire, ordonner, qualifier
 from ..normes import ancrages_beton as ab
 from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
@@ -761,7 +761,7 @@ def _rigidites(m, r, profils, materiaux, sortie) -> None:
 def bilan(v: dict[str, VerificationAssemblage], m: ModeleStructure) -> list[str]:
     n = lambda e: [x.id for x in v.values() if x.etat == e]  # noqa: E731
     r = [f"{len(n('Contrôles satisfaits'))} assemblage(s) sur {len(v)} satisfont les contrôles réalisés selon {ea.NORME}."] if v else []
-    for e, t in (("Non satisfait", "Assemblages NON SATISFAITS"), ("Incomplet", "Assemblages à vérification INCOMPLÈTE"), ("Impossible", "Assemblages : vérification IMPOSSIBLE")):
+    for e, t in (("Non satisfait", "Assemblages NON SATISFAITS"), ("Incomplet", "Assemblages à vérification INCOMPLÈTE"), (PARTIEL, "Assemblages à vérification PARTIELLE, méthode hors norme non validée, à justifier par un autre moyen"), ("Impossible", "Assemblages : vérification IMPOSSIBLE")):
         if n(e):
             r.append(f"{t} : {', '.join(n(e)[:25])}.")
     faits = {(a.barre, a.bout) for a in m.assemblages}

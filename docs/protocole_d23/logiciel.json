@@ -1,0 +1,570 @@
+{
+ "avertissement": "À n'ouvrir qu'après avoir figé vos propres résultats. Méthode partielle, hors norme, non validée. Sj,ini autour de z : non calculée par le logiciel.",
+ "assemblages": [
+  {
+   "id": "G01",
+   "MyRd_kNm": 47.36,
+   "composant_dominant": "Platine en flexion (6.2.6.5)",
+   "Sj_ini_y_kNm_rad": 16746,
+   "Sj_ini_z_kNm_rad": null,
+   "rangees_kN": [
+    71.7,
+    124.8,
+    106.7
+   ],
+   "essais": [
+    {
+     "id": "G01-1",
+     "My_ruine_kNm": 47.36,
+     "Mz_ruine_kNm": 0.0,
+     "controle_determinant": "Moment résistant, semelle supérieure tendue"
+    },
+    {
+     "id": "G01-2",
+     "My_ruine_kNm": 0.0,
+     "Mz_ruine_kNm": 1.83,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G01-3",
+     "My_ruine_kNm": 13.21,
+     "Mz_ruine_kNm": 1.32,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G01-4",
+     "My_ruine_kNm": 5.41,
+     "Mz_ruine_kNm": 1.62,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G01-5",
+     "My_ruine_kNm": 1.76,
+     "Mz_ruine_kNm": 1.76,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G01-6",
+     "My_ruine_kNm": 4.67,
+     "Mz_ruine_kNm": 1.4,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G01-7",
+     "My_ruine_kNm": 4.14,
+     "Mz_ruine_kNm": 1.24,
+     "controle_determinant": "Moments dans les deux plans"
+    }
+   ]
+  },
+  {
+   "id": "G02",
+   "MyRd_kNm": 62.26,
+   "composant_dominant": "Semelle du poteau en flexion (6.2.6.4)",
+   "Sj_ini_y_kNm_rad": 18856,
+   "Sj_ini_z_kNm_rad": null,
+   "rangees_kN": [
+    139.4,
+    60.3,
+    21.1
+   ],
+   "essais": [
+    {
+     "id": "G02-1",
+     "My_ruine_kNm": 62.26,
+     "Mz_ruine_kNm": 0.0,
+     "controle_determinant": "Moment résistant, semelle supérieure tendue"
+    },
+    {
+     "id": "G02-2",
+     "My_ruine_kNm": 0.0,
+     "Mz_ruine_kNm": 0.81,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G02-3",
+     "My_ruine_kNm": 7.2,
+     "Mz_ruine_kNm": 0.72,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G02-4",
+     "My_ruine_kNm": 2.6,
+     "Mz_ruine_kNm": 0.78,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G02-5",
+     "My_ruine_kNm": 0.8,
+     "Mz_ruine_kNm": 0.8,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G02-6",
+     "My_ruine_kNm": 1.87,
+     "Mz_ruine_kNm": 0.56,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G02-7",
+     "My_ruine_kNm": 1.78,
+     "Mz_ruine_kNm": 0.53,
+     "controle_determinant": "Moments dans les deux plans"
+    }
+   ]
+  },
+  {
+   "id": "G03",
+   "MyRd_kNm": 148.34,
+   "composant_dominant": "Platine en flexion (6.2.6.5)",
+   "Sj_ini_y_kNm_rad": 41153,
+   "Sj_ini_z_kNm_rad": null,
+   "rangees_kN": [
+    251.9,
+    258.5,
+    0.0
+   ],
+   "essais": [
+    {
+     "id": "G03-1",
+     "My_ruine_kNm": 148.34,
+     "Mz_ruine_kNm": 0.0,
+     "controle_determinant": "Moment résistant, semelle supérieure tendue"
+    },
+    {
+     "id": "G03-2",
+     "My_ruine_kNm": 0.0,
+     "Mz_ruine_kNm": 4.41,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G03-3",
+     "My_ruine_kNm": 33.98,
+     "Mz_ruine_kNm": 3.4,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G03-4",
+     "My_ruine_kNm": 13.37,
+     "Mz_ruine_kNm": 4.01,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G03-5",
+     "My_ruine_kNm": 4.28,
+     "Mz_ruine_kNm": 4.28,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G03-6",
+     "My_ruine_kNm": 11.71,
+     "Mz_ruine_kNm": 3.51,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G03-7",
+     "My_ruine_kNm": 11.71,
+     "Mz_ruine_kNm": 3.51,
+     "controle_determinant": "Moments dans les deux plans"
+    }
+   ]
+  },
+  {
+   "id": "G04",
+   "MyRd_kNm": 125.84,
+   "composant_dominant": "Platine en flexion (6.2.6.5)",
+   "Sj_ini_y_kNm_rad": 34595,
+   "Sj_ini_z_kNm_rad": null,
+   "rangees_kN": [
+    158.9,
+    254.0,
+    241.1
+   ],
+   "essais": [
+    {
+     "id": "G04-1",
+     "My_ruine_kNm": 125.84,
+     "Mz_ruine_kNm": 0.0,
+     "controle_determinant": "Moment résistant, semelle supérieure tendue"
+    },
+    {
+     "id": "G04-2",
+     "My_ruine_kNm": 0.0,
+     "Mz_ruine_kNm": 6.66,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G04-3",
+     "My_ruine_kNm": 43.55,
+     "Mz_ruine_kNm": 4.35,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G04-4",
+     "My_ruine_kNm": 18.87,
+     "Mz_ruine_kNm": 5.66,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G04-5",
+     "My_ruine_kNm": 6.32,
+     "Mz_ruine_kNm": 6.32,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G04-6",
+     "My_ruine_kNm": 16.53,
+     "Mz_ruine_kNm": 4.96,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G04-7",
+     "My_ruine_kNm": 14.5,
+     "Mz_ruine_kNm": 4.35,
+     "controle_determinant": "Moments dans les deux plans"
+    }
+   ]
+  },
+  {
+   "id": "G05",
+   "MyRd_kNm": 228.76,
+   "composant_dominant": "Platine en flexion (6.2.6.5)",
+   "Sj_ini_y_kNm_rad": 46849,
+   "Sj_ini_z_kNm_rad": null,
+   "rangees_kN": [
+    300.0,
+    332.7,
+    43.0,
+    0.0
+   ],
+   "essais": [
+    {
+     "id": "G05-1",
+     "My_ruine_kNm": 228.76,
+     "Mz_ruine_kNm": 0.0,
+     "controle_determinant": "Moment résistant, semelle supérieure tendue"
+    },
+    {
+     "id": "G05-2",
+     "My_ruine_kNm": 0.0,
+     "Mz_ruine_kNm": 4.9,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G05-3",
+     "My_ruine_kNm": 40.33,
+     "Mz_ruine_kNm": 4.03,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G05-4",
+     "My_ruine_kNm": 15.23,
+     "Mz_ruine_kNm": 4.57,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G05-5",
+     "My_ruine_kNm": 4.79,
+     "Mz_ruine_kNm": 4.79,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G05-6",
+     "My_ruine_kNm": 12.32,
+     "Mz_ruine_kNm": 3.7,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G05-7",
+     "My_ruine_kNm": 9.66,
+     "Mz_ruine_kNm": 2.9,
+     "controle_determinant": "Moments dans les deux plans"
+    }
+   ]
+  },
+  {
+   "id": "G06",
+   "MyRd_kNm": 321.56,
+   "composant_dominant": "Platine en flexion (6.2.6.5)",
+   "Sj_ini_y_kNm_rad": 67198,
+   "Sj_ini_z_kNm_rad": null,
+   "rangees_kN": [
+    412.7,
+    413.5,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "essais": [
+    {
+     "id": "G06-1",
+     "My_ruine_kNm": 321.56,
+     "Mz_ruine_kNm": 0.0,
+     "controle_determinant": "Moment résistant, semelle supérieure tendue"
+    },
+    {
+     "id": "G06-2",
+     "My_ruine_kNm": 0.0,
+     "Mz_ruine_kNm": 6.66,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G06-3",
+     "My_ruine_kNm": 55.17,
+     "Mz_ruine_kNm": 5.52,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G06-4",
+     "My_ruine_kNm": 20.76,
+     "Mz_ruine_kNm": 6.23,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G06-5",
+     "My_ruine_kNm": 6.52,
+     "Mz_ruine_kNm": 6.52,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G06-6",
+     "My_ruine_kNm": 17.0,
+     "Mz_ruine_kNm": 5.1,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G06-7",
+     "My_ruine_kNm": 17.0,
+     "Mz_ruine_kNm": 5.1,
+     "controle_determinant": "Moments dans les deux plans"
+    }
+   ]
+  },
+  {
+   "id": "G07",
+   "MyRd_kNm": 392.25,
+   "composant_dominant": "Platine en flexion (6.2.6.5)",
+   "Sj_ini_y_kNm_rad": 82986,
+   "Sj_ini_z_kNm_rad": null,
+   "rangees_kN": [
+    368.1,
+    474.9,
+    96.8,
+    0.0,
+    0.0
+   ],
+   "essais": [
+    {
+     "id": "G07-1",
+     "My_ruine_kNm": 392.25,
+     "Mz_ruine_kNm": 0.0,
+     "controle_determinant": "Moment résistant, semelle supérieure tendue"
+    },
+    {
+     "id": "G07-2",
+     "My_ruine_kNm": 0.0,
+     "Mz_ruine_kNm": 8.53,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G07-3",
+     "My_ruine_kNm": 70.04,
+     "Mz_ruine_kNm": 7.0,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G07-4",
+     "My_ruine_kNm": 26.5,
+     "Mz_ruine_kNm": 7.95,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G07-5",
+     "My_ruine_kNm": 8.35,
+     "Mz_ruine_kNm": 8.35,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G07-6",
+     "My_ruine_kNm": 21.56,
+     "Mz_ruine_kNm": 6.47,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G07-7",
+     "My_ruine_kNm": 21.56,
+     "Mz_ruine_kNm": 6.47,
+     "controle_determinant": "Moments dans les deux plans"
+    }
+   ]
+  },
+  {
+   "id": "G08",
+   "MyRd_kNm": 37.87,
+   "composant_dominant": "Semelle du poteau en flexion (6.2.6.4)",
+   "Sj_ini_y_kNm_rad": 8597,
+   "Sj_ini_z_kNm_rad": null,
+   "rangees_kN": [
+    129.4,
+    54.1,
+    37.3
+   ],
+   "essais": [
+    {
+     "id": "G08-1",
+     "My_ruine_kNm": 37.87,
+     "Mz_ruine_kNm": 0.0,
+     "controle_determinant": "Moment résistant, semelle supérieure tendue"
+    },
+    {
+     "id": "G08-2",
+     "My_ruine_kNm": 0.0,
+     "Mz_ruine_kNm": 0.81,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G08-3",
+     "My_ruine_kNm": 6.7,
+     "Mz_ruine_kNm": 0.67,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G08-4",
+     "My_ruine_kNm": 2.53,
+     "Mz_ruine_kNm": 0.76,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G08-5",
+     "My_ruine_kNm": 0.8,
+     "Mz_ruine_kNm": 0.8,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G08-6",
+     "My_ruine_kNm": 1.83,
+     "Mz_ruine_kNm": 0.55,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G08-7",
+     "My_ruine_kNm": 1.66,
+     "Mz_ruine_kNm": 0.5,
+     "controle_determinant": "Moments dans les deux plans"
+    }
+   ]
+  },
+  {
+   "id": "G09",
+   "MyRd_kNm": 171.2,
+   "composant_dominant": "Semelle du poteau en flexion (6.2.6.4)",
+   "Sj_ini_y_kNm_rad": 27407,
+   "Sj_ini_z_kNm_rad": null,
+   "rangees_kN": [
+    418.6,
+    269.4,
+    0.0
+   ],
+   "essais": [
+    {
+     "id": "G09-1",
+     "My_ruine_kNm": 171.2,
+     "Mz_ruine_kNm": 0.0,
+     "controle_determinant": "Moment résistant, semelle supérieure tendue"
+    },
+    {
+     "id": "G09-2",
+     "My_ruine_kNm": 0.0,
+     "Mz_ruine_kNm": 4.9,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G09-3",
+     "My_ruine_kNm": 38.07,
+     "Mz_ruine_kNm": 3.81,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G09-4",
+     "My_ruine_kNm": 14.9,
+     "Mz_ruine_kNm": 4.47,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G09-5",
+     "My_ruine_kNm": 4.76,
+     "Mz_ruine_kNm": 4.76,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G09-6",
+     "My_ruine_kNm": 11.56,
+     "Mz_ruine_kNm": 3.47,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G09-7",
+     "My_ruine_kNm": 11.56,
+     "Mz_ruine_kNm": 3.47,
+     "controle_determinant": "Moments dans les deux plans"
+    }
+   ]
+  },
+  {
+   "id": "G10",
+   "MyRd_kNm": 162.89,
+   "composant_dominant": "Platine en flexion (6.2.6.5)",
+   "Sj_ini_y_kNm_rad": 189828,
+   "Sj_ini_z_kNm_rad": null,
+   "rangees_kN": [
+    229.4,
+    282.2,
+    43.2
+   ],
+   "essais": [
+    {
+     "id": "G10-1",
+     "My_ruine_kNm": 162.89,
+     "Mz_ruine_kNm": 0.0,
+     "controle_determinant": "Moment résistant, semelle supérieure tendue"
+    },
+    {
+     "id": "G10-2",
+     "My_ruine_kNm": 0.0,
+     "Mz_ruine_kNm": 5.83,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G10-3",
+     "My_ruine_kNm": 42.92,
+     "Mz_ruine_kNm": 4.29,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G10-4",
+     "My_ruine_kNm": 17.36,
+     "Mz_ruine_kNm": 5.21,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G10-5",
+     "My_ruine_kNm": 5.63,
+     "Mz_ruine_kNm": 5.63,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G10-6",
+     "My_ruine_kNm": 15.2,
+     "Mz_ruine_kNm": 4.56,
+     "controle_determinant": "Moments dans les deux plans"
+    },
+    {
+     "id": "G10-7",
+     "My_ruine_kNm": 14.43,
+     "Mz_ruine_kNm": 4.33,
+     "controle_determinant": "Moments dans les deux plans"
+    }
+   ]
+  }
+ ]
+}

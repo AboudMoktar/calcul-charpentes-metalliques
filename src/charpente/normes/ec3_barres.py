@@ -118,6 +118,9 @@ class Parametres:
     aire_nette: float | None = None  # mm², au droit des trous les plus défavorables
     flexion_negligee: str = ""  # justification, pour une barre de treillis
     boulons_aile: int = 0  # cornière attachée par une aile : boulons en file à chacun de ses deux bouts, le plus petit des deux nombres ; 0 : non défini
+    maintien: str = "inconnu"  # cornière : rotation des bouts empêchée par les pièces d'appui et les attaches ; « inconnu », « etabli » ou « insuffisant »
+    origine_maintien: str = ""
+    entre_barres: bool = False  # les deux bouts arrivent sur d'autres barres, comme une barre de treillis entre ses membrures
 
 
 @dataclass
@@ -696,26 +699,51 @@ def _interaction_plastique(b: _Barre, A: np.ndarray, classe: int) -> list[np.nda
     return [t, My / MyV, Mz / MzV, *us]
 
 
-def corniere_par_une_aile(s: Section, a: Acier, k: Coefficients, L: float, N: float, boulons: int, source: str = "") -> Controle:
-    """Cornière comprimée attachée par une aile, élancements efficaces de l'annexe BB.1.2(1)B : λeff,v = 0,35 + 0,7·λv ; λeff,y et λeff,z = 0,50 + 0,7·λ, axes parallèles aux ailes. Courbe b. N en N, longueur d'épure L en mm.
+FLEXION_PARASITE = 0.01  # part du moment élastique au-delà de laquelle une cornière comprimée est aussi fléchie
 
-    La règle suppose deux boulons au moins à chaque bout et des appuis qui s'opposent à la rotation des bouts. Avec un seul boulon, (2) demande de compter l'excentricité par 6.2.9 : non programmé."""
+
+def domaine_corniere(reduite: bool, boulons: int, maintien: str, origine: str, entre_barres: bool, flechie: bool) -> tuple[str, str]:
+    """Domaine d'emploi de BB.1.2(1)B : (« vérifié », « non vérifié » ou « non pris en charge », motif). Rien n'est supposé favorable à la place de l'utilisateur.
+
+    Texte, lu dans l'adoption nationale bilingue ДСТУ-Н Б EN 1993-1-1:2010 (identique à l'EN 1993-1-1:2005 et AC:2009) : la règle vise les cornières employées comme barres de treillis. Les excentricités ne peuvent être
+    négligées qu'à DEUX conditions : les membrures fournissent un maintien approprié aux bouts, ET les attaches une rigidité appropriée, soudées ou à deux boulons au moins. Avec un seul boulon, (2) : excentricité par 6.2.9, et Lcr = L."""
+    if reduite:
+        return "non pris en charge", "section de classe 4, partiellement efficace : le déplacement du centre de gravité de la section efficace ajoute une excentricité qui n'est pas calculée"
+    if boulons == 1:
+        return "non pris en charge", "un seul boulon à un bout au moins : l'excentricité est à prendre en compte par 6.2.9, avec Lcr = L (BB.1.2(2)), non programmé"
+    if flechie:
+        return "non pris en charge", "cornière aussi fléchie : flexion composée des cornières non programmée"
+    if boulons < 1:
+        return "non vérifié", "attaches des deux bouts non définies : définissez les goussets et leurs boulons"
+    if not entre_barres:
+        return "non vérifié", "un bout au moins n'arrive pas sur une autre barre : la règle vise les barres de treillis, tenues par leurs membrures"
+    if maintien == "insuffisant":
+        return "non pris en charge", "maintien en rotation des bouts déclaré insuffisant : BB.1.2(1)B ne s'applique pas"
+    if maintien != "etabli" or not origine.strip():
+        return "non vérifié", "maintien en rotation des bouts inconnu : deux boulons ne suffisent pas, les pièces d'appui doivent aussi s'opposer à la rotation. Renseignez-le, avec sa justification, dans les paramètres de la barre"
+    return "vérifié", ""
+
+
+def corniere_par_une_aile(s: Section, a: Acier, k: Coefficients, L: float, N: float, boulons: int, source: str = "", maintien: str = "inconnu", origine: str = "", entre_barres: bool = False, flechie: bool = False) -> Controle:
+    """Cornière comprimée attachée par une aile, élancements efficaces de l'annexe BB.1.2(1)B : λeff,v = 0,35 + 0,7·λv ; λeff,y et λeff,z = 0,50 + 0,7·λ, axes parallèles aux ailes, puis 6.3.1 avec la courbe b (tableau 6.2). N en N, longueur d'épure L en mm.
+
+    Hors du domaine vérifié, aucun taux n'est rendu."""
     nom, art = "Cornière comprimée attachée par une aile", "annexe BB.1.2"
-    if boulons < 2:
-        motif = "attaches des deux bouts non définies : l'élancement efficace en dépend" if not boulons else "un seul boulon à un bout : l'excentricité est à compter selon 6.2.9, non programmé"
-        return Controle("corniere_excentree", nom, art, None, source=source, motif=motif)
     classe = classer(s, a, -s.c.A * a.fy, 0.0, 0.0)[0]
-    A = s.c.A if classe <= 3 else aire_efficace(s, a)
-    if A is None:
-        return Controle("corniere_excentree", nom, art, None, source=source, motif="section efficace de classe 4 non programmée")
-    l1 = math.pi * math.sqrt(a.E / a.fy) / math.sqrt(A / s.c.A)
+    reduite = classe > 3 and not (aire_efficace(s, a) or 0.0) >= s.c.A * (1 - 1e-9)  # de classe 4 mais entièrement efficace (EN 1993-1-5, 4.4) : ni perte d'aire, ni déplacement du centre de gravité
+    domaine, motif = domaine_corniere(reduite, boulons, maintien, origine, entre_barres, flechie)
+    l1 = math.pi * math.sqrt(a.E / a.fy)
     lam = {x: L / math.sqrt(i / s.c.A) / l1 for x, i in (("v", s.c.Iv), ("y", s.c.Iy), ("z", s.c.Iz))}
+    donnees = {"NEd": (N / 1e3, "kN"), "L": (L / 1e3, "m"), "Boulons par bout": (boulons, "-"), "classe": (classe, "-"), **{f"λ̄{q}": (v, "-") for q, v in lam.items()}}
+    if domaine != "vérifié":
+        return Controle("corniere_excentree", nom, art, None, source=source, valeurs=donnees, motif=f"Domaine {domaine} : {motif}")
     eff = {x: (0.35 if x == "v" else 0.50) + 0.7 * v for x, v in lam.items()}
     axe = max(eff, key=eff.get)
     x = chi(eff[axe], 0.34)
-    Nb = x * A * a.fy / k.gamma_m1
-    return Controle("corniere_excentree", nom, art + "(1)B, 6.3.1", N / Nb, source=source, formule="NEd / (χ(λeff)·A·fy/γM1), le plus grand des trois élancements efficaces",
-                    valeurs={"NEd": (N / 1e3, "kN"), "Nb,Rd": (Nb / 1e3, "kN"), **{f"λ{q}": (v, "-") for q, v in lam.items()}, **{f"λeff,{q}": (v, "-") for q, v in eff.items()}, "χ": (x, "-"), "Boulons": (boulons, "-")})
+    Nb = x * s.c.A * a.fy / k.gamma_m1
+    return Controle("corniere_excentree", nom, art + "(1)B, 6.3.1", N / Nb, source=source, formule="NEd / (χ(λ̄eff)·A·fy/γM1), le plus grand des trois élancements efficaces",
+                    valeurs={**donnees, **{f"λ̄eff,{q}": (v, "-") for q, v in eff.items()}, "α, courbe b": (0.34, "-"), "χ": (x, "-"), "Nb,Rd": (Nb / 1e3, "kN"), "γM1": (k.gamma_m1, "-")},
+                    motif=f"Domaine vérifié sur déclaration : maintien en rotation des bouts établi par l'utilisateur ({origine.strip()}). Axe déterminant : {axe}.")
 
 
 def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list[Efforts], memoire: dict | None = None) -> Resultat:
@@ -764,10 +792,11 @@ def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list
         res.append("Flexion négligée dans les contrôles de stabilité : " + p.flexion_negligee)
     if s.forme == "L" and any(e.N.min(initial=0) < -2e-3 * s.c.A * a.fy for e in efforts):
         pire = min(efforts, key=lambda e: e.N.min(initial=0))
-        c = corniere_par_une_aile(s, a, k, p.L, -float(pire.N.min()), p.boulons_aile, pire.source)
+        flechie = not p.flexion_negligee and any(max(np.abs(e.My).max(initial=0) / (s.c.Wely * a.fy), np.abs(e.Mz).max(initial=0) / (s.c.Welz * a.fy)) > FLEXION_PARASITE for e in efforts)
+        c = corniere_par_une_aile(s, a, k, p.L, -float(pire.N.min()), p.boulons_aile, pire.source, p.maintien, p.origine_maintien, p.entre_barres, flechie)
         garder(c)
         if c.taux is not None:
-            res.append("Cornière attachée par une aile : la règle BB.1.2(1)B suppose que les pièces d'appui s'opposent à la rotation des bouts. À justifier.")
+            res.append(f"HYPOTHÈSE DE L'UTILISATEUR, cornière attachée par une aile : les pièces d'appui et les attaches s'opposent à la rotation des bouts (EN 1993-1-1, BB.1.2(1)B). Origine déclarée : {p.origine_maintien}. Le logiciel ne la contrôle pas.")
     if s.forme in ("I", "IPN", "RHS") and s.fabrication == "lamine" and s.forme == "RHS" and not s.d.get("ri"):
         res.append("Tube supposé laminé à chaud.")
     extremes = {}
