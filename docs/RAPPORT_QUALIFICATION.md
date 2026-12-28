@@ -32,7 +32,16 @@ Tous les nombres sont identiques : efforts, réactions, déplacements, taux, fon
 
 ## Essais
 
-En cours à la date de ce commit. Résultats dans le [journal](JOURNAL.md).
+Commit `06d4e58f70f82ed7330eed407e915ec57c28188a`.
+
+| Où | Résultat |
+|---|---|
+| Linux, code source | 881 réussis, 4 non exécutés, 0 échec |
+| Windows Server 2025, code source | 853 réussis, 32 non exécutés, 0 échec ; puis 73 comparaisons à PyNite |
+| Windows Server 2025, logiciel installé, réseau coupé | Auto-contrôle réussi, mise à jour et désinstallation |
+| Windows 11 ARM, logiciel installé, réseau coupé | Idem, sauf la mise à jour depuis la 0.1.0 ; programme x64 émulé |
+
+Essai n° 52261156664. Installateur : 141 Mo, SHA-256 `b1f3be8b25255551d33c9e959d2a0dfeaccaca5d5272fde2bd6edc1bc30c04b6`. Toujours des machines virtuelles.
 
 ## Ce qui empêche de conclure plus favorablement
 

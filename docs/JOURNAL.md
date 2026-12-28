@@ -8,6 +8,8 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
+| 0.17.1, **candidate, non fusionnée, non publiée** (branche `v5/corrections-normatives-d64-d56-d23`) | `06d4e58f70f82ed7330eed407e915ec57c28188a` | n° 52261156664 : Windows Server 2025 et Windows 11 (ARM) réussis | 881 réussis, 4 non exécutés | 853 réussis, 32 non exécutés | 73 réussis | `b1f3be8b25255551d33c9e959d2a0dfeaccaca5d5272fde2bd6edc1bc30c04b6` |
+| 0.15.2, **correctif de `main` pour D67, non fusionné, non publié** (branche `hotfix/0.15.2-d67-installateur`, son propre journal) | `edbb28426f2d93299fcd63a96ae726eabfe6c109` | n° 52250429424 : Windows Server 2025 et Windows 11 (ARM) réussis | 768 réussis, 4 non exécutés | 740 réussis, 32 non exécutés | 73 réussis | `52e2bf6f7b37f2e41caaa175f9da2c8d0667c7fd437e980fe442084cf0f03d05` |
 | 0.17.0, **candidate, non fusionnée, non publiée** (branche `v5/qualification-professionnelle`) | `759f0b5f84811f7524ed3ada7db0a8f5ff4a1d83` | n° 52226940753 : Windows Server 2025 et Windows 11 (ARM) réussis | 834 réussis, 4 non exécutés | 806 réussis, 32 non exécutés | 73 réussis | `bfeefccfb799176b3e38dfd90e13b72332205475f548baa89e556c33f45103e4` |
 | 0.16.0, **candidate, non fusionnée, non publiée** (branche `v5/composants-audit`) | `0a17657d0378c3eb267560efaa79419e8e932bcf` | n° 52165494415 : Windows Server 2025 et Windows 11 (ARM) réussis | 804 réussis, 4 non exécutés | 776 réussis, 32 non exécutés | 73 réussis | `cfdd894a6c4c8320bffa5e359b8d53dccf998684d9edeba3a45a1d2d056a24eb` |
 | 0.15.1, fusionnée dans `main` le 27/12/2026 avec l'accord de l'utilisateur (`d2b3146463f218d1eb3ae8823867a317dd934b1e`) | `38481c8a7e85aca66f53a4f479d0c33e4c7ddf03` | n° 52125336708, puis n° 52133021199 sur `main` : Windows Server 2025 et Windows 11 (ARM) réussis | 762 réussis, 4 non exécutés | 734 réussis, 32 non exécutés | 73 réussis | `36f16799dcf19f1f0476a640709763ed97b89f967f01b4f6ed6aa75a28d204e1` ; `main` : `26d58e4fdfc3511d2e3574aca2e89d7d7aa6c28ac96417cf9e579b3ca4b83fb2` |
@@ -27,6 +29,18 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
 ## Étapes
+
+### Étape 8 : D64, D56, D23, version 0.17.1 candidate (28/12/2026)
+
+- **Départ** : `759f0b5f84811f7524ed3ada7db0a8f5ff4a1d83`. **Commits** : `0df53794adbe47a0970b056c1d809440f7212f9a` (journal de la 0.17.0, repris de `538b88a`), `85016ab19cdb9e1e54f40beb1f2c8b7bb44af624`, `d26568f15ea04436c30cc1a365f4d11970a842c0`, `06d4e58f70f82ed7330eed407e915ec57c28188a` (**commit essayé**). `main` n'est pas modifiée.
+- **D64** : la 0.17.0 employait la longueur de flambement saisie, contre le texte et du côté non sûr. **D56** : elle donnait un taux sur le seul nombre de boulons. **D23** : nouvel état « Partiel » dans toutes les sorties. [Fiches](ETAT_DEFAUTS.md).
+- **Défauts trouvés en chemin, côté non sûr, présents dans `main`** : D69 (réglage de poutre de roulement effacé) et D70 (cisaillement des boulons sous Mz).
+- **Démonstrations** : trois ajoutées, 0.17.1. De la 0.16.0 à la 0.17.1, **aucun nombre ne change** ; 33 assemblages passent de « Contrôles satisfaits » à « Partiel ».
+- **Essais ajoutés** : 26 fonctions dans `test_corrections_0_17_1.py`, une dans `test_interface.py`, une dans `test_demonstrations.py`. **Aucun supprimé.**
+- **Essais antérieurs modifiés, à examiner** : dans `test_qualification_0_17_0.py`, trois demandent maintenant le maintien déclaré des bouts et l'état écrit du défaut en arc. `test_petit_hall_rejoue` compare la 0.17.1, et un nouvel essai garde la 0.15.0 et la 0.16.0 en n'admettant que le changement d'état. `test_tous_les_bouts_ont_un_assemblage` admet « Partiel » pour deux moments seulement, et interdit « Contrôles satisfaits » dans ce cas.
+- **Échec avant le bon** : suite Linux sur `d26568f`, 880 réussis, 1 échec, ce dernier essai, qui ne connaissait pas l'état « Partiel ». Essais Windows 52253539112 et 52255372830 annulés, remplacés par un commit plus récent.
+- **Non fait** : le défaut en arc n'est toujours pas modélisé ; le [protocole D23](protocole_d23/README.md) n'est pas exécuté ; D22, D32 et D44 gardent une simple réserve.
+- **Solveur** : inchangé.
 
 ### Étape 7 : grandes structures, références doubles, dossier du bureau d'études, version 0.17.0 candidate (28/12/2026)
 
