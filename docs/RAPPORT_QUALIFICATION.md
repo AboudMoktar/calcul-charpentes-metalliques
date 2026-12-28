@@ -53,7 +53,7 @@ Le fichier publié par l'essai n° 52261156664 a été repris tel quel et contr�
 | SHA-256, recalculé sur le fichier | `b1f3be8b25255551d33c9e959d2a0dfeaccaca5d5272fde2bd6edc1bc30c04b6` |
 | Assemblé le | 28/12/2026 à 09:51 UTC |
 | Version | 0.17.1 dans le nom, dans les propriétés du programme et dans la liste des programmes installés |
-| Code et programme | 148 modules sur 148 identiques au commit, instruction par instruction ; 8 ressources identiques. Le même contrôle, fait contre la 0.17.0, trouve 20 modules différents |
+| Code et programme | 148 modules sur 148 identiques au commit, instruction par instruction ; 8 ressources identiques. Outil éprouvé : un programme 0.17.1 comparé au code de la 0.17.0 montre bien 20 modules différents |
 | Hors connexion | Auto-contrôle réussi, pare-feu fermé |
 | Projet | Créé à l'écran, analysé, fermé, rouvert : modèle identique, même empreinte |
 | Désinstallation | Programme retiré, données conservées |

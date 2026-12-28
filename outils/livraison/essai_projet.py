@@ -107,9 +107,10 @@ def lire():
     pr = c.execute("select id, reference, designation, supprime_le from projets where reference = ?", (REF,)).fetchall()
     dire(len(pr) == 1 and pr[0][2] == NOM, f"projet {REF} présent une fois dans la base")
     m = c.execute("select revision, contenu, empreinte from modeles_structure where projet_id = ? order by revision desc", (pr[0][0],)).fetchone()
+    an = c.execute("select empreinte, length(resultat) from analyses where projet_id = ? order by date desc", (pr[0][0],)).fetchone()
     c.close()
     d = json.loads(m[1])
-    return {"revision": m[0], "empreinte": m[2], "points": len(d["points"]), "barres": len(d["barres"]), "appuis": len(d["appuis"]), "cas": len(d["cas"]), "combinaisons": len(d["combinaisons"])}
+    return {"revision": m[0], "empreinte": m[2], "points": len(d["points"]), "barres": len(d["barres"]), "appuis": len(d["appuis"]), "cas": len(d["cas"]), "combinaisons": len(d["combinaisons"]), "analyse, empreinte et taille": an and list(an)}
 
 
 p, app, f = ouvrir()
@@ -151,7 +152,7 @@ time.sleep(12)
 photo("2_analyse")
 fermer(p, f)
 avant = lire()
-dire(avant["barres"] == 4 and avant["appuis"] == 2 and avant["cas"] == 1 and avant["combinaisons"] >= 2, f"modèle saisi et enregistré par le logiciel installé : {avant}")
+dire(avant["barres"] == 4 and avant["appuis"] == 2 and avant["cas"] == 1 and avant["combinaisons"] >= 2 and avant["analyse, empreinte et taille"], f"modèle saisi, analysé et enregistré par le logiciel installé : {avant}")
 
 p, app, f = ouvrir()
 aller(f, "Projets", "Importer un projet")
