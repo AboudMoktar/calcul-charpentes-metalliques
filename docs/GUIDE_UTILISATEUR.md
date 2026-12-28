@@ -6,7 +6,7 @@
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
-**Version portable** : copiez le dossier installé (`%LOCALAPPDATA%\\Programs\\CalculCharpentes`) sur une clé ou un autre PC, puis créez à côté de `CalculCharpentes.exe` un fichier vide nommé `portable.txt`. Les données restent alors dans le
+**Version portable** : copiez le dossier installé (`%LOCALAPPDATA%\Programs\CalculCharpentes`) sur une clé ou un autre PC, puis créez à côté de `CalculCharpentes.exe` un fichier vide nommé `portable.txt`. Les données restent alors dans le
 sous-dossier `donnees`. Ne l'ouvrez pas sur deux postes à la fois.
 
 Au premier lancement, renseignez votre nom dans **Paramètres** : il signe les validations et l'historique.
@@ -147,7 +147,6 @@ Chaque contrôle montre son article, sa formule, ses valeurs et la combinaison l
 **Cornière de contreventement comprimée** : elle est calculée si elle va d'une barre à une autre, avec deux boulons au moins à chaque bout, **et si vous déclarez le maintien en rotation de ses bouts, avec sa justification** (**Vérification EC3 > Paramètres**, « Cornière, bouts tenus »). Sinon elle reste « Incomplet », sans taux.
 
 **Défaut en arc** : au second ordre, une barre très comprimée et encastrée peut rester « Incomplet ». Maintenez-la mieux, renforcez-la, ou justifiez-la à part. Réduire la longueur de flambement saisie n'y change rien.
-**« Défaut en arc »** : la barre est trop comprimée pour une analyse sans défaut de rectitude. Maintenez-la mieux, renforcez-la, ou justifiez-la à part.
 
 Par défaut, la longueur de flambement est celle de la barre : **corrigez-la** pour un portique qui peut se déplacer.
 

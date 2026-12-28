@@ -1,0 +1,4342 @@
+{
+ "version": "0.17.1",
+ "cas": [
+  {
+   "fiche": {
+    "code": "B01",
+    "famille": "Poutre, contrôle à la main",
+    "titre": "Poutre sur deux appuis, charge répartie, sans poids propre",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : plan vertical XZ, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (8 ; 0 ; 0)",
+     "C (4 ; 0 ; 0)"
+    ],
+    "barres": [
+     "P : A → B, IPE300, S355, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "IPE300"
+    ],
+    "appuis": [
+     "A : dx, dy, dz",
+     "B : dz"
+    ],
+    "chargements": [
+     "Q : barre P, -10 kN/m selon Z"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Déplacement ux du point C, ELU1",
+      "mm",
+      0.0
+     ],
+     [
+      "Déplacement uz du point C, ELU1",
+      "mm",
+      -30.393
+     ],
+     [
+      "Réaction Rx en A, ELU1",
+      "kN",
+      0.0
+     ],
+     [
+      "Réaction Rz en A, ELU1",
+      "kN",
+      40.0
+     ],
+     [
+      "Réaction Rz en B, ELU1",
+      "kN",
+      40.0
+     ],
+     [
+      "My maximal, barre P, ELU1",
+      "kN.m",
+      80.0
+     ],
+     [
+      "Vz minimal, barre P, ELU1",
+      "kN",
+      -40.0
+     ],
+     [
+      "Vz maximal, barre P, ELU1",
+      "kN",
+      40.0
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "B02",
+    "famille": "Portique simple, ELU et ELS",
+    "titre": "Portique articulé de 12 m : ELU et ELS, charge critique",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : plan vertical XZ, premier ordre, charge critique. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 5)",
+     "C (6 ; 0 ; 6)",
+     "D (12 ; 0 ; 5)",
+     "F (12 ; 0 ; 0)"
+    ],
+    "barres": [
+     "PG : A → B, HEA240, S355, continue",
+     "AG : B → C, IPE330, S355, continue",
+     "AD : D → C, IPE330, S355, continue",
+     "PD : F → D, HEA240, S355, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "HEA240",
+     "IPE330"
+    ],
+    "appuis": [
+     "A : dx, dy, dz",
+     "F : dx, dy, dz"
+    ],
+    "chargements": [
+     "G : barre AG, -2,5 kN/m selon Z",
+     "S : barre AG, -4 kN/m selon Z, en projection horizontale",
+     "G : barre AD, -2,5 kN/m selon Z",
+     "S : barre AD, -4 kN/m selon Z, en projection horizontale",
+     "W : barre PG, 3 kN/m selon X",
+     "W : barre PD, 1,5 kN/m selon X",
+     "G : poids propre des barres (g = 9,81 m/s²)"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1,35 G + 1,5 S + 0,9 W",
+     "ELU2 (ELU) = 1 G + 1,5 W",
+     "ELS1 (ELS) = 1 G + 1 S + 0,6 W"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Réaction Rx en A, ELU1",
+      "kN",
+      4.88031
+     ],
+     [
+      "Réaction Rz en A, ELU1",
+      "kN",
+      60.2636
+     ],
+     [
+      "Réaction Rx en F, ELU1",
+      "kN",
+      -25.1303
+     ],
+     [
+      "Réaction Rz en F, ELU1",
+      "kN",
+      68.7011
+     ],
+     [
+      "N minimal, barre PG, ELU1",
+      "kN",
+      -60.2636
+     ],
+     [
+      "N maximal, barre PG, ELU1",
+      "kN",
+      -56.2696
+     ],
+     [
+      "My minimal, barre PG, ELU1",
+      "kN.m",
+      -58.1515
+     ],
+     [
+      "N minimal, barre AG, ELU1",
+      "kN",
+      -27.3809
+     ],
+     [
+      "N maximal, barre AG, ELU1",
+      "kN",
+      -17.4367
+     ],
+     [
+      "My minimal, barre AG, ELU1",
+      "kN.m",
+      -58.1515
+     ],
+     [
+      "My maximal, barre AG, ELU1",
+      "kN.m",
+      82.2509
+     ],
+     [
+      "Réaction Rx en A, ELU2",
+      "kN",
+      -14.6961
+     ],
+     [
+      "Réaction Rz en A, ELU2",
+      "kN",
+      14.0668
+     ],
+     [
+      "Réaction Rx en F, ELU2",
+      "kN",
+      -19.0539
+     ],
+     [
+      "Réaction Rz en F, ELU2",
+      "kN",
+      28.1293
+     ],
+     [
+      "N minimal, barre PG, ELU2",
+      "kN",
+      -14.0668
+     ],
+     [
+      "N maximal, barre PG, ELU2",
+      "kN",
+      -11.1083
+     ],
+     [
+      "My maximal, barre PG, ELU2",
+      "kN.m",
+      23.9972
+     ],
+     [
+      "Déplacement ux du point B, ELS1",
+      "mm",
+      13.0233
+     ],
+     [
+      "Déplacement uz du point B, ELS1",
+      "mm",
+      -0.126448
+     ],
+     [
+      "Déplacement ux du point C, ELS1",
+      "mm",
+      17.7167
+     ],
+     [
+      "Déplacement uz du point C, ELS1",
+      "mm",
+      -28.7255
+     ],
+     [
+      "Facteur critique αcr, ELU1",
+      "-",
+      15.8774
+     ],
+     [
+      "Facteur critique αcr, ELU2",
+      "-",
+      49.6726
+     ],
+     [
+      "Facteur critique αcr, ELS1",
+      "-",
+      22.736
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "B03",
+    "famille": "Portique à deux nefs",
+    "titre": "Portique plan à deux nefs, premier ordre, console de pont excentrée",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : plan vertical XZ, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "P0 (0 ; 0 ; 0)",
+     "T0 (0 ; 0 ; 5)",
+     "P1 (6 ; 0 ; 0)",
+     "T1 (6 ; 0 ; 5)",
+     "P2 (15 ; 0 ; 0)",
+     "T2 (15 ; 0 ; 5)"
+    ],
+    "barres": [
+     "PO0 : P0 → T0, HEB300, S355, continue",
+     "PO1 : P1 → T1, HEB300, S355, continue",
+     "PO2 : P2 → T2, HEB300, S355, continue",
+     "TR : T0 → T2, IPE400, S355, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "HEB300",
+     "IPE400"
+    ],
+    "appuis": [
+     "P0 : dx, dy, dz, rx, ry, rz",
+     "P1 : dx, dy, dz",
+     "P2 : dx, dy, dz, rx, ry, rz"
+    ],
+    "chargements": [
+     "G : barre TR, -8 kN/m selon Z",
+     "Q : barre TR, -12 kN/m selon Z",
+     "V : barre PO0, 3 kN/m selon X",
+     "Q : point T1, Fz = -60 kN, My = 18 kN.m",
+     "G : poids propre des barres (g = 9,81 m/s²)"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1,35 G + 1,5 Q + 0,9 V"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Déplacement ux du point T0, ELU1",
+      "mm",
+      -2.22338
+     ],
+     [
+      "Déplacement uz du point T0, ELU1",
+      "mm",
+      -0.120825
+     ],
+     [
+      "Déplacement ux du point T1, ELU1",
+      "mm",
+      -2.30039
+     ],
+     [
+      "Déplacement uz du point T1, ELU1",
+      "mm",
+      -0.544461
+     ],
+     [
+      "Déplacement ux du point T2, ELU1",
+      "mm",
+      -2.49184
+     ],
+     [
+      "Déplacement uz du point T2, ELU1",
+      "mm",
+      -0.208009
+     ],
+     [
+      "Réaction Rx en P0, ELU1",
+      "kN",
+      9.26746
+     ],
+     [
+      "Réaction Rz en P0, ELU1",
+      "kN",
+      79.5265
+     ],
+     [
+      "Réaction My en P0, ELU1",
+      "kN.m",
+      30.4709
+     ],
+     [
+      "Réaction Rx en P1, ELU1",
+      "kN",
+      14.9641
+     ],
+     [
+      "Réaction Rz en P1, ELU1",
+      "kN",
+      344.778
+     ],
+     [
+      "Réaction Rx en P2, ELU1",
+      "kN",
+      -37.7315
+     ],
+     [
+      "Réaction Rz en P2, ELU1",
+      "kN",
+      134.115
+     ],
+     [
+      "Réaction My en P2, ELU1",
+      "kN.m",
+      -52.3508
+     ],
+     [
+      "N minimal, barre PO0, ELU1",
+      "kN",
+      -79.5265
+     ],
+     [
+      "N maximal, barre PO0, ELU1",
+      "kN",
+      -71.7773
+     ],
+     [
+      "My minimal, barre PO0, ELU1",
+      "kN.m",
+      -49.6164
+     ],
+     [
+      "My maximal, barre PO0, ELU1",
+      "kN.m",
+      30.4709
+     ],
+     [
+      "N minimal, barre PO1, ELU1",
+      "kN",
+      -344.778
+     ],
+     [
+      "N maximal, barre PO1, ELU1",
+      "kN",
+      -337.029
+     ],
+     [
+      "My minimal, barre PO1, ELU1",
+      "kN.m",
+      -74.8204
+     ],
+     [
+      "N minimal, barre PO2, ELU1",
+      "kN",
+      -134.115
+     ],
+     [
+      "N maximal, barre PO2, ELU1",
+      "kN",
+      -126.366
+     ],
+     [
+      "My minimal, barre PO2, ELU1",
+      "kN.m",
+      -52.3508
+     ],
+     [
+      "My maximal, barre PO2, ELU1",
+      "kN.m",
+      136.307
+     ],
+     [
+      "N minimal, barre TR, ELU1",
+      "kN",
+      -37.7315
+     ],
+     [
+      "N maximal, barre TR, ELU1",
+      "kN",
+      -22.7675
+     ],
+     [
+      "My minimal, barre TR, ELU1",
+      "kN.m",
+      -200.979
+     ],
+     [
+      "My maximal, barre TR, ELU1",
+      "kN.m",
+      132.718
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "B04",
+    "famille": "Portique à deux nefs",
+    "titre": "Portique plan à deux nefs, second ordre, défaut d'aplomb et 900 kN en tête de chaque poteau",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : plan vertical XZ, second ordre, défaut d'aplomb 0,005 rad selon +X, charge critique. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "P0 (0 ; 0 ; 0)",
+     "T0 (0 ; 0 ; 5)",
+     "P1 (6 ; 0 ; 0)",
+     "T1 (6 ; 0 ; 5)",
+     "P2 (15 ; 0 ; 0)",
+     "T2 (15 ; 0 ; 5)"
+    ],
+    "barres": [
+     "PO0 : P0 → T0, HEB300, S355, continue",
+     "PO1 : P1 → T1, HEB300, S355, continue",
+     "PO2 : P2 → T2, HEB300, S355, continue",
+     "TR : T0 → T2, IPE400, S355, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "HEB300",
+     "IPE400"
+    ],
+    "appuis": [
+     "P0 : dx, dy, dz, rx, ry, rz",
+     "P1 : dx, dy, dz",
+     "P2 : dx, dy, dz, rx, ry, rz"
+    ],
+    "chargements": [
+     "G : barre TR, -8 kN/m selon Z",
+     "Q : barre TR, -12 kN/m selon Z",
+     "V : barre PO0, 3 kN/m selon X",
+     "Q : point T1, Fz = -60 kN, My = 18 kN.m",
+     "G : point T0, Fz = -666,667 kN",
+     "G : point T1, Fz = -666,667 kN",
+     "G : point T2, Fz = -666,667 kN",
+     "G : poids propre des barres (g = 9,81 m/s²)"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1,35 G + 1,5 Q + 0,9 V"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Déplacement ux du point T0, ELU1",
+      "mm",
+      0.0981939
+     ],
+     [
+      "Déplacement uz du point T0, ELU1",
+      "mm",
+      -1.55224
+     ],
+     [
+      "Déplacement ux du point T1, ELU1",
+      "mm",
+      0.0279534
+     ],
+     [
+      "Déplacement uz du point T1, ELU1",
+      "mm",
+      -1.98505
+     ],
+     [
+      "Déplacement ux du point T2, ELU1",
+      "mm",
+      -0.169402
+     ],
+     [
+      "Déplacement uz du point T2, ELU1",
+      "mm",
+      -1.6482
+     ],
+     [
+      "Réaction Rx en P0, ELU1",
+      "kN",
+      2.28084
+     ],
+     [
+      "Réaction Rz en P0, ELU1",
+      "kN",
+      975.779
+     ],
+     [
+      "Réaction My en P0, ELU1",
+      "kN.m",
+      9.20293
+     ],
+     [
+      "Réaction Rx en P1, ELU1",
+      "kN",
+      12.0289
+     ],
+     [
+      "Réaction Rz en P1, ELU1",
+      "kN",
+      1246.78
+     ],
+     [
+      "Réaction Rx en P2, ELU1",
+      "kN",
+      -44.1019
+     ],
+     [
+      "Réaction Rz en P2, ELU1",
+      "kN",
+      1035.86
+     ],
+     [
+      "Réaction My en P2, ELU1",
+      "kN.m",
+      -73.9601
+     ],
+     [
+      "N minimal, barre PO0, ELU1",
+      "kN",
+      -975.779
+     ],
+     [
+      "N maximal, barre PO0, ELU1",
+      "kN",
+      -968.03
+     ],
+     [
+      "My minimal, barre PO0, ELU1",
+      "kN.m",
+      -35.9546
+     ],
+     [
+      "My maximal, barre PO0, ELU1",
+      "kN.m",
+      9.20293
+     ],
+     [
+      "N minimal, barre PO1, ELU1",
+      "kN",
+      -1246.78
+     ],
+     [
+      "N maximal, barre PO1, ELU1",
+      "kN",
+      -1239.03
+     ],
+     [
+      "My minimal, barre PO1, ELU1",
+      "kN.m",
+      -60.216
+     ],
+     [
+      "N minimal, barre PO2, ELU1",
+      "kN",
+      -1035.86
+     ],
+     [
+      "N maximal, barre PO2, ELU1",
+      "kN",
+      -1028.12
+     ],
+     [
+      "My minimal, barre PO2, ELU1",
+      "kN.m",
+      -73.9601
+     ],
+     [
+      "My maximal, barre PO2, ELU1",
+      "kN.m",
+      146.288
+     ],
+     [
+      "N minimal, barre TR, ELU1",
+      "kN",
+      -39.5631
+     ],
+     [
+      "N maximal, barre TR, ELU1",
+      "kN",
+      -20.3196
+     ],
+     [
+      "My minimal, barre TR, ELU1",
+      "kN.m",
+      -195.19
+     ],
+     [
+      "My maximal, barre TR, ELU1",
+      "kN.m",
+      130.822
+     ],
+     [
+      "Facteur critique αcr, ELU1",
+      "-",
+      8.75495
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "B05",
+    "famille": "Portique à versants",
+    "titre": "Portique à deux versants : neige projetée dissymétrique, échauffement, tassement d'un pied",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : plan vertical XZ, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Dilatation 12·10⁻⁶ par °C.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 5)",
+     "C (8 ; 0 ; 6,6)",
+     "D (16 ; 0 ; 5)",
+     "F (16 ; 0 ; 0)"
+    ],
+    "barres": [
+     "PG : A → B, HEA200, S355, continue",
+     "VG : B → C, IPE300, S355, continue",
+     "VD : C → D, IPE300, S355, continue",
+     "PD : F → D, HEA200, S355, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "HEA200",
+     "IPE300"
+    ],
+    "appuis": [
+     "A : dx, dy, dz",
+     "F : dx, dy, dz"
+    ],
+    "chargements": [
+     "S : barre VG, -3,2 kN/m selon Z, en projection horizontale",
+     "S : barre VD, -1,6 kN/m selon Z, en projection horizontale",
+     "T : barre PG, échauffement 30 °C",
+     "T : barre VG, échauffement 30 °C",
+     "T : barre VD, échauffement 30 °C",
+     "T : barre PD, échauffement 30 °C",
+     "D : tassement du point F, dz = -12 mm",
+     "G : poids propre des barres (g = 9,81 m/s²)"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1,35 G + 1,5 S + 0,9 T + 1 D"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Déplacement ux du point B, ELU1",
+      "mm",
+      -5.88516
+     ],
+     [
+      "Déplacement uz du point B, ELU1",
+      "mm",
+      1.44501
+     ],
+     [
+      "Déplacement ux du point C, ELU1",
+      "mm",
+      12.3713
+     ],
+     [
+      "Déplacement uz du point C, ELU1",
+      "mm",
+      -76.9077
+     ],
+     [
+      "Déplacement ux du point D, ELU1",
+      "mm",
+      28.2362
+     ],
+     [
+      "Déplacement uz du point D, ELU1",
+      "mm",
+      -10.5125
+     ],
+     [
+      "Réaction Rx en A, ELU1",
+      "kN",
+      11.873
+     ],
+     [
+      "Réaction Rz en A, ELU1",
+      "kN",
+      40.9624
+     ],
+     [
+      "Réaction Rx en F, ELU1",
+      "kN",
+      -11.873
+     ],
+     [
+      "Réaction Rz en F, ELU1",
+      "kN",
+      31.3624
+     ],
+     [
+      "N minimal, barre PG, ELU1",
+      "kN",
+      -40.9624
+     ],
+     [
+      "N maximal, barre PG, ELU1",
+      "kN",
+      -38.1642
+     ],
+     [
+      "My minimal, barre PG, ELU1",
+      "kN.m",
+      -59.3648
+     ],
+     [
+      "N minimal, barre VG, ELU1",
+      "kN",
+      -19.127
+     ],
+     [
+      "N maximal, barre VG, ELU1",
+      "kN",
+      -10.701
+     ],
+     [
+      "My minimal, barre VG, ELU1",
+      "kN.m",
+      -59.3648
+     ],
+     [
+      "My maximal, barre VG, ELU1",
+      "kN.m",
+      59.8874
+     ],
+     [
+      "N minimal, barre VD, ELU1",
+      "kN",
+      -17.2443
+     ],
+     [
+      "N maximal, barre VD, ELU1",
+      "kN",
+      -12.5838
+     ],
+     [
+      "My minimal, barre VD, ELU1",
+      "kN.m",
+      -59.3648
+     ],
+     [
+      "My maximal, barre VD, ELU1",
+      "kN.m",
+      55.0951
+     ],
+     [
+      "N minimal, barre PD, ELU1",
+      "kN",
+      -31.3624
+     ],
+     [
+      "N maximal, barre PD, ELU1",
+      "kN",
+      -28.5642
+     ],
+     [
+      "My maximal, barre PD, ELU1",
+      "kN.m",
+      59.3648
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "B06",
+    "famille": "Bâtiment à niveaux, 3D",
+    "titre": "Ossature spatiale à quatre niveaux : appuis élastiques, poutres semi-rigides et articulées, diagonales",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "N000 (0 ; 0 ; 0)",
+     "N001 (0 ; 0 ; 3,6)",
+     "N002 (0 ; 0 ; 7,2)",
+     "N003 (0 ; 0 ; 10,8)",
+     "N004 (0 ; 0 ; 14,4)",
+     "N010 (0 ; 5 ; 0)",
+     "N011 (0 ; 5 ; 3,6)",
+     "N012 (0 ; 5 ; 7,2)",
+     "N013 (0 ; 5 ; 10,8)",
+     "N014 (0 ; 5 ; 14,4)",
+     "N020 (0 ; 10 ; 0)",
+     "N021 (0 ; 10 ; 3,6)",
+     "N022 (0 ; 10 ; 7,2)",
+     "N023 (0 ; 10 ; 10,8)",
+     "N024 (0 ; 10 ; 14,4)",
+     "N100 (6 ; 0 ; 0)",
+     "N101 (6 ; 0 ; 3,6)",
+     "N102 (6 ; 0 ; 7,2)",
+     "N103 (6 ; 0 ; 10,8)",
+     "N104 (6 ; 0 ; 14,4)",
+     "N110 (6 ; 5 ; 0)",
+     "N111 (6 ; 5 ; 3,6)",
+     "N112 (6 ; 5 ; 7,2)",
+     "N113 (6 ; 5 ; 10,8)",
+     "N114 (6 ; 5 ; 14,4)",
+     "N120 (6 ; 10 ; 0)",
+     "N121 (6 ; 10 ; 3,6)",
+     "N122 (6 ; 10 ; 7,2)",
+     "N123 (6 ; 10 ; 10,8)",
+     "N124 (6 ; 10 ; 14,4)",
+     "N200 (12 ; 0 ; 0)",
+     "N201 (12 ; 0 ; 3,6)",
+     "N202 (12 ; 0 ; 7,2)",
+     "N203 (12 ; 0 ; 10,8)",
+     "N204 (12 ; 0 ; 14,4)",
+     "N210 (12 ; 5 ; 0)",
+     "N211 (12 ; 5 ; 3,6)",
+     "N212 (12 ; 5 ; 7,2)",
+     "N213 (12 ; 5 ; 10,8)",
+     "N214 (12 ; 5 ; 14,4)",
+     "N220 (12 ; 10 ; 0)",
+     "N221 (12 ; 10 ; 3,6)",
+     "N222 (12 ; 10 ; 7,2)",
+     "N223 (12 ; 10 ; 10,8)",
+     "N224 (12 ; 10 ; 14,4)"
+    ],
+    "barres": [
+     "C00 : N000 → N004, HEB200, S355, continue",
+     "C01 : N010 → N014, HEB200, S355, continue",
+     "C02 : N020 → N024, HEB200, S355, continue",
+     "C10 : N100 → N104, HEB200, S355, continue",
+     "C11 : N110 → N114, HEB200, S355, continue",
+     "C12 : N120 → N124, HEB200, S355, continue",
+     "C20 : N200 → N204, HEB200, S355, continue",
+     "C21 : N210 → N214, HEB200, S355, continue",
+     "C22 : N220 → N224, HEB200, S355, continue",
+     "X001 : N001 → N101, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X101 : N101 → N201, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X011 : N011 → N111, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X111 : N111 → N211, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X021 : N021 → N121, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X121 : N121 → N221, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "Y001 : N001 → N011, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y011 : N011 → N021, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y101 : N101 → N111, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y111 : N111 → N121, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y201 : N201 → N211, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y211 : N211 → N221, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D01 : N000 → N011, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D21 : N200 → N211, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "DM1 : N100 → N111, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "X002 : N002 → N102, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X102 : N102 → N202, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X012 : N012 → N112, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X112 : N112 → N212, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X022 : N022 → N122, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X122 : N122 → N222, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "Y002 : N002 → N012, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y012 : N012 → N022, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y102 : N102 → N112, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y112 : N112 → N122, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y202 : N202 → N212, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y212 : N212 → N222, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D02 : N001 → N012, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D22 : N201 → N212, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "DM2 : N101 → N112, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "X003 : N003 → N103, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X103 : N103 → N203, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X013 : N013 → N113, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X113 : N113 → N213, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X023 : N023 → N123, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X123 : N123 → N223, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "Y003 : N003 → N013, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y013 : N013 → N023, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y103 : N103 → N113, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y113 : N113 → N123, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y203 : N203 → N213, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y213 : N213 → N223, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D03 : N002 → N013, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D23 : N202 → N213, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "DM3 : N102 → N113, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "X004 : N004 → N104, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X104 : N104 → N204, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X014 : N014 → N114, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X114 : N114 → N214, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X024 : N024 → N124, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "X124 : N124 → N224, IPE300, S355, My semi-rigide aux deux bouts, 15000 kN.m/rad",
+     "Y004 : N004 → N014, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y014 : N014 → N024, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y104 : N104 → N114, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y114 : N114 → N124, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y204 : N204 → N214, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "Y214 : N214 → N224, IPE240, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D04 : N003 → N014, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D24 : N203 → N214, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "DM4 : N103 → N114, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)"
+    ],
+    "nombreux": true,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "HEB200",
+     "IPE200",
+     "IPE240",
+     "IPE300"
+    ],
+    "appuis": [
+     "N000 : dx, dy, rx, ry, rz, dz élastique 80000 kN/m",
+     "N010 : dx, dy, rx, ry, rz, dz élastique 80000 kN/m",
+     "N020 : dx, dy, rx, ry, rz, dz élastique 80000 kN/m",
+     "N100 : dx, dy, rx, ry, rz, dz élastique 80000 kN/m",
+     "N110 : dx, dy, rx, ry, rz, dz élastique 80000 kN/m",
+     "N120 : dx, dy, rx, ry, rz, dz élastique 80000 kN/m",
+     "N200 : dx, dy, rx, ry, rz, dz élastique 80000 kN/m",
+     "N210 : dx, dy, rx, ry, rz, dz élastique 80000 kN/m",
+     "N220 : dx, dy, rx, ry, rz, dz élastique 80000 kN/m"
+    ],
+    "chargements": [
+     "G : barre X001, -12,5 kN/m selon Z",
+     "Q : barre X001, -7,5 kN/m selon Z",
+     "G : barre X101, -12,5 kN/m selon Z",
+     "Q : barre X101, -7,5 kN/m selon Z",
+     "G : barre X011, -25 kN/m selon Z",
+     "Q : barre X011, -15 kN/m selon Z",
+     "G : barre X111, -25 kN/m selon Z",
+     "Q : barre X111, -15 kN/m selon Z",
+     "G : barre X021, -12,5 kN/m selon Z",
+     "Q : barre X021, -7,5 kN/m selon Z",
+     "G : barre X121, -12,5 kN/m selon Z",
+     "Q : barre X121, -7,5 kN/m selon Z",
+     "G : barre X002, -12,5 kN/m selon Z",
+     "Q : barre X002, -7,5 kN/m selon Z",
+     "G : barre X102, -12,5 kN/m selon Z",
+     "Q : barre X102, -7,5 kN/m selon Z",
+     "G : barre X012, -25 kN/m selon Z",
+     "Q : barre X012, -15 kN/m selon Z",
+     "G : barre X112, -25 kN/m selon Z",
+     "Q : barre X112, -15 kN/m selon Z",
+     "G : barre X022, -12,5 kN/m selon Z",
+     "Q : barre X022, -7,5 kN/m selon Z",
+     "G : barre X122, -12,5 kN/m selon Z",
+     "Q : barre X122, -7,5 kN/m selon Z",
+     "G : barre X003, -12,5 kN/m selon Z",
+     "Q : barre X003, -7,5 kN/m selon Z",
+     "G : barre X103, -12,5 kN/m selon Z",
+     "Q : barre X103, -7,5 kN/m selon Z",
+     "G : barre X013, -25 kN/m selon Z",
+     "Q : barre X013, -15 kN/m selon Z",
+     "G : barre X113, -25 kN/m selon Z",
+     "Q : barre X113, -15 kN/m selon Z",
+     "G : barre X023, -12,5 kN/m selon Z",
+     "Q : barre X023, -7,5 kN/m selon Z",
+     "G : barre X123, -12,5 kN/m selon Z",
+     "Q : barre X123, -7,5 kN/m selon Z",
+     "G : barre X004, -12,5 kN/m selon Z",
+     "Q : barre X004, -7,5 kN/m selon Z",
+     "G : barre X104, -12,5 kN/m selon Z",
+     "Q : barre X104, -7,5 kN/m selon Z",
+     "G : barre X014, -25 kN/m selon Z",
+     "Q : barre X014, -15 kN/m selon Z",
+     "G : barre X114, -25 kN/m selon Z",
+     "Q : barre X114, -15 kN/m selon Z",
+     "G : barre X024, -12,5 kN/m selon Z",
+     "Q : barre X024, -7,5 kN/m selon Z",
+     "G : barre X124, -12,5 kN/m selon Z",
+     "Q : barre X124, -7,5 kN/m selon Z",
+     "V : point N001, Fy = 9,72 kN",
+     "V : point N101, Fy = 19,44 kN",
+     "V : point N201, Fy = 9,72 kN",
+     "V : point N001, Fx = 8,1 kN",
+     "V : point N011, Fx = 16,2 kN",
+     "V : point N021, Fx = 8,1 kN",
+     "V : point N002, Fy = 9,72 kN",
+     "V : point N102, Fy = 19,44 kN",
+     "V : point N202, Fy = 9,72 kN",
+     "V : point N002, Fx = 8,1 kN",
+     "V : point N012, Fx = 16,2 kN",
+     "V : point N022, Fx = 8,1 kN",
+     "V : point N003, Fy = 9,72 kN",
+     "V : point N103, Fy = 19,44 kN",
+     "V : point N203, Fy = 9,72 kN",
+     "V : point N003, Fx = 8,1 kN",
+     "V : point N013, Fx = 16,2 kN",
+     "V : point N023, Fx = 8,1 kN",
+     "V : point N004, Fy = 4,86 kN",
+     "V : point N104, Fy = 9,72 kN",
+     "V : point N204, Fy = 4,86 kN",
+     "V : point N004, Fx = 4,05 kN",
+     "V : point N014, Fx = 8,1 kN",
+     "V : point N024, Fx = 4,05 kN",
+     "G : poids propre des barres (g = 9,81 m/s²)"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1,35 G + 1,5 Q + 0,9 V"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Déplacement ux du point N004, ELU1",
+      "mm",
+      22.9084
+     ],
+     [
+      "Déplacement uy du point N004, ELU1",
+      "mm",
+      23.3805
+     ],
+     [
+      "Déplacement uz du point N004, ELU1",
+      "mm",
+      -5.52636
+     ],
+     [
+      "Déplacement ux du point N114, ELU1",
+      "mm",
+      45.5116
+     ],
+     [
+      "Déplacement uy du point N114, ELU1",
+      "mm",
+      44.7214
+     ],
+     [
+      "Déplacement uz du point N114, ELU1",
+      "mm",
+      -26.3067
+     ],
+     [
+      "Déplacement ux du point N224, ELU1",
+      "mm",
+      22.6315
+     ],
+     [
+      "Déplacement uy du point N224, ELU1",
+      "mm",
+      24.5283
+     ],
+     [
+      "Déplacement uz du point N224, ELU1",
+      "mm",
+      -6.6592
+     ],
+     [
+      "Réaction Rx en N000, ELU1",
+      "kN",
+      2.15758
+     ],
+     [
+      "Réaction Ry en N000, ELU1",
+      "kN",
+      -29.2876
+     ],
+     [
+      "Réaction Rz en N000, ELU1",
+      "kN",
+      298.042
+     ],
+     [
+      "Réaction Mx en N000, ELU1",
+      "kN.m",
+      6.31744
+     ],
+     [
+      "Réaction My en N000, ELU1",
+      "kN.m",
+      -8.67738
+     ],
+     [
+      "Réaction Mz en N000, ELU1",
+      "kN.m",
+      -0.0208162
+     ],
+     [
+      "Réaction Rx en N010, ELU1",
+      "kN",
+      4.34067
+     ],
+     [
+      "Réaction Ry en N010, ELU1",
+      "kN",
+      -2.04401
+     ],
+     [
+      "Réaction Rz en N010, ELU1",
+      "kN",
+      734.008
+     ],
+     [
+      "Réaction Mx en N010, ELU1",
+      "kN.m",
+      6.02729
+     ],
+     [
+      "Réaction My en N010, ELU1",
+      "kN.m",
+      -17.3073
+     ],
+     [
+      "Réaction Mz en N010, ELU1",
+      "kN.m",
+      -0.016631
+     ],
+     [
+      "Réaction Rx en N020, ELU1",
+      "kN",
+      2.23136
+     ],
+     [
+      "Réaction Ry en N020, ELU1",
+      "kN",
+      -2.02803
+     ],
+     [
+      "Réaction Rz en N020, ELU1",
+      "kN",
+      347.688
+     ],
+     [
+      "Réaction Mx en N020, ELU1",
+      "kN.m",
+      5.99862
+     ],
+     [
+      "Réaction My en N020, ELU1",
+      "kN.m",
+      -8.58247
+     ],
+     [
+      "Réaction Mz en N020, ELU1",
+      "kN.m",
+      -0.0166388
+     ],
+     [
+      "Réaction Rx en N100, ELU1",
+      "kN",
+      -9.91289
+     ],
+     [
+      "Réaction Ry en N100, ELU1",
+      "kN",
+      -47.9028
+     ],
+     [
+      "Réaction Rz en N100, ELU1",
+      "kN",
+      627.561
+     ],
+     [
+      "Réaction Mx en N100, ELU1",
+      "kN.m",
+      12.0792
+     ],
+     [
+      "Réaction My en N100, ELU1",
+      "kN.m",
+      -23.1952
+     ],
+     [
+      "Réaction Mz en N100, ELU1",
+      "kN.m",
+      -0.00171987
+     ],
+     [
+      "Réaction Rx en N110, ELU1",
+      "kN",
+      -19.8244
+     ],
+     [
+      "Réaction Ry en N110, ELU1",
+      "kN",
+      -3.94141
+     ],
+     [
+      "Réaction Rz en N110, ELU1",
+      "kN",
+      1467.96
+     ],
+     [
+      "Réaction Mx en N110, ELU1",
+      "kN.m",
+      11.5894
+     ],
+     [
+      "Réaction My en N110, ELU1",
+      "kN.m",
+      -46.3785
+     ],
+     [
+      "Réaction Mz en N110, ELU1",
+      "kN.m",
+      -0.000319635
+     ],
+     [
+      "Réaction Rx en N120, ELU1",
+      "kN",
+      -9.91287
+     ],
+     [
+      "Réaction Ry en N120, ELU1",
+      "kN",
+      -3.90982
+     ],
+     [
+      "Réaction Rz en N120, ELU1",
+      "kN",
+      704.501
+     ],
+     [
+      "Réaction Mx en N120, ELU1",
+      "kN.m",
+      11.5319
+     ],
+     [
+      "Réaction My en N120, ELU1",
+      "kN.m",
+      -23.1925
+     ],
+     [
+      "Réaction Mz en N120, ELU1",
+      "kN.m",
+      -0.000315786
+     ],
+     [
+      "Réaction Rx en N200, ELU1",
+      "kN",
+      -17.7597
+     ],
+     [
+      "Réaction Ry en N200, ELU1",
+      "kN",
+      -29.0683
+     ],
+     [
+      "Réaction Rz en N200, ELU1",
+      "kN",
+      322.477
+     ],
+     [
+      "Réaction Mx en N200, ELU1",
+      "kN.m",
+      6.63362
+     ],
+     [
+      "Réaction My en N200, ELU1",
+      "kN.m",
+      -32.6597
+     ],
+     [
+      "Réaction Mz en N200, ELU1",
+      "kN.m",
+      0.0166926
+     ],
+     [
+      "Réaction Rx en N210, ELU1",
+      "kN",
+      -35.5462
+     ],
+     [
+      "Réaction Ry en N210, ELU1",
+      "kN",
+      -2.15346
+     ],
+     [
+      "Réaction Rz en N210, ELU1",
+      "kN",
+      782.283
+     ],
+     [
+      "Réaction Mx en N210, ELU1",
+      "kN.m",
+      6.34413
+     ],
+     [
+      "Réaction My en N210, ELU1",
+      "kN.m",
+      -65.3462
+     ],
+     [
+      "Réaction Mz en N210, ELU1",
+      "kN.m",
+      0.0160533
+     ],
+     [
+      "Réaction Rx en N220, ELU1",
+      "kN",
+      -17.8335
+     ],
+     [
+      "Réaction Ry en N220, ELU1",
+      "kN",
+      -2.1366
+     ],
+     [
+      "Réaction Rz en N220, ELU1",
+      "kN",
+      371.931
+     ],
+     [
+      "Réaction Mx en N220, ELU1",
+      "kN.m",
+      6.31389
+     ],
+     [
+      "Réaction My en N220, ELU1",
+      "kN.m",
+      -32.7485
+     ],
+     [
+      "Réaction Mz en N220, ELU1",
+      "kN.m",
+      0.0160068
+     ],
+     [
+      "N minimal, barre C00, ELU1",
+      "kN",
+      -316.647
+     ],
+     [
+      "N maximal, barre C00, ELU1",
+      "kN",
+      -84.3625
+     ],
+     [
+      "My minimal, barre C00, ELU1",
+      "kN.m",
+      -46.7803
+     ],
+     [
+      "My maximal, barre C00, ELU1",
+      "kN.m",
+      36.5727
+     ],
+     [
+      "N minimal, barre C11, ELU1",
+      "kN",
+      -1467.96
+     ],
+     [
+      "N maximal, barre C11, ELU1",
+      "kN",
+      -354.695
+     ],
+     [
+      "My minimal, barre C11, ELU1",
+      "kN.m",
+      -46.3785
+     ],
+     [
+      "My maximal, barre C11, ELU1",
+      "kN.m",
+      31.82
+     ],
+     [
+      "N minimal, barre X011, ELU1",
+      "kN",
+      7.45543
+     ],
+     [
+      "N maximal, barre X011, ELU1",
+      "kN",
+      7.45543
+     ],
+     [
+      "My minimal, barre X011, ELU1",
+      "kN.m",
+      -142.526
+     ],
+     [
+      "My maximal, barre X011, ELU1",
+      "kN.m",
+      142.988
+     ],
+     [
+      "N minimal, barre D01, ELU1",
+      "kN",
+      32.869
+     ],
+     [
+      "N maximal, barre D01, ELU1",
+      "kN",
+      33.9351
+     ],
+     [
+      "My maximal, barre D01, ELU1",
+      "kN.m",
+      1.1403
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "B07",
+    "famille": "Ferme, treillis",
+    "titre": "Ferme Pratt de 24 m, membrures continues, âme articulée",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : plan vertical XZ, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "I0 (0 ; 0 ; 0)",
+     "S0 (0 ; 0 ; 2)",
+     "I1 (3 ; 0 ; 0)",
+     "S1 (3 ; 0 ; 2)",
+     "I2 (6 ; 0 ; 0)",
+     "S2 (6 ; 0 ; 2)",
+     "I3 (9 ; 0 ; 0)",
+     "S3 (9 ; 0 ; 2)",
+     "I4 (12 ; 0 ; 0)",
+     "S4 (12 ; 0 ; 2)",
+     "I5 (15 ; 0 ; 0)",
+     "S5 (15 ; 0 ; 2)",
+     "I6 (18 ; 0 ; 0)",
+     "S6 (18 ; 0 ; 2)",
+     "I7 (21 ; 0 ; 0)",
+     "S7 (21 ; 0 ; 2)",
+     "I8 (24 ; 0 ; 0)",
+     "S8 (24 ; 0 ; 2)"
+    ],
+    "barres": [
+     "MI : I0 → I8, HEA200, S355, continue",
+     "MS : S0 → S8, HEA200, S355, continue",
+     "M0 : I0 → S0, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "M1 : I1 → S1, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "M2 : I2 → S2, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "M3 : I3 → S3, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "M4 : I4 → S4, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "M5 : I5 → S5, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "M6 : I6 → S6, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "M7 : I7 → S7, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "M8 : I8 → S8, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D0 : S0 → I1, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D1 : S1 → I2, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D2 : S2 → I3, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D3 : S3 → I4, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D4 : I4 → S5, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D5 : I5 → S6, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D6 : I6 → S7, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D7 : I7 → S8, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "HEA200",
+     "IPE200"
+    ],
+    "appuis": [
+     "I0 : dx, dy, dz",
+     "I8 : dy, dz"
+    ],
+    "chargements": [
+     "Q : barre MS, -14 kN/m selon Z",
+     "G : poids propre des barres (g = 9,81 m/s²)"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1,35 G + 1,5 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Déplacement ux du point I4, ELU1",
+      "mm",
+      4.62965
+     ],
+     [
+      "Déplacement uz du point I4, ELU1",
+      "mm",
+      -57.2608
+     ],
+     [
+      "Déplacement ux du point S4, ELU1",
+      "mm",
+      4.62965
+     ],
+     [
+      "Déplacement uz du point S4, ELU1",
+      "mm",
+      -57.4751
+     ],
+     [
+      "Réaction Rx en I0, ELU1",
+      "kN",
+      0.0
+     ],
+     [
+      "Réaction Rz en I0, ELU1",
+      "kN",
+      272.367
+     ],
+     [
+      "Réaction Rz en I8, ELU1",
+      "kN",
+      272.367
+     ],
+     [
+      "N maximal, barre MI, ELU1",
+      "kN",
+      767.074
+     ],
+     [
+      "My maximal, barre MI, ELU1",
+      "kN.m",
+      7.44091
+     ],
+     [
+      "N minimal, barre MS, ELU1",
+      "kN",
+      -816.925
+     ],
+     [
+      "N maximal, barre MS, ELU1",
+      "kN",
+      -363.14
+     ],
+     [
+      "My minimal, barre MS, ELU1",
+      "kN.m",
+      -15.9225
+     ],
+     [
+      "My maximal, barre MS, ELU1",
+      "kN.m",
+      16.9466
+     ],
+     [
+      "N minimal, barre D0, ELU1",
+      "kN",
+      436.144
+     ],
+     [
+      "N maximal, barre D0, ELU1",
+      "kN",
+      436.736
+     ],
+     [
+      "My maximal, barre D0, ELU1",
+      "kN.m",
+      0.400387
+     ],
+     [
+      "N minimal, barre D3, ELU1",
+      "kN",
+      59.6171
+     ],
+     [
+      "N maximal, barre D3, ELU1",
+      "kN",
+      60.2094
+     ],
+     [
+      "My maximal, barre D3, ELU1",
+      "kN.m",
+      0.400387
+     ],
+     [
+      "N minimal, barre M1, ELU1",
+      "kN",
+      -240.709
+     ],
+     [
+      "N maximal, barre M1, ELU1",
+      "kN",
+      -240.116
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "B08",
+    "famille": "Passerelle, modes propres",
+    "titre": "Passerelle de 20 m : charge excentrée, vent horizontal, six fréquences propres",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre, 6 modes propres. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Masses : barres seules. Fréquences : écart admis plus large, la discrétisation compte.",
+    "géométrie": [
+     "A0 (0 ; 0 ; 0)",
+     "B0 (0 ; 2 ; 0)",
+     "A1 (2,5 ; 0 ; 0)",
+     "B1 (2,5 ; 2 ; 0)",
+     "A2 (5 ; 0 ; 0)",
+     "B2 (5 ; 2 ; 0)",
+     "A3 (7,5 ; 0 ; 0)",
+     "B3 (7,5 ; 2 ; 0)",
+     "A4 (10 ; 0 ; 0)",
+     "B4 (10 ; 2 ; 0)",
+     "A5 (12,5 ; 0 ; 0)",
+     "B5 (12,5 ; 2 ; 0)",
+     "A6 (15 ; 0 ; 0)",
+     "B6 (15 ; 2 ; 0)",
+     "A7 (17,5 ; 0 ; 0)",
+     "B7 (17,5 ; 2 ; 0)",
+     "A8 (20 ; 0 ; 0)",
+     "B8 (20 ; 2 ; 0)"
+    ],
+    "barres": [
+     "E0 : A0 → B0, IPE200, S355, continue",
+     "E1 : A1 → B1, IPE200, S355, continue",
+     "E2 : A2 → B2, IPE200, S355, continue",
+     "E3 : A3 → B3, IPE200, S355, continue",
+     "E4 : A4 → B4, IPE200, S355, continue",
+     "E5 : A5 → B5, IPE200, S355, continue",
+     "E6 : A6 → B6, IPE200, S355, continue",
+     "E7 : A7 → B7, IPE200, S355, continue",
+     "E8 : A8 → B8, IPE200, S355, continue",
+     "PA : A0 → A8, IPE400, S355, continue",
+     "PB : B0 → B8, IPE400, S355, continue",
+     "H0 : A0 → B1, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "H1 : A1 → B2, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "H2 : A2 → B3, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "H3 : A3 → B4, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "H4 : A4 → B5, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "H5 : A5 → B6, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "H6 : A6 → B7, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "H7 : A7 → B8, IPE200, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "IPE200",
+     "IPE400"
+    ],
+    "appuis": [
+     "A0 : dx, dy, dz",
+     "B0 : dx, dz",
+     "A8 : dy, dz",
+     "B8 : dz"
+    ],
+    "chargements": [
+     "Q : barre PA, -3,75 kN/m selon Z",
+     "Q : barre PB, -1,25 kN/m selon Z",
+     "V : barre PA, 1,2 kN/m selon Y",
+     "G : poids propre des barres (g = 9,81 m/s²)"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1,35 G + 1,5 Q + 0,9 V"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Déplacement ux du point A4, ELU1",
+      "mm",
+      -0.0324193
+     ],
+     [
+      "Déplacement uy du point A4, ELU1",
+      "mm",
+      0.698546
+     ],
+     [
+      "Déplacement uz du point A4, ELU1",
+      "mm",
+      -289.148
+     ],
+     [
+      "Déplacement ux du point B4, ELU1",
+      "mm",
+      -0.0215804
+     ],
+     [
+      "Déplacement uy du point B4, ELU1",
+      "mm",
+      0.686521
+     ],
+     [
+      "Déplacement uz du point B4, ELU1",
+      "mm",
+      -133.973
+     ],
+     [
+      "Réaction Rx en A0, ELU1",
+      "kN",
+      -22.6736
+     ],
+     [
+      "Réaction Ry en A0, ELU1",
+      "kN",
+      -13.0674
+     ],
+     [
+      "Réaction Rz en A0, ELU1",
+      "kN",
+      68.4954
+     ],
+     [
+      "Réaction Rx en B0, ELU1",
+      "kN",
+      22.6736
+     ],
+     [
+      "Réaction Rz en B0, ELU1",
+      "kN",
+      30.524
+     ],
+     [
+      "Réaction Ry en A8, ELU1",
+      "kN",
+      -8.53264
+     ],
+     [
+      "Réaction Rz en A8, ELU1",
+      "kN",
+      68.024
+     ],
+     [
+      "Réaction Rz en B8, ELU1",
+      "kN",
+      30.9954
+     ],
+     [
+      "N minimal, barre PA, ELU1",
+      "kN",
+      -17.0436
+     ],
+     [
+      "N maximal, barre PA, ELU1",
+      "kN",
+      7.71064
+     ],
+     [
+      "My minimal, barre PA, ELU1",
+      "kN.m",
+      -0.0700212
+     ],
+     [
+      "My maximal, barre PA, ELU1",
+      "kN.m",
+      337.138
+     ],
+     [
+      "N minimal, barre PB, ELU1",
+      "kN",
+      -22.5547
+     ],
+     [
+      "N maximal, barre PB, ELU1",
+      "kN",
+      17.043
+     ],
+     [
+      "My minimal, barre PB, ELU1",
+      "kN.m",
+      0.0585593
+     ],
+     [
+      "My maximal, barre PB, ELU1",
+      "kN.m",
+      156.478
+     ],
+     [
+      "N minimal, barre E4, ELU1",
+      "kN",
+      -3.59664
+     ],
+     [
+      "N maximal, barre E4, ELU1",
+      "kN",
+      -3.59664
+     ],
+     [
+      "My minimal, barre E4, ELU1",
+      "kN.m",
+      -0.181517
+     ],
+     [
+      "My maximal, barre E4, ELU1",
+      "kN.m",
+      0.221007
+     ],
+     [
+      "N minimal, barre H0, ELU1",
+      "kN",
+      19.0096
+     ],
+     [
+      "N maximal, barre H0, ELU1",
+      "kN",
+      19.0096
+     ],
+     [
+      "My maximal, barre H0, ELU1",
+      "kN.m",
+      0.379412
+     ],
+     [
+      "Fréquence propre 1",
+      "Hz",
+      2.89694
+     ],
+     [
+      "Fréquence propre 2",
+      "Hz",
+      3.20929
+     ],
+     [
+      "Fréquence propre 3",
+      "Hz",
+      11.6292
+     ],
+     [
+      "Fréquence propre 4",
+      "Hz",
+      12.5759
+     ],
+     [
+      "Fréquence propre 5",
+      "Hz",
+      15.168
+     ],
+     [
+      "Fréquence propre 6",
+      "Hz",
+      17.562
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "B09",
+    "famille": "Excentricités",
+    "titre": "Plateforme d'équipement : poteaux décalés de 150 mm par rapport aux poutres",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre, excentricités prises en compte. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Décalages pris en compte par des bras rigides (option « excentricités »).",
+    "géométrie": [
+     "P0 (0 ; 0 ; 0)",
+     "T0 (0 ; 0 ; 4)",
+     "P1 (5 ; 0 ; 0)",
+     "T1 (5 ; 0 ; 4)",
+     "P2 (0 ; 4 ; 0)",
+     "T2 (0 ; 4 ; 4)",
+     "P3 (5 ; 4 ; 0)",
+     "T3 (5 ; 4 ; 4)",
+     "G1 (2,5 ; 0 ; 4)",
+     "G2 (2,5 ; 4 ; 4)",
+     "K (2,5 ; 2 ; 4)"
+    ],
+    "barres": [
+     "PO0 : P0 → T0, HEA200, S355, décalage z local 150 mm",
+     "PO1 : P1 → T1, HEA200, S355, décalage z local -150 mm",
+     "PO2 : P2 → T2, HEA200, S355, décalage z local 150 mm",
+     "PO3 : P3 → T3, HEA200, S355, décalage z local -150 mm",
+     "PX0 : T0 → T1, IPE300, S355, continue",
+     "PX1 : T2 → T3, IPE300, S355, continue",
+     "PY0 : T0 → T2, IPE240, S355, continue",
+     "PY1 : T1 → T3, IPE240, S355, continue",
+     "PM : G1 → G2, IPE400, S355, origine articulée (My/Mz), extrémité articulée (My/Mz)"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "HEA200",
+     "IPE240",
+     "IPE300",
+     "IPE400"
+    ],
+    "appuis": [
+     "P0 : dx, dy, dz, rx, ry, rz",
+     "P1 : dx, dy, dz, rx, ry, rz",
+     "P2 : dx, dy, dz, rx, ry, rz",
+     "P3 : dx, dy, dz, rx, ry, rz"
+    ],
+    "chargements": [
+     "Q : point K, Fx = 15 kN, Fz = -200 kN",
+     "G : poids propre des barres (g = 9,81 m/s²)"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1,35 G + 1,5 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Déplacement ux du point K, ELU1",
+      "mm",
+      15.6106
+     ],
+     [
+      "Déplacement uy du point K, ELU1",
+      "mm",
+      0.0
+     ],
+     [
+      "Déplacement uz du point K, ELU1",
+      "mm",
+      -24.4803
+     ],
+     [
+      "Déplacement ux du point T0, ELU1",
+      "mm",
+      4.80464
+     ],
+     [
+      "Déplacement uy du point T0, ELU1",
+      "mm",
+      0.000216095
+     ],
+     [
+      "Déplacement uz du point T0, ELU1",
+      "mm",
+      -1.42827
+     ],
+     [
+      "Réaction Rx en P0, ELU1",
+      "kN",
+      15.5366
+     ],
+     [
+      "Réaction Ry en P0, ELU1",
+      "kN",
+      0.0823797
+     ],
+     [
+      "Réaction Rz en P0, ELU1",
+      "kN",
+      76.4083
+     ],
+     [
+      "Réaction Mx en P0, ELU1",
+      "kN.m",
+      -0.109479
+     ],
+     [
+      "Réaction My en P0, ELU1",
+      "kN.m",
+      27.5201
+     ],
+     [
+      "Réaction Mz en P0, ELU1",
+      "kN.m",
+      -0.012334
+     ],
+     [
+      "Réaction Rx en P1, ELU1",
+      "kN",
+      -26.7866
+     ],
+     [
+      "Réaction Ry en P1, ELU1",
+      "kN",
+      0.0823797
+     ],
+     [
+      "Réaction Rz en P1, ELU1",
+      "kN",
+      84.2489
+     ],
+     [
+      "Réaction Mx en P1, ELU1",
+      "kN.m",
+      -0.109479
+     ],
+     [
+      "Réaction My en P1, ELU1",
+      "kN.m",
+      -52.9187
+     ],
+     [
+      "Réaction Mz en P1, ELU1",
+      "kN.m",
+      0.012334
+     ],
+     [
+      "Réaction Rx en P2, ELU1",
+      "kN",
+      15.5366
+     ],
+     [
+      "Réaction Ry en P2, ELU1",
+      "kN",
+      -0.0823797
+     ],
+     [
+      "Réaction Rz en P2, ELU1",
+      "kN",
+      76.4083
+     ],
+     [
+      "Réaction Mx en P2, ELU1",
+      "kN.m",
+      0.109479
+     ],
+     [
+      "Réaction My en P2, ELU1",
+      "kN.m",
+      27.5201
+     ],
+     [
+      "Réaction Mz en P2, ELU1",
+      "kN.m",
+      0.012334
+     ],
+     [
+      "Réaction Rx en P3, ELU1",
+      "kN",
+      -26.7866
+     ],
+     [
+      "Réaction Ry en P3, ELU1",
+      "kN",
+      -0.0823797
+     ],
+     [
+      "Réaction Rz en P3, ELU1",
+      "kN",
+      84.2489
+     ],
+     [
+      "Réaction Mx en P3, ELU1",
+      "kN.m",
+      0.109479
+     ],
+     [
+      "Réaction My en P3, ELU1",
+      "kN.m",
+      -52.9187
+     ],
+     [
+      "Réaction Mz en P3, ELU1",
+      "kN.m",
+      -0.012334
+     ],
+     [
+      "N minimal, barre PO0, ELU1",
+      "kN",
+      -76.4083
+     ],
+     [
+      "N maximal, barre PO0, ELU1",
+      "kN",
+      -74.1697
+     ],
+     [
+      "My minimal, barre PO0, ELU1",
+      "kN.m",
+      -46.0876
+     ],
+     [
+      "My maximal, barre PO0, ELU1",
+      "kN.m",
+      16.0589
+     ],
+     [
+      "N minimal, barre PX0, ELU1",
+      "kN",
+      -26.7866
+     ],
+     [
+      "N maximal, barre PX0, ELU1",
+      "kN",
+      -15.5366
+     ],
+     [
+      "My minimal, barre PX0, ELU1",
+      "kN.m",
+      -54.5636
+     ],
+     [
+      "My maximal, barre PX0, ELU1",
+      "kN.m",
+      146.681
+     ],
+     [
+      "N minimal, barre PM, ELU1",
+      "kN",
+      0.0127508
+     ],
+     [
+      "N maximal, barre PM, ELU1",
+      "kN",
+      0.0127508
+     ],
+     [
+      "My maximal, barre PM, ELU1",
+      "kN.m",
+      301.756
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "B10",
+    "famille": "Stabilité, P-Δ et P-δ",
+    "titre": "Poteau encastré en pied, libre en tête : charge critique et amplification",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : plan vertical XZ, second ordre, charge critique. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 6)"
+    ],
+    "barres": [
+     "P : A → B, HEB200, S355, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "HEB200"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz"
+    ],
+    "chargements": [
+     "Q : point B, Fx = 5 kN, Fz = -350 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Déplacement ux du point B, ELU1",
+      "mm",
+      52.2076
+     ],
+     [
+      "Déplacement uz du point B, ELU1",
+      "mm",
+      -1.28071
+     ],
+     [
+      "Réaction Rx en A, ELU1",
+      "kN",
+      -5.0
+     ],
+     [
+      "Réaction Rz en A, ELU1",
+      "kN",
+      350.0
+     ],
+     [
+      "Réaction My en A, ELU1",
+      "kN.m",
+      -48.2726
+     ],
+     [
+      "N minimal, barre P, ELU1",
+      "kN",
+      -350.0
+     ],
+     [
+      "N maximal, barre P, ELU1",
+      "kN",
+      -350.0
+     ],
+     [
+      "My minimal, barre P, ELU1",
+      "kN.m",
+      -48.2726
+     ],
+     [
+      "Facteur critique αcr, ELU1",
+      "-",
+      2.34254
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "B11",
+    "famille": "Neige et vent",
+    "titre": "Hall fermé 12 × 20 m, deux versants : charges climatiques",
+    "normes": "EN 1991-1-3:2003 ; EN 1991-1-4:2005",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. vb = 26 m/s, terrain de catégorie II, c0 = 1, ρ = 1,25 kg/m³ ; sk = 0,65 kN/m², Ce = Ct = 1. Faîtage selon Y. Coefficients cpe,10 recommandés.",
+    "géométrie": [
+     "N1 (0 ; 0 ; 0)",
+     "N2 (0 ; 0 ; 5)",
+     "N3 (12 ; 0 ; 0)",
+     "N4 (12 ; 0 ; 5)",
+     "N5 (6 ; 0 ; 6,2)",
+     "N6 (2 ; 0 ; 5,4)",
+     "N7 (4 ; 0 ; 5,8)",
+     "N8 (8 ; 0 ; 5,8)",
+     "N9 (10 ; 0 ; 5,4)",
+     "N10 (0 ; 5 ; 0)",
+     "N11 (0 ; 5 ; 5)",
+     "N12 (12 ; 5 ; 0)",
+     "N13 (12 ; 5 ; 5)",
+     "N14 (6 ; 5 ; 6,2)",
+     "N15 (2 ; 5 ; 5,4)",
+     "N16 (4 ; 5 ; 5,8)",
+     "N17 (8 ; 5 ; 5,8)",
+     "N18 (10 ; 5 ; 5,4)",
+     "N19 (0 ; 10 ; 0)",
+     "N20 (0 ; 10 ; 5)",
+     "N21 (12 ; 10 ; 0)",
+     "N22 (12 ; 10 ; 5)",
+     "N23 (6 ; 10 ; 6,2)",
+     "N24 (2 ; 10 ; 5,4)",
+     "N25 (4 ; 10 ; 5,8)",
+     "N26 (8 ; 10 ; 5,8)",
+     "N27 (10 ; 10 ; 5,4)",
+     "N28 (0 ; 15 ; 0)",
+     "N29 (0 ; 15 ; 5)",
+     "N30 (12 ; 15 ; 0)",
+     "N31 (12 ; 15 ; 5)",
+     "N32 (6 ; 15 ; 6,2)",
+     "N33 (2 ; 15 ; 5,4)",
+     "N34 (4 ; 15 ; 5,8)",
+     "N35 (8 ; 15 ; 5,8)",
+     "N36 (10 ; 15 ; 5,4)",
+     "N37 (0 ; 20 ; 0)",
+     "N38 (0 ; 20 ; 5)",
+     "N39 (12 ; 20 ; 0)",
+     "N40 (12 ; 20 ; 5)",
+     "N41 (6 ; 20 ; 6,2)",
+     "N42 (2 ; 20 ; 5,4)",
+     "N43 (4 ; 20 ; 5,8)",
+     "N44 (8 ; 20 ; 5,8)",
+     "N45 (10 ; 20 ; 5,4)"
+    ],
+    "barres": [
+     "PO1 : N1 → N2, HEA200, S235, continue",
+     "PO2 : N3 → N4, HEA200, S235, continue",
+     "AR3 : N2 → N5, IPE300, S235, continue",
+     "AR4 : N4 → N5, IPE300, S235, continue",
+     "PO5 : N10 → N11, HEA200, S235, continue",
+     "PO6 : N12 → N13, HEA200, S235, continue",
+     "AR7 : N11 → N14, IPE300, S235, continue",
+     "AR8 : N13 → N14, IPE300, S235, continue",
+     "PO9 : N19 → N20, HEA200, S235, continue",
+     "PO10 : N21 → N22, HEA200, S235, continue",
+     "AR11 : N20 → N23, IPE300, S235, continue",
+     "AR12 : N22 → N23, IPE300, S235, continue",
+     "PO13 : N28 → N29, HEA200, S235, continue",
+     "PO14 : N30 → N31, HEA200, S235, continue",
+     "AR15 : N29 → N32, IPE300, S235, continue",
+     "AR16 : N31 → N32, IPE300, S235, continue",
+     "PO17 : N37 → N38, HEA200, S235, continue",
+     "PO18 : N39 → N40, HEA200, S235, continue",
+     "AR19 : N38 → N41, IPE300, S235, continue",
+     "AR20 : N40 → N41, IPE300, S235, continue",
+     "PA21 : N2 → N11, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA22 : N6 → N15, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA23 : N7 → N16, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA24 : N5 → N14, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA25 : N8 → N17, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA26 : N9 → N18, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA27 : N4 → N13, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA28 : N11 → N20, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA29 : N15 → N24, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA30 : N16 → N25, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA31 : N14 → N23, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA32 : N17 → N26, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA33 : N18 → N27, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA34 : N13 → N22, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA35 : N20 → N29, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA36 : N24 → N33, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA37 : N25 → N34, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA38 : N23 → N32, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA39 : N26 → N35, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA40 : N27 → N36, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA41 : N22 → N31, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA42 : N29 → N38, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA43 : N33 → N42, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA44 : N34 → N43, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA45 : N32 → N41, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA46 : N35 → N44, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA47 : N36 → N45, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "PA48 : N31 → N40, IPE160, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)"
+    ],
+    "nombreux": true,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEA200",
+     "IPE160",
+     "IPE300"
+    ],
+    "appuis": [
+     "N1 : dx, dy, dz, rx, ry, rz",
+     "N3 : dx, dy, dz, rx, ry, rz",
+     "N10 : dx, dy, dz, rx, ry, rz",
+     "N12 : dx, dy, dz, rx, ry, rz",
+     "N19 : dx, dy, dz, rx, ry, rz",
+     "N21 : dx, dy, dz, rx, ry, rz",
+     "N28 : dx, dy, dz, rx, ry, rz",
+     "N30 : dx, dy, dz, rx, ry, rz",
+     "N37 : dx, dy, dz, rx, ry, rz",
+     "N39 : dx, dy, dz, rx, ry, rz"
+    ],
+    "chargements": [
+     "G : poids propre des barres (g = 9,81 m/s²)"
+    ],
+    "combinaisons": [],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Coefficient de forme de la neige μ1",
+      "-",
+      0.8
+     ],
+     [
+      "Neige sur le toit, sans accumulation",
+      "kN/m²",
+      0.52
+     ],
+     [
+      "Vitesse moyenne du vent au faîtage",
+      "m/s",
+      23.8
+     ],
+     [
+      "Intensité de turbulence au faîtage",
+      "-",
+      0.207
+     ],
+     [
+      "Pression dynamique de pointe au faîtage",
+      "kN/m²",
+      0.869
+     ],
+     [
+      "cpe,10 zone F, vent perpendiculaire au faîtage (dépression)",
+      "-",
+      -1.2
+     ],
+     [
+      "cpe,10 zone G, vent perpendiculaire au faîtage (dépression)",
+      "-",
+      -0.95
+     ],
+     [
+      "cpe,10 zone H, vent perpendiculaire au faîtage (dépression)",
+      "-",
+      -0.41
+     ],
+     [
+      "cpe,10 zone I, vent perpendiculaire au faîtage (dépression)",
+      "-",
+      -0.47
+     ],
+     [
+      "cpe,10 zone J, vent perpendiculaire au faîtage (dépression)",
+      "-",
+      -0.85
+     ],
+     [
+      "cpe,10 mur D, vent perpendiculaire au faîtage",
+      "-",
+      0.74
+     ],
+     [
+      "cpe,10 mur E, vent perpendiculaire au faîtage",
+      "-",
+      -0.37
+     ],
+     [
+      "cpe,10 zone F, vent parallèle au faîtage",
+      "-",
+      -1.41
+     ],
+     [
+      "cpe,10 zone G, vent parallèle au faîtage",
+      "-",
+      -1.3
+     ],
+     [
+      "cpe,10 zone H, vent parallèle au faîtage",
+      "-",
+      -0.64
+     ],
+     [
+      "cpe,10 zone I, vent parallèle au faîtage",
+      "-",
+      -0.54
+     ],
+     [
+      "cpe,10 mur A, vent parallèle au faîtage",
+      "-",
+      -1.2
+     ],
+     [
+      "cpe,10 mur B, vent parallèle au faîtage",
+      "-",
+      -0.8
+     ],
+     [
+      "cpe,10 mur C, vent parallèle au faîtage",
+      "-",
+      -0.5
+     ]
+    ],
+    "états": {}
+   }
+  },
+  {
+   "fiche": {
+    "code": "C01",
+    "famille": "Barre seule",
+    "titre": "Traction",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (4 ; 0 ; 0)"
+    ],
+    "barres": [
+     "P : A → B, IPE200, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "IPE200"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx",
+     "B : dy, dz"
+    ],
+    "chargements": [
+     "Q : point B, Fx = 400 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "N minimal, barre P, ELU1",
+      "kN",
+      400.0
+     ],
+     [
+      "N maximal, barre P, ELU1",
+      "kN",
+      400.0
+     ],
+     [
+      "Taux « Traction », barre P (6.2.3)",
+      "-",
+      0.597568
+     ]
+    ],
+    "états": {
+     "Barre P": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "C02",
+    "famille": "Barre seule",
+    "titre": "Compression, flambement par l'axe faible",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (5 ; 0 ; 0)"
+    ],
+    "barres": [
+     "P : A → B, HEA200, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEA200"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx",
+     "B : dy, dz"
+    ],
+    "chargements": [
+     "Q : point B, Fx = -500 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "N minimal, barre P, ELU1",
+      "kN",
+      -500.0
+     ],
+     [
+      "N maximal, barre P, ELU1",
+      "kN",
+      -500.0
+     ],
+     [
+      "Taux « Flambement selon z », barre P (6.3.1)",
+      "-",
+      0.788851
+     ],
+     [
+      "Taux « Flambement selon y », barre P (6.3.1)",
+      "-",
+      0.484983
+     ]
+    ],
+    "états": {
+     "Barre P": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "C03",
+    "famille": "Barre seule",
+    "titre": "Flexion simple, déversement empêché, et tranchant",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Déversement empêché sur toute la longueur.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (6 ; 0 ; 0)"
+    ],
+    "barres": [
+     "P : A → B, IPE300, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "IPE300"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx",
+     "B : dy, dz"
+    ],
+    "chargements": [
+     "Q : barre P, -25 kN/m selon Z"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": [
+     "P : deversement = empeche"
+    ]
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "My maximal, barre P, ELU1",
+      "kN.m",
+      112.5
+     ],
+     [
+      "Vz minimal, barre P, ELU1",
+      "kN",
+      -75.0
+     ],
+     [
+      "Vz maximal, barre P, ELU1",
+      "kN",
+      75.0
+     ],
+     [
+      "Taux « Flexion My », barre P (6.2.5)",
+      "-",
+      0.761863
+     ],
+     [
+      "Taux « Effort tranchant Vz », barre P (6.2.6)",
+      "-",
+      0.215242
+     ]
+    ],
+    "états": {
+     "Barre P": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "C04",
+    "famille": "Barre seule",
+    "titre": "Déversement, charge sur la semelle supérieure",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Appuis à fourche, aucun maintien intermédiaire. Courbes du cas général, 6.3.2.2.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (6 ; 0 ; 0)"
+    ],
+    "barres": [
+     "P : A → B, IPE300, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "IPE300"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx",
+     "B : dy, dz"
+    ],
+    "chargements": [
+     "Q : barre P, -12 kN/m selon Z"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "My maximal, barre P, ELU1",
+      "kN.m",
+      54.0
+     ],
+     [
+      "Vz minimal, barre P, ELU1",
+      "kN",
+      -36.0
+     ],
+     [
+      "Vz maximal, barre P, ELU1",
+      "kN",
+      36.0
+     ],
+     [
+      "Taux « Déversement », barre P (6.3.2.2)",
+      "-",
+      0.840538
+     ]
+    ],
+    "états": {
+     "Barre P": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "C05",
+    "famille": "Barre seule",
+    "titre": "Compression et flexion : interaction de l'annexe B",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Nœuds fixes, appuis à fourche. Annexe B.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (5 ; 0 ; 0)"
+    ],
+    "barres": [
+     "P : A → B, HEA240, S355, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "HEA240"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx",
+     "B : dy, dz"
+    ],
+    "chargements": [
+     "Q : barre P, -15 kN/m selon Z",
+     "Q : point B, Fx = -500 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "N minimal, barre P, ELU1",
+      "kN",
+      -500.0
+     ],
+     [
+      "N maximal, barre P, ELU1",
+      "kN",
+      -500.0
+     ],
+     [
+      "My maximal, barre P, ELU1",
+      "kN.m",
+      46.875
+     ],
+     [
+      "Vz minimal, barre P, ELU1",
+      "kN",
+      -37.5
+     ],
+     [
+      "Vz maximal, barre P, ELU1",
+      "kN",
+      37.5
+     ],
+     [
+      "Taux « Flambement avec flexion », barre P (6.3.3 (6.62))",
+      "-",
+      0.608414
+     ],
+     [
+      "Taux « Flambement selon z », barre P (6.3.1)",
+      "-",
+      0.374441
+     ],
+     [
+      "Taux « Déversement », barre P (6.3.2.2)",
+      "-",
+      0.247197
+     ]
+    ],
+    "états": {
+     "Barre P": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "C06",
+    "famille": "Barre seule",
+    "titre": "Flexion déviée",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Appuis à fourche. Charge verticale et horizontale réparties.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (5 ; 0 ; 0)"
+    ],
+    "barres": [
+     "P : A → B, IPE200, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "IPE200"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx",
+     "B : dy, dz"
+    ],
+    "chargements": [
+     "Q : barre P, -4 kN/m selon Z",
+     "Q : barre P, 0,8 kN/m selon Y"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "My maximal, barre P, ELU1",
+      "kN.m",
+      12.5
+     ],
+     [
+      "Mz minimal, barre P, ELU1",
+      "kN.m",
+      -2.5
+     ],
+     [
+      "Vz minimal, barre P, ELU1",
+      "kN",
+      -10.0
+     ],
+     [
+      "Vz maximal, barre P, ELU1",
+      "kN",
+      10.0
+     ],
+     [
+      "Taux « Déversement avec flexion Mz », barre P (6.3.3, NEd = 0)",
+      "-",
+      0.815255
+     ],
+     [
+      "Taux « Déversement », barre P (6.3.2.2)",
+      "-",
+      0.576794
+     ],
+     [
+      "Taux « Flexion et effort normal », barre P (6.2.9.1)",
+      "-",
+      0.29658
+     ]
+    ],
+    "états": {
+     "Barre P": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "C07",
+    "famille": "Barre seule",
+    "titre": "Section élancée (classe 4) en compression",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Aire efficace selon l'EN 1993-1-5, 4.4.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (4 ; 0 ; 0)"
+    ],
+    "barres": [
+     "P : A → B, IPE600, S355, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "IPE600"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx",
+     "B : dy, dz"
+    ],
+    "chargements": [
+     "Q : point B, Fx = -1500 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "N minimal, barre P, ELU1",
+      "kN",
+      -1500.0
+     ],
+     [
+      "N maximal, barre P, ELU1",
+      "kN",
+      -1500.0
+     ],
+     [
+      "Taux « Flambement selon z », barre P (6.3.1)",
+      "-",
+      0.534225
+     ],
+     [
+      "Taux « Compression », barre P (6.2.4)",
+      "-",
+      0.29129
+     ]
+    ],
+    "états": {
+     "Barre P": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "C08",
+    "famille": "Barre seule",
+    "titre": "Barre très élancée en compression",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (7 ; 0 ; 0)"
+    ],
+    "barres": [
+     "P : A → B, HEA120, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEA120"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx",
+     "B : dy, dz"
+    ],
+    "chargements": [
+     "Q : point B, Fx = -50 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "N minimal, barre P, ELU1",
+      "kN",
+      -50.0
+     ],
+     [
+      "N maximal, barre P, ELU1",
+      "kN",
+      -50.0
+     ],
+     [
+      "Taux « Flambement selon z », barre P (6.3.1)",
+      "-",
+      0.619951
+     ]
+    ],
+    "états": {
+     "Barre P": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "C09",
+    "famille": "Cornière par une aile (D56)",
+    "titre": "Diagonale L 80×80×8 comprimée, deux boulons par bout, maintien des bouts non déclaré",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "Incomplet",
+    "hypothèses": "Analyse : plan vertical XZ, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. EN 1993-1-1, annexe BB.1.2(1)B. La réponse juste est un refus de conclure.",
+    "géométrie": [
+     "A1 (0 ; 0 ; 0)",
+     "A (0 ; 0 ; 1)",
+     "B1 (2 ; 0 ; 0)",
+     "B (2 ; 0 ; 1)"
+    ],
+    "barres": [
+     "M1 : A1 → A, HEA200, S235, continue",
+     "M2 : B1 → B, HEA200, S235, continue",
+     "D : A → B, L80X80X8, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEA200",
+     "L80X80X8"
+    ],
+    "appuis": [
+     "A1 : dx, dy, dz, rx, ry, rz",
+     "B1 : dy, dz, rx, ry, rz"
+    ],
+    "chargements": [
+     "Q : point B, Fx = -60 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "G1 : gousset boulonné, barre D (origine) sur M1, M20 8.8 ; Épaisseur du gousset : 10 mm ; Largeur du gousset : 200 mm ; Nombre de boulons : 2 ; Pince en bout e1 : 45 mm ; Pas p1 : 75 mm ; Pince latérale e2 : 36 mm ; Gorge de la soudure : 4 mm ; Longueur de soudure par côté : 200 mm ; Plans de cisaillement (1 ou 2) : 1",
+     "G2 : gousset boulonné, barre D (extrémité) sur M2, M20 8.8 ; Épaisseur du gousset : 10 mm ; Largeur du gousset : 200 mm ; Nombre de boulons : 2 ; Pince en bout e1 : 45 mm ; Pas p1 : 75 mm ; Pince latérale e2 : 36 mm ; Gorge de la soudure : 4 mm ; Longueur de soudure par côté : 200 mm ; Plans de cisaillement (1 ou 2) : 1"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "N minimal, barre D, ELU1",
+      "kN",
+      -60.0
+     ],
+     [
+      "N maximal, barre D, ELU1",
+      "kN",
+      -60.0
+     ],
+     [
+      "Taux « Cornière comprimée attachée par une aile », barre D (annexe BB.1.2)",
+      "-",
+      null
+     ]
+    ],
+    "états": {
+     "Barre D": "Incomplet"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "C10",
+    "famille": "Cornière par une aile (D56)",
+    "titre": "Diagonale L 80×80×8 comprimée, deux boulons par bout, maintien des bouts déclaré",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : plan vertical XZ, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. EN 1993-1-1, annexe BB.1.2(1)B. L'évaluateur juge aussi si ce maintien peut être admis ici.",
+    "géométrie": [
+     "A1 (0 ; 0 ; 0)",
+     "A (0 ; 0 ; 1)",
+     "B1 (2 ; 0 ; 0)",
+     "B (2 ; 0 ; 1)"
+    ],
+    "barres": [
+     "M1 : A1 → A, HEA200, S235, continue",
+     "M2 : B1 → B, HEA200, S235, continue",
+     "D : A → B, L80X80X8, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEA200",
+     "L80X80X8"
+    ],
+    "appuis": [
+     "A1 : dx, dy, dz, rx, ry, rz",
+     "B1 : dy, dz, rx, ry, rz"
+    ],
+    "chargements": [
+     "Q : point B, Fx = -60 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "G1 : gousset boulonné, barre D (origine) sur M1, M20 8.8 ; Épaisseur du gousset : 10 mm ; Largeur du gousset : 200 mm ; Nombre de boulons : 2 ; Pince en bout e1 : 45 mm ; Pas p1 : 75 mm ; Pince latérale e2 : 36 mm ; Gorge de la soudure : 4 mm ; Longueur de soudure par côté : 200 mm ; Plans de cisaillement (1 ou 2) : 1",
+     "G2 : gousset boulonné, barre D (extrémité) sur M2, M20 8.8 ; Épaisseur du gousset : 10 mm ; Largeur du gousset : 200 mm ; Nombre de boulons : 2 ; Pince en bout e1 : 45 mm ; Pas p1 : 75 mm ; Pince latérale e2 : 36 mm ; Gorge de la soudure : 4 mm ; Longueur de soudure par côté : 200 mm ; Plans de cisaillement (1 ou 2) : 1"
+    ],
+    "paramètres": [
+     "D : maintien_bouts = etabli, origine_maintien = Goussets sur semelles de HEA 200, cas d'essai"
+    ]
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "N minimal, barre D, ELU1",
+      "kN",
+      -60.0
+     ],
+     [
+      "N maximal, barre D, ELU1",
+      "kN",
+      -60.0
+     ],
+     [
+      "Taux « Cornière comprimée attachée par une aile », barre D (annexe BB.1.2(1)B, 6.3.1)",
+      "-",
+      0.490419
+     ]
+    ],
+    "états": {
+     "Barre D": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "C11",
+    "famille": "Défaut en arc (D64)",
+    "titre": "Poteau très comprimé, encastré en pied, au second ordre",
+    "normes": "EN 1993-1-1:2005 + AC:2009",
+    "états attendus": "Incomplet",
+    "hypothèses": "Analyse : espace, second ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. EN 1993-1-1, 5.3.2(6). NEd dépasse 0,25·Ncr : le défaut en arc est exigé et n'est pas modélisé. La réponse juste est un refus de conclure.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 6)"
+    ],
+    "barres": [
+     "P : A → B, HEA200, S355, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "HEA200"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz",
+     "B : dx, dy"
+    ],
+    "chargements": [
+     "Q : point B, Fz = -300 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "N minimal, barre P, ELU1",
+      "kN",
+      -300.0
+     ],
+     [
+      "N maximal, barre P, ELU1",
+      "kN",
+      -300.0
+     ],
+     [
+      "Taux « Défaut en arc : condition d'emploi de l'analyse », barre P (5.3.2(6), (5.8))",
+      "-",
+      null
+     ],
+     [
+      "Taux « Flambement selon z », barre P (6.3.1)",
+      "-",
+      0.539513
+     ]
+    ],
+    "états": {
+     "Barre P": "Incomplet"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D01",
+    "famille": "Plat d'âme",
+    "titre": "Plat d'âme, tranchant seul",
+    "normes": "EN 1993-1-8:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 3)",
+     "H (0 ; 0 ; 6)",
+     "C (5 ; 0 ; 3)"
+    ],
+    "barres": [
+     "P1 : A → B, HEB200, S235, continue",
+     "P2 : B → H, HEB200, S235, continue",
+     "T : B → C, IPE300, S235, origine articulée (My/Mz)"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEB200",
+     "IPE300"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz",
+     "H : dx, dy",
+     "C : dy, dz"
+    ],
+    "chargements": [
+     "Q : barre T, -32 kN/m selon Z"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "E1 : plat d'âme, barre T (origine) sur P1, M20 8.8 ; Hauteur du plat : 165 mm ; Largeur du plat : 100 mm ; Épaisseur du plat : 10 mm ; Rangées : 2 ; Files (1 ou 2) : 1 ; Pince haute e1 : 45 mm ; Pas vertical p1 : 75 mm ; Support au centre des boulons : 55 mm ; Pince au bord libre du plat : 45 mm ; Pince au bout de la poutre : 45 mm ; Gorge de la soudure : 4 mm"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Vz minimal, barre T, ELU1",
+      "kN",
+      -80.0
+     ],
+     [
+      "Vz maximal, barre T, ELU1",
+      "kN",
+      80.0
+     ],
+     [
+      "Taux « Pression diamétrale, âme de la poutre », assemblage E1 (tableau 3.4)",
+      "-",
+      0.95032
+     ],
+     [
+      "Taux « Boulon le plus chargé, 2 M20 8.8, excentricité comprise », assemblage E1 (3.6.1, 3.8 et 3.12)",
+      "-",
+      0.754735
+     ],
+     [
+      "Taux « Pression diamétrale, plat », assemblage E1 (tableau 3.4)",
+      "-",
+      0.723204
+     ],
+     [
+      "Taux « Soudure du plat sur le support », assemblage E1 (4.5.3.3)",
+      "-",
+      0.713311
+     ],
+     [
+      "Taux « Plat, arrachement de bloc », assemblage E1 (3.10.2(3))",
+      "-",
+      0.479044
+     ],
+     [
+      "Taux « Plat au cisaillement, section brute », assemblage E1 (EN 1993-1-1, 6.2.6)",
+      "-",
+      0.45384
+     ]
+    ],
+    "états": {
+     "Assemblage E1": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D02",
+    "famille": "Platine d'about articulée",
+    "titre": "Platine d'about articulée, tranchant seul",
+    "normes": "EN 1993-1-8:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 3)",
+     "H (0 ; 0 ; 6)",
+     "C (5 ; 0 ; 3)"
+    ],
+    "barres": [
+     "P1 : A → B, HEB200, S235, continue",
+     "P2 : B → H, HEB200, S235, continue",
+     "T : B → C, IPE300, S235, origine articulée (My/Mz)"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEB200",
+     "IPE300"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz",
+     "H : dx, dy",
+     "C : dy, dz"
+    ],
+    "chargements": [
+     "Q : barre T, -32 kN/m selon Z"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "E1 : platine articulée, barre T (origine) sur P1, M20 8.8 ; Hauteur de la platine : 165 mm ; Largeur de la platine : 170 mm ; Épaisseur de la platine : 10 mm ; Rangées de boulons : 2 ; Pince haute e1 : 45 mm ; Pas vertical p1 : 75 mm ; Entraxe des deux files : 80 mm ; Gorge de la soudure : 4 mm"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Vz minimal, barre T, ELU1",
+      "kN",
+      -80.0
+     ],
+     [
+      "Vz maximal, barre T, ELU1",
+      "kN",
+      80.0
+     ],
+     [
+      "Taux « Âme de la poutre au droit de la platine », assemblage E1 (EN 1993-1-1, 6.2.6)",
+      "-",
+      0.503316
+     ],
+     [
+      "Taux « Soudure de la platine sur l'âme », assemblage E1 (4.5.3.3)",
+      "-",
+      0.306449
+     ],
+     [
+      "Taux « Platine, arrachement de bloc », assemblage E1 (3.10.2(3))",
+      "-",
+      0.239522
+     ],
+     [
+      "Taux « Platine au cisaillement, section brute », assemblage E1 (EN 1993-1-1, 6.2.6)",
+      "-",
+      0.22692
+     ],
+     [
+      "Taux « Boulons au cisaillement, 4 M20 8.8 », assemblage E1 (3.6.1, 3.8 et tableau 3.4)",
+      "-",
+      0.212585
+     ],
+     [
+      "Taux « Pression diamétrale, platine », assemblage E1 (tableau 3.4 et 3.7)",
+      "-",
+      0.203704
+     ]
+    ],
+    "états": {
+     "Assemblage E1": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D03",
+    "famille": "Encastrement poutre-poteau",
+    "titre": "Platine boulonnée d'IPE 300 sur HEB 200, moment et tranchant dans le plan",
+    "normes": "EN 1993-1-8:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 3)",
+     "H (0 ; 0 ; 6)",
+     "C (2 ; 0 ; 3)"
+    ],
+    "barres": [
+     "P1 : A → B, HEB200, S235, continue",
+     "P2 : B → H, HEB200, S235, continue",
+     "T : B → C, IPE300, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEB200",
+     "IPE300"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz",
+     "H : dx, dy"
+    ],
+    "chargements": [
+     "Q : point C, Fz = -20 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "E1 : encastrement par platine, barre T (origine) sur P1, M20 8.8 ; Hauteur de la platine : 395 mm ; Largeur de la platine : 150 mm ; Épaisseur de la platine : 20 mm ; Débord au-dessus de la poutre : 80 mm ; Entraxe des deux files : 80 mm ; Gorge sur les semelles : 6 mm ; Gorge sur l'âme : 4 mm ; Rangée 1, depuis le haut : 45 mm ; Rangée 2 : 125,7 mm ; Rangée 3 (0 : aucune) : 334,3 mm ; Paramètre β (tableau 5.4) : 1"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "My minimal, barre T, ELU1",
+      "kN.m",
+      -40.0
+     ],
+     [
+      "Vz minimal, barre T, ELU1",
+      "kN",
+      20.0
+     ],
+     [
+      "Vz maximal, barre T, ELU1",
+      "kN",
+      20.0
+     ],
+     [
+      "Taux « Cordons au moins aussi résistants que les autres composants tendus », assemblage E1 (6.2.3(4) et 4.5.3.2)",
+      "-",
+      0.755134
+     ],
+     [
+      "Taux « Moment résistant, semelle supérieure tendue », assemblage E1 (6.2.7.2)",
+      "-",
+      0.431867
+     ],
+     [
+      "Taux « Soudure de la semelle tendue », assemblage E1 (4.5.3.2)",
+      "-",
+      0.326118
+     ],
+     [
+      "Taux « Boulons au cisaillement, 6 M20 8.8 », assemblage E1 (6.2.2(2))",
+      "-",
+      0.124008
+     ],
+     [
+      "Taux « Contrainte longitudinale de l'âme du poteau (kwc) », assemblage E1 (6.2.6.2(2))",
+      "-",
+      0.0984908
+     ],
+     [
+      "Taux « Soudure de l'âme », assemblage E1 (4.5.3.3)",
+      "-",
+      0.0483835
+     ]
+    ],
+    "états": {
+     "Assemblage E1": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D04",
+    "famille": "Encastrement, deux moments (D23)",
+    "titre": "Platine boulonnée d'IPE 300 sur HEB 200, moment principal et petit moment horizontal",
+    "normes": "EN 1993-1-8:2005 + AC:2009",
+    "états attendus": "Partiel",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Hors EN 1993-1-8. La réponse juste est « Partiel » : le taux n'est pas une vérification.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 3)",
+     "H (0 ; 0 ; 6)",
+     "C (2 ; 0 ; 3)"
+    ],
+    "barres": [
+     "P1 : A → B, HEB200, S235, continue",
+     "P2 : B → H, HEB200, S235, continue",
+     "T : B → C, IPE300, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEB200",
+     "IPE300"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz",
+     "H : dx, dy"
+    ],
+    "chargements": [
+     "Q : point C, Fy = 0,5 kN, Fz = -10 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "E1 : encastrement par platine, barre T (origine) sur P1, M20 8.8 ; Hauteur de la platine : 395 mm ; Largeur de la platine : 150 mm ; Épaisseur de la platine : 20 mm ; Débord au-dessus de la poutre : 80 mm ; Entraxe des deux files : 80 mm ; Gorge sur les semelles : 6 mm ; Gorge sur l'âme : 4 mm ; Rangée 1, depuis le haut : 45 mm ; Rangée 2 : 125,7 mm ; Rangée 3 (0 : aucune) : 334,3 mm ; Paramètre β (tableau 5.4) : 1"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "My minimal, barre T, ELU1",
+      "kN.m",
+      -20.0
+     ],
+     [
+      "Mz maximal, barre T, ELU1",
+      "kN.m",
+      1.0
+     ],
+     [
+      "Vz minimal, barre T, ELU1",
+      "kN",
+      10.0
+     ],
+     [
+      "Vz maximal, barre T, ELU1",
+      "kN",
+      10.0
+     ],
+     [
+      "Taux « Moments dans les deux plans », assemblage E1 (hors EN 1993-1-8 : somme linéaire, théorème statique ; Neumann et Nuhic (2011))",
+      "-",
+      0.761891
+     ],
+     [
+      "Taux « Cordons au moins aussi résistants que les autres composants tendus », assemblage E1 (6.2.3(4) et 4.5.3.2)",
+      "-",
+      0.755134
+     ],
+     [
+      "Taux « Moment résistant, semelle supérieure tendue », assemblage E1 (6.2.7.2)",
+      "-",
+      0.215934
+     ],
+     [
+      "Taux « Soudure de la semelle tendue », assemblage E1 (4.5.3.2)",
+      "-",
+      0.212872
+     ],
+     [
+      "Taux « Boulons au cisaillement, 6 M20 8.8 », assemblage E1 (6.2.2(2))",
+      "-",
+      0.0620814
+     ],
+     [
+      "Taux « Contrainte longitudinale de l'âme du poteau (kwc) », assemblage E1 (6.2.6.2(2))",
+      "-",
+      0.0492454
+     ]
+    ],
+    "états": {
+     "Assemblage E1": "Partiel"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D05",
+    "famille": "Barre soudée",
+    "titre": "IPE 200 soudé sur la semelle d'un HEB 200, moment et tranchant",
+    "normes": "EN 1993-1-8:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 3)",
+     "H (0 ; 0 ; 6)",
+     "C (2 ; 0 ; 3)"
+    ],
+    "barres": [
+     "P1 : A → B, HEB200, S235, continue",
+     "P2 : B → H, HEB200, S235, continue",
+     "T : B → C, IPE200, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEB200",
+     "IPE200"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz",
+     "H : dx, dy"
+    ],
+    "chargements": [
+     "Q : point C, Fz = -8 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "E1 : barre soudée sur son support, barre T (origine) sur P1, M20 8.8 ; Gorge sur les semelles, ou sur tout le contour : 5 mm ; Gorge sur l'âme (0 : la même) : 3 mm ; Paramètre β du panneau d'âme (tableau 5.4) : 1"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "My minimal, barre T, ELU1",
+      "kN.m",
+      -16.0
+     ],
+     [
+      "Vz minimal, barre T, ELU1",
+      "kN",
+      8.0
+     ],
+     [
+      "Vz maximal, barre T, ELU1",
+      "kN",
+      8.0
+     ],
+     [
+      "Taux « Cordons de semelle développant la semelle entière », assemblage E1 (4.10(5) et 4.5.3.2)",
+      "-",
+      0.784692
+     ],
+     [
+      "Taux « Raidisseurs évitables si beff suffit », assemblage E1 (4.10(3))",
+      "-",
+      0.652778
+     ],
+     [
+      "Taux « Cordon le plus sollicité », assemblage E1 (4.5.3.3)",
+      "-",
+      0.429962
+     ],
+     [
+      "Taux « Semelle du support, largeur efficace de la semelle soudée », assemblage E1 (4.10 et 6.2.6.4.3)",
+      "-",
+      0.418277
+     ],
+     [
+      "Taux « Panneau d'âme du support cisaillé », assemblage E1 (6.2.6.1)",
+      "-",
+      0.275548
+     ],
+     [
+      "Taux « Âme du support tendue », assemblage E1 (6.2.6.3)",
+      "-",
+      0.266407
+     ]
+    ],
+    "états": {
+     "Assemblage E1": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D06",
+    "famille": "Gousset boulonné",
+    "titre": "Diagonale L 80×80×8 tendue sur gousset, trois boulons M20",
+    "normes": "EN 1993-1-8:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. EN 1993-1-8, 3.10.3 pour la cornière.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 3)",
+     "H (0 ; 0 ; 4)",
+     "E (3 ; 0 ; 0)",
+     "F (3 ; 0 ; 3)",
+     "G (3 ; 0 ; 4)"
+    ],
+    "barres": [
+     "P1 : A → H, HEB200, S235, continue",
+     "P2 : E → G, HEB200, S235, continue",
+     "T : B → F, IPE200, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)",
+     "D : B → E, L80X80X8, S235, origine articulée (My/Mz), extrémité articulée (My/Mz)"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEB200",
+     "IPE200",
+     "L80X80X8"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rz",
+     "H : dy",
+     "E : dx, dy, dz, rz",
+     "G : dy"
+    ],
+    "chargements": [
+     "Q : point B, Fx = -65 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "G1 : gousset boulonné, barre D (origine) sur P1, M20 8.8 ; Épaisseur du gousset : 10 mm ; Largeur du gousset : 200 mm ; Nombre de boulons : 3 ; Pince en bout e1 : 45 mm ; Pas p1 : 75 mm ; Pince latérale e2 : 36 mm ; Gorge de la soudure : 4 mm ; Longueur de soudure par côté : 200 mm ; Plans de cisaillement (1 ou 2) : 1"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "N minimal, barre D, ELU1",
+      "kN",
+      91.9239
+     ],
+     [
+      "N maximal, barre D, ELU1",
+      "kN",
+      91.9239
+     ],
+     [
+      "Taux « Cornière attachée par une aile, section nette », assemblage G1 (3.10.3)",
+      "-",
+      0.530391
+     ],
+     [
+      "Taux « Barre, arrachement de bloc », assemblage G1 (3.10.2)",
+      "-",
+      0.508545
+     ],
+     [
+      "Taux « Pression diamétrale, barre », assemblage G1 (tableau 3.4 et 3.7)",
+      "-",
+      0.390109
+     ],
+     [
+      "Taux « Boulons au cisaillement, 3 M20 8.8, 1 plan(s) », assemblage G1 (3.8 et tableau 3.4)",
+      "-",
+      0.325694
+     ],
+     [
+      "Taux « Pression diamétrale, gousset », assemblage G1 (tableau 3.4 et 3.7)",
+      "-",
+      0.312087
+     ],
+     [
+      "Taux « Soudure du gousset, deux cordons », assemblage G1 (4.5.3.3 et 4.11)",
+      "-",
+      0.287936
+     ]
+    ],
+    "états": {
+     "Assemblage G1": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D07",
+    "famille": "Éclissage",
+    "titre": "Éclissage boulonné d'une poutre IPE 300 au quart de la portée",
+    "normes": "EN 1993-1-8:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. ",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "J (1,5 ; 0 ; 0)",
+     "B (6 ; 0 ; 0)"
+    ],
+    "barres": [
+     "T1 : A → J, IPE300, S235, continue",
+     "T2 : J → B, IPE300, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "IPE300"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx",
+     "B : dy, dz, rx"
+    ],
+    "chargements": [
+     "Q : barre T1, -10 kN/m selon Z",
+     "Q : barre T2, -10 kN/m selon Z"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "E1 : éclissage boulonné, barre T2 (origine) sur T1, M20 8.8 ; Couvre-joint de semelle, largeur : 150 mm ; Couvre-joint de semelle, épaisseur : 15 mm ; Boulons par semelle et par côté : 4 ; Pas des boulons de semelle : 75 mm ; Entraxe des files de semelle : 74 mm ; Couvre-joint d'âme, hauteur : 240 mm ; Couvre-joint d'âme, épaisseur : 6 mm ; Boulons d'âme par côté : 3 ; Pas des boulons d'âme : 75 mm ; Pince en bout e1 : 45 mm ; Jeu entre les barres : 10 mm"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "My maximal, barre T2, ELU1",
+      "kN.m",
+      45.0
+     ],
+     [
+      "Vz minimal, barre T2, ELU1",
+      "kN",
+      -30.0
+     ],
+     [
+      "Vz maximal, barre T2, ELU1",
+      "kN",
+      15.0
+     ],
+     [
+      "Taux « Couvre-joint comprimé entre boulons », assemblage E1 (tableau 3.3, note 2)",
+      "-",
+      0.555556
+     ],
+     [
+      "Taux « Semelle de la barre, section nette », assemblage E1 (EN 1993-1-1, 6.2.3)",
+      "-",
+      0.396827
+     ],
+     [
+      "Taux « Semelles, 4 M20 8.8 au cisaillement », assemblage E1 (3.8 et tableau 3.4)",
+      "-",
+      0.310005
+     ],
+     [
+      "Taux « Couvre-joint de semelle, section nette », assemblage E1 (EN 1993-1-1, 6.2.3)",
+      "-",
+      0.28307
+     ],
+     [
+      "Taux « Semelles, pression diamétrale, semelle », assemblage E1 (tableau 3.4 et 3.7)",
+      "-",
+      0.27762
+     ],
+     [
+      "Taux « Couvre-joint de semelle, section brute », assemblage E1 (EN 1993-1-1, 6.2.3)",
+      "-",
+      0.220635
+     ]
+    ],
+    "états": {
+     "Assemblage E1": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D08",
+    "famille": "Pied de poteau et ancrages",
+    "titre": "Pied encastré : compression, moment, tranchant ; tiges M24 à tête dans un massif",
+    "normes": "EN 1993-1-8:2005 + AC:2009 ; EN 1992-4:2018",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. EN 1993-1-8, 6.2.5 et 6.2.8 ; EN 1992-4 pour le béton. Béton C25/30 fissuré, sans armature d'ancrage ; une armature de surface limite les fissures à 0,3 mm.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 4)"
+    ],
+    "barres": [
+     "P1 : A → B, HEA200, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEA200"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz"
+    ],
+    "chargements": [
+     "Q : point B, Fx = 8 kN, Fz = -200 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "PI : pied de poteau, barre P1 (origine), M24 8.8 ; Longueur de la platine : 370 mm ; Largeur de la platine : 260 mm ; Épaisseur de la platine : 25 mm ; Béton fck : 25 MPa ; Coefficient γc : 1,5 ; Concentration √(Ac1/Ac0), 1 à 3 : 1 ; Nombre de tiges : 4 ; Entraxe des files de tiges : 280 mm ; Écart des tiges d'une file : 120 mm ; Gorge de la soudure : 4 mm ; Ancrage : profondeur efficace hef (0 : inconnue) : 500 mm ; Ancrage : diamètre d'appui de la tête : 60 mm ; Ancrage : file de tiges au bord du béton, plan du moment : 400 mm ; Ancrage : tige au bord latéral du béton : 400 mm ; Ancrage : épaisseur de la fondation : 800 mm ; Ancrage : béton fissuré (1 oui, 0 non) : 1 ; Ancrage : armature limitant les fissures à 0,3 mm (1 oui, 0 non) : 1"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Réaction Rx en A, ELU1",
+      "kN",
+      -8.0
+     ],
+     [
+      "Réaction Ry en A, ELU1",
+      "kN",
+      0.0
+     ],
+     [
+      "Réaction Rz en A, ELU1",
+      "kN",
+      200.0
+     ],
+     [
+      "Réaction Mx en A, ELU1",
+      "kN.m",
+      0.0
+     ],
+     [
+      "Réaction My en A, ELU1",
+      "kN.m",
+      -32.0
+     ],
+     [
+      "Réaction Mz en A, ELU1",
+      "kN.m",
+      0.0
+     ],
+     [
+      "N minimal, barre P1, ELU1",
+      "kN",
+      -200.0
+     ],
+     [
+      "N maximal, barre P1, ELU1",
+      "kN",
+      -200.0
+     ],
+     [
+      "My minimal, barre P1, ELU1",
+      "kN.m",
+      -32.0
+     ],
+     [
+      "Taux « Soudure du poteau sur la platine », assemblage PI (4.5.3.3)",
+      "-",
+      0.543062
+     ],
+     [
+      "Taux « Moment en pied sous l'effort normal », assemblage PI (6.2.8.3)",
+      "-",
+      0.478644
+     ],
+     [
+      "Taux « Cône de béton sous les tiges tendues », assemblage PI (EN 1992-4:2018, 7.2.1.4)",
+      "-",
+      0.451475
+     ],
+     [
+      "Taux « Compression sur la fondation », assemblage PI (6.2.5 et 6.2.8.2)",
+      "-",
+      0.226641
+     ],
+     [
+      "Taux « Tige tendue, rupture de l'acier », assemblage PI (EN 1992-4:2018, 7.2.1.3)",
+      "-",
+      0.161658
+     ],
+     [
+      "Taux « Tiges tendues, file la plus chargée », assemblage PI (6.2.6.12 et tableau 3.4)",
+      "-",
+      0.149683
+     ]
+    ],
+    "états": {
+     "Assemblage PI": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D09",
+    "famille": "Pied de poteau et ancrages",
+    "titre": "Pied encastré soulevé : traction, moment, tranchant",
+    "normes": "EN 1993-1-8:2005 + AC:2009 ; EN 1992-4:2018",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Traction des tiges et cône de béton.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 4)"
+    ],
+    "barres": [
+     "P1 : A → B, HEA200, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEA200"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz"
+    ],
+    "chargements": [
+     "Q : point B, Fx = 4 kN, Fz = 60 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "PI : pied de poteau, barre P1 (origine), M24 8.8 ; Longueur de la platine : 370 mm ; Largeur de la platine : 260 mm ; Épaisseur de la platine : 25 mm ; Béton fck : 25 MPa ; Coefficient γc : 1,5 ; Concentration √(Ac1/Ac0), 1 à 3 : 1 ; Nombre de tiges : 4 ; Entraxe des files de tiges : 280 mm ; Écart des tiges d'une file : 120 mm ; Gorge de la soudure : 4 mm ; Ancrage : profondeur efficace hef (0 : inconnue) : 500 mm ; Ancrage : diamètre d'appui de la tête : 60 mm ; Ancrage : file de tiges au bord du béton, plan du moment : 400 mm ; Ancrage : tige au bord latéral du béton : 400 mm ; Ancrage : épaisseur de la fondation : 800 mm ; Ancrage : béton fissuré (1 oui, 0 non) : 1 ; Ancrage : armature limitant les fissures à 0,3 mm (1 oui, 0 non) : 1"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Réaction Rx en A, ELU1",
+      "kN",
+      -4.0
+     ],
+     [
+      "Réaction Ry en A, ELU1",
+      "kN",
+      0.0
+     ],
+     [
+      "Réaction Rz en A, ELU1",
+      "kN",
+      -60.0
+     ],
+     [
+      "Réaction Mx en A, ELU1",
+      "kN.m",
+      0.0
+     ],
+     [
+      "Réaction My en A, ELU1",
+      "kN.m",
+      -16.0
+     ],
+     [
+      "Réaction Mz en A, ELU1",
+      "kN.m",
+      0.0
+     ],
+     [
+      "N minimal, barre P1, ELU1",
+      "kN",
+      60.0
+     ],
+     [
+      "N maximal, barre P1, ELU1",
+      "kN",
+      60.0
+     ],
+     [
+      "My minimal, barre P1, ELU1",
+      "kN.m",
+      -16.0
+     ],
+     [
+      "Taux « Cône de béton sous les tiges tendues », assemblage PI (EN 1992-4:2018, 7.2.1.4)",
+      "-",
+      0.690112
+     ],
+     [
+      "Taux « Béton, traction et cisaillement ensemble », assemblage PI (EN 1992-4:2018, tableau 7.3)",
+      "-",
+      0.592105
+     ],
+     [
+      "Taux « Tiges d'ancrage tendues et platine », assemblage PI (6.2.6.11 et 6.2.6.12)",
+      "-",
+      0.394463
+     ],
+     [
+      "Taux « Soudure du poteau sur la platine », assemblage PI (4.5.3.3)",
+      "-",
+      0.344871
+     ],
+     [
+      "Taux « Moment en pied sous l'effort normal », assemblage PI (6.2.8.3)",
+      "-",
+      0.285453
+     ],
+     [
+      "Taux « Tige tendue, rupture de l'acier », assemblage PI (EN 1992-4:2018, 7.2.1.3)",
+      "-",
+      0.247106
+     ]
+    ],
+    "états": {
+     "Assemblage PI": "Contrôles satisfaits"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D10",
+    "famille": "Pied sous deux moments (D38)",
+    "titre": "Pied encastré : compression, moments dans les deux plans",
+    "normes": "EN 1993-1-8:2005 + AC:2009 ; EN 1992-4:2018",
+    "états attendus": "Partiel",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. Hors EN 1993-1-8 pour Mz. La réponse juste est « Partiel ».",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0 ; 0 ; 4)"
+    ],
+    "barres": [
+     "P1 : A → B, HEA200, S235, continue"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S235"
+    ],
+    "sections": [
+     "HEA200"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz"
+    ],
+    "chargements": [
+     "Q : point B, Fx = 6 kN, Fy = 2 kN, Fz = -200 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "PI : pied de poteau, barre P1 (origine), M24 8.8 ; Longueur de la platine : 370 mm ; Largeur de la platine : 260 mm ; Épaisseur de la platine : 25 mm ; Béton fck : 25 MPa ; Coefficient γc : 1,5 ; Concentration √(Ac1/Ac0), 1 à 3 : 1 ; Nombre de tiges : 4 ; Entraxe des files de tiges : 280 mm ; Écart des tiges d'une file : 120 mm ; Gorge de la soudure : 4 mm ; Ancrage : profondeur efficace hef (0 : inconnue) : 500 mm ; Ancrage : diamètre d'appui de la tête : 60 mm ; Ancrage : file de tiges au bord du béton, plan du moment : 400 mm ; Ancrage : tige au bord latéral du béton : 400 mm ; Ancrage : épaisseur de la fondation : 800 mm ; Ancrage : béton fissuré (1 oui, 0 non) : 1 ; Ancrage : armature limitant les fissures à 0,3 mm (1 oui, 0 non) : 1"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "Réaction Rx en A, ELU1",
+      "kN",
+      -6.0
+     ],
+     [
+      "Réaction Ry en A, ELU1",
+      "kN",
+      -2.0
+     ],
+     [
+      "Réaction Rz en A, ELU1",
+      "kN",
+      200.0
+     ],
+     [
+      "Réaction Mx en A, ELU1",
+      "kN.m",
+      8.0
+     ],
+     [
+      "Réaction My en A, ELU1",
+      "kN.m",
+      -24.0
+     ],
+     [
+      "Réaction Mz en A, ELU1",
+      "kN.m",
+      0.0
+     ],
+     [
+      "N minimal, barre P1, ELU1",
+      "kN",
+      -200.0
+     ],
+     [
+      "N maximal, barre P1, ELU1",
+      "kN",
+      -200.0
+     ],
+     [
+      "My minimal, barre P1, ELU1",
+      "kN.m",
+      -24.0
+     ],
+     [
+      "Mz maximal, barre P1, ELU1",
+      "kN.m",
+      8.0
+     ],
+     [
+      "Taux « Soudure du poteau sur la platine », assemblage PI (4.5.3.3)",
+      "-",
+      0.801631
+     ],
+     [
+      "Taux « Moments dans les deux plans sous l'effort normal », assemblage PI (hors EN 1993-1-8 : équilibre plastique, théorème statique, avec fjd (6.2.5) et FT,Rd (6.2.6.11))",
+      "-",
+      0.425126
+     ],
+     [
+      "Taux « Moment en pied sous l'effort normal », assemblage PI (6.2.8.3)",
+      "-",
+      0.358983
+     ],
+     [
+      "Taux « Cône de béton sous les tiges tendues », assemblage PI (EN 1992-4:2018, 7.2.1.4)",
+      "-",
+      0.235478
+     ],
+     [
+      "Taux « Compression sur la fondation », assemblage PI (6.2.5 et 6.2.8.2)",
+      "-",
+      0.226641
+     ],
+     [
+      "Taux « Tige tendue, rupture de l'acier », assemblage PI (EN 1992-4:2018, 7.2.1.3)",
+      "-",
+      0.0843165
+     ]
+    ],
+    "états": {
+     "Assemblage PI": "Partiel"
+    }
+   }
+  },
+  {
+   "fiche": {
+    "code": "D11",
+    "famille": "Nœud de tubes",
+    "titre": "Diagonale SHS soudée sur une membrure SHS",
+    "normes": "EN 1993-1-8:2005 + AC:2009",
+    "états attendus": "",
+    "hypothèses": "Analyse : espace, premier ordre. γM0 = γM1 = 1,0 ; γM2 = 1,25. E = 210 000 MPa. EN 1993-1-8, partie 7.",
+    "géométrie": [
+     "A (0 ; 0 ; 0)",
+     "B (0,5 ; 0 ; 0)",
+     "C (1 ; 0 ; 0)",
+     "D (0,5 ; 0 ; 2)"
+    ],
+    "barres": [
+     "ME : A → C, SHS100X100X6H, S355, continue",
+     "MO : B → D, SHS60X60X5H, S355, origine articulée (My/Mz)"
+    ],
+    "nombreux": false,
+    "matériaux": [
+     "S355"
+    ],
+    "sections": [
+     "SHS100X100X6H",
+     "SHS60X60X5H"
+    ],
+    "appuis": [
+     "A : dx, dy, dz, rx, ry, rz",
+     "C : dy, dz",
+     "D : dx, dy"
+    ],
+    "chargements": [
+     "Q : point D, Fz = -40 kN"
+    ],
+    "combinaisons": [
+     "ELU1 (ELU) = 1 Q"
+    ],
+    "assemblages": [
+     "N1 : barre de treillis soudée sur sa membrure, barre MO (origine) sur ME, M20 8.8 ; Gorge de la soudure, sur tout le contour : 6 mm"
+    ],
+    "paramètres": []
+   },
+   "logiciel": {
+    "grandeurs": [
+     [
+      "N minimal, barre MO, ELU1",
+      "kN",
+      -40.0
+     ],
+     [
+      "N maximal, barre MO, ELU1",
+      "kN",
+      -40.0
+     ],
+     [
+      "Taux « Soudure aussi résistante que la paroi de la barre », assemblage N1 (7.3.1(4) et 4.5.3.2)",
+      "-",
+      0.960547
+     ],
+     [
+      "Taux « Domaine de validité, β maximal », assemblage N1 (tableau 7.8)",
+      "-",
+      0.705882
+     ],
+     [
+      "Taux « Face de la membrure », assemblage N1 (tableau 7.10)",
+      "-",
+      0.335661
+     ],
+     [
+      "Taux « Poinçonnement de la membrure », assemblage N1 (tableau 7.11)",
+      "-",
+      0.16941
+     ],
+     [
+      "Taux « Barre, largeur efficace », assemblage N1 (tableau 7.11)",
+      "-",
+      0.120897
+     ]
+    ],
+    "états": {
+     "Assemblage N1": "Contrôles satisfaits"
+    }
+   }
+  }
+ ]
+}

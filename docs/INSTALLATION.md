@@ -6,7 +6,7 @@
 |---|---|
 | Système | Windows 64 bits. Voir [ce qui a été essayé](#compatibilité-constatée) |
 | Mémoire | 8 Go. Mesuré : 0,8 Go à 10 000 barres au premier ordre, 1,4 Go au second ; 5,2 Go à 25 000 au second ordre ou à 50 000 au premier |
-| Disque | Installateur d’environ 140 Mo. Taille installée non relevée ; prévoyez 1 Go |
+| Disque | Installateur d’environ 140 Mo. Installé : 494 Mo relevés pour la 0.17.1 |
 | Internet | Inutile, à l'installation comme à l'usage |
 | Droits | Installation pour l'utilisateur, sans droits d'administrateur |
 

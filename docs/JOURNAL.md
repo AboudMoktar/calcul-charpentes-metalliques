@@ -30,6 +30,14 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 
 ## Étapes
 
+### Dossier d'évaluation indépendante de la 0.17.1 (28/12/2026)
+
+- **Branche** : `docs/evaluation-independante-0.17.1`, issue du commit `06d4e58f70f82ed7330eed407e915ec57c28188a`. **Aucune ligne du logiciel, de ses essais ni de sa construction ne change.** `main` n'est pas modifiée ; rien n'est fusionné ni publié.
+- **Ajouté** : `docs/evaluation/` (textes, matrice, anomalies connues, réponses du logiciel), `outils/livraison/` (contrôle de l'installateur, correspondance avec le code, essai à l'écran, 33 cas d'essai, assemblage), un travail GitHub qui contrôle et assemble.
+- **Contrôle de l'installateur réel** : [rapport de qualification](RAPPORT_QUALIFICATION.md).
+- **Trouvé** : l'écran « Plans » dit à tort que lire un DWG demande le convertisseur ODA ; paragraphe en double dans le guide (retiré). Le logiciel n'est pas corrigé, la mission ne le permet pas.
+- **Les classeurs du dossier ne sont pas dans le dépôt**, qui n'en admet aucun : ils sont écrits à l'assemblage.
+
 ### Étape 8 : D64, D56, D23, version 0.17.1 candidate (28/12/2026)
 
 - **Départ** : `759f0b5f84811f7524ed3ada7db0a8f5ff4a1d83`. **Commits** : `0df53794adbe47a0970b056c1d809440f7212f9a` (journal de la 0.17.0, repris de `538b88a`), `85016ab19cdb9e1e54f40beb1f2c8b7bb44af624`, `d26568f15ea04436c30cc1a365f4d11970a842c0`, `06d4e58f70f82ed7330eed407e915ec57c28188a` (**commit essayé**). `main` n'est pas modifiée.

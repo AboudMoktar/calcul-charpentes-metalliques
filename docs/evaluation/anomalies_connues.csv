@@ -1,0 +1,14 @@
+D23;Erreur normative;Majeure;Deux moments sur une platine : méthode hors norme, neuf hypothèses non démontrées.;Annoncée : état « Partiel ». Protocole aux éléments finis joint
+D38;Erreur normative;Majeure;Pied sous deux moments : méthode hors norme, sans référence publiée.;Annoncée : état « Partiel »
+D64;Fonctionnalité manquante;Majeure;Défaut en arc non introduit dans l'analyse.;Annoncée : barre « Incomplet »
+D56;Erreur de modélisation;Majeure;Cornière par une aile : le maintien des bouts est déclaré, non contrôlé.;Annoncée : justification obligatoire, reprise dans la note
+D22, D32;Erreur normative;Majeure;Âme du support sous un plat : méthode hors norme qui peut afficher « Contrôles satisfaits ». Seules la colonne « article » et une réserve le disent.;Non corrigée. Étendre l'état « Partiel » est proposé pour une version suivante
+D44;Erreur normative;Majeure;Platine prolongée à un joint : même défaut d'affichage que D22.;Idem
+D69;Problème d'interface;Majeure;Le réglage « semelle supérieure seule » d'une poutre de roulement ne se voit pas dans le formulaire. Avant la 0.17.1, le formulaire l'effaçait.;Effacement corrigé en 0.17.1. Réglage toujours invisible
+D70;Erreur de calcul;Critique;Avant la 0.17.1 : cisaillement des boulons trop favorable sous Mz.;Corrigée en 0.17.1
+(6.24);Erreur normative;Majeure;Interaction moment et effort normal d'une platine : formule de la norme, contestée par une étude de l'université de Liège.;Annoncée
+NC1;Fonctionnalité manquante;Majeure;"Fichiers jamais essayés sur une machine ; ni grugeage, ni marquage.";Annoncée
+L1;Problème d'interface;Mineure;"Écran « Plans » : le message dit que le DWG demande le convertisseur ODA. En fait, la lecture est directe ; ODA sert à écrire, et de secours à la lecture.";Trouvée en préparant ce dossier. Non corrigée, le logiciel livré n'est pas modifié
+L2;Problème d'installation;Mineure;Installateur non signé : Windows affiche « éditeur inconnu ».;Certificat payant, décision du propriétaire
+L3;Problème d'installation;Remarque;La bibliothèque d'images Pillow est employée sans être déclarée dans la liste des dépendances du code.;Sans effet sur l'installateur livré, qui la contient
+L4;Problème d'interface;Remarque;Interface et rapports en français seulement.;Choix actuel

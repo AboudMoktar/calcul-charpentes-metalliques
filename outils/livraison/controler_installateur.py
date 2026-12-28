@@ -54,11 +54,11 @@ def lancer(*a, delai=900):
 
 
 v = sys.getwindowsversion()
-rapport["poste"] = {"windows": platform.platform(), "build": v.build, "type": "poste de travail" if v.product_type == 1 else "serveur", "processeur": os.environ.get("PROCESSOR_ARCHITECTURE"),
+rapport["poste"] = {"windows": platform.platform(), "build": v.build, "type": "poste de travail" if v.product_type == 1 else "serveur", "processeur": os.environ.get("RUNNER_ARCH") or os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE"),
                     "machine": "virtuelle (GitHub Actions)" if os.environ.get("GITHUB_ACTIONS") else "à préciser"}
 print(rapport["poste"], flush=True)
 sha = hashlib.sha256(INST.read_bytes()).hexdigest()
-signature = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-AuthenticodeSignature -LiteralPath '{INST}').Status"], capture_output=True, text=True, check=False).stdout.strip()
+signature = subprocess.run(["pwsh", "-NoProfile", "-Command", f"(Get-AuthenticodeSignature -LiteralPath '{INST}').Status"], capture_output=True, text=True, check=False).stdout.strip()
 rapport["installateur"] = {"nom": INST.name, "octets": INST.stat().st_size, "sha256": sha, "signature": signature}
 print(rapport["installateur"], flush=True)
 dire(sha == ATTENDU, f"SHA-256 recalculé sur le fichier : {sha}")
@@ -86,6 +86,8 @@ else:
     dire(p.poll() is None and (DONNEES / "base" / "charpente.db").exists(), "démarrage normal")
     lancer("taskkill", "/PID", p.pid, "/F", "/T")
     time.sleep(3)
+lancer("taskkill", "/IM", EXE.name, "/F", "/T")  # un essai arrêté en route laisse le programme ouvert, et la désinstallation le refuse
+time.sleep(3)
 lancer(APP / "desinstaller.exe", "/S")
 for _ in range(60):
     if not EXE.exists():

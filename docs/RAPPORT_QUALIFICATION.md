@@ -43,6 +43,24 @@ Commit `06d4e58f70f82ed7330eed407e915ec57c28188a`.
 
 Essai n° 52261156664. Installateur : 141 Mo, SHA-256 `b1f3be8b25255551d33c9e959d2a0dfeaccaca5d5272fde2bd6edc1bc30c04b6`. Toujours des machines virtuelles.
 
+## Installateur réel, contrôlé de nouveau
+
+Le fichier publié par l'essai n° 52261156664 a été repris tel quel et contrôlé par l'essai n° 52278576941 et les suivants, sur machines virtuelles.
+
+| Contrôle | Résultat |
+|---|---|
+| Fichier | `CalculCharpentes-0.17.1-installation.exe`, 141 240 162 octets |
+| SHA-256, recalculé sur le fichier | `b1f3be8b25255551d33c9e959d2a0dfeaccaca5d5272fde2bd6edc1bc30c04b6` |
+| Assemblé le | 28/12/2026 à 09:51 UTC |
+| Version | 0.17.1 dans le nom, dans les propriétés du programme et dans la liste des programmes installés |
+| Code et programme | 148 modules sur 148 identiques au commit, instruction par instruction ; 8 ressources identiques. Le même contrôle, fait contre la 0.17.0, trouve 20 modules différents |
+| Hors connexion | Auto-contrôle réussi, pare-feu fermé |
+| Projet | Créé à l'écran, analysé, fermé, rouvert : modèle identique, même empreinte |
+| Désinstallation | Programme retiré, données conservées |
+| Signature | Aucune |
+
+**Une reconstruction ne redonne pas le même fichier octet pour octet** : l'identité est prouvée par le contenu, non par l'empreinte.
+
 ## Ce qui empêche de conclure plus favorablement
 
 1. Aucune revue par un ingénieur structure.

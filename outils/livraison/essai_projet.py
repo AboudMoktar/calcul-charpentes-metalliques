@@ -52,6 +52,26 @@ def cliquer(ou, nom, genre="Button"):
     time.sleep(1.2)
 
 
+def boutons(f):
+    return {x.window_text().strip() for x in f.descendants(control_type="Button") if x.is_visible()}
+
+
+def aller(f, ecran, temoin):
+    """Change d'écran et attend une commande qui n'existe que là. Écran bas : le menu défile, la souris peut manquer le bouton ; il est alors activé comme au clavier."""
+    b = next(x for genre in ("Button", "CheckBox", "RadioButton") for x in f.descendants(control_type=genre) if x.window_text().strip() == ecran)
+    for essai in range(3):
+        if essai == 0:
+            b.click_input()
+        else:
+            b.set_focus()
+            b.type_keys("{SPACE}")
+        for _ in range(10):
+            time.sleep(1)
+            if temoin in boutons(f):
+                return
+    dire(False, f"écran « {ecran} » non atteint, commandes visibles : {sorted(boutons(f))}")
+
+
 def dialogue(app, titre, delai=40):
     fin = time.time() + delai
     while time.time() < fin:
@@ -94,15 +114,16 @@ def lire():
 
 p, app, f = ouvrir()
 dire(True, "logiciel installé ouvert à l'écran")
-cliquer(f, "Matériaux et profilés")
+aller(f, "Matériaux et profilés", "Bibliothèque européenne")
 cliquer(f, "Bibliothèque européenne")
 cliquer(dialogue(app, "Bibliothèque européenne"), "Installer")
 cliquer(dialogue(app, "Information", 120), "OK")
-cliquer(f, "Projets")
+aller(f, "Projets", "Importer un projet")
 cliquer(f, "Nouveau projet")
 d = dialogue(app, "Nouveau projet")
 ecrire(d, 0, REF), ecrire(d, 1, NOM)
 cliquer(d, "Créer le projet")
+time.sleep(4)
 photo("1_projet_cree")
 cliquer(f, "Générer")
 menu = next((x for w in Desktop(backend="uia").windows() for x in w.descendants(control_type="MenuItem") if x.window_text() == "Portiques"), None)
@@ -133,10 +154,10 @@ avant = lire()
 dire(avant["barres"] == 4 and avant["appuis"] == 2 and avant["cas"] == 1 and avant["combinaisons"] >= 2, f"modèle saisi et enregistré par le logiciel installé : {avant}")
 
 p, app, f = ouvrir()
-cliquer(f, "Projets")
+aller(f, "Projets", "Importer un projet")
 textes = {x.window_text() for x in f.descendants() if x.element_info.control_type in ("DataItem", "ListItem", "Custom", "Text", "TreeItem")}
 dire(REF in textes and NOM in textes, "projet visible dans la liste après réouverture")
-cliquer(f, "Structure")
+aller(f, "Structure", "Analyser")
 time.sleep(3)
 textes = {x.window_text() for x in f.descendants()}
 dire(any(t.startswith(f"{REF} — {NOM}") for t in textes), "projet rouvert à l'écran, repris là où il avait été laissé")

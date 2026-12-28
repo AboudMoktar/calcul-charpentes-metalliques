@@ -54,3 +54,40 @@ jobs:
           name: Controle-${{ matrix.systeme }}
           path: controle
           retention-days: 90
+
+  dossier:
+    needs: controle
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: packaging/requirements-windows.txt
+      - run: pip install -r packaging/requirements-windows.txt
+      - name: Réponses du logiciel recalculées, comparées à celles du dossier
+        run: |
+          python outils/livraison/cas_essais.py recalcul.json
+          python outils/livraison/comparer_reponses.py recalcul.json docs/evaluation/reponses_du_logiciel.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: CalculCharpentes-installation
+          run-id: ${{ env.ESSAI }}
+          github-token: ${{ github.token }}
+          path: livre
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Controle-*
+          path: controles
+      - name: Assemblage
+        shell: pwsh
+        run: |
+          python outils/livraison/construire_dossier.py Dossier-evaluation-0.17.1 --installateur (Get-ChildItem livre\*-installation.exe).FullName --controles controles
+          Get-Content Dossier-evaluation-0.17.1\SOMMAIRE_ET_EMPREINTES.txt -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dossier-evaluation-0.17.1
+          path: Dossier-evaluation-0.17.1
+          retention-days: 90
