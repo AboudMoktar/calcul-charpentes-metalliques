@@ -36,6 +36,7 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 - **Ajouté** : `docs/evaluation/` (textes, matrice, anomalies connues, réponses du logiciel), `outils/livraison/` (contrôle de l'installateur, correspondance avec le code, essai à l'écran, 33 cas d'essai, assemblage), un travail GitHub qui contrôle et assemble.
 - **Contrôle de l'installateur réel** : [rapport de qualification](RAPPORT_QUALIFICATION.md).
 - **Trouvé** : l'écran « Plans » dit à tort que lire un DWG demande le convertisseur ODA ; paragraphe en double dans le guide (retiré). Le logiciel n'est pas corrigé, la mission ne le permet pas.
+- **Essais du pilotage à l'écran en échec avant le bon** : n° 52278576941, 52280502415, 52282536764 et trois passages de mise au point. Causes, toutes dans l'outil ou la machine d'essai : liste de profilés ouverte par la touche espace, analyse non attendue, écran de compte de Windows 11 couvrant le bureau. Aucun défaut du logiciel.
 - **Les classeurs du dossier ne sont pas dans le dépôt**, qui n'en admet aucun : ils sont écrits à l'assemblage.
 
 ### Étape 8 : D64, D56, D23, version 0.17.1 candidate (28/12/2026)

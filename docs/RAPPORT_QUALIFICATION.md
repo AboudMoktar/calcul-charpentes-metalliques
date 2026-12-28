@@ -45,7 +45,7 @@ Essai n° 52261156664. Installateur : 141 Mo, SHA-256 `b1f3be8b25255551d33c9e959
 
 ## Installateur réel, contrôlé de nouveau
 
-Le fichier publié par l'essai n° 52261156664 a été repris tel quel et contrôlé par l'essai n° 52278576941 et les suivants, sur machines virtuelles.
+Le fichier produit par l'essai n° 52261156664 a été repris tel quel, puis contrôlé sur deux machines virtuelles : Windows Server 2025 (Intel ou AMD) et Windows 11 (ARM, par émulation). Relevés complets, avec le numéro de l'essai : dossier d'évaluation, annexe « Contrôle de l'installateur » et pièce 12.
 
 | Contrôle | Résultat |
 |---|---|
@@ -55,9 +55,10 @@ Le fichier publié par l'essai n° 52261156664 a été repris tel quel et contr�
 | Version | 0.17.1 dans le nom, dans les propriétés du programme et dans la liste des programmes installés |
 | Code et programme | 148 modules sur 148 identiques au commit, instruction par instruction ; 8 ressources identiques. Outil éprouvé : un programme 0.17.1 comparé au code de la 0.17.0 montre bien 20 modules différents |
 | Hors connexion | Auto-contrôle réussi, pare-feu fermé |
-| Projet | Créé à l'écran, analysé, fermé, rouvert : modèle identique, même empreinte |
+| Projet | Créé à l'écran, modélisé, analysé, fermé, rouvert : modèle et analyse identiques, même empreinte sur les deux systèmes |
 | Désinstallation | Programme retiré, données conservées |
-| Signature | Aucune |
+| Signature | Aucune (`NotSigned`) |
+| 33 cas d'essai | 481 réponses calculées sous Linux, recalculées sous Windows : aucun écart |
 
 **Une reconstruction ne redonne pas le même fichier octet pour octet** : l'identité est prouvée par le contenu, non par l'empreinte.
 
