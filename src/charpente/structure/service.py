@@ -81,13 +81,13 @@ class ServiceStructure:
         """Modèle et valeurs de catalogue : si l'un change, l'analyse est périmée."""
         return hashlib.sha256((m.empreinte_analyse() + json.dumps(self.catalogues(m, bracons=False), sort_keys=True)).encode()).hexdigest()
 
-    def analyser(self, pid: str) -> ResultatAnalyse:
-        """Un modèle modifié depuis la génération de ses combinaisons les voit refaites d'abord, dans une nouvelle révision."""
+    def analyser(self, pid: str, progres=None) -> ResultatAnalyse:
+        """Un modèle modifié depuis la génération de ses combinaisons les voit refaites d'abord, dans une nouvelle révision. Une analyse interrompue n'enregistre aucun résultat."""
         m = self.charger(pid)
         if selection.perimee(m):
             bilan = selection.regenerer(m, *self.catalogues(m))
             self.enregistrer(pid, m, f"Combinaisons refaites après modification du modèle : {bilan}")
-        r = analyser(m, *self.catalogues(m))
+        r = analyser(m, *self.catalogues(m), progres=progres)
         ident, rev = nouvel_id(), self.revision(pid)
         with self._s.begin() as s:
             s.add(AnalyseEnregistree(id=ident, projet_id=pid, revision=rev, empreinte=self._empreinte(m), solveur=r.solveur,

@@ -1,0 +1,17 @@
+# Sauvegarder et restaurer
+
+| Action | Où | Ce qu'elle garde |
+|---|---|---|
+| Automatique | Premier démarrage du jour, 15 dernières | Tous les projets, catalogues, réglages |
+| Manuelle | Écran **Sauvegardes** | Idem |
+| Copie | **Enregistrer une copie** | À mettre sur un autre disque : les sauvegardes automatiques sont sur le même |
+| Un projet | **Projets > Exporter** (`.ccproj`) | Ce projet, ses révisions, ses plans et son catalogue |
+| Moteurs | **Sauvegarder les moteurs** | À part : une sauvegarde ordinaire ne contient aucune formule |
+
+**Restaurer** remplace toutes les données. L'état actuel est sauvegardé d'abord. Chaque sauvegarde porte l'empreinte de ses fichiers, contrôlée avant de toucher à quoi que ce soit.
+
+**Après une coupure de courant.** Chaque modification est écrite d'un bloc, ou pas du tout. Le modèle en cours s'enregistre 20 s après chaque changement et à chaque changement d'écran : au pire, vingt secondes de saisie sont à refaire. Un calcul interrompu ne laisse aucun résultat partiel.
+
+**Historique.** Chaque enregistrement du modèle crée une révision, consultable dans l'explorateur. Une analyse porte la révision qu'elle a calculée.
+
+**Conseil** : une copie par semaine sur un autre support, et un essai de restauration par trimestre.

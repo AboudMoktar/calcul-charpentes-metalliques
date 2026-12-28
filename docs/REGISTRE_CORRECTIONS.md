@@ -67,6 +67,10 @@ ces calculs. Essais : `tests/test_defauts_0_10_0.py`, sauf mention contraire. Br
 | D59 | Export IFC : un buton coupé en V était écrit comme deux tubes entiers superposés (volume doublé, 1 mm de trop) ; 3 pièces d'EXEMPLE-3 | Corrigé en 0.16.0 : chaque moitié garde son contour ; volumes relus par IfcOpenShell | `detail/ifc.py` | 0.16.0 |
 | D60 | Écrou représenté plein : la tige qui le traverse comptait deux fois, dans la masse de la boulonnerie (jusqu'à 16 % par boulon, 7,4 kg sur les 57,4 kg d'EXEMPLE-3) et dans l'IFC | Corrigé en 0.16.0 : écrou percé | `detail/pieces.py` | 0.16.0 |
 | D61 | Bilan du projet : une barre qui porte d'autres attaches n'était jamais comptée parmi les bouts sans assemblage. Les 3 soudures de faîtage manquantes d'EXEMPLE-3 n'y figuraient donc pas ; la conception, elle, les signalait et restait « Incomplet » | Corrigé en 0.16.0 : examen nœud par nœud ; retirer n'importe lequel des 393 assemblages d'EXEMPLE-1 et 2 est signalé | `structure/bilan.py` | 0.16.0 |
+| D62 | Écran « Vérification EC3 » : quitter puis revenir faisait disparaître des résultats pourtant à jour. **Défaut introduit en 0.16.0** par la nouvelle clé de cache de D52. Aucun résultat faux affiché | Corrigé en 0.17.0 | `interface/pages/verifications.py`, `structure/service.py` | 0.17.0 |
+| D63 | Tassement d'appui qui ne crée aucun effort (portique à deux articulations) : l'analyse était refusée, l'arrondi des réactions étant comparé à zéro. Refus à tort, jamais un résultat faux | Corrigé en 0.17.0 : la référence de l'équilibre comprend l'arrondi du calcul lui-même. La tolérance de 1e-6 ne change pas | `structure/solveur.py` | 0.17.0 |
+| D64 | Défaut en arc (EN 1993-1-1, 5.3.2(6)) : au second ordre, une barre continue très comprimée le demande dans l'analyse. Le logiciel ne l'introduit pas et **ne le disait pas** pour la barre concernée | Annoncé en 0.17.0 : barre « Incomplet » si NEd > 0,25·Ncr. Le défaut lui-même reste à programmer | `structure/verification.py` | 0.17.0 |
+| D65 | Grandes structures : recherche des croisements et des points sur une barre **abandonnée au-delà de 3 000 barres**, avec un simple avertissement ; forme d'instabilité cherchée pendant 283 s à 5 000 barres ; vue, tableaux et rapports limités à quelques centaines de lignes | Corrigé en 0.17.0 | `structure/analytique.py`, `structure/nonlineaire.py`, `interface/`, `rapports/` | 0.17.0 |
 
 ## Preuves
 
@@ -174,3 +178,7 @@ En 0.14.0 : une maille de poutre au vent par intervalle de pannes, lisses de lon
 **D50.** Texte de 6.2.3(4) lu dans une transcription publique de la norme, non dans l'exemplaire officiel. `test_d50_*`.
 
 **D49, D51 à D61.** Un essai du même numéro dans `tests/test_audit_0_15_1.py`. Tous échouent sur la 0.15.1.
+
+**D56, complément 0.17.0.** EN 1993-1-1, BB.1.2(1)B : λeff,v = 0,35 + 0,7·λv et λeff,y ou z = 0,50 + 0,7·λ, courbe b, pour au moins deux boulons à chaque bout. Un seul boulon, bouts non définis ou cornière aussi fléchie : « Incomplet ». Texte lu dans deux publications, non dans la norme. `test_corniere_*`.
+
+**D62 à D65.** `tests/test_qualification_0_17_0.py` et `tests/test_interface.py`. D63 a été trouvé par la [bibliothèque de références](BIBLIOTHEQUE_REFERENCES.md), non par un utilisateur.

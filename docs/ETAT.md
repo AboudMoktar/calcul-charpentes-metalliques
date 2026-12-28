@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.16.0
+# État des fonctionnalités — version 0.17.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 

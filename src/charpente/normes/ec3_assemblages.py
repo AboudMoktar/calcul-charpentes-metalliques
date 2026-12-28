@@ -880,7 +880,7 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
         MzR = min(MzR, torsion)
         cs.append(Controle("moment_biaxial", "Moments dans les deux plans", "hors EN 1993-1-8 : somme linéaire, théorème statique ; Neumann et Nuhic (2011)", (M / r.MRd if r.MRd else math.inf) + (Mz / MzR if MzR else math.inf) + part_N, formule="My,Ed/My,Rd + Mz,Ed/Mz,Rd" + (" + NEd/Nj,Rd" if part_N else ""),
                            valeurs={"Mz,Ed": (Mz / 1e6, "kN.m"), "Mz,Rd": (MzR / 1e6, "kN.m"), "épaisseur ductile": (mince, "mm")},
-                           motif=f"Mz,Rd limité par : {gouverne}. Méthode partielle, hors norme ; somme linéaire et limites d'après une méthode publiée, aucun exemple chiffré comparé : " + ("redistribution entre rangées admise (6.4.2(2))" if ductile else "platine épaisse, chaque boulon compté pour le plus faible")))
+                           motif=f"Mz,Rd limité par : {gouverne}. Méthode partielle, hors norme ; somme linéaire et limites d'après une méthode publiée, aucun exemple chiffré comparé ; quatre essais publiés, côté sûr, un seul poteau. Rigidité autour de l'axe faible non traitée : " + ("redistribution entre rangées admise (6.4.2(2))" if ductile else "platine épaisse, chaque boulon compté pour le plus faible")))
     nt = 2 * len(r.FRd)
     ntot = 2 * len(p.rangees)
     Fv = b.Fv(k)

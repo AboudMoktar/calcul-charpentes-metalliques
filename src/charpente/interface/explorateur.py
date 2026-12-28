@@ -84,6 +84,8 @@ class Explorateur(QWidget):
             x = n(g, t, len(cs))
             for c in cs[:400]:
                 n(x, c.id, c.nom)
+            if len(cs) > 400:
+                n(x, f"{len(cs) - 400} autres", "onglet Combinaisons")
         g = n(a, "Assemblages", len(m.assemblages), ecran="Assemblages")
         types = defaultdict(list)
         for x in m.assemblages:
@@ -107,6 +109,8 @@ class Explorateur(QWidget):
         for c in alertes[:200]:
             o = c.objet or ("", "")
             n(g, "À corriger" if c.gravite == "bloquant" else "À contrôler", c.texte, [o[1]] if o[0] == "barre" else [], [o[1]] if o[0] == "point" else [], couleur=ROUGE if c.gravite == "bloquant" else AMBRE).setToolTip(1, c.texte)
+        if len(alertes) > 200:
+            n(g, f"{len(alertes) - 200} autres", "corrigez les premières, puis contrôlez de nouveau")
         g = n(a, "Historique", f"{len(revisions)} révision(s)")
         for num, quand, qui in revisions[:50]:
             n(g, f"Révision {num}", f"{quand}{', ' + qui if qui else ''}")

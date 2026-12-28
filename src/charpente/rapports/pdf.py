@@ -269,7 +269,10 @@ def _structure(d, st, P, titre):
     f += [P("Avertissement : " + a, "alerte" if a.startswith("αcr") else "p") for a in r.avertissements]
     c = r.complements
     if c.get("alpha_cr"):
-        f += [P("Multiplicateurs critiques", "h2"), _tableau(["Combinaison", "αcr"], [(k, "Aucun flambement (traction)" if v is None else n(v, 4)) for k, v in c["alpha_cr"].items()][:200], [60, 60], st)]
+        ordre = sorted(c["alpha_cr"].items(), key=lambda x: float("inf") if x[1] is None else x[1])  # la plus petite d'abord
+        f += [P("Multiplicateurs critiques", "h2"), _tableau(["Combinaison", "αcr"], [(k, "Aucun flambement (traction)" if v is None else n(v, 4)) for k, v in ordre[:200]], [60, 60], st)]
+        if len(ordre) > 200:
+            f.append(P(f"Les 200 plus petites valeurs sur {len(ordre)}."))
     if c.get("modes"):
         f += [P("Modes propres", "h2"), _tableau(["Mode", "Fréquence (Hz)", "Période (s)", "Masse X (%)", "Masse Y (%)", "Masse Z (%)"], [
             (i, n(x["frequence"], 4), n(1 / x["frequence"], 4), *(n(round(100 * y, 1)) for y in x["masses"])) for i, x in enumerate(c["modes"], 1)], [20, 32, 30, 30, 30, 30], st)]

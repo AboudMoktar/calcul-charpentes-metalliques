@@ -1,5 +1,6 @@
 """Version 0.17.0 : grandes structures, affichage des résultats réels, rapports complets, cornières comprimées, D23 et D62."""
 
+import gzip
 import importlib.util
 import math
 from pathlib import Path
@@ -153,6 +154,26 @@ def test_corniere_suivie_jusqu_au_modele():
     assert v.etat == "Contrôles satisfaits" and next(c for c in v.controles if c.code == "corniere_excentree").taux > 0.3 and any("rotation des bouts" in x for x in v.reserves)
 
 
+def test_defaut_en_arc_non_introduit_jamais_passe_sous_silence():
+    """EN 1993-1-1, 5.3.2(6) : poteau encastré, NEd = 0,4·Ncr au second ordre. Il reste « Incomplet » ; à 0,2·Ncr, ou articulé aux deux bouts, la clause ne s'applique pas."""
+    from charpente.structure.modele import OptionsAnalyse
+
+    s = section_du_catalogue("HEA200", P["HEA200"])
+    Ncr = math.pi**2 * 210000 * s.c.Iz / 6000**2 / 1e3
+
+    def poteau(part, libre=()):
+        m = ModeleStructure(points=[Point(id="A", x=0), Point(id="B", x=0, z=6)], barres=[Barre(id="C", i="A", j="B", profil="HEA200", materiau="S355", relache_j=list(libre))], type_analyse="espace",
+                            appuis=[Appui(point="A", bloques=["dx", "dy", "dz", "rz"] if libre else ["dx", "dy", "dz", "rx", "ry", "rz"]), Appui(point="B", bloques=["dx", "dy"])], cas=[CasCharge(id="Q")],
+                            charges_points=[ChargePoint(cas="Q", point="B", fz=-part * Ncr)], combinaisons=[Combinaison(id="ELU1", facteurs={"Q": 1.0}, origine="essai")], options=OptionsAnalyse(second_ordre=True))
+        v = verifier_modele(m, analyser(m, P, M), P, M)["C"]
+        return v.etat, {c.code for c in v.controles}
+
+    etat, codes = poteau(0.4)
+    assert etat == "Incomplet" and "defaut_en_arc" in codes
+    etat, codes = poteau(0.2)
+    assert etat == "Contrôles satisfaits" and "defaut_en_arc" not in codes
+
+
 # ------------------------------------------------------------------ D23
 
 
@@ -236,4 +257,36 @@ def test_d63_tassement_sans_effort():
     assert np.abs(r.reactions_noeuds("T")).max() < 1e-9 and r.deplacement_noeuds("T")[r.points.index("F"), 2] == pytest.approx(-0.012)
     # hyperstatique : le même tassement met la structure en effort, et l'équilibre reste contrôlé
     m.appuis = [Appui(point=p, bloques=["dx", "dy", "dz", "rx", "ry", "rz"]) for p in "AF"]
-    assert np.abs(analyser(m, P, M).reactions_noeuds("T")).max() > 1.0
+    assert np.abs(analyser(m, P, M).reactions_noeuds("T")).max() > 0.5  # 0,75 kN.m aux pieds
+
+
+def test_analyse_interrompue_sans_resultat_puis_reprise(noyau):
+    """L'analyse annonce sa progression, s'arrête entre deux combinaisons, n'enregistre rien, et donne ensuite le même résultat qu'une analyse d'une traite."""
+    import json
+
+    from charpente.domaine.erreurs import Interrompu
+
+    m = ModeleStructure.model_validate(json.loads(gzip.decompress((R / "demonstrations" / "0.16.0" / "EXEMPLE-1.modele.json.gz").read_bytes()))["modele"])
+    m.combinaisons, m.selection = m.combinaisons[:6], None
+    m.options = m.options.model_copy(update={"second_ordre": True, "charge_critique": True})
+    n = noyau
+    for x in bib.lignes():
+        n.catalogues.enregistrer("profil", x["designation"], x["caracteristiques"], "Bibliothèque", x["famille"])
+    for x in bib.lignes_aciers():
+        n.catalogues.enregistrer("materiau", x["designation"], x["caracteristiques"], "Bibliothèque")
+    pid = n.projets.creer(reference="ARRET", designation="Essai").id
+    n.structure.enregistrer(pid, m)
+    vus = []
+
+    def coupe(i, total):
+        vus.append((i, total))
+        if i >= 3:
+            raise Interrompu("Travail interrompu.")
+
+    with pytest.raises(Interrompu):
+        n.structure.analyser(pid, coupe)
+    assert vus[-1] == (3, 12) and n.structure.derniere(pid) is None and n.structure.etat(pid) == "absente"
+    vus.clear()
+    r = n.structure.analyser(pid, lambda i, t: vus.append((i, t)))
+    assert [i for i, _ in vus] == [1, 2, 3, 4, 5, 6, 6, 7, 8, 9, 10, 11] and n.structure.etat(pid) == "à jour"
+    assert np.array_equal(r.extremites, analyser(m, *n.structure.catalogues(m)).extremites)

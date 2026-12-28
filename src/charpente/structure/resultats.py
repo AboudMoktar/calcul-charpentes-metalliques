@@ -410,7 +410,7 @@ class ResultatAnalyse:
 SEUIL_PARALLELE = 40_000  # combinaisons × tronçons au-delà desquels la répartition fait gagner du temps
 
 
-def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str) -> list:
+def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str, avance=None) -> list:
     """États du second ordre, ou (type d'erreur, texte, nœuds) pour la première combinaison impossible : les erreurs passent ainsi d'un processus à l'autre."""
     from . import nonlineaire as nl
 
@@ -426,6 +426,8 @@ def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str
         except DonneesInvalides as e:
             r.append((type(e), str(e), [e.noeuds, e.nature] if hasattr(e, "noeuds") else []))
             return r + r[-1:] * (len(taches) - len(r))
+        if avance:
+            avance(len(r))
     return r
 
 
@@ -465,11 +467,11 @@ def _evaluer(p: np.ndarray, x: np.ndarray) -> np.ndarray:
     return ((p[..., 3:4] * x + p[..., 2:3]) * x + p[..., 1:2]) * x + p[..., 0:1]
 
 
-def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAnalyse:
+def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) -> ResultatAnalyse:
     """Construit le modèle analytique, le résout et rend un résultat autonome.
 
     Au second ordre ou avec des barres en traction seule, chaque combinaison devient un cas à part, nommé « =ELU1 », que la combinaison ELU1 reprend avec le
-    coefficient 1 : enveloppes, diagrammes, moteurs et rapports lisent les résultats de la même façon.
+    coefficient 1 : enveloppes, diagrammes, moteurs et rapports lisent les résultats de la même façon. progres(fait, total), appelé entre deux combinaisons, peut interrompre : rien n'est alors rendu.
     """
     from . import nonlineaire as nl
     from .analytique import construire
@@ -503,12 +505,14 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
         qualite={"rcond": s.rcond, "residu": s.residu, "equilibre": s.equilibre, "noeuds": len(a.noeuds), "troncons": len(a.longueur)},
         avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
+    total = len(facteurs) * (int(o.second_ordre) + int(o.charge_critique))  # étapes longues : une par combinaison et par calcul
     if separe:
         etats = {} if o.second_ordre else nl.premier_ordre(a, facteurs, souples)
         if o.second_ordre:
             taches = list(facteurs.items())
-            faits = repartir(_second_ordre, taches, a, souples, o.defaut_aplomb, o.direction_aplomb) if len(taches) * len(a.longueur) > SEUIL_PARALLELE else None
-            for (i, _), e in zip(taches, faits or _second_ordre(taches, a, souples, o.defaut_aplomb, o.direction_aplomb), strict=True):
+            avance = (lambda k: progres(k, total)) if progres else None
+            faits = repartir(_second_ordre, taches, a, souples, o.defaut_aplomb, o.direction_aplomb, avance=avance) if len(taches) * len(a.longueur) > SEUIL_PARALLELE else None
+            for (i, _), e in zip(taches, faits or _second_ordre(taches, a, souples, o.defaut_aplomb, o.direction_aplomb, avance), strict=True):
                 if isinstance(e, tuple):
                     raise e[0](f"Combinaison {i} : {e[1]}", *e[2])
                 etats[i] = e
@@ -530,7 +534,9 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict) -> ResultatAna
             r.non_traite = [x for x in r.non_traite if x != "barres travaillant en traction seule"]
     if o.charge_critique:
         critique = nl.ChargeCritique(a, souples)
-        for i in facteurs:
+        for rang, i in enumerate(facteurs):
+            if progres:
+                progres(total - len(facteurs) + rang, total)
             e = np.tensordot(r.facteurs(i), r.extremites, 1)
             lam, forme = critique((e[:, 6] - e[:, 0]) / 2)
             r.complements.setdefault("alpha_cr", {})[i] = float(lam[0]) if np.isfinite(lam[0]) else None

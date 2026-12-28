@@ -1397,7 +1397,7 @@ class PageStructure(Page):
 
             erreur(self, e, str(getattr(e, "nature", "Analyse impossible")))
 
-        self.f.lancer("Analyse de la structure", lambda _: n.structure.analyser(pid), fini, echec)
+        self.f.lancer("Analyse de la structure", lambda p: n.structure.analyser(pid, p), fini, echec)
 
     @tenter
     def elements(self):

@@ -130,6 +130,26 @@ def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: floa
     return cs, notes
 
 
+def _defaut_en_arc(b, v: ParametresBarre, L: float, s: ec.Section, a: ec.Acier, efforts: list[ec.Efforts]) -> ec.Controle | None:
+    """EN 1993-1-1, 5.3.2(6) : dans une structure sensible aux effets du second ordre, une barre encastrée à un bout au moins et dont λ̄ > 0,5·√(A·fy/NEd), c'est-à-dire NEd > 0,25·Ncr, demande un défaut en arc dans l'analyse.
+
+    L'analyse n'en introduit pas (elle couvre le défaut d'aplomb) : la barre concernée n'est donc pas entièrement vérifiée. Longueurs de flambement : celles de la barre supposée articulée entre ses maintiens."""
+    pire = None
+    for axe, I, libre, Lcr in (("y", s.c.Iy, "My", v.Lcr_y), ("z", s.c.Iz, "Mz", v.Lcr_z)):
+        if libre in b.relache_i and libre in b.relache_j:
+            continue
+        Ncr = math.pi**2 * a.E * I / (min(Lcr or L, L) * 1e3) ** 2
+        for e in efforts:
+            N = -float(e.N.min(initial=0.0))
+            if N > 0.25 * Ncr and (pire is None or N / Ncr > pire[0]):
+                pire = N / Ncr, axe, N, Ncr, e.source
+    if pire is None:
+        return None
+    t, axe, N, Ncr, source = pire
+    return ec.Controle("defaut_en_arc", "Défaut en arc dans l'analyse au second ordre", "5.3.2(6)", None, source=source, valeurs={"NEd": (N / 1e3, "kN"), f"Ncr,{axe}": (Ncr / 1e3, "kN"), "NEd/Ncr": (t, "-")},
+                       motif=f"NEd dépasse 25 % de Ncr,{axe} : un défaut en arc e0 est à introduire dans l'analyse de l'ensemble, ce que le logiciel ne fait pas. Raidissez ou maintenez la barre, ou justifiez-la à part")
+
+
 SEUIL_PARALLELE = 6000  # vérifications d'une barre sous une combinaison au-delà desquelles la répartition fait gagner du temps
 
 
@@ -183,12 +203,14 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             cle = (b.profil, b.materiau)
             s, a = section_de(b)
             p = _parametres(v, L, s, boulons.get(b.id, 0) if s.forme == "L" else 0)
-            e = ec.verifier(s, a, k, p, [_efforts(r, b.id, c, 2.0 if v.semelle_seule else 1.0) for c in elu if b.id not in par_barre or c in par_barre[b.id]], memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}))
+            ef = [_efforts(r, b.id, c, 2.0 if v.semelle_seule else 1.0) for c in elu if b.id not in par_barre or c in par_barre[b.id]]
+            e = ec.verifier(s, a, k, p, ef, memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}))
         except ErreurCharpente as exc:
             x.etat, x.motif = ETAT_IMPOSSIBLE, str(exc)
             continue
         fl, notes = _fleches(m, r, v, L)
-        x.controles, x.classe = [*e.controles, *fl], e.classe
+        arc = _defaut_en_arc(b, v, L, s, a, ef) if second else None
+        x.controles, x.classe = [*e.controles, *([arc] if arc else []), *fl], e.classe
         x.reserves = [*e.reserves, *notes]
         if not second:
             if not (v.Lcr_y and v.Lcr_z):
