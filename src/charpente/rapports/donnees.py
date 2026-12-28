@@ -58,6 +58,8 @@ class DonneesRapport:
     assemblages: dict | None = None
     fondations: dict | None = None
     bilan: object = None  # structure.bilan.Bilan
+    complet: bool = False  # rapport complet : tous les tableaux, sans limite de lignes, en annexe
+    annexes: dict = field(default_factory=dict)  # titre -> (en-têtes, lignes, largeurs), remplies par les chapitres
     nomenclatures: dict = field(default_factory=dict)  # ensembles, plats, boulonnerie, débit… tirés de la maquette
 
     @property

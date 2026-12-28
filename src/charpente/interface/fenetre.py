@@ -14,6 +14,7 @@ from ..domaine.erreurs import Interrompu
 from ..paths import ressource
 from .composants import Tache, erreur, information, libelle, occupe
 from .pages.assemblages import PageAssemblages
+from .palette import Palette, entrees
 from .pages.fondations import PageFondations
 from .pages.cao import PageCAO
 from .pages.catalogues import PageCatalogues
@@ -111,6 +112,11 @@ class Fenetre(QMainWindow):
         bl.addSpacing(8)
         bl.addWidget(self.lib_projet)
         bl.addStretch(1)
+        b_cherche = QPushButton("Rechercher   Ctrl+K")
+        b_cherche.setToolTip("Écran, barre, point, groupe ou projet")
+        b_cherche.clicked.connect(self.chercher)
+        bl.addWidget(b_cherche)
+        bl.addSpacing(8)
         bl.addWidget(self.lib_etat)
         bl.addWidget(self.progression)
         bl.addWidget(self.b_arret)
@@ -140,6 +146,7 @@ class Fenetre(QMainWindow):
         for i, nom in enumerate(list(self.boutons)[:9], 1):
             QShortcut(QKeySequence(f"Ctrl+{i}"), self, lambda n=nom: self.aller(n))
         QShortcut(QKeySequence("Ctrl+B"), self, self.basculer_menu)
+        QShortcut(QKeySequence("Ctrl+K"), self, self.chercher)
         self._restaurer_disposition()
         dernier = noyau.parametre("dernier_projet", "")
         if any(p.id == dernier for p in noyau.projets.lister(archives=True)):
@@ -150,6 +157,10 @@ class Fenetre(QMainWindow):
 
     def basculer_menu(self) -> None:
         self.nav.setVisible(not self.nav.isVisible())
+
+    def chercher(self) -> None:
+        if self.pages.isEnabled():
+            Palette(self, entrees(self)).exec()
 
     def _volets(self):
         for nom, (_, p) in self.boutons.items():

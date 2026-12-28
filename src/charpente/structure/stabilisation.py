@@ -181,10 +181,10 @@ def maintiens(m: ModeleStructure, r: ResultatAnalyse, sorties: dict, section_de)
     deja = {c.point for c in m.charges_points if c.cas == CAS}  # points où l'analyse porte déjà l'effort jusqu'aux appuis
     elu = r.sources("ELU")
     e, q = _extremites(r, elu)
-    par_id = {b.id: b for b in m.barres}
+    par_id, saisis = {b.id: b for b in m.barres}, m.tous_parametres()
     for i, x in sorties.items():
-        v, b = m.parametres(i), par_id[i]
-        if not v.maintiens or x.etat in ("Impossible", "Exclue") or v.deversement == "empeche":
+        v, b = saisis.get(i), par_id[i]
+        if v is None or not v.maintiens or x.etat in ("Impossible", "Exclue") or v.deversement == "empeche":
             continue
         a, c = P[b.i], P[b.j]
         L = float(np.linalg.norm(c - a))

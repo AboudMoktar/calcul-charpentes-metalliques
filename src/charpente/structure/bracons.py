@@ -19,7 +19,7 @@ from ..domaine.erreurs import DonneesInvalides
 from ..domaine.qualification import Controle, etat_global, garder_le_pire, ordonner
 from ..normes import ec3_barres as ec
 from ..normes.ec3_assemblages import BOULONS, CLASSES, beta_w
-from .modele import Barre, Bracon, ModeleStructure, Point
+from .modele import Barre, Bracon, ModeleStructure, ParametresBarre, Point
 from .resultats import ResultatAnalyse
 
 PART = 0.025
@@ -219,8 +219,9 @@ def controler(m: ModeleStructure, r: ResultatAnalyse, sorties: dict, section_de)
     nouveaux: dict[str, dict[str, Controle]] = {}
     pose = lambda i, c: garder_le_pire(nouveaux.setdefault(i, {}), c) if i in sorties and sorties[i].etat not in ("Impossible", "Exclue") else None  # noqa: E731
     efforts: dict[str, float] = {}
+    saisis = m.tous_parametres()
     for i in {v.barre for v in m.verifications if v.maintiens} | set(par):
-        v = m.parametres(i)
+        v = saisis.get(i) or ParametresBarre(barre=i)
         tenus = [t for t in v.maintiens if t.position in ("section", "inferieure") and 1e-3 < t.x < m.longueur(B[i]) - 1e-3] if v.deversement != "empeche" else []
         concernes = i in sorties or any(b.panne in sorties for b in par.get(i, ()))
         if not concernes:

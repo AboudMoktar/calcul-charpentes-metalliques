@@ -152,14 +152,16 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             cache[cle] = (s, acier_du_catalogue(b.materiau, materiaux[b.materiau], s.t_max))
         return cache[cle]
 
-    liste = [b for b in m.barres if barres is None or b.id in barres]
+    choisies = None if barres is None else set(barres)
+    liste = [b for b in m.barres if choisies is None or b.id in choisies]
+    saisis = m.tous_parametres()
     if not _sur_place:
         travail = sum(len(par_barre[b.id]) for b in liste if b.id in par_barre) + sum(b.id not in par_barre for b in liste) * len(elu)
         faits = repartir(_part, [b.id for b in liste], m, r, profils, materiaux, combinaisons, avance=(lambda n: progres(n, len(liste))) if progres else None) if travail > SEUIL_PARALLELE else None
         if faits is not None:
             sortie, liste = {x.barre: x for x in faits}, []
     for n, b in enumerate(liste, 1):
-        v = m.parametres(b.id)
+        v = saisis.get(b.id) or ParametresBarre(barre=b.id)
         x = VerificationBarre(b.id, b.profil, "Exclue", motif="Barre exclue de la vérification par l'utilisateur.")
         sortie[b.id] = x
         if progres:
@@ -193,11 +195,11 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         x.etat = etat_global(x.controles)
         if x.taux is not None and not math.isfinite(x.taux):
             x.taux, x.etat = None, "Non satisfait"
-    if not _sur_place and any(m.parametres(i).maintiens for i in sortie):
+    if not _sur_place and any(saisis[i].maintiens for i in sortie if i in saisis):
         from .stabilisation import maintiens
 
         maintiens(m, r, sortie, section_de)
-    if not _sur_place and (m.bracons or any(m.parametres(i).maintiens for i in sortie)):
+    if not _sur_place and (m.bracons or any(saisis[i].maintiens for i in sortie if i in saisis)):
         from .bracons import controler
 
         controler(m, r, sortie, section_de)

@@ -243,9 +243,8 @@ class ResultatAnalyse:
             raise DonneesInvalides(f"La barre {barre} ne figure pas dans cette analyse.")
         return self._t[barre]
 
-    def deformee(self, source: str, barre: str, n: int = 11) -> dict[str, np.ndarray]:
-        """Déplacements exacts le long de la barre (m), repère global, et flèches locales par rapport à sa corde."""
-        t = self._troncons(barre)
+    def deformees(self, source: str, t: np.ndarray, n: int = 11) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Déplacements exacts le long des tronçons `t` (m) : abscisses (t, n) depuis l'origine de chaque tronçon, translations locales (t, n, 3), puis globales."""
         p, L = self._polynomes(source, t), self.longueur[t]
         x = np.linspace(0, 1, n)[None] * L[:, None]
         R = self.rotation[t]
@@ -262,12 +261,80 @@ class ResultatAnalyse:
         n_ = p[0] / np.array([1, 2, 3, 4]) / ea[:, None]
         g = lambda s: sum(n_[:, k:k + 1] * s ** (k + 1) for k in range(4))  # noqa: E731
         loc[..., 0] += g(x) - g(L[:, None]) * x / L[:, None]
-        glob = np.einsum("tji,tsj->tsi", R, loc).reshape(-1, 3)
+        return x, loc, np.einsum("tji,tsj->tsi", R, loc)
+
+    def deformee(self, source: str, barre: str, n: int = 11) -> dict[str, np.ndarray]:
+        """Déplacements exacts le long de la barre (m), repère global, et flèches locales par rapport à sa corde."""
+        t = self._troncons(barre)
+        x, loc, u = self.deformees(source, t, n)
         s = (x + self.debut[t][:, None]).ravel()
         locp = loc.reshape(-1, 3)
         corde = locp[0] + (locp[-1] - locp[0]) * (s / s[-1])[:, None]
-        base = self.noeuds[self.connexion[t[0], 0]] + self.excentre[t[0]] + s[:, None] * R[0, 0]
-        return {"x": s, "position": base, "u": glob, "fleche_y": locp[:, 1] - corde[:, 1], "fleche_z": locp[:, 2] - corde[:, 2]}
+        base = self.noeuds[self.connexion[t[0], 0]] + self.excentre[t[0]] + s[:, None] * self.rotation[t[0], 0]
+        return {"x": s, "position": base, "u": u.reshape(-1, 3), "fleche_y": locp[:, 1] - corde[:, 1], "fleche_z": locp[:, 2] - corde[:, 2]}
+
+    # -- lecture groupée, pour l'affichage et les tableaux des grandes structures
+
+    def _rang(self, barres: list[str]) -> tuple[np.ndarray, np.ndarray]:
+        """Tronçons de ces barres, bout à bout, et début de chaque barre dans cette suite."""
+        return np.concatenate([self._t[b] for b in barres]), np.cumsum([0, *(len(self._t[b]) for b in barres)])
+
+    def valeurs(self, source: str, effort: str, t: np.ndarray, n: int) -> np.ndarray:
+        """(t, n) valeurs d'un effort aux stations régulières de chaque tronçon."""
+        return _evaluer(self._polynomes(source, t)[EFFORTS.index(effort)], np.linspace(0, 1, n)[None] * self.longueur[t][:, None])
+
+    def valeurs_extremes(self, sources: list[str], effort: str, t: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
+        """Minimum et maximum, station par station, d'un effort sous plusieurs combinaisons."""
+        bas = haut = None
+        for s in sources:
+            v = self.valeurs(s, effort, t, n)
+            bas, haut = (v, v) if bas is None else (np.minimum(bas, v), np.maximum(haut, v))
+        return bas, haut
+
+    def fleches_groupees(self, barres: list[str], sources: list[str], progres=None) -> dict[str, np.ndarray]:
+        """Flèches y et z maximales de chaque barre par rapport à sa corde (m, signées) : les mêmes que `fleches`, en un seul passage par combinaison."""
+        t, bornes = self._rang(barres)
+        compte = np.diff(bornes)
+        r = {k: np.zeros(len(barres)) for k in ("fleche_y", "fleche_z")}
+        n = 21
+        premier, dernier = np.repeat(bornes[:-1], compte), np.repeat(bornes[1:] - 1, compte)
+        for rang, s in enumerate(sources):
+            x, loc, _ = self.deformees(s, t, n)
+            absc = x + self.debut[t][:, None]
+            total = absc[dernier, -1]
+            for k, d in (("fleche_y", 1), ("fleche_z", 2)):
+                y = loc[..., d]
+                y0, y1 = y[premier, 0], y[dernier, -1]
+                e = y - y0[:, None] - (y1 - y0)[:, None] * absc / total[:, None]
+                i = np.argmax(np.abs(e), axis=1)
+                pic = e[np.arange(len(t)), i]
+                dans = (i > 0) & (i < n - 1)  # sommet de la parabole par trois stations voisines, comme pour une barre seule
+                j = np.nonzero(dans)[0]
+                a, b, c = e[j, i[j] - 1], e[j, i[j]], e[j, i[j] + 1]
+                courbure, pente = (a + c - 2 * b) / 2, (c - a) / 2
+                ok = (courbure != 0) & (np.abs(pente) < 2 * np.abs(courbure))
+                pic[j[ok]] = b[ok] - pente[ok] ** 2 / (4 * courbure[ok])
+                fort = np.maximum.reduceat(np.abs(pic), bornes[:-1])
+                signe = np.where(np.maximum.reduceat(pic, bornes[:-1]) >= fort, 1.0, -1.0)
+                r[k] = np.where(fort > np.abs(r[k]), signe * fort, r[k])
+            if progres:
+                progres(rang + 1, len(sources))
+        return r
+
+    def contraintes(self, barres: list[str], sources: list[str], W: dict[str, tuple[float, float]]) -> tuple[np.ndarray, np.ndarray]:
+        """Contrainte normale élastique |N|/A + |My|/Wel,y + |Mz|/Wel,z la plus forte de chaque barre (MPa), et rang de sa combinaison. Section brute, sans flambement ni cisaillement : une image, non une vérification. W en m³ ; barre absente : non calculée."""
+        t, bornes = self._rang(barres)
+        w = np.array([W.get(b, (np.nan, np.nan)) for b in barres], float).reshape(-1, 2)
+        wy, wz = (np.repeat(w[:, k], np.diff(bornes))[:, None] for k in (0, 1))
+        A = self.proprietes[t, 4][:, None]
+        sigma, qui = np.full(len(barres), np.nan), np.zeros(len(barres), int)
+        for rang, s in enumerate(sources):
+            p = self._polynomes(s, t)
+            v = _evaluer(p, self._abscisses(p, self.longueur[t], 11))
+            m = np.maximum.reduceat((np.abs(v[0]) / A + np.abs(v[4]) / wy + np.abs(v[5]) / wz).max(axis=1), bornes[:-1]) / 1000
+            mieux = ~(m <= sigma) & ~np.isnan(m)
+            sigma, qui = np.where(mieux, m, sigma), np.where(mieux, rang, qui)
+        return sigma, qui
 
     def forme(self, nom: str, barre: str) -> dict[str, np.ndarray]:
         """Forme de flambement ou mode propre, le long d'une barre (échelle arbitraire)."""

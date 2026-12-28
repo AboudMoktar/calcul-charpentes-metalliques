@@ -10,11 +10,14 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from ..domaine.erreurs import DonneesInvalides, ErreurUnite
 from ..domaine.unites import convertir
 from .modele import DDL, RELACHEMENTS, Barre, ModeleStructure
 
+MONTRES = 40  # problèmes cités dans un message d'erreur
+PETIT = 300  # points ou barres : au-delà, les voisins sont cherchés dans un arbre spatial
 TOLERANCE = 1e-3  # m : en dessous, un point est considéré comme posé sur la barre
 VERTICALE = 1e-3  # pente horizontale en dessous de laquelle une barre est orientée comme un poteau (1 mm par mètre)
 PRESQUE = 0.05  # m : entre les deux, un raccord manqué est probable et signalé
@@ -297,19 +300,19 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
 
 def _raccords(m, barres, pts, avertir):
     """Points posés près d'une barre sans la toucher : raccord probablement manqué."""
-    if len(barres) * len(pts) > 4_000_000:
-        avertir("Structure trop grande pour rechercher les raccords manqués : contrôlez-les à l'écran.")
-        return
     if not barres:
         return
-    P, noms = np.array([p.xyz for p in pts.values()]), list(pts)
+    nuage = _Nuage(pts)
+    P, noms = nuage.P, nuage.noms
     for b in barres:
         a, d = np.array(pts[b.i].xyz), np.array(pts[b.j].xyz) - np.array(pts[b.i].xyz)
         lg = np.linalg.norm(d)
         u = d / lg
-        t = (P - a) @ u
-        proches = np.nonzero((t > -PRESQUE) & (t < lg + PRESQUE))[0]
-        ecarts = np.linalg.norm(P[proches] - a - t[proches, None] * u, axis=1)
+        ici = nuage.autour(a + d / 2, lg / 2 + 2 * PRESQUE)
+        t_ici = (P[ici] - a) @ u
+        garde = (t_ici > -PRESQUE) & (t_ici < lg + PRESQUE)
+        proches, t = ici[garde], t_ici[garde]
+        ecarts = np.linalg.norm(P[proches] - a - t[:, None] * u, axis=1)
         for k, ecart in zip(proches, ecarts, strict=True):
             if TOLERANCE <= ecart < PRESQUE and noms[k] not in (b.i, b.j):
                 avertir(f"{noms[k]} passe à {ecart * 1000:.0f} mm de {b.id} sans y être relié.", ("point", noms[k]))
@@ -326,31 +329,47 @@ def _sur_about_libre(x, b: Barre, pts, lg: float) -> bool:
     return any(n in libres and abs(c) > 1e-9 for n, c in zip(noms, v, strict=True))
 
 
+def _suivantes(A: np.ndarray, D: np.ndarray):
+    """k → rangs croissants des barres après k qui peuvent la toucher : sphères circonscrites sécantes. Un arbre par ordre de longueur, pour qu'une longue barre n'élargisse pas la recherche de toutes."""
+    n = len(A)
+    if n <= PETIT:
+        return lambda k: np.arange(k + 1, n)
+    milieu, demi = A + D / 2, np.linalg.norm(D, axis=1) / 2
+    classe = np.floor(np.log2(np.maximum(demi, TOLERANCE))).astype(int)
+    arbres = [(q, cKDTree(milieu[q]), float(demi[q].max())) for q in (np.nonzero(classe == c)[0] for c in np.unique(classe))]
+
+    def suivantes(k):
+        v = np.concatenate([q[arbre.query_ball_point(milieu[k], demi[k] + grand + 2 * TOLERANCE)] for q, arbre, grand in arbres])
+        return np.sort(v[v > k]).astype(int)
+
+    return suivantes
+
+
 def _croisements(barres, pts, avertir):
     """Barres qui se touchent sans point commun : elles ne sont pas reliées dans le calcul."""
-    if len(barres) > 3000:
-        avertir("Structure trop grande pour rechercher les barres qui se croisent sans être reliées : contrôlez-les à l'écran.")
-        return
     if len(barres) < 2:
         return
     A = np.array([pts[b.i].xyz for b in barres])
     D = np.array([pts[b.j].xyz for b in barres]) - A
     dd = np.einsum("ij,ij->i", D, D)
-    trouves = []
+    trouves, voisines, nuage = [], _suivantes(A, D), _Nuage(pts)
     for k in range(len(barres) - 1):
-        r, d2, e = A[k + 1:] - A[k], D[k + 1:], dd[k + 1:]
+        v = voisines(k)
+        if not len(v):
+            continue
+        r, d2, e = A[v] - A[k], D[v], dd[v]
         m = d2 @ D[k]
         det = dd[k] * e - m * m
         with np.errstate(divide="ignore", invalid="ignore"):
             f, h = r @ D[k], np.einsum("ij,ij->i", r, d2)
             s, t = (f * e - h * m) / det, (f * m - h * dd[k]) / det
-            ecart = np.linalg.norm(A[k] + s[:, None] * D[k] - A[k + 1:] - t[:, None] * d2, axis=1)
+            ecart = np.linalg.norm(A[k] + s[:, None] * D[k] - A[v] - t[:, None] * d2, axis=1)
         ls, lt = math.sqrt(dd[k]), np.sqrt(e)
         ok = (det > 1e-9 * dd[k] * e) & (ecart < TOLERANCE) & (s * ls > TOLERANCE) & ((1 - s) * ls > TOLERANCE) & (t * lt > TOLERANCE) & ((1 - t) * lt > TOLERANCE)
         for j in np.nonzero(ok)[0]:
             c = A[k] + s[j] * D[k]
-            if not any(math.dist(c, p.xyz) < 2 * TOLERANCE for p in pts.values()):
-                trouves.append(f"{barres[k].id} et {barres[k + 1 + j].id}")
+            if not (np.linalg.norm(nuage.P[nuage.autour(c, 3 * TOLERANCE)] - c, axis=1) < 2 * TOLERANCE).any():
+                trouves.append(f"{barres[k].id} et {barres[v[j]].id}")
     if trouves:
         avertir(f"{len(trouves)} croisement(s) de barres non reliées : " + ", ".join(trouves[:8]) + ("…" if len(trouves) > 8 else "") +
                 ". Si elles sont assemblées, créez un point au croisement.")
@@ -398,6 +417,13 @@ class _Nuage:
     def __init__(self, pts: dict):
         self.pts, self.noms = pts, list(pts)
         self.P = np.array([p.xyz for p in pts.values()], float).reshape(-1, 3)
+        self._arbre = cKDTree(self.P) if len(self.P) > PETIT else None
+
+    def autour(self, centre: np.ndarray, rayon: float) -> np.ndarray:
+        """Rangs croissants des points à moins de `rayon` du centre ; tous, dans un petit modèle où la recherche coûterait plus que le parcours."""
+        if self._arbre is None:
+            return np.arange(len(self.P))
+        return np.array(sorted(self._arbre.query_ball_point(centre, rayon)), int)
 
     def sur(self, b: Barre) -> list[tuple[float, str]]:
         """Points posés sur la barre, extrémités comprises, triés par abscisse."""
@@ -405,18 +431,19 @@ class _Nuage:
         d = np.array(self.pts[b.j].xyz) - a
         lg = float(np.linalg.norm(d))
         u = d / lg
-        r = self.P - a
+        ici = self.autour(a + d / 2, lg / 2 + 2 * TOLERANCE)
+        r = self.P[ici] - a
         t = r @ u
         k = np.nonzero((t > TOLERANCE) & (t < lg - TOLERANCE))[0]
         k = k[np.linalg.norm(r[k] - t[k, None] * u, axis=1) < TOLERANCE]
-        milieu = sorted((float(t[i]), self.noms[i]) for i in k if self.noms[i] not in (b.i, b.j))
+        milieu = sorted((float(t[i]), self.noms[ici[i]]) for i in k if self.noms[ici[i]] not in (b.i, b.j))
         return [(0.0, b.i), *milieu, (lg, b.j)]
 
 
 def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str, dict], divisions: int = 1) -> Analytique:
     bloquants = [c.texte for c in controler(m, sections, materiaux) if c.gravite == "bloquant"]
-    if bloquants:
-        raise DonneesInvalides(bloquants)
+    if bloquants:  # une même donnée manquante peut toucher des milliers de barres
+        raise DonneesInvalides(bloquants if len(bloquants) <= MONTRES else [*bloquants[:MONTRES], f"… et {len(bloquants) - MONTRES} autre(s) problème(s) du même contrôle. La liste entière est dans l'écran « Structure », bouton de contrôle."])
     pts = {p.id: p for p in m.points}
     noeuds, noms, de_point = [], [], {}
 

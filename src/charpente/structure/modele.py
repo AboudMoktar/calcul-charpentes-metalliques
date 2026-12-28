@@ -10,7 +10,7 @@ import json
 import math
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from ..domaine.erreurs import DonneesInvalides
 from ..normes.referentiels import Annexe
@@ -354,11 +354,23 @@ class ModeleStructure(_M):
 
     # -- accès
 
+    _rangs: dict = PrivateAttr(default_factory=dict)  # identifiant → rang supposé, toujours contrôlé avant usage
+
+    def _objet(self, liste: str, i: str, quoi: str):
+        """Recherche directe. Le rang gardé n'est qu'une supposition : l'objet qui s'y trouve doit porter l'identifiant demandé, sinon la liste est relue."""
+        objets, r = getattr(self, liste), self._rangs.get(liste)
+        k = r.get(i) if r else None
+        if k is not None and k < len(objets) and objets[k].id == i:
+            return objets[k]
+        o = _trouver(objets, i, quoi)
+        self._rangs[liste] = {x.id: k for k, x in reversed(list(enumerate(objets)))}
+        return o
+
     def point(self, i: str) -> Point:
-        return _trouver(self.points, i, "Point")
+        return self._objet("points", i, "Point")
 
     def barre(self, i: str) -> Barre:
-        return _trouver(self.barres, i, "Barre")
+        return self._objet("barres", i, "Barre")
 
     def longueur(self, b: Barre) -> float:
         return math.dist(self.point(b.i).xyz, self.point(b.j).xyz)
@@ -391,6 +403,13 @@ class ModeleStructure(_M):
 
     def parametres(self, barre: str) -> ParametresBarre:
         return next((v for v in self.verifications if v.barre == barre), None) or ParametresBarre(barre=barre)
+
+    def tous_parametres(self) -> dict[str, ParametresBarre]:
+        """Paramètres saisis, par barre. À employer dans les boucles sur toutes les barres."""
+        r: dict[str, ParametresBarre] = {}
+        for v in self.verifications:
+            r.setdefault(v.barre, v)
+        return r
 
     # -- modifications cohérentes : une suppression ou un renommage suit toutes les références
 

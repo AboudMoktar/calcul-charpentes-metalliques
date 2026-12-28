@@ -19,13 +19,14 @@ class ServiceRapports:
         self._s, self.projets, self.calculs, self.registre, self._param = sessions, projets, calculs, registre, parametre
         self.structure = structure
 
-    def generer(self, pid: str, genre: str) -> Path:
-        """genre : « pdf », « xlsx » ou « csv » (un fichier CSV par table)."""
+    def generer(self, pid: str, genre: str, complet: bool = False) -> Path:
+        """genre : « pdf », « xlsx » ou « csv » (un fichier CSV par table). complet : note PDF avec toutes les barres, charges et réactions en annexe."""
         d = rassembler(self.projets, self.calculs, self.structure, pid)
+        d.complet = complet
         base = re.sub(r"[^\w-]+", "_", d.projet.reference).strip("_") or "projet"
         date = datetime.now()
         dossier = self.projets.dossier(pid) / "rapports"
-        nom = dossier / f"{base}_{date:%Y%m%d_%H%M%S}_{date.microsecond // 1000:03d}.{genre}"
+        nom = dossier / f"{base}{'_complet' if complet else ''}_{date:%Y%m%d_%H%M%S}_{date.microsecond // 1000:03d}.{genre}"
         if genre == "pdf":
             f = pdf.generer(d, nom, self._param("societe", ""), self._param("utilisateur", ""))
         elif genre == "xlsx":

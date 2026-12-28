@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from html import escape
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QLineEdit, QMenu, QSpinBox, QSplitter, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QInputDialog, QLineEdit, QMenu, QSpinBox, QSplitter, QTabWidget, QTextBrowser, QVBoxLayout, QWidget
 from pydantic import ValidationError
 
 from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
@@ -13,15 +15,18 @@ from ...structure import climat, generateurs, selection, transformations
 from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, generer, reglages
 from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
                                  ChargeBarre, ChargePoint, Combinaison, DeplacementImpose, ModeleStructure, Point)
-from ...structure.resultats import EFFORTS, UNITE_EFFORT
+from ...structure.resultats import EFFORTS
 from ...structure.solveur import Instabilite
 from ...structure.verification import section_du_catalogue
-from ..composants import (Formulaire, Page, Tableau, bloc, bouton, confirmer, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, tenter)
+from ..composants import (Formulaire, Page, Tableau, bloc, bouton, confirmer, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, recherche, tenter)
+from ..couleurs import MODES, par_champ, par_contrainte, par_etat, par_taux
 from ..explorateur import Explorateur
-from ..vue3d import DIAGRAMMES, VUES, Vue3D
+from ..style import COULEURS_STATUT
+from ..vue3d import DIAGRAMMES, ENVELOPPE, VUES, Vue3D, files_et_niveaux
 from .elements import NATURES
 
 ANNULATIONS = 100
+SEUIL_FOND = 300_000  # tronçons × combinaisons : au-delà, les tableaux se préparent hors de l'interface
 
 
 def _clair(e: ValidationError) -> str:
@@ -41,9 +46,71 @@ def _aide(w, texte: str):
     return w
 
 
+def lignes_resultats(r, progres=None) -> list[tuple[str, tuple]]:
+    """(barre, (N min, N max, |Vy|, |Vz|, |Mt|, My min, My max, |Mz|, flèche z en mm ou None)) de toutes les barres, sans limite de nombre."""
+    sources, els = r.sources("ELU") or r.cas_reels, r.sources("ELS")
+    barres = list(r._t)
+    env = r.enveloppes(sources, barres)
+    fl = r.fleches_groupees(barres, els, progres)["fleche_z"] if els else None
+    lignes = []
+    for k, b in enumerate(barres):
+        e = env[b]
+        ab = lambda q, e=e: max(abs(e[q][0].valeur), abs(e[q][1].valeur))  # noqa: E731
+        lignes.append((b, (*(round(x, 2) + 0.0 for x in (e["N"][0].valeur, e["N"][1].valeur, ab("Vy"), ab("Vz"), ab("Mt"), e["My"][0].valeur, e["My"][1].valeur, ab("Mz"))),
+                           None if fl is None else round(abs(float(fl[k])) * 1000, 2))))
+    return lignes
+
+
+def html_barre(m, i, r, verif, contrainte=None) -> str:
+    """Volet d'une barre : données, efforts déterminants avec leur combinaison, contrôles et leur justification. Uniquement des résultats du solveur et de la vérification."""
+    b = m.barre(i)
+    gris, h = "color:#4C6070", [f"<h3 style='margin:0'>{escape(b.id)}</h3><p style='margin:2px 0 8px 0;color:#4C6070'>{escape(' · '.join(x for x in (b.nature, b.groupe) if x))}</p>",
+                                f"<p style='margin:0'>{escape(b.profil or 'Profilé à définir')}, {escape(b.materiau or 'matériau à définir')}<br>{escape(b.i)} → {escape(b.j)}, {nombre_fr(m.longueur(b), 5)} m</p>"]
+    if r is None or i not in r._t:
+        return "".join([*h, f"<p style='{gris}'>Pas de résultat à jour pour cette barre.</p>"])
+    sources = r.sources("ELU") or r.cas_reels
+    e = r.enveloppe(i, sources)
+    lignes = []
+    for k in EFFORTS:
+        for x, sens in zip(e[k], ("min", "max"), strict=True):
+            if abs(x.valeur) > 1e-6 and (sens == "max" or abs(x.valeur - e[k][1].valeur) > 1e-9):
+                lignes.append(f"<tr><td>{k} {sens}</td><td align='right'><b>{nombre_fr(x.valeur, 3)}</b></td><td>&nbsp; <a href='combi:{escape(x.source)}:{k}'>{escape(x.source)}</a></td><td style='{gris}'>&nbsp; à {nombre_fr(x.x, 3)} m</td></tr>")
+    h.append(f"<p style='margin:12px 0 3px 0'><b>Efforts déterminants{', ELU' if r.sources('ELU') else ''}</b><br><span style='{gris}'>kN et kN.m, combinaison, abscisse</span></p>" + (f"<table cellspacing='2' style='white-space:nowrap'>{''.join(lignes)}</table>" if lignes else "<p>Aucun effort.</p>"))
+    if r.sources("ELS"):
+        f = r.fleches(i, r.sources("ELS"))["fleche_z"]
+        if f.source:
+            h.append(f"<p style='margin:6px 0'>Flèche z : <b>{nombre_fr(abs(f.valeur) * 1000, 4)} mm</b> sous <a href='combi:{escape(f.source)}:u'>{escape(f.source)}</a></p>")
+    if contrainte:
+        h.append(f"<p style='margin:6px 0'>|N|/A + |My|/Wy + |Mz|/Wz : <b>{nombre_fr(contrainte[0], 4)} MPa</b> sous {escape(contrainte[1])}<br><span style='{gris}'>Section brute, sans flambement ni cisaillement.</span></p>")
+    v = (verif or {}).get(i)
+    if v is None:
+        h.append(f"<p style='margin:12px 0 3px 0'><b>Contrôles EC3</b></p><p style='margin:0;{gris}'>Barre non vérifiée. <a href='ecran:Vérification EC3'>Ouvrir la vérification</a></p>")
+        return "".join(h)
+    h.append(f"<p style='margin:12px 0 3px 0'><b>Contrôles EC3 : <span style='color:{COULEURS_STATUT.get(v.etat, '#1D2A35')}'>{escape(v.etat)}</span></b></p>")
+    if v.motif:
+        h.append(f"<p>{escape(v.motif)}</p>")
+    for c in sorted((c for c in v.controles if c.etat != "non_applicable"), key=lambda c: -(c.taux if c.taux is not None else 9))[:6]:
+        h.append(f"<p style='margin:5px 0 0 0'><b>{nombre_fr(c.taux, 3) if c.taux is not None else 'Non vérifié'}</b> {escape(c.libelle)}<br><span style='{gris}'>{escape(c.article)}"
+                 + (f", <a href='combi:{escape(c.source)}:'>{escape(c.source)}</a>" if c.source else "") + "</span></p>")
+    h.append("<p style='margin-top:10px'><a href='ecran:Vérification EC3'>Justification complète</a></p>")
+    return "".join(h)
+
+
+def html_point(m, i, r, source) -> str:
+    p = m.point(i)
+    h = [f"<h3 style='margin:0'>{escape(i)}</h3><p>{nombre_fr(p.x)} ; {nombre_fr(p.y)} ; {nombre_fr(p.z)} m</p>"]
+    if source and source in r.sources() and i in r.points:
+        k = r.points.index(i)
+        u, R = r.deplacement_noeuds(source)[k], r.reactions_noeuds(source)[k]
+        h.append(f"<p><b>Déplacements, {escape(source)}</b><br>" + "<br>".join(f"{n} = {nombre_fr(float(v) * 1000, 4)} {q}" for n, v, q in zip(("ux", "uy", "uz", "θx", "θy", "θz"), u, ["mm"] * 3 + ["mrad"] * 3, strict=True)) + "</p>")
+        if any(a.point == i for a in m.appuis):
+            h.append("<p><b>Réactions</b><br>" + "<br>".join(f"{n} = {nombre_fr(float(v), 4)} {q}" for n, v, q in zip(("Rx", "Ry", "Rz", "Mx", "My", "Mz"), R, ["kN"] * 3 + ["kN.m"] * 3, strict=True)) + "</p>")
+    return "".join(h)
+
+
 class PageStructure(Page):
     titre = "Structure"
-    soustitre = "Géométrie, liaisons, charges et analyse. Coordonnées en m, forces en kN, moments en kN.m, Z vers le haut."
+    soustitre = "Unités : m, kN, kN.m. Z vers le haut."
     exige_projet = True
 
     # ------------------------------------------------------------------ construction
@@ -81,12 +148,14 @@ class PageStructure(Page):
                 ("charges", "Charges", ["Cas", "Sur", "Genre", "Direction", "Valeur"], 4),
                 ("cas", "Cas", ["Cas", "Nom", "Nature", "Poids propre"], 1),
                 ("combinaisons", "Combinaisons", ["Nom", "Type", "Coefficients", "Origine"], 2),
-                ("resultats", "Résultats", ["Barre", "N min", "N max", "|Vz|", "My min", "My max", "|Mz|", "f (mm)"], 0)):
+                ("resultats", "Résultats", ["Barre", "N min", "N max", "|Vy|", "|Vz|", "|Mt|", "My min", "My max", "|Mz|", "f (mm)", "Taux", "Groupe"], 11)):
             t = Tableau(cols, multiple=cle in ("points", "barres", "charges"), etirer=etirer)
             w = QWidget()
             v = QVBoxLayout(w)
             v.setContentsMargins(0, 10, 0, 0)
             v.setSpacing(8)
+            if cle in ("points", "barres", "charges", "resultats"):
+                v.addLayout(self._filtres(cle, t))
             v.addWidget(t, 1)
             v.addLayout(self._boutons(cle))
             self.t[cle] = t
@@ -102,6 +171,7 @@ class PageStructure(Page):
         self.t["barres"].choisi.connect(lambda _: self._depuis_tableau())
         self.t["cas"].choisi.connect(lambda i: (setattr(self.vue, "cas_visible", i or ""), self.vue.update()))
         self.t["resultats"].choisi.connect(lambda i: i and self._montrer_barre(i))
+        self.t["resultats"].active.connect(lambda i: i and self.vue.ajuster([i]))
         for cle, a in (("points", self.modifier_point), ("barres", self.modifier_barres), ("cas", self.modifier_cas),
                        ("combinaisons", self.modifier_combinaison), ("charges", self.modifier_charge)):
             self.t[cle].active.connect(lambda _, a=a: a())
@@ -111,6 +181,10 @@ class PageStructure(Page):
         self.vue.selection_changee.connect(self._depuis_vue)
         self.vue.double_clic.connect(lambda g, i: self.modifier_point(i) if g == "point" else self.modifier_barres([i]))
         self.vue.point_choisi.connect(self._dessiner)
+        self.vue.menu_demande.connect(self._menu_vue)
+        self.vue.vue_changee.connect(lambda n: self.c_vue.setCurrentIndex(self.c_vue.findData(n)))
+        self.vue.filtre_change.connect(self._etat_filtre)
+        self.vue.decrire = self._resume_barre
         self.c_vue = liste(list(VUES), "Face XZ")
         self.c_vue.activated.connect(lambda _: self.vue.definir_vue(self.c_vue.currentData()))
         self.k_dessin = QCheckBox("Dessiner des barres")
@@ -124,21 +198,54 @@ class PageStructure(Page):
         self.pas.valueChanged.connect(lambda v: setattr(self.vue, "pas", v))
         self.k_noms, self.k_sections = QCheckBox("Noms"), QCheckBox("Profilés")
         self.k_noms.setChecked(True)
-        for k, a in ((self.k_noms, "noms"), (self.k_sections, "sections")):
+        self.k_reperes = QCheckBox("Files et niveaux")
+        self.k_reperes.setToolTip("Files au droit des appuis, niveaux au droit des barres horizontales, tirés du modèle")
+        for k, a in ((self.k_noms, "noms"), (self.k_sections, "sections"), (self.k_reperes, "reperes")):
             k.toggled.connect(lambda v, a=a: (setattr(self.vue, a, v), self.vue.update()))
         self.c_source, self.c_diag, self.c_amp = liste([]), liste(list(DIAGRAMMES.items())), liste([("× 0,5", .5), ("× 1", 1.), ("× 2", 2.), ("× 4", 4.)], 1.)
         self.c_source.setMinimumWidth(140)
         for c in (self.c_source, self.c_diag, self.c_amp):
             c.currentIndexChanged.connect(lambda _: self._tracer())
+        self.c_couleur = liste(list(MODES.items()))
+        self.c_couleur.setToolTip("Couleur des barres. Une barre sans résultat reste grise.")
+        self.c_couleur.currentIndexChanged.connect(lambda _: self._colorer())
         self.info = libelle("", "info")
-        f, v = bloc("", ligne(self.c_vue, bouton("Ajuster", self.vue.ajuster), self.k_dessin, self.pas, self.k_noms, self.k_sections), self.vue,
-                    ligne(libelle("Afficher", retour=False), self.c_source, self.c_diag, self.c_amp), self.info)
+        self.b_affichage, menu3 = bouton("Affichage     "), QMenu(self)
+        for nom, a, touche in (("Isoler la sélection", self._isoler, "I"), ("Masquer la sélection", self._masquer, "H"), ("Tout montrer", self.vue.tout_montrer, "A"), (None, None, ""),
+                               ("Sélectionner par groupe, niveau, profilé…", self.selectionner_par, "Ctrl+F"), ("Trancher le modèle…", self.trancher, ""), ("Isoler le niveau de la sélection", self._isoler_niveau, ""), (None, None, ""),
+                               ("Enregistrer cette vue…", self.garder_vue, "")):
+            menu3.addAction(f"{nom}\t{touche}" if touche else nom).triggered.connect(lambda _=False, a=a: a()) if nom else menu3.addSeparator()
+        self.menu_vues = menu3.addMenu("Vues enregistrées")
+        self.menu_vues.aboutToShow.connect(self._lister_vues)
+        self.b_affichage.setMenu(menu3)
+        self.menu_affichage = menu3
+        self.b_detail = bouton("Détail", aide="Montrer ou cacher le volet de la barre choisie")
+        self.b_detail.setCheckable(True)
+        self.b_detail.setChecked(True)
+        self.b_detail.toggled.connect(lambda v: self.detail.setVisible(v))
+        self.detail = QTextBrowser()
+        self.detail.setOpenLinks(False)
+        self.detail.anchorClicked.connect(self._lien)
+        self.detail.setMinimumWidth(255)
+        QShortcut(QKeySequence("Ctrl+F"), self, self.selectionner_par, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        volet = QSplitter(Qt.Orientation.Horizontal)
+        volet.setHandleWidth(8)
+        volet.setChildrenCollapsible(False)
+        volet.addWidget(self.vue)
+        volet.addWidget(self.detail)
+        volet.setSizes([600, 285])
+        volet.setStretchFactor(0, 1)
+        f, v = bloc("", ligne(self.c_vue, bouton("Ajuster", self.vue.ajuster, aide="Touche F"), self.b_affichage, self.k_dessin, self.pas, None, self.b_detail, etirer_fin=False), volet,
+                    ligne(self.k_noms, self.k_sections, self.k_reperes, None, self.c_couleur, etirer_fin=False), ligne(self.c_source, self.c_diag, self.c_amp), self.info)
         v.setStretch(1, 1)
         s.addWidget(f)
-        s.setSizes([560, 600])
+        s.setSizes([470, 760])
         self.corps_l.addWidget(s, 1)
 
         self.m, self._pid, self._avant, self._apres, self.sale = ModeleStructure(), None, [], [], False
+        self.resultat = self._controles = self._lignes_de = self._lignes = None
+        self.valeurs_couleur: dict[str, tuple[float, str]] = {}
+        self.etat_texte = ""
         self.minuterie = QTimer(self)
         self.minuterie.setSingleShot(True)
         self.minuterie.setInterval(20000)
@@ -270,13 +377,13 @@ class PageStructure(Page):
             return
         self._bloque = True
         if self.vue.barres_sel:
-            i = next(iter(self.vue.barres_sel))
             cible = "resultats" if self.onglets.currentIndex() == 5 else "barres"
-            self.onglets.setCurrentIndex(5 if cible == "resultats" else 1)
-            self.t[cible].selectionner(i)
+            if self.onglets.currentIndex() != 6:
+                self.onglets.setCurrentIndex(5 if cible == "resultats" else 1)
+            self.t[cible].selectionner_tous(self.vue.barres_sel)
         elif self.vue.points_sel:
             self.onglets.setCurrentIndex(0)
-            self.t["points"].selectionner(next(iter(self.vue.points_sel)))
+            self.t["points"].selectionner_tous(self.vue.points_sel)
         self._bloque = False
         self._detail()
 
@@ -300,18 +407,200 @@ class PageStructure(Page):
         return r
 
     def _detail(self):
-        r = self.resultat
-        t = []
-        if r and len(self.vue.barres_sel) == 1:
-            i = next(iter(self.vue.barres_sel))
-            src = self.c_source.currentData()
-            if src and src not in r.formes and i in r._t:
-                e = r.enveloppe(i, [src])
-                t = [f"{i}, {src} : " + ", ".join(f"{k} de {nombre_fr(e[k][0].valeur, 4)} à {nombre_fr(e[k][1].valeur, 4)} {UNITE_EFFORT[k]}"
-                                                  for k in EFFORTS if max(abs(e[k][0].valeur), abs(e[k][1].valeur)) > 1e-6)]
-        elif self.vue.barres_sel:
-            t = [f"{len(self.vue.barres_sel)} barre(s) choisie(s), {nombre_fr(sum(self.m.longueur(self.m.barre(i)) for i in self.vue.barres_sel), 5)} m"]
-        self.info.setText(t[0] if t else self.etat_texte)
+        sel = self.vue.barres_sel
+        t = self.etat_texte
+        if len(sel) > 1:
+            t = f"{len(sel)} barre(s) choisie(s), {nombre_fr(sum(self.m.longueur(self.m.barre(i)) for i in sel), 5)} m"
+        self.info.setText(t)
+        if len(sel) == 1 and (b := next(iter(sel))) in self.vue._geo.rang:
+            self.detail.setHtml(html_barre(self.m, b, self.resultat, self._verif(), self.valeurs_couleur.get(b)))
+        elif len(self.vue.points_sel) == 1 and self.resultat:
+            self.detail.setHtml(html_point(self.m, next(iter(self.vue.points_sel)), self.resultat, self.c_source.currentData()))
+        else:
+            self.detail.setHtml("<p style='color:#4C6070'>Choisissez une barre : ses efforts déterminants, leur combinaison et ses contrôles s'affichent ici.</p>"
+                                "<p style='color:#4C6070'>Ctrl et glisser : sélection par cadre. Vers la droite, les barres entières ; vers la gauche, tout ce que le cadre touche.</p>"
+                                "<p style='color:#4C6070'>Clic droit : isoler, masquer, sélectionner.</p>")
+
+    def _verif(self) -> dict | None:
+        """Contrôles EC3 déjà faits, seulement s'ils valent pour le modèle à l'écran."""
+        return self._controles if self.resultat is not None else None
+
+    def _resume_barre(self, i) -> str:
+        v = (self._verif() or {}).get(i)
+        if v is None:
+            return ""
+        return f"{v.etat}" + (f", taux {nombre_fr(v.taux, 3)}, {v.dominant.libelle.lower()} sous {v.dominant.source}" if v.taux is not None and v.dominant else "")
+
+    def _lien(self, url):
+        """Liens du volet : « combi:ELU5:My » montre cette combinaison et ce diagramme ; « ecran:Vérification EC3 » ouvre l'écran."""
+        genre, _, suite = url.toString().partition(":")
+        if genre == "ecran":
+            i = next(iter(self.vue.barres_sel), None)
+            self.f.aller(suite)
+            p = self.f.page(suite)
+            if i and hasattr(p, "t") and hasattr(p.t, "selectionner"):
+                p.t.selectionner(i)
+            return
+        source, _, eff = suite.partition(":")
+        if (k := self.c_source.findData(source)) >= 0:
+            self.c_source.setCurrentIndex(k)
+        if eff and (k := self.c_diag.findData(eff)) >= 0:
+            self.c_diag.setCurrentIndex(k)
+
+    # ------------------------------------------------------------------ affichage : filtres, tranches, vues, couleurs
+
+    def _filtres(self, cle, t):
+        if cle != "resultats":
+            return ligne(recherche(t, "Filtrer ce tableau", 160))
+        self.f_taux = QDoubleSpinBox()
+        self.f_taux.setRange(0, 5)
+        self.f_taux.setSingleStep(0.05)
+        self.f_taux.setSpecialValueText("Tous les taux")
+        self.f_taux.setPrefix("Taux ≥ ")
+        self.f_taux.valueChanged.connect(lambda v: t.filtre.definir_bornes(10, v or None, None))
+        return ligne(recherche(t, "Filtrer ce tableau", 160), self.f_taux, bouton("Montrer ces barres", self._montrer_filtrees, aide="Isole dans la vue les barres retenues par le filtre"))
+
+    @tenter
+    def _montrer_filtrees(self):
+        t = self.t["resultats"]
+        ids = [t.modele.cles[k] for k in t.filtre.ordre]
+        if not ids:
+            raise DonneesInvalides("Le filtre ne retient aucune barre.")
+        self.vue.isoler(ids) if len(ids) < len(self.m.barres) else self.vue.tout_montrer()
+
+    def _etat_filtre(self):
+        n = int(self.vue.visibles().sum())
+        self.b_affichage.setText("Affichage     " if n == len(self.vue._geo.barres) else f"Affichage : {n}     ")
+
+    def _menu_vue(self, pos):
+        self.menu_affichage.exec(pos)
+
+    @tenter
+    def _isoler(self):
+        self.vue.isoler(self._barres())
+
+    @tenter
+    def _masquer(self):
+        self.vue.masquer(self._barres())
+
+    @tenter
+    def _isoler_niveau(self):
+        """Tranche horizontale autour du niveau de la barre choisie."""
+        b = self.m.barre(self._barres()[0])
+        z = max(self.m.point(b.i).z, self.m.point(b.j).z)
+        self.vue.couper((2, z - 0.05, z + 0.05))
+
+    @tenter
+    def trancher(self):
+        if not self.m.points:
+            raise DonneesInvalides("Aucune géométrie.")
+        X, Y, Z = files_et_niveaux(self.m)
+        choix = [(f"File {n} (X = {nombre_fr(v)} m)", (0, v)) for n, v in X] + [(f"File {n} (Y = {nombre_fr(v)} m)", (1, v)) for n, v in Y] + [(f"Niveau {n}", (2, v)) for n, v in Z]
+
+        def ok():
+            axe = c_axe.currentData()
+            lo, hi = _nb(de, "De", None), _nb(a_, "À", None)
+            if lo is None or hi is None or hi < lo:
+                raise DonneesInvalides("Indiquez une tranche : « à » doit être supérieur ou égal à « de ».")
+            self.vue.couper((axe, lo, hi))
+            self.vue.ajuster()
+
+        f = self._former("Trancher le modèle", ok, action="Montrer", intro="Seules les barres qui passent dans la tranche restent affichées. Le modèle et le calcul ne changent pas.")
+        rep = f.ajouter("Repère", liste([("Choisir une file ou un niveau", None), *choix]))
+        c_axe = f.ajouter("Direction", liste([("X", 0), ("Y", 1), ("Z", 2)], 2))
+        p = [[q.xyz[k] for q in self.m.points] for k in range(3)]
+        de, a_ = f.ajouter("De (m)", QLineEdit(ecrire_nombre(min(p[2])))), f.ajouter("À (m)", QLineEdit(ecrire_nombre(max(p[2]))))
+
+        def remplir():
+            if (v := rep.currentData()) is not None:
+                c_axe.setCurrentIndex(v[0])
+                de.setText(ecrire_nombre(round(v[1] - 0.05, 4)))
+                a_.setText(ecrire_nombre(round(v[1] + 0.05, 4)))
+
+        rep.activated.connect(lambda _: remplir())
+        f.exec()
+
+    @tenter
+    def selectionner_par(self):
+        """Recherche rapide : identifiant, groupe, nature, profilé, matériau ou niveau."""
+        if not self.m.barres:
+            raise DonneesInvalides("Le modèle ne contient aucune barre.")
+        P = {p.id: p.z for p in self.m.points}
+        niveaux = {n: [b.id for b in self.m.barres if abs(P[b.i] - v) < 0.05 and abs(P[b.j] - v) < 0.05] for n, v in files_et_niveaux(self.m)[2]}
+
+        def valeurs(champ):
+            return sorted({getattr(b, champ) or "Non renseigné" for b in self.m.barres})
+
+        def ok():
+            t, c = texte.text().strip().casefold(), critere.currentData()
+            r = [b.id for b in self.m.barres
+                 if (not t or (b.id.casefold() == t if exact.isChecked() else t in b.id.casefold()))
+                 and (c is None or (b.id in set(niveaux[c[1]]) if c[0] == "niveau" else (getattr(b, c[0]) or "Non renseigné") == c[1]))]
+            if not r:
+                raise DonneesInvalides("Aucune barre ne correspond.")
+            self.vue.choisir({*self.vue.barres_sel, *r} if ajouter.isChecked() else r)
+            self._depuis_vue()
+            if len(r) < len(self.m.barres):
+                self.vue.ajuster(r)
+
+        f = self._former("Sélectionner des barres", ok, action="Sélectionner")
+        texte = f.ajouter("Nom de barre", QLineEdit())
+        texte.setPlaceholderText("Tout ou partie du nom")
+        exact = f.ajouter("", QCheckBox("Nom exact"))
+        noms = {"groupe": "Groupe", "nature": "Nature", "profil": "Profilé", "materiau": "Matériau"}
+        critere = f.ajouter("Et", liste([("Toutes les barres", None), *((f"Niveau {n} ({len(v)})", ("niveau", n)) for n, v in niveaux.items() if v), *((f"{q} : {v}", (c, v)) for c, q in noms.items() for v in valeurs(c))]))
+        ajouter = f.ajouter("", QCheckBox("Ajouter à la sélection en cours"))
+        texte.setFocus()
+        f.exec()
+
+    def _cle_vues(self) -> str:
+        return f"vues_{self._pid}"
+
+    @tenter
+    def garder_vue(self):
+        nom, ok = QInputDialog.getText(self, "Enregistrer cette vue", "Nom de la vue : angle, zoom, barres isolées et tranche")
+        if ok and nom.strip():
+            v = {**self.n.parametre(self._cle_vues(), {}), nom.strip()[:60]: {**self.vue.etat_vue(), "couleur": self.c_couleur.currentData(), "diagramme": self.c_diag.currentData()}}
+            self.n.definir_parametre(self._cle_vues(), v)
+
+    def _lister_vues(self):
+        self.menu_vues.clear()
+        vues = self.n.parametre(self._cle_vues(), {}) if self._pid else {}
+        if not vues:
+            self.menu_vues.addAction("Aucune vue enregistrée").setEnabled(False)
+        for nom, d in vues.items():
+            self.menu_vues.addAction(nom).triggered.connect(lambda _=False, d=d: self.reprendre_vue(d))
+        if vues:
+            sup = self.menu_vues.addMenu("Supprimer")
+            for nom in vues:
+                sup.addAction(nom).triggered.connect(lambda _=False, n=nom: self.n.definir_parametre(self._cle_vues(), {k: v for k, v in self.n.parametre(self._cle_vues(), {}).items() if k != n}))
+
+    def reprendre_vue(self, d: dict):
+        self.vue.reprendre_vue(d)
+        self.c_vue.setCurrentIndex(self.c_vue.findData(self.vue.vue))
+        for c, k in ((self.c_couleur, "couleur"), (self.c_diag, "diagramme")):
+            if (i := c.findData(d.get(k))) >= 0:
+                c.setCurrentIndex(i)
+
+    @tenter
+    def _colorer(self):
+        """Couleurs tirées des seuls résultats à jour. Sans résultat, la légende le dit et rien n'est coloré."""
+        mode, m, self.valeurs_couleur = self.c_couleur.currentData(), self.m, {}
+        if not mode or not m.barres:
+            self.vue.colorer(None)
+        elif mode in ("profil", "groupe", "nature", "materiau"):
+            self.vue.colorer(*par_champ(m, mode))
+        elif mode == "contrainte":
+            if self.resultat is None:
+                self.vue.colorer({}, "Contrainte : analyse à refaire")
+            else:
+                c, titre, legende, self.valeurs_couleur = par_contrainte(m, self.resultat, self.n.structure.catalogues(m)[0])
+                self.vue.colorer(c, titre, legende)
+        elif self._verif() is None:
+            self.vue.colorer({}, "Barres non vérifiées : lancez l'écran « Vérification EC3 »")
+        else:
+            self.vue.colorer(*(par_taux if mode == "taux" else par_etat)(m, self._verif()))
+        self._detail()
 
     # ------------------------------------------------------------------ saisie : outils
 
@@ -1135,6 +1424,7 @@ class PageStructure(Page):
             if self.sale:
                 etat = etat if s._empreinte(self.m) == d[0].empreinte else "périmée"
         self.resultat = d[1] if d and etat == "à jour" else None  # un résultat périmé n'est jamais dessiné sur le modèle actuel
+        self._controles = s.verifications_connues(self.pid) if self.resultat is not None and not self.sale else None
         m = self.m
         self.etat_texte = f"{len(m.points)} point(s), {len(m.barres)} barre(s), analyse {'plane' if m.type_analyse == 'plan' else 'dans l’espace'}. " + {
             "absente": "Pas encore analysé.", "périmée": "Le modèle a changé : relancez l'analyse.", "à jour": "Analyse à jour.",
@@ -1143,6 +1433,9 @@ class PageStructure(Page):
         self.c_source.blockSignals(True)
         garde = self.c_source.currentData()
         self.c_source.clear()
+        for t in ("ELU", "ELS") if r else ():
+            if r.sources(t):
+                self.c_source.addItem(f"Enveloppe {t}", ENVELOPPE + t)
         for x in r.formes if r else []:
             self.c_source.addItem(x, x)
         for x in r.sources() if r else []:
@@ -1154,26 +1447,35 @@ class PageStructure(Page):
             w.setEnabled(r is not None)
         if r:
             els = r.sources("ELS")
-            sources = elu or r.cas_reels
-            if len(r._t) <= 400:
-                lignes = []
-                for b, e in r.enveloppes(sources).items():
-                    ab = lambda k, e=e: max(abs(e[k][0].valeur), abs(e[k][1].valeur))  # noqa: E731
-                    fl = abs(r.fleches(b, els)["fleche_z"].valeur) * 1000 if els else None
-                    lignes.append((b, [b, *(round(x, 2) + 0.0 for x in (e["N"][0].valeur, e["N"][1].valeur, ab("Vz"), e["My"][0].valeur, e["My"][1].valeur, ab("Mz"))),
-                                       None if fl is None else round(fl, 2)]))
-                self.t["resultats"].remplir(lignes)
-                t = ("Enveloppe des combinaisons ELU" if elu else "Enveloppe des cas de charge (aucune combinaison ELU)") + ", en kN et kN.m. Traction positive. " \
-                    "Les extrêmes d'une ligne peuvent venir de combinaisons différentes." + (" f : flèche z par rapport à la corde de la barre, combinaisons ELS." if els else "")
-            else:
-                self.t["resultats"].remplir([])
-                t = "Structure de plus de 400 barres : choisissez une barre dans la vue pour lire ses efforts, ou générez le rapport Excel."
+            self._remplir_resultats(r)
+            t = ("Enveloppe des combinaisons ELU" if elu else "Enveloppe des cas de charge (aucune combinaison ELU)") + ", en kN et kN.m. Traction positive. " \
+                "Les extrêmes d'une ligne peuvent venir de combinaisons différentes." + (" f : flèche z par rapport à la corde de la barre, combinaisons ELS." if els else "") \
+                + ("" if self._controles else " Taux : après l'écran « Vérification EC3 ».")
             self.note_resultats.setText(t + ("\nÀ lire : " + " ".join(r.avertissements) if r.avertissements else ""))
         else:
             self.t["resultats"].remplir([])
             self.note_resultats.setText(self.etat_texte)
         self._tracer()
-        self._detail()
+        self._colorer()
+
+    def _remplir_resultats(self, r):
+        """Efforts extrêmes de toutes les barres. Le calcul est gardé tant que l'analyse est la même ; sur une grande structure il se fait hors de l'interface."""
+        if self._lignes_de is not r:
+            self._lignes_de, self._lignes = r, None
+            if len(r.longueur) * len(r.combinaisons) > SEUIL_FOND:
+                self.t["resultats"].remplir([])
+                self.f.lancer("Lecture des résultats", lambda p: lignes_resultats(r, p), lambda x: self._poser_lignes(r, x))
+                return
+            self._lignes = lignes_resultats(r)
+        if self._lignes is not None:
+            self._poser_lignes(r, self._lignes)
+
+    def _poser_lignes(self, r, lignes):
+        if self._lignes_de is not r:
+            return  # une autre analyse est passée entre-temps
+        self._lignes = lignes
+        v, groupe = self._controles or {}, {b.id: b.groupe for b in self.m.barres}
+        self.t["resultats"].remplir((b, [b, *x, round(v[b].taux, 3) if b in v and v[b].taux is not None else None, groupe.get(b, "")]) for b, x in lignes)
 
     def _tracer(self):
         r = self.resultat
@@ -1191,6 +1493,8 @@ class PageStructure(Page):
         r, src = self.resultat, self.c_source.currentData()
         if r is None:
             raise DonneesInvalides("Lancez d'abord l'analyse.")
+        if src.startswith(ENVELOPPE):
+            raise DonneesInvalides("Une enveloppe mélange plusieurs combinaisons : choisissez un cas ou une combinaison.")
         d = _Dialogue(self, f"Réactions d'appui — {src}", 760, 420)
         t = Tableau(["Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], etirer=0)
         if src in r.formes:

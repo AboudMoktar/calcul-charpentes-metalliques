@@ -80,9 +80,9 @@ class PageVerifications(Page):
     def charger(self):
         """N'affiche que des résultats correspondant au modèle et à l'analyse actuels."""
         s = self.n.structure
-        d, e = s.derniere(self.pid), s.etat(self.pid)
-        if d and e == "à jour" and s._verif and s._verif[0] == (d[0].id, s.charger(self.pid).empreinte()):
-            self._afficher(s._verif[1])
+        e, connues = s.etat(self.pid), s.verifications_connues(self.pid)
+        if connues is not None:
+            self._afficher(connues)
         else:
             m = s.charger(self.pid)
             self.v = {}

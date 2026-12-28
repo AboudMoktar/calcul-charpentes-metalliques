@@ -56,6 +56,43 @@ def _tableau(entetes, lignes, largeurs, st, styles_supp=()):
     return t
 
 
+LIGNES_PAGE = 58  # lignes d'un tableau d'annexe par morceau : une page A4
+
+
+def _grand_tableau(entetes, lignes, largeurs):
+    """Tableau d'annexe, sans limite de lignes : texte simple, en morceaux d'une page. Un paragraphe mis en forme par cellule prendrait des heures sur une grande structure."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    corps, police = 7, "Corps"
+    connus: dict[tuple[str, int], str] = {}
+
+    def rogner(x, c):
+        t = str(x)
+        if (t, c) not in connus:
+            u, place = t, largeurs[c] * mm - 5
+            while u and stringWidth(u, police, corps) > place:
+                u = u[:-1]
+            connus[t, c] = t if u == t else u[:-1] + "…"
+        return connus[t, c]
+
+    style = TableStyle([("FONT", (0, 0), (-1, -1), police, corps), ("FONT", (0, 0), (-1, 0), "Corps-Gras", corps), ("BACKGROUND", (0, 0), (-1, 0), ACIER), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("TEXTCOLOR", (0, 1), (-1, -1), ENCRE),
+                        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, FOND]), ("TOPPADDING", (0, 0), (-1, -1), 1.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.8), ("LEFTPADDING", (0, 0), (-1, -1), 2.5), ("RIGHTPADDING", (0, 0), (-1, -1), 2.5)])
+    r = []
+    for k in range(0, len(lignes), LIGNES_PAGE):
+        r.append(Table([entetes, *([rogner(x, c) for c, x in enumerate(li)] for li in lignes[k:k + LIGNES_PAGE])], colWidths=[x * mm for x in largeurs], rowHeights=[4.05 * mm] * (1 + len(lignes[k:k + LIGNES_PAGE])), style=style))
+    return r
+
+
+def _annexes(d, st, P, titre):
+    """Rapport complet : toutes les lignes que les chapitres résument."""
+    if not d.complet or not d.annexes:
+        return []
+    f = [PageBreak(), titre("Annexes : tableaux complets")]
+    for nom, (tete, lignes, larg) in d.annexes.items():
+        f += [P(f"{nom}, {len(lignes)} lignes", "h2"), *_grand_tableau(tete, lignes, larg), Spacer(1, 3 * mm)]
+    return f
+
+
 def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "") -> Path:
     _polices()
     st, p, date = _styles(), d.projet, datetime.now()
@@ -166,6 +203,7 @@ def generer(d: DonneesRapport, cible: Path, societe: str = "", auteur: str = "")
     res += [f"Non traité par les moteurs utilisés : {x}." for x in nc]
     f += [P("• " + x) for x in res] or [P("Aucune réserve automatique. La revue indépendante reste nécessaire.")]
     f += [titre("Conclusion")] + [P("• " + x) for x in d.conclusion] + [Spacer(1, 3 * mm), P(REVUE)]
+    f += _annexes(d, st, P, titre)
     doc.build(f)
     return cible
 
@@ -192,6 +230,10 @@ def _conception(d, st, P, titre):
     return f + [P("• " + x, "alerte" if any(k in x for k in ("NON CONFIRMÉE", "non justifiés", "s'interpénètrent", "non contrôlées")) else "b") for x in c["notes"]]
 
 
+def _ou(d) -> str:
+    return "tableau complet en annexe" if d.complet else "voir le rapport complet ou l'export Excel"
+
+
 def _structure(d, st, P, titre):
     """Modèle, charges, combinaisons et analyse. Les efforts ne sont imprimés que s'ils correspondent au modèle actuel."""
     m, r = d.modele, d.analyse
@@ -212,7 +254,8 @@ def _structure(d, st, P, titre):
     if lignes:
         f += [P("Charges", "h2"), _tableau(["Cas", "Sur", "Genre", "Direction", "Valeur"], lignes[:400], [20, 26, 30, 32, 66], st)]
         if len(lignes) > 400:
-            f.append(P(f"{len(lignes) - 400} autres charges figurent dans l'export Excel."))
+            d.annexes["Charges"] = (["Cas", "Sur", "Genre", "Direction", "Valeur"], lignes, [20, 30, 28, 30, 66])
+            f.append(P(f"{len(lignes) - 400} autres charges : {_ou(d)}."))
     if m.combinaisons:
         f += [P("Combinaisons", "h2"), _tableau(["Nom", "Type", "Coefficients", "Origine"], [
             (c.id, c.type, " + ".join(f"{n(v)} {k}" for k, v in c.facteurs.items()), c.origine) for c in m.combinaisons], [22, 16, 72, 64], st)]
@@ -234,19 +277,19 @@ def _structure(d, st, P, titre):
         f.append(P("Barres en traction seule détendues : " + " ; ".join(f"{k} : {', '.join(v)}" for k, v in c["detendues"].items()) + ".", "p"))
     elu, els = r.sources("ELU"), r.sources("ELS")
     sources = elu or r.cas_reels
-    barres = list(r._t)[:300]
-    lignes = []
-    for b, e in r.enveloppes(sources, barres).items():
-        fl = r.fleches(b, els)["fleche_z"] if els else None
+    barres = list(r._t) if d.complet else list(r._t)[:300]
+    lignes, fleches = [], r.fleches_groupees(barres, els)["fleche_z"] if els else None
+    for rang, (b, e) in enumerate(r.enveloppes(sources, barres).items()):
         v = lambda x: n(round(x.valeur, 3) + 0.0, 5)  # noqa: E731
         ab = lambda k, e=e: max(e[k], key=lambda z: abs(z.valeur))  # noqa: E731
         lignes.append((b, v(e["N"][0]), v(e["N"][1]), n(abs(round(ab("Vz").valeur, 3)), 5), v(e["My"][0]), v(e["My"][1]), n(abs(round(ab("Mz").valeur, 3)), 5),
-                       "—" if fl is None else n(abs(fl.valeur) * 1000, 4)))
+                       "—" if fleches is None else n(abs(float(fleches[rang])) * 1000, 4)))
     f += [P("Enveloppe " + ("des combinaisons ELU" if elu else "des cas de charge, aucune combinaison ELU définie") + (", flèche des combinaisons ELS" if els else ""), "h2"),
-          _tableau(["Barre", "N min (kN)", "N max (kN)", "|Vz| (kN)", "My min (kN.m)", "My max (kN.m)", "|Mz| (kN.m)", "Flèche z (mm)"], lignes, [22, 21, 21, 20, 23, 23, 22, 22], st),
+          _tableau(["Barre", "N min (kN)", "N max (kN)", "|Vz| (kN)", "My min (kN.m)", "My max (kN.m)", "|Mz| (kN.m)", "Flèche z (mm)"], lignes[:300], [22, 21, 21, 20, 23, 23, 22, 22], st),
           P("Traction positive. My positif : face inférieure tendue. Les extrêmes d'une ligne peuvent provenir de combinaisons différentes.", "p")]
     if len(r._t) > 300:
-        f.append(P("Tableau limité à 300 barres ; la suite figure dans l'export Excel."))
+        d.annexes["Enveloppes"] = (["Barre", "N min (kN)", "N max (kN)", "|Vz| (kN)", "My min (kN.m)", "My max (kN.m)", "|Mz| (kN.m)", "Flèche z (mm)"], lignes, [28, 20, 20, 19, 22, 22, 21, 22])
+        f.append(P(f"Tableau limité à 300 barres sur {len(r._t)} : {_ou(d)}."))
     lignes = []
     ap = {a.point for a in m.appuis}
     for s in (elu + els) or r.cas_reels:
@@ -255,7 +298,8 @@ def _structure(d, st, P, titre):
     f += [P("Réactions d'appui", "h2"), _tableau(["Combinaison", "Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], lignes[:300],
                                                  [28, 20, 21, 21, 21, 21, 21, 21], st)]
     if len(lignes) > 300:
-        f.append(P("Tableau limité à 300 lignes ; la suite figure dans l'export Excel."))
+        d.annexes["Réactions d'appui"] = (["Combinaison", "Point", "Rx (kN)", "Ry (kN)", "Rz (kN)", "Mx (kN.m)", "My (kN.m)", "Mz (kN.m)"], lignes, [28, 26, 20, 20, 20, 20, 20, 20])
+        f.append(P(f"Tableau limité à 300 lignes sur {len(lignes)} : {_ou(d)}."))
     return f
 
 
@@ -296,7 +340,9 @@ def _eurocode(d, st, P, titre):
         (x.barre, x.profil, "—" if x.taux is None else n(x.taux, 3), x.dominant.libelle if x.dominant else x.motif, x.dominant.article if x.dominant else "",
          x.dominant.source if x.dominant else "", etat(x)) for x in ordre[:400]], [18, 26, 15, 46, 25, 20, 24], st))
     if len(ordre) > 400:
-        f.append(P("Tableau limité à 400 barres ; la suite figure dans l'export Excel."))
+        d.annexes["Vérification des barres, de la plus sollicitée à la moins sollicitée"] = (["Barre", "Profilé", "Taux", "Contrôle dominant", "Article", "Combinaison", "État"], [
+            (x.barre, x.profil, "—" if x.taux is None else n(x.taux, 3), x.dominant.libelle if x.dominant else x.motif, x.dominant.article if x.dominant else "", x.dominant.source if x.dominant else "", x.etat) for x in ordre], [26, 26, 13, 48, 21, 18, 22])
+        f.append(P(f"Tableau limité aux 400 barres les plus sollicitées sur {len(ordre)} : {_ou(d)}."))
     detail, vus = [], set()
     for x in ordre:  # une barre par profilé et par contrôle dominant, puis toutes celles qui ne sont pas satisfaites
         cle = (x.profil, x.dominant.code if x.dominant else x.motif)

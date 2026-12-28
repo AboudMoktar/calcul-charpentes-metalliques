@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PySide6.QtCore import QObject, QRunnable, QSortFilterProxyModel, Qt, QThreadPool, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QStandardItem, QStandardItemModel
+from PySide6.QtCore import QAbstractTableModel, QItemSelection, QItemSelectionModel, QModelIndex, QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QTableView, QVBoxLayout, QWidget)
@@ -16,7 +16,6 @@ from ..donnees.journalisation import erreur_inattendue
 from ..rapports.donnees import nombre_fr
 from .style import COULEURS_STATUT
 
-TRI = Qt.ItemDataRole.UserRole + 1
 CLE = Qt.ItemDataRole.UserRole + 2
 
 
@@ -185,34 +184,159 @@ def defilant(w: QWidget) -> QScrollArea:
 # ------------------------------------------------------------------ tableaux
 
 
-class _Filtre(QSortFilterProxyModel):
-    def __init__(self):
+def _texte(v) -> str:
+    return f"{v:%d/%m/%Y %H:%M}" if isinstance(v, datetime) else nombre_fr(v) if v is None or isinstance(v, (bool, int, float)) else str(v)
+
+
+def _nombre(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _rang(v):
+    """Valeur de tri : les nombres entre eux, les textes sans tenir compte des majuscules, les cases vides à la fin."""
+    if v is None:
+        return 2, 0.0, ""
+    if isinstance(v, datetime):
+        return 0, v.timestamp(), ""
+    return (0, float(v), "") if _nombre(v) else (1, 0.0, _texte(v).casefold())
+
+
+class _Cellule:
+    """Lecture d'une cellule."""
+
+    def __init__(self, texte):
+        self._t = texte
+
+    def text(self) -> str:
+        return self._t
+
+
+class _Donnees(QAbstractTableModel):
+    """Lignes d'un tableau. Rien n'est fabriqué par cellule : l'affichage ne demande que les lignes visibles, d'où des tableaux de plusieurs dizaines de milliers de lignes."""
+
+    def __init__(self, colonnes):
         super().__init__()
-        self.mots: list[str] = []
-        self.colonne_filtre: tuple[int, str] | None = None
-        self.setSortRole(TRI)
-        self.setSortCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.colonnes, self.cles, self.valeurs = colonnes, [], []
+        self._gras = QFont()
+        self._gras.setBold(True)
 
-    def definir(self, texte):
+    def poser(self, lignes) -> None:
+        self.beginResetModel()
+        self.cles, self.valeurs = [], []
+        for cle, valeurs in lignes:
+            self.cles.append(cle)
+            self.valeurs.append(tuple(valeurs))
+        self.endResetModel()
+
+    def rowCount(self, parent=QModelIndex()) -> int:  # noqa: B008, N802
+        return 0 if parent.isValid() else len(self.cles)
+
+    def columnCount(self, parent=QModelIndex()) -> int:  # noqa: B008, N802
+        return 0 if parent.isValid() else len(self.colonnes)
+
+    def item(self, r, c) -> _Cellule:
+        return _Cellule(_texte(self.valeurs[r][c]))
+
+    def valeur(self, r, c, role):
+        if role == CLE:
+            return self.cles[r]
+        v = self.valeurs[r][c] if c < len(self.valeurs[r]) else None
+        if role == Qt.ItemDataRole.DisplayRole:
+            return _texte(v)
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter if _nombre(v) else None
+        if role == Qt.ItemDataRole.ToolTipRole:
+            t = _texte(v)
+            return t if len(t) > 28 else None
+        if role in (Qt.ItemDataRole.ForegroundRole, Qt.ItemDataRole.FontRole) and isinstance(v, str) and v in COULEURS_STATUT:
+            return QBrush(QColor(COULEURS_STATUT[v])) if role == Qt.ItemDataRole.ForegroundRole else self._gras
+        return None
+
+    def data(self, i, role=Qt.ItemDataRole.DisplayRole):
+        return self.valeur(i.row(), i.column(), role) if i.isValid() else None
+
+
+class _Filtre(QAbstractTableModel):
+    """Lignes retenues par la recherche, dans l'ordre du tri. Conditions par colonne : « =valeur » exacte, ou bornes numériques."""
+
+    refiltre = Signal()
+
+    def __init__(self, source: _Donnees):
+        super().__init__()
+        self.source, self.mots, self.colonne_filtre = source, [], None
+        self.bornes: dict[int, tuple[float | None, float | None]] = {}
+        self.tri: tuple[int, bool] | None = None
+        self.ordre: list[int] = []
+        source.modelReset.connect(self.refaire)
+
+    # -- choix des lignes
+
+    def definir(self, texte: str) -> None:
         self.mots = texte.casefold().split()
-        self.invalidateFilter()
+        self.refaire()
 
-    def definir_colonne(self, colonne, valeur):
+    def definir_colonne(self, colonne, valeur) -> None:
         self.colonne_filtre = (colonne, valeur) if valeur else None
-        self.invalidateFilter()
+        self.refaire()
 
-    def filterAcceptsRow(self, r, parent):
-        m = self.sourceModel()
-        if self.colonne_filtre and m.index(r, self.colonne_filtre[0]).data() != self.colonne_filtre[1]:
+    def definir_bornes(self, colonne: int, mini: float | None, maxi: float | None) -> None:
+        self.bornes.pop(colonne, None)
+        if mini is not None or maxi is not None:
+            self.bornes[colonne] = (mini, maxi)
+        self.refaire()
+
+    def _garde(self, v) -> bool:
+        if self.colonne_filtre and _texte(v[self.colonne_filtre[0]]) != self.colonne_filtre[1]:
             return False
-        if not self.mots:
-            return True
-        t = " ".join(str(m.index(r, c).data() or "") for c in range(m.columnCount())).casefold()
-        return all(x in t for x in self.mots)
+        for c, (lo, hi) in self.bornes.items():
+            if not _nombre(v[c]) or (lo is not None and v[c] < lo) or (hi is not None and v[c] > hi):
+                return False
+        if self.mots:
+            t = " ".join(_texte(x) for x in v).casefold()
+            return all(x in t for x in self.mots)
+        return True
+
+    def _ranger(self) -> list[int]:
+        s = self.source.valeurs
+        r = [k for k, v in enumerate(s) if self._garde(v)] if self.mots or self.colonne_filtre or self.bornes else list(range(len(s)))
+        if self.tri:
+            c, inverse = self.tri
+            r.sort(key=lambda k: _rang(s[k][c]), reverse=inverse)
+        return r
+
+    def refaire(self) -> None:
+        self.beginResetModel()
+        self.ordre = self._ranger()
+        self.endResetModel()
+        self.refiltre.emit()
+
+    def sort(self, colonne, ordre=Qt.SortOrder.AscendingOrder) -> None:
+        self.tri = (colonne, ordre == Qt.SortOrder.DescendingOrder) if colonne >= 0 else None
+        self.layoutAboutToBeChanged.emit()
+        anciens = self.persistentIndexList()
+        lignes = [(self.ordre[i.row()], i.column()) for i in anciens]
+        self.ordre = self._ranger()
+        ou = {k: n for n, k in enumerate(self.ordre)} if anciens else {}
+        self.changePersistentIndexList(anciens, [self.index(ou[k], c) if k in ou else QModelIndex() for k, c in lignes])
+        self.layoutChanged.emit()
+
+    # -- lecture par le tableau
+
+    def rowCount(self, parent=QModelIndex()) -> int:  # noqa: B008, N802
+        return 0 if parent.isValid() else len(self.ordre)
+
+    def columnCount(self, parent=QModelIndex()) -> int:  # noqa: B008, N802
+        return 0 if parent.isValid() else len(self.source.colonnes)
+
+    def data(self, i, role=Qt.ItemDataRole.DisplayRole):
+        return self.source.valeur(self.ordre[i.row()], i.column(), role) if i.isValid() else None
+
+    def headerData(self, n, sens, role=Qt.ItemDataRole.DisplayRole):  # noqa: N802
+        return self.source.colonnes[n] if sens == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole else None
 
 
 class Tableau(QTableView):
-    """Tableau trié et filtré. `remplir` reçoit des lignes (clé, [valeurs])."""
+    """Tableau trié et filtré, sans limite de lignes. `remplir` reçoit des lignes (clé, [valeurs])."""
 
     choisi = Signal(object)
     active = Signal(object)
@@ -220,10 +344,8 @@ class Tableau(QTableView):
     def __init__(self, colonnes: list[str], multiple=False, etirer: int | None = None):
         super().__init__()
         self.colonnes = colonnes
-        self.modele = QStandardItemModel(0, len(colonnes))
-        self.modele.setHorizontalHeaderLabels(colonnes)
-        self.filtre = _Filtre()
-        self.filtre.setSourceModel(self.modele)
+        self.modele = _Donnees(colonnes)
+        self.filtre = _Filtre(self.modele)
         self.setModel(self.filtre)
         self.setSortingEnabled(True)
         self.sortByColumn(-1, Qt.SortOrder.AscendingOrder)
@@ -240,40 +362,22 @@ class Tableau(QTableView):
         h.setHighlightSections(False)
         h.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.etirer = len(colonnes) - 1 if etirer is None else etirer
+        self._garde: list = []
+        self.filtre.modelAboutToBeReset.connect(lambda: setattr(self, "_garde", self.cles()))
+        self.filtre.refiltre.connect(self._retrouver)
         self.selectionModel().selectionChanged.connect(lambda *_: self.choisi.emit(self.cle()))
-        self.activated.connect(lambda i: self.active.emit(i.siblingAtColumn(0).data(CLE)))
+        self.activated.connect(lambda i: self.active.emit(i.data(CLE)))
 
     def remplir(self, lignes) -> None:
-        garde = self.cle()
         self.setUpdatesEnabled(False)
-        self.modele.removeRows(0, self.modele.rowCount())
-        for cle, valeurs in lignes:
-            items = []
-            for v in valeurs:
-                it = QStandardItem()
-                num = isinstance(v, (int, float)) and not isinstance(v, bool)
-                if num:
-                    t = nombre_fr(v)
-                    it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                elif isinstance(v, datetime):
-                    t = f"{v:%d/%m/%Y %H:%M}"
-                else:
-                    t = nombre_fr(v) if isinstance(v, bool) or v is None else str(v)
-                it.setText(t)
-                it.setToolTip(t if len(t) > 28 else "")
-                it.setData(float(v) if num else v.timestamp() if isinstance(v, datetime) else t.casefold(), TRI)
-                it.setData(cle, CLE)
-                if t in COULEURS_STATUT:
-                    it.setForeground(QBrush(QColor(COULEURS_STATUT[t])))
-                    p = QFont(self.font())
-                    p.setBold(True)
-                    it.setFont(p)
-                items.append(it)
-            self.modele.appendRow(items)
+        self.modele.poser(lignes)
         self._largeurs()
         self.setUpdatesEnabled(True)
-        if garde is not None:
-            self.selectionner(garde)
+
+    def _retrouver(self) -> None:
+        """Après un nouveau contenu ou un filtre : la même sélection, pour ce qui est encore là."""
+        if self._garde:
+            self.selectionner_tous(self._garde, montrer=False)
         if self.cle() is None:
             self.choisi.emit(None)
 
@@ -306,17 +410,34 @@ class Tableau(QTableView):
             self._largeurs()
 
     def cle(self):
-        i = self.selectionModel().selectedRows()
-        return i[0].data(CLE) if i else None
+        p = self.selectionModel().selection()
+        r = min((x.top() for x in p), default=None)
+        return self.modele.cles[self.filtre.ordre[r]] if r is not None and r < len(self.filtre.ordre) else None
 
     def cles(self) -> list:
-        return [i.data(CLE) for i in self.selectionModel().selectedRows()]
+        """Clés choisies, dans l'ordre du tableau."""
+        return [self.modele.cles[self.filtre.ordre[r]] for p in sorted(self.selectionModel().selection(), key=lambda p: p.top()) for r in range(p.top(), p.bottom() + 1)] if self.filtre.ordre else []
 
     def selectionner(self, cle) -> None:
-        for r in range(self.filtre.rowCount()):
-            if self.filtre.index(r, 0).data(CLE) == cle:
-                self.selectRow(r)
-                return
+        self.selectionner_tous([cle])
+
+    def selectionner_tous(self, cles, montrer: bool = True) -> None:
+        """Choisit toutes les lignes de ces clés, en une seule fois."""
+        voulues = {c for c in cles if c.__hash__}
+        rangs = [n for n, k in enumerate(self.filtre.ordre) if self.modele.cles[k] in voulues]
+        if not rangs:
+            return
+        if self.selectionMode() == QAbstractItemView.SelectionMode.SingleSelection:
+            rangs = rangs[:1]
+        choix, debut = QItemSelection(), rangs[0]
+        for n, r in enumerate(rangs):  # lignes voisines réunies : une plage plutôt que mille
+            if n + 1 == len(rangs) or rangs[n + 1] != r + 1:
+                choix.select(self.filtre.index(debut, 0), self.filtre.index(r, len(self.colonnes) - 1))
+                debut = rangs[n + 1] if n + 1 < len(rangs) else r
+        self.selectionModel().select(choix, QItemSelectionModel.SelectionFlag.ClearAndSelect | QItemSelectionModel.SelectionFlag.Rows)
+        self.selectionModel().setCurrentIndex(self.filtre.index(rangs[0], 0), QItemSelectionModel.SelectionFlag.NoUpdate)
+        if montrer:
+            self.scrollTo(self.filtre.index(rangs[0], 0))
 
 
 def recherche(tableau: Tableau, invite="Rechercher", mini=230) -> QLineEdit:

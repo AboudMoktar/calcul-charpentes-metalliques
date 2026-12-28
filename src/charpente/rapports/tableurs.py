@@ -118,7 +118,41 @@ def _structure(d: DonneesRapport) -> dict:
     return t
 
 
+LIGNES_FEUILLE = 1_000_000  # une feuille Excel en admet 1 048 576
+ALLEGE = 20_000  # lignes au-delà desquelles le classeur est écrit au fil de l'eau
+
+
+def _excel_allege(feuilles: dict, cible: Path) -> Path:
+    """Très grands tableaux : lignes écrites au fil de l'eau, sans mise en forme des cellules, et suite sur une autre feuille quand une feuille est pleine. Aucune ligne n'est perdue."""
+    from openpyxl.cell import WriteOnlyCell
+
+    wb = Workbook(write_only=True)
+    for nom, (tete, lignes) in feuilles.items():
+        for part in range(0, max(1, len(lignes)), LIGNES_FEUILLE):
+            morceau = lignes[part:part + LIGNES_FEUILLE]
+            suite = f" ({part // LIGNES_FEUILLE + 1})" if part else ""
+            ws = wb.create_sheet(nom[:31 - len(suite)] + suite)
+            ws.freeze_panes = "A2"
+            for i in range(len(tete)):
+                w = max([len(str(tete[i])), *(len(str(li[i] or "")) for li in morceau[:300])])
+                ws.column_dimensions[get_column_letter(i + 1)].width = min(70, max(11, w + 3))
+            titres = [WriteOnlyCell(ws, x) for x in tete]
+            for c in titres:
+                c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="4C6070")
+            ws.append(titres)
+            for li in morceau:
+                ws.append([_sur(v) for v in li])
+            if morceau:
+                ws.auto_filter.ref = f"A1:{get_column_letter(len(tete))}{len(morceau) + 1}"
+    cible = Path(cible)
+    cible.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(cible)
+    return cible
+
+
 def excel(feuilles: dict, cible: Path) -> Path:
+    if sum(len(x[1]) for x in feuilles.values()) > ALLEGE:
+        return _excel_allege(feuilles, cible)
     wb = Workbook()
     wb.remove(wb.active)
     for nom, (tete, lignes) in feuilles.items():

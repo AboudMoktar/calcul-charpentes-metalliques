@@ -276,8 +276,12 @@ def _flambement(a: Analytique, forme) -> sv.Instabilite:
 def _forme_instable(K, libre) -> np.ndarray | None:
     e = sp.diags(1 / np.sqrt(np.abs(K.diagonal()) + 1e-30))
     S = (e @ K @ e).tocsc()
+    S = ((S + S.T) / 2).tocsc()
     try:
-        _, v = spl.eigsh((S + S.T) / 2, k=1, sigma=-1e-2, which="LM", v0=np.random.default_rng(0).standard_normal(S.shape[0]))
+        # même ordre d'élimination que la résolution ; celui que choisirait eigsh remplit la matrice et prend des minutes sur une grande ossature
+        lu = spl.splu((S + 1e-2 * sp.identity(S.shape[0], format="csc")).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+        inverse = spl.LinearOperator(S.shape, matvec=lu.solve, dtype=float)
+        _, v = spl.eigsh(S, k=1, sigma=-1e-2, OPinv=inverse, which="LM", v0=np.random.default_rng(0).standard_normal(S.shape[0]))
     except (RuntimeError, spl.ArpackError):
         return None
     u = np.zeros(len(libre))
@@ -367,6 +371,9 @@ def _propres(a, K, B, modes, libre, garde: list | None = None):
     else:
         garde = [] if garde is None else garde
         if not garde:
+            K = K.tocsc()
+            K.data[np.abs(K.data) < 1e-15] = 0.0  # résidus d'arrondi des liaisons libres : K a une diagonale unité, ils ne portent rien mais relient de fausses inconnues et décuplent la factorisation
+            K.eliminate_zeros()
             garde.append(spl.splu(K.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True}))
         lu = garde[0]
         inv = spl.LinearOperator(K.shape, matvec=lu.solve, dtype=float)
