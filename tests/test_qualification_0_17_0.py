@@ -352,3 +352,8 @@ if __name__ == "__main__":
     avant = taille()
     time.sleep(1)
     assert taille() == avant
+
+
+def test_outil_de_mesure_utilisable_sur_ce_systeme():
+    """L'outil employait un module absent de Windows : ses mesures n'auraient pu être refaites sur un PC."""
+    assert 20 < _outil("performances").memoire_maximale() < 1e6

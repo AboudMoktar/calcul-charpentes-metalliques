@@ -9,7 +9,6 @@ import argparse
 import json
 import os
 import platform
-import resource
 import subprocess
 import sys
 import tempfile
@@ -96,8 +95,29 @@ ASSEMBLAGES = ("assemblages",)
 PROJET = ("enregistrement", "analyse_projet", "relecture", "ecran", "resultats_ecran", "image_mouvement", "image_moment", "image_enveloppe", "tri_tableau", "recherche", "maquette", "ifc", "relecture_ifc")
 
 
+def memoire_maximale() -> float:
+    """Mémoire maximale du processus depuis son départ, en Mo."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        class Compteurs(ctypes.Structure):
+            _fields_ = [("taille", wintypes.DWORD), ("defauts", wintypes.DWORD), *((n, ctypes.c_size_t) for n in ("maximum", "actuelle", "a", "b", "c", "d", "page", "page_max"))]
+
+        c = Compteurs(taille=ctypes.sizeof(Compteurs))
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Compteurs), wintypes.DWORD]
+        if not k.K32GetProcessMemoryInfo(k.GetCurrentProcess(), ctypes.byref(c), c.taille):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return c.maximum / 2**20
+    import resource
+
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+
+
 def _chronometre(cible: int, phases, r: dict):
-    memoire = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024  # noqa: E731 — Mo, maximum depuis le début
+    memoire = memoire_maximale
 
     def mesure(nom, f):
         if nom not in phases:
@@ -294,7 +314,10 @@ def machine() -> dict:
 
     cpu = next((x.split(":")[1].strip() for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("model name")), platform.processor()) if Path("/proc/cpuinfo").exists() else platform.processor()
     mem = next((round(int(x.split()[1]) / 1048576, 1) for x in Path("/proc/meminfo").read_text().splitlines() if x.startswith("MemTotal")), None) if Path("/proc/meminfo").exists() else None
-    return {"processeur": cpu, "coeurs": os.cpu_count(), "memoire_Go": mem, "systeme": platform.platform(), "python": platform.python_version(), "numpy": numpy.__version__, "scipy": scipy.__version__, "virtuelle": True}
+    from charpente import parallele
+
+    libre = parallele.memoire_disponible()
+    return {"processeur": cpu, "coeurs": os.cpu_count(), "memoire_Go": mem, "memoire_libre_Go": round(libre / 1024, 1) if libre else None, "systeme": platform.platform(), "python": platform.python_version(), "numpy": numpy.__version__, "scipy": scipy.__version__, "virtuelle": True if " hypervisor" in (Path("/proc/cpuinfo").read_text() if Path("/proc/cpuinfo").exists() else "") else "à préciser"}
 
 
 if __name__ == "__main__":
@@ -312,9 +335,9 @@ if __name__ == "__main__":
         for partie, noms in (("calcul", PHASES), ("second", SECOND), ("assemblages", ASSEMBLAGES), ("projet", PROJET)):
             if not set(noms) & set(o.phases.split(",")):
                 continue
-            p = subprocess.run([sys.executable, __file__, str(n), "--phases", o.phases, "--fils", partie], capture_output=True, text=True, check=False)
+            p = subprocess.run([sys.executable, __file__, str(n), "--phases", o.phases, "--fils", partie], capture_output=True, encoding="utf-8", errors="replace", check=False, env={**os.environ, "PYTHONUTF8": "1"})
             ligne = next((x for x in p.stdout.splitlines() if x.startswith("RESULTAT ")), None)
             tout["resultats"].append({"partie": partie, **(json.loads(ligne[9:]) if ligne else {"cible": n, "echec": f"processus arrêté, code {p.returncode}", "journal": p.stdout[-1500:] + p.stderr[-800:]})})
             print(json.dumps(tout["resultats"][-1], ensure_ascii=False), flush=True)
             if o.sortie:
-                o.sortie.write_text(json.dumps(tout, ensure_ascii=False, indent=1))
+                o.sortie.write_text(json.dumps(tout, ensure_ascii=False, indent=1), encoding="utf-8")

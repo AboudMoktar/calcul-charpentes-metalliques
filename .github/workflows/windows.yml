@@ -59,6 +59,10 @@ jobs:
           python packaging/construire.py --sans-tests
       - name: Installation, contrôle, mise à jour depuis 0.1.0, désinstallation
         run: python packaging/essai_installation.py (Get-ChildItem ..\ancien\packaging\sortie\*-installation.exe).FullName
+      - name: Performances (mesures, aucun seuil)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python outils/validation/performances.py 1000 5000 10000 --sortie packaging/sortie/performances.txt
       - uses: actions/upload-artifact@v4
         with:
           name: CalculCharpentes-installation
