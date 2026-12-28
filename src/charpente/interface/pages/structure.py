@@ -411,6 +411,12 @@ class PageStructure(Page):
         t = self.etat_texte
         if len(sel) > 1:
             t = f"{len(sel)} barre(s) choisie(s), {nombre_fr(sum(self.m.longueur(self.m.barre(i)) for i in sel), 5)} m"
+        elif len(sel) == 1 and (r := self.resultat) and (i := next(iter(sel))) in r._t and (src := self.c_source.currentData()) and src not in r.formes:
+            # efforts sous la combinaison affichée ; le volet, lui, donne ceux qui gouvernent
+            e = r.enveloppe(i, r.sources(src.removeprefix(ENVELOPPE)) if src.startswith(ENVELOPPE) else [src])
+            unite = lambda k: "kN.m" if k.startswith("M") else "kN"  # noqa: E731
+            t = f"{i}, {self.c_source.currentText()} : " + (", ".join(f"{k} de {nombre_fr(a.valeur, 4)} à {nombre_fr(b.valeur, 4)} {unite(k)}" for k in EFFORTS for a, b in [e[k]] if max(abs(a.valeur), abs(b.valeur)) > 1e-6)
+                                                             or "aucun effort")
         self.info.setText(t)
         if len(sel) == 1 and (b := next(iter(sel))) in self.vue._geo.rang:
             self.detail.setHtml(html_barre(self.m, b, self.resultat, self._verif(), self.valeurs_couleur.get(b)))
