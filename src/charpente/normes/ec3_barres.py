@@ -117,6 +117,7 @@ class Parametres:
     zg: float = 0.0  # hauteur d'application des charges au-dessus du centre de cisaillement
     aire_nette: float | None = None  # mm², au droit des trous les plus défavorables
     flexion_negligee: str = ""  # justification, pour une barre de treillis
+    boulons_aile: int = 0  # cornière attachée par une aile : boulons en file à chacun de ses deux bouts, le plus petit des deux nombres ; 0 : non défini
 
 
 @dataclass
@@ -695,6 +696,28 @@ def _interaction_plastique(b: _Barre, A: np.ndarray, classe: int) -> list[np.nda
     return [t, My / MyV, Mz / MzV, *us]
 
 
+def corniere_par_une_aile(s: Section, a: Acier, k: Coefficients, L: float, N: float, boulons: int, source: str = "") -> Controle:
+    """Cornière comprimée attachée par une aile, élancements efficaces de l'annexe BB.1.2(1)B : λeff,v = 0,35 + 0,7·λv ; λeff,y et λeff,z = 0,50 + 0,7·λ, axes parallèles aux ailes. Courbe b. N en N, longueur d'épure L en mm.
+
+    La règle suppose deux boulons au moins à chaque bout et des appuis qui s'opposent à la rotation des bouts. Avec un seul boulon, (2) demande de compter l'excentricité par 6.2.9 : non programmé."""
+    nom, art = "Cornière comprimée attachée par une aile", "annexe BB.1.2"
+    if boulons < 2:
+        motif = "attaches des deux bouts non définies : l'élancement efficace en dépend" if not boulons else "un seul boulon à un bout : l'excentricité est à compter selon 6.2.9, non programmé"
+        return Controle("corniere_excentree", nom, art, None, source=source, motif=motif)
+    classe = classer(s, a, -s.c.A * a.fy, 0.0, 0.0)[0]
+    A = s.c.A if classe <= 3 else aire_efficace(s, a)
+    if A is None:
+        return Controle("corniere_excentree", nom, art, None, source=source, motif="section efficace de classe 4 non programmée")
+    l1 = math.pi * math.sqrt(a.E / a.fy) / math.sqrt(A / s.c.A)
+    lam = {x: L / math.sqrt(i / s.c.A) / l1 for x, i in (("v", s.c.Iv), ("y", s.c.Iy), ("z", s.c.Iz))}
+    eff = {x: (0.35 if x == "v" else 0.50) + 0.7 * v for x, v in lam.items()}
+    axe = max(eff, key=eff.get)
+    x = chi(eff[axe], 0.34)
+    Nb = x * A * a.fy / k.gamma_m1
+    return Controle("corniere_excentree", nom, art + "(1)B, 6.3.1", N / Nb, source=source, formule="NEd / (χ(λeff)·A·fy/γM1), le plus grand des trois élancements efficaces",
+                    valeurs={"NEd": (N / 1e3, "kN"), "Nb,Rd": (Nb / 1e3, "kN"), **{f"λ{q}": (v, "-") for q, v in lam.items()}, **{f"λeff,{q}": (v, "-") for q, v in eff.items()}, "χ": (x, "-"), "Boulons": (boulons, "-")})
+
+
 def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list[Efforts], memoire: dict | None = None) -> Resultat:
     """Tous les contrôles, toutes combinaisons et abscisses. Un seul contrôle par genre est gardé : le plus défavorable.
 
@@ -740,7 +763,11 @@ def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list
     if p.flexion_negligee:
         res.append("Flexion négligée dans les contrôles de stabilité : " + p.flexion_negligee)
     if s.forme == "L" and any(e.N.min(initial=0) < -2e-3 * s.c.A * a.fy for e in efforts):
-        garder(Controle("corniere_excentree", "Cornière comprimée attachée par une aile", "annexe BB.1.2", None, motif="flambement calculé centré, selon les axes principaux ; l'excentricité de l'attache et la tenue de ses bouts, dont dépend l'élancement efficace, ne sont pas comptées"))
+        pire = min(efforts, key=lambda e: e.N.min(initial=0))
+        c = corniere_par_une_aile(s, a, k, p.L, -float(pire.N.min()), p.boulons_aile, pire.source)
+        garder(c)
+        if c.taux is not None:
+            res.append("Cornière attachée par une aile : la règle BB.1.2(1)B suppose que les pièces d'appui s'opposent à la rotation des bouts. À justifier.")
     if s.forme in ("I", "IPN", "RHS") and s.fabrication == "lamine" and s.forme == "RHS" and not s.d.get("ri"):
         res.append("Tube supposé laminé à chaud.")
     extremes = {}

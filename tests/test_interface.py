@@ -589,3 +589,174 @@ def test_seisme_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
     saisir("Valeur d'essai")
     page.seisme()
     assert "effort à la base" in messages[0] and {"SX", "SY"} <= {c.id for c in page.m.cas}
+
+
+# ------------------------------------------------------------------ 0.17.0
+
+
+@pytest.fixture
+def grand_projet(app, fenetre, noyau):
+    """EXEMPLE-1 enregistré dans un projet, analysé et ouvert sur l'écran Structure."""
+    import gzip
+    import json
+    from pathlib import Path
+
+    from charpente.donnees.catalogues import ApercuImport
+    from charpente.sections import bibliotheque as bib
+    from charpente.structure.modele import ModeleStructure
+
+    noyau.catalogues.importer("profil", ApercuImport(bib.lignes()), bib.SOURCE)
+    noyau.catalogues.importer("materiau", ApercuImport(bib.lignes_aciers()), bib.SOURCE_ACIERS)
+    pid = noyau.projets.creer(reference="EX1", designation="Petit hall").id
+    f = Path(__file__).parents[1] / "demonstrations" / "0.16.0" / "EXEMPLE-1.modele.json.gz"
+    noyau.structure.enregistrer(pid, ModeleStructure.model_validate(json.loads(gzip.decompress(f.read_bytes()))["modele"]))
+    fenetre.ouvrir_projet(pid)
+    s = fenetre.page("Structure")
+    s.analyser()
+    attendre(app)
+    return fenetre, s, pid
+
+
+def test_d62_verifications_toujours_affichees_en_revenant(app, grand_projet, messages):
+    """En 0.16.0, quitter l'écran « Vérification EC3 » puis y revenir faisait disparaître des résultats pourtant à jour."""
+    f, s, _ = grand_projet
+    p = f.page("Vérification EC3")
+    f.aller("Vérification EC3")
+    p.verifier()
+    attendre(app)
+    n = len(p.v)
+    f.aller("Structure")
+    f.aller("Vérification EC3")
+    assert n == len(s.m.barres) == len(p.v) and p.t.modele.item(0, 6).text() == "Contrôles satisfaits" and messages == []
+    # taux repris dans l'écran Structure, dans ses couleurs et dans le volet de la barre
+    f.aller("Structure")
+    s.c_couleur.setCurrentIndex(s.c_couleur.findData("taux"))
+    assert len(s.vue.couleurs) == n and "Non calculé" not in " ".join(t for _, t in s.vue.legende_couleurs[1])
+    s.vue.choisir(["AR1"])
+    s._depuis_vue()
+    h = s.detail.toPlainText()
+    v = p.v["AR1"]
+    assert v.dominant.libelle in h and v.dominant.source in h and "Contrôles satisfaits" in h
+    s.f_taux.setValue(0.8)
+    assert s.t["resultats"].filtre.rowCount() == sum(x.taux >= 0.8 for x in p.v.values()) > 0
+    s._montrer_filtrees()
+    assert set(s.vue.isolees) == {b for b, x in p.v.items() if x.taux >= 0.8}
+    # modèle modifié : plus aucun résultat n'est montré
+    s.changer(s.copie().model_copy(update={"gravite": 9.8}))
+    assert s.resultat is None and s.vue.couleurs == {} and s.t["resultats"].modele.rowCount() == 0 and "Pas de résultat à jour" in s.detail.toPlainText()
+
+
+def test_diagrammes_et_enveloppes_viennent_du_solveur(app, grand_projet, messages):
+    import numpy as np
+
+    _, s, _ = grand_projet
+    r, v = s.resultat, s.vue
+    elu = r.sources("ELU")
+    for eff in ("N", "Vz", "My", "Mz", "Mt"):
+        v.montrer_resultat(r, elu[3], eff)
+        t, _, courbes, _, _ = v._preparer_trace()
+        for k in range(0, len(t), 11):
+            e = r.efforts(elu[3], r.barres[t[k]], 21)[eff]
+            assert np.abs(courbes[0][k]).max() <= np.abs(e).max() + 1e-9
+    v.montrer_resultat(r, "≡ELU", "My")
+    t, _, (bas, haut), _, _ = v._preparer_trace()
+    assert (bas <= haut).all() and haut.max() == pytest.approx(max(x["My"][1].valeur for x in r.enveloppes(elu).values()), rel=0.02)
+    assert not v.grab().isNull()
+    v.montrer_resultat(r, elu[0], "R")
+    assert not v.grab().isNull()
+    v.montrer_resultat(r, elu[0], "u")
+    _, _, _, _, u = v._preparer_trace()
+    assert np.linalg.norm(u, axis=2).max() == pytest.approx(max(np.linalg.norm(r.deformee(elu[0], b, 41)["u"], axis=1).max() for b in r._t), rel=5e-3)
+    s._lien(__import__("PySide6.QtCore", fromlist=["QUrl"]).QUrl(f"combi:{elu[5]}:Mz"))
+    assert s.c_source.currentData() == elu[5] and s.c_diag.currentData() == "Mz" and messages == []
+
+
+def test_isoler_trancher_cadre_et_vues_enregistrees(app, grand_projet, monkeypatch, messages):
+    from PySide6.QtCore import QPointF
+
+    from charpente.interface.pages import structure as ps
+
+    _, s, _ = grand_projet
+    v, n = s.vue, len(s.m.barres)
+    v.isoler(["PO1", "PO2"])
+    assert v.visibles().sum() == 2 and "2" in s.b_affichage.text() and len(s.m.barres) == n  # le modèle ne change pas
+    v.masquer(["PO1"])
+    assert [v._geo.barres[k] for k in v.visibles().nonzero()[0]] == ["PO2"]
+    v.tout_montrer()
+    z = max(p.z for p in s.m.points)
+    v.couper((2, z - 0.01, z + 0.01))
+    assert 0 < v.visibles().sum() < n
+    monkeypatch.setattr(ps.QInputDialog, "getText", lambda *a: ("Faîtage", True))
+    s.garder_vue()
+    vu, angle = v.visibles().copy(), v._angles
+    v.tout_montrer()
+    v.definir_vue("Dessus XY")
+    s._lister_vues()
+    s.reprendre_vue(s.n.parametre(s._cle_vues())["Faîtage"])
+    assert (v.visibles() == vu).all() and v._angles == angle
+    v.tout_montrer()
+    v.definir_vue("Face XZ")
+    coin = QPointF(v.width(), v.height())
+    assert len(v.dans_cadre(QPointF(0, 0), coin)) == n and len(v.dans_cadre(coin, QPointF(0, 0))) == n
+    e = v.ecran(v._geo.P[v._geo.ind[s.m.barre("PO1").i]])[0]
+    touche = v.dans_cadre(QPointF(e[0] + 3, e[1] + 3), QPointF(e[0] - 3, e[1] - 3))
+    assert "PO1" in touche and "PO1" not in v.dans_cadre(QPointF(e[0] - 3, e[1] - 3), QPointF(e[0] + 3, e[1] + 3)) and messages == []
+    s.onglets.setCurrentIndex(1)
+    v.choisir(["PO1", "PO3", "AR2"])
+    assert set(s.t["barres"].cles()) == {"PO1", "PO3", "AR2"}  # toute la sélection suit dans le tableau, plus seulement la première
+
+
+def test_clavier_de_la_vue_et_recherche_rapide(app, grand_projet, messages):
+    from PySide6.QtTest import QTest
+
+    from charpente.interface.palette import Palette, entrees
+
+    f, s, _ = grand_projet
+    v = s.vue
+    v.choisir(["PO1"])
+    QTest.keyClick(v, Qt.Key.Key_I)
+    assert v.visibles().sum() == 1
+    QTest.keyClick(v, Qt.Key.Key_A)
+    assert v.visibles().all()
+    QTest.keyClick(v, Qt.Key.Key_2)
+    assert v.vue == "Face XZ" and s.c_vue.currentData() == "Face XZ"
+    QTest.keyClick(v, Qt.Key.Key_Escape)
+    assert not v.barres_sel
+    p = Palette(f, entrees(f))
+    p.champ.setText("AR3")
+    assert p.liste.item(0).text().startswith("AR3")
+    p._lancer()
+    assert v.barres_sel == {"AR3"}
+    p = Palette(f, entrees(f))
+    p.champ.setText("fondat")
+    p._lancer()
+    assert f.pages.currentWidget() is f.page("Fondations") and messages == []
+
+
+def test_tableau_de_50_000_lignes(app):
+    """Remplissage, tri, filtre et sélection multiple : rien n'est fabriqué par cellule."""
+    import time
+
+    t = composants.Tableau(["Barre", "N", "État"], multiple=True)
+    debut = time.perf_counter()
+    t.remplir((k, [f"B{k}", float(-k), "Non satisfait" if k % 1000 == 0 else "Contrôles satisfaits"]) for k in range(50_000))
+    t.sortByColumn(1, Qt.SortOrder.AscendingOrder)
+    assert t.filtre.index(0, 0).data() == "B49999"
+    t.selectionner_tous(range(100, 5000))
+    assert sorted(t.cles()) == list(range(100, 5000))
+    t.filtre.definir_colonne(2, "Non satisfait")
+    assert t.filtre.rowCount() == 50 and sorted(t.cles()) == [1000, 2000, 3000, 4000]  # la sélection survit au filtre, pour ce qui est encore là
+    t.filtre.definir_colonne(2, "")
+    t.filtre.definir_bornes(1, -10, None)
+    assert t.filtre.rowCount() == 11
+    assert time.perf_counter() - debut < 20  # large : 1 à 2 s sur le poste d'essai
+
+
+def test_ecrans_utilisables_en_petit_et_en_haute_resolution(app, grand_projet):
+    """1024 × 640, la plus petite fenêtre admise, puis 3840 × 2160 : la vue garde une taille utile et le menu ne sort pas de l'écran."""
+    f, s, _ = grand_projet
+    for taille in ((1024, 640), (1920, 1080), (3840, 2160)):
+        f.resize(*taille)
+        app.processEvents()
+        assert s.vue.width() >= 360 and s.vue.height() >= 200 and f.width() <= max(taille[0], 1500), taille
+        assert not f.grab().isNull()

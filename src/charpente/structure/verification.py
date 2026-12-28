@@ -82,7 +82,16 @@ def _efforts(r: ResultatAnalyse, barre: str, source: str, k_mz: float = 1.0) -> 
     return ec.Efforts(source, e["x"][o] * 1e3, *(net(k) * u for k, u in (("N", 1e3), ("Vy", 1e3), ("Vz", 1e3), ("Mt", 1e6), ("My", 1e6), ("Mz", 1e6 * k_mz))))
 
 
-def _parametres(v: ParametresBarre, L: float, s: ec.Section) -> ec.Parametres:
+def boulons_par_aile(m: ModeleStructure) -> dict[str, int]:
+    """Boulons en file de chaque barre attachée par gousset à ses deux bouts : le plus petit des deux nombres."""
+    n: dict[str, dict[str, int]] = {}
+    for a in m.assemblages:
+        if a.type == "gousset":
+            n.setdefault(a.barre, {})[a.bout] = int(a.cotes.get("n", 0))
+    return {b: min(v.values()) for b, v in n.items() if len(v) == 2}
+
+
+def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0) -> ec.Parametres:
     h = s.d.get("h") or s.d.get("d") or 0.0
     mi = h / 2
     tenue = {"superieure": mi, "inferieure": -mi, "axe": 0.0, "section": 0.0}
@@ -92,7 +101,7 @@ def _parametres(v: ParametresBarre, L: float, s: ec.Section) -> ec.Parametres:
         maintiens=[Maintien(min(t.x, L) * 1e3, tenue[t.position], t.position == "section") for t in v.maintiens if 1e-3 < t.x < L - 1e-3])
     mm = lambda x: (x or L) * 1e3  # noqa: E731
     return ec.Parametres(L * 1e3, mm(v.Lcr_y), mm(v.Lcr_z), v.Lcr_T * 1e3 if v.Lcr_T else None, v.deplacable_y, v.deplacable_z, dev,
-                         {"haut": mi, "centre": 0.0, "bas": -mi}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee)
+                         {"haut": mi, "centre": 0.0, "bas": -mi}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons)
 
 
 def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: float) -> tuple[list[ec.Controle], list[str]]:
@@ -154,7 +163,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
 
     choisies = None if barres is None else set(barres)
     liste = [b for b in m.barres if choisies is None or b.id in choisies]
-    saisis = m.tous_parametres()
+    saisis, boulons = m.tous_parametres(), boulons_par_aile(m)
     if not _sur_place:
         travail = sum(len(par_barre[b.id]) for b in liste if b.id in par_barre) + sum(b.id not in par_barre for b in liste) * len(elu)
         faits = repartir(_part, [b.id for b in liste], m, r, profils, materiaux, combinaisons, avance=(lambda n: progres(n, len(liste))) if progres else None) if travail > SEUIL_PARALLELE else None
@@ -173,7 +182,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         try:
             cle = (b.profil, b.materiau)
             s, a = section_de(b)
-            p = _parametres(v, L, s)
+            p = _parametres(v, L, s, boulons.get(b.id, 0) if s.forme == "L" else 0)
             e = ec.verifier(s, a, k, p, [_efforts(r, b.id, c, 2.0 if v.semelle_seule else 1.0) for c in elu if b.id not in par_barre or c in par_barre[b.id]], memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}))
         except ErreurCharpente as exc:
             x.etat, x.motif = ETAT_IMPOSSIBLE, str(exc)
