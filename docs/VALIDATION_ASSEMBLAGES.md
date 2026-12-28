@@ -7,7 +7,7 @@
 | Plat d'âme | Boulons sous excentricité, pression diamétrale, section brute et nette, bloc, flexion du plat, déversement du plat, soudure, paroi du support | SBE partie 5 (exemple publié) | Effort normal : à la main |
 | Platine articulée | Idem, plus rotation et ductilité | JRC | |
 | Gousset de contreventement | Boulons, cornière 3.10.3, bloc, Whitmore, soudure, paroi | JRC | **Gousset comprimé : voilement non traité** |
-| Encastrement par platine | Rangées (tronçons en T, âme tendue), semelle comprimée, panneau d'âme, raidisseurs, soudures, 6.2.3(4) | Joint publié, tronçon en T de Dlubal, SCIA | (6.24) contestée ; **deux moments : [partiel](VALIDATION_D23.md)** ; pas d'encastrement sur l'âme |
+| Encastrement par platine | Rangées (tronçons en T, âme tendue), semelle comprimée, panneau d'âme, raidisseurs, soudures, 6.2.3(4) | Joint publié, tronçon en T de Dlubal, SCIA | (6.24) contestée ; **deux moments : [état « Partiel »](VALIDATION_D23.md)** ; pas d'encastrement sur l'âme |
 | Joint de continuité | Idem | Formules communes | |
 | Pied de poteau | Béton, tiges, platine, soudures, bêche, ancrage | JRC, SBE ; [étude D1](ETUDE_D1.md) | **Mz et torsion : à la main** |
 | Barre soudée | Cordons, semelle et âme du support | À la main | **Aucune référence publiée** |
@@ -30,7 +30,7 @@ Règle du logiciel, hors norme : lignes de rupture, calées sur 27 calculs OpenS
 
 ## Ce qu'un tiers devrait vérifier d'abord
 
-1. D23 : une platine courante, Mz/My = 0,1 ; 0,3 ; 1, en éléments finis d'assemblages.
+1. D23 : les dix assemblages du [protocole](protocole_d23/README.md), en éléments finis d'assemblages.
 2. D22 : six parois de la [liste](VALIDATION_PAROIS.md), dont deux avec une âme très comprimée.
 3. Un encastrement avec effort normal, face à une autre formule que (6.24).
 4. Un plat sur tube, tableau 7.13 en main.

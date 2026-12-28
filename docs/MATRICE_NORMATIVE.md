@@ -22,7 +22,7 @@ Ce que le logiciel applique, dans quel domaine, et ce qu'il ne couvre pas. Unit�
 |---|---|---|---|---|---|
 | Choix de l'ordre | EN 1993-1-1:2005 | 5.2.1, (5.1), (5.2) | αcr par valeurs propres ; second ordre exigé sous 10 | | B |
 | Défaut d'aplomb | idem | 5.3.2(3), (5.5) | Forces équivalentes φ·V | | C |
-| **Défaut en arc** | idem | 5.3.2(6) | **Condition contrôlée depuis la 0.17.0** : barre « Incomplet » si NEd > 0,25·Ncr | **Le défaut lui-même n'est pas introduit** | B |
+| **Défaut en arc** | idem | 5.3.2(6) | **Condition contrôlée, revue en 0.17.1** : αcr, attaches, NEd > 0,25·Ncr sur la longueur entre points tenus ; barre « Incomplet » sinon | **Le défaut lui-même n'est pas introduit** | B |
 | Stabilisation | idem | 5.3.3 | Efforts équivalents sur pannes et poutre au vent | Butons de membrure inférieure | B |
 | Rigidité des assemblages | EN 1993-1-8:2005 | 5.2, 6.3 | Platines, pieds, barres soudées ; raideur linéaire, My | Mz, éclissages, nœuds de tubes | C |
 
@@ -37,7 +37,7 @@ Ce que le logiciel applique, dans quel domaine, et ce qu'il ne couvre pas. Unit�
 | Flambement par torsion | 6.3.1.4 | U, L, PRS | | B |
 | Déversement | 6.3.2.2, 6.3.2.3 | Mcr numérique sur le diagramme réel, maintiens, hauteur de charge | Sections variables | C |
 | Interaction | 6.3.3, annexe B | Sections à deux axes de symétrie | **Autres sections fléchies et comprimées : « Incomplet »** ; annexe A | C (JRC, ECCS) |
-| **Cornière par une aile** | **BB.1.2(1)B** | **Deux boulons au moins à chaque bout, bouts tenus en rotation (à justifier)** | Un seul boulon ; cornière aussi fléchie | B, à la main |
+| **Cornière par une aile** | **BB.1.2(1)B** | **Barre de treillis entre deux membrures, deux boulons au moins à chaque bout, maintien des bouts déclaré et justifié** | Un seul boulon (6.2.9 et Lcr = L, BB.1.2(2)) ; cornière fléchie ; classe 4 en partie efficace | B, à la main |
 | Voilement par cisaillement | 6.2.6(6) | Limite 72·ε contrôlée | Au-delà : « Incomplet » | A |
 | Charges concentrées sur l'âme | EN 1993-1-5, 6 | Pose sur semelle seulement | Autres cas | B |
 | Fatigue, incendie, rupture fragile | — | Aucun calcul | Tout | — |
@@ -55,7 +55,7 @@ Ce que le logiciel applique, dans quel domaine, et ce qu'il ne couvre pas. Unit�
 | Tronçons en T, composants | 6.2.4 à 6.2.6 | Rangées simples | Rangées à quatre boulons | C |
 | Moment résistant | 6.2.7.2 | My | | C |
 | Moment et effort normal | (6.24) | Au-delà de 5 % de Npl | **Jugée non sûre dans certaines zones par une étude de l'université de Liège** | B |
-| **Deux moments** | — | **Hors norme**, voir [D23](VALIDATION_D23.md) | Rigidité autour de l'axe faible | C pour la torsion de semelle, B |
+| **Deux moments** | — | **Hors norme, état « Partiel »**, voir [D23](VALIDATION_D23.md) | Rigidité autour de l'axe faible | C pour la torsion de semelle, B |
 | Cordons face au joint | 6.2.3(4) | | | B |
 | Pieds : N, My | 6.2.5, 6.2.8 | I et H, tiges paires | | C |
 | **Pieds : Mz, torsion** | — | **Hors norme**, équilibre plastique | | B |

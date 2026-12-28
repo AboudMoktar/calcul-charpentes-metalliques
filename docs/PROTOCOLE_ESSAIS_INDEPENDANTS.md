@@ -18,7 +18,7 @@ Pour un ingénieur structure qui veut éprouver le logiciel **sans lire son code
 | 3 | Second ordre | PORTIQUE2, avec et sans défaut d'aplomb | Idem |
 | 4 | Barres | Dix barres d'EXEMPLE-1 : classe, χ, χLT, interaction | Taux à 5 % |
 | 5 | Assemblages | Un encastrement, un pied, un gousset, un plat d'âme | Taux à 10 %, même mode de ruine |
-| 6 | **Points faibles désignés** | [D23](VALIDATION_D23.md) ; [âme sous un plat](VALIDATION_PAROIS.md) ; pied sous deux moments ; plat sur tube (tableau 7.13) ; formule (6.24) | Votre avis sur la méthode |
+| 6 | **Points faibles désignés** | [D23](VALIDATION_D23.md), par le [protocole aux éléments finis](protocole_d23/README.md) ; [âme sous un plat](VALIDATION_PAROIS.md) ; pied sous deux moments ; plat sur tube (tableau 7.13) ; formule (6.24) | Votre avis sur la méthode |
 | 7 | Cas piégés | Voir plus bas | Refus ou « Incomplet », jamais « satisfait » |
 | 8 | Charges | Neige et vent d'un bâtiment que vous avez déjà justifié | Vos valeurs |
 | 9 | Plans et échanges | Ouvrir IFC et STEP dans votre logiciel de CAO, relever dix cotes | 0,1 mm |
@@ -28,7 +28,8 @@ Pour un ingénieur structure qui veut éprouver le logiciel **sans lire son code
 
 - Retirer le contreventement d'une façade, ou articuler les deux bouts d'un poteau isolé.
 - Supprimer un assemblage : le bilan doit le nommer.
-- Pied à trois tiges ; cornière comprimée sur un seul boulon ; barre très élancée au second ordre.
+- Pied à trois tiges ; cornière comprimée sur un seul boulon, puis sur deux sans déclarer le maintien des bouts ; barre très élancée au second ordre, avec une petite longueur de flambement saisie.
+- Platine sous un petit Mz : l'état doit être « Partiel », même à un taux de 0,1.
 - Changer un profilé après l'analyse : aucun ancien résultat ne doit rester affiché.
 - Nuances mélangées : poutre S355 sur poteau S235.
 - Unité fausse : 1 000 kN/m au lieu de 1 kN/m.

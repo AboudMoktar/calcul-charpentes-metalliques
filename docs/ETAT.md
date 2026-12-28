@@ -25,7 +25,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Appuis élastiques, tassements d'appui | [I] linéaires ; **tassement sans effort accepté (D63)** | B, **C** |
 | **Grandes structures** | [P] 50 000 barres **au premier ordre** ; second ordre mesuré jusqu'à 25 000, une combinaison à la fois. [Mesures](PERFORMANCES.md) | A |
 | **Analyse interruptible** entre deux combinaisons ; rien n'est enregistré, elle repart du début | [I] | A |
-| **Défaut en arc des barres (5.3.2(6))** | [N] ; **la barre concernée est « Incomplet »** (D64) | B pour la condition |
+| **Défaut en arc des barres (5.3.2(6))** | [N] ; **condition contrôlée sur la longueur entre points tenus, la barre concernée est « Incomplet »** (D64) | B pour la condition |
 | Liaisons semi-rigides | [P] raideur linéaire, saisie par vous ou calculée à partir de l'assemblage | B, **C** |
 | Barres en traction seule, températures, excentricités | [I] | B, **C** |
 | Plaques | [P] calculées à part, sans lien avec les barres | B |
@@ -38,9 +38,9 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | EN 1990, combinaisons (6.10) et ELS | [I] | B |
 | EN 1991-1-3 neige, EN 1991-1-4 vent | [P] bâtiments fermés courants ; voir les limites plus bas | B, C |
 | EN 1993-1-1, barres | [P] sections courantes | B, C (JRC, SOFiSTiK, ECCS) |
-| **Cornière comprimée attachée par une aile (BB.1.2)** | [P] **deux boulons au moins à chaque bout** ; un seul : « Incomplet » | B |
+| **Cornière comprimée attachée par une aile (BB.1.2)** | [P] **deux boulons au moins à chaque bout, entre deux membrures, maintien des bouts déclaré et justifié** ; sinon « Incomplet », sans taux | B |
 | EN 1993-1-8, assemblages | [P] dix types ; **sens du plat, extrémité libre du support, goussets voisins** pris en compte | B, C selon le type. **Âme tirée par un plat : C, OpenSees** ([détail](VALIDATION_PAROIS.md)) |
-| **Platine d'encastrement sous deux moments** (hors EN 1993-1-8) | [E] **méthode partielle** : équilibre optimal sur 800 cas, quatre essais publiés, côté sûr. Rigidité autour de l'axe faible non traitée. [Dossier](VALIDATION_D23.md) | B, C pour la torsion de semelle |
+| **Platine d'encastrement sous deux moments** (hors EN 1993-1-8) | [E] **état « Partiel », jamais « Contrôles satisfaits »** : équilibre optimal sur 800 cas, quatre essais publiés, côté sûr. Rigidité autour de l'axe faible non traitée. [Dossier](VALIDATION_D23.md) | B, C pour la torsion de semelle |
 | **Pied de poteau sous N, My, Mz et torsion** (My : 6.2.8 ; Mz, Mt : hors EN) | [E] profilés en I ou H, tiges à l'extérieur des semelles, **en nombre pair** | B ; C pour My seul |
 | EN 1992-4, tiges à tête dans le béton | [P] béton non armé pour l'effort, massif à saisir | C (trois exemples publiés) |
 | Rigidité des assemblages, courbe moment-rotation, classement (EN 1993-1-8, 5.2 et 6.3) | [P] encastrements et continuités par platine, pieds, barres soudées, sur profilés en I ou H | B, C (Weynand et Jaspart, SCIA) |
@@ -115,9 +115,11 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Reprise de plans | Un texte reconnu est une lecture à vérifier, jamais une cote. Dans un DWG : solides 3D, tableaux, repères multiples et objets métier non repris, et signalés |
 | Maquette | Grugeages et coupes en gueule de loup |
 | Conception automatique | **Les plans de fabrication restent à relire avant tout usage.** Ni interférence ni défaut de montage dans les trois exemples ; une autre géométrie peut en produire : ils sont comptés et annoncés, et l'état devient « Incomplet » |
-| Cornières de contreventement | La file de boulons est sur l'axe du modèle. Le centre de gravité en est écarté de 10 à 25 mm : couvert par 3.10.3 pour une cornière **tendue** ; pour une diagonale unique, qui peut être comprimée, **calculée par BB.1.2(1)B avec deux boulons à chaque bout, « Incomplet » avec un seul** |
+| Cornières de contreventement | La file de boulons est sur l'axe du modèle. Le centre de gravité en est écarté de 10 à 25 mm : couvert par 3.10.3 pour une cornière **tendue** ; pour une diagonale unique, qui peut être comprimée, **calculée par BB.1.2(1)B dans son domaine, « Incomplet » au-delà** |
 | Jambages de long pan | L'appui est modélisé à sa vraie place, mais la fondation reste centrée sur la ligne des poteaux : elle reçoit le moment N·e |
 | Panne ou potelet au droit d'un joint de continuité | Platine du joint prolongée, si la barre est dans le plan des platines ; sinon la barre reste sans assemblage défini. Les cordons sont vérifiés en élastique, sans référence publiée pour cette disposition. L'âme de la barre et la platine peuvent être écartées de 2 mm au plus |
+
+Un taux tiré d'une méthode hors norme pour deux moments donne l'état « Partiel ». Celui de l'âme de support et de la platine prolongée ne porte encore qu'une réserve.
 
 Ces points apparaissent « non traité », « incomplet » ou en note, jamais « satisfait ».
 

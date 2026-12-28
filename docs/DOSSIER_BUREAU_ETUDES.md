@@ -14,12 +14,14 @@ Version 0.17.1, **candidate**. Ce dossier sert à **évaluer** le logiciel, non 
 | 6 Limites | [ETAT](ETAT.md), partie « Limites » |
 | 7 Bibliothèque de cas | [BIBLIOTHEQUE_REFERENCES](BIBLIOTHEQUE_REFERENCES.md) |
 | 8 Résultats comparatifs | Idem, [VALIDATION_SOLVEUR](VALIDATION_SOLVEUR.md), [VALIDATION_ASSEMBLAGES](VALIDATION_ASSEMBLAGES.md) |
-| 9 Démonstrations | Dossier `demonstrations/` : trois halls, de la 0.12.0 à la 0.16.0, rejoués à chaque envoi |
+| 9 Démonstrations | Dossier `demonstrations/` : trois halls, de la 0.12.0 à la 0.17.1, rejoués à chaque envoi |
 | 10 Défauts connus | [ETAT_DEFAUTS](ETAT_DEFAUTS.md), [REGISTRE_RISQUES](REGISTRE_RISQUES.md) |
 | 11 Protocoles de validation | [PROTOCOLE_ESSAIS_INDEPENDANTS](PROTOCOLE_ESSAIS_INDEPENDANTS.md) |
 | 12 Reproduire les essais | Idem, « Refaire les essais automatiques » |
 | 13 Fiches d'anomalie | Idem, « Fiche d'anomalie » |
 | 14 Grille d'évaluation | Idem, « Grille d'évaluation » |
+| 15 Comparaison aux éléments finis, deux moments | [Protocole D23](protocole_d23/README.md) |
+| 16 Bilan de la qualification | [RAPPORT_QUALIFICATION](RAPPORT_QUALIFICATION.md) |
 
 Installation : [INSTALLATION](INSTALLATION.md). Usage : [GUIDE_UTILISATEUR](GUIDE_UTILISATEUR.md). Performances : [PERFORMANCES](PERFORMANCES.md). Qualité : [QUALITE](QUALITE.md).
 
@@ -40,12 +42,30 @@ Captures : [un hall](captures/exemple-1_moment_taux.png), [une ossature de 5 225
 | Prédimensionnement, comparaison de variantes | Fatigue, incendie |
 | Contre-calcul d'un projet déjà justifié | Fabrication sans relecture des plans |
 
+### États affichés
+
+| État | Ce que vous pouvez en conclure |
+|---|---|
+| Contrôles satisfaits | Les contrôles programmés passent. **Ce n'est pas une justification** |
+| **Partiel** | Un taux vient d'une méthode hors norme. **À justifier autrement** |
+| Incomplet | Un contrôle nécessaire manque. Ne rien conclure |
+| Non satisfait | Un contrôle dépasse 1 |
+
+### Interdit pour un dimensionnement réel
+
+- Assemblage ou pied sous deux moments, même avec un taux faible.
+- Barre dont le défaut en arc est exigé (« Incomplet », 5.3.2(6)).
+- Cornière comprimée à un boulon, ou dont le maintien des bouts n'est pas établi par vous.
+- Âme de support tirée par un plat, platine prolongée au faîtage : méthodes hors norme, signalées par une réserve seulement.
+- Fichiers NC1 et plans, sans relecture.
+
 ## 4. Hypothèses
 
 - Barres droites, section constante, acier élastique ; sections planes, sans gauchissement.
 - Petites rotations. Second ordre : P-Δ et P-δ.
 - Liaisons rigides, articulées, ou raideur linéaire.
-- Longueur de flambement égale à celle de la barre, sauf saisie.
+- Longueur de flambement égale à celle de la barre, sauf saisie. Le défaut en arc n'emploie jamais la valeur saisie.
+- Maintien en rotation des bouts d'une cornière : inconnu, sauf déclaration justifiée.
 - Charges climatiques : bâtiment fermé, jusqu'à 15 m de haut ; vb et sk saisis.
 - Coefficients recommandés des Eurocodes, sauf saisie d'une annexe nationale.
 - Bétons et sols : aucune valeur supposée.

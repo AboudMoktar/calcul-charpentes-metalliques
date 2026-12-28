@@ -51,9 +51,33 @@ Les quatre essais dépassent de très loin la résistance admise. L'article dit 
 
 **Ce que ces essais ne prouvent pas.** Un seul poteau, un seul type de poutre. Moments atteints à de grandes rotations (0,08 à 0,14 rad). Boulons et positions illisibles dans le texte extrait : la branche « platine et boulons » de la formule n'a donc pas été comparée. Relevé fait par l'auteur du logiciel, sur le texte de l'article et non sur ses figures.
 
-## 5. Ce qui reste ouvert
+## 5. Audit de la méthode, 0.17.1
 
-1. **Rigidité autour de l'axe faible.** Dans ces essais, 316 et 348 kN.m/rad, contre 11 700 à 14 900 autour de l'axe fort. Une analyse qui suppose la liaison rigide pour Mz surestime Mz dans l'assemblage et sous-estime la flèche latérale. À saisir par l'utilisateur (« raideur Mz »).
+Chaque hypothèse a été cherchée dans le code et confrontée au texte. **Neuf ne sont pas démontrées.**
+
+| N° | Hypothèse | Ce qu'on en sait | Sens probable |
+|---|---|---|---|
+| H1 | Sous 5 % de Npl,Rd, N est négligé dans la somme | La norme l'admet pour My seul (6.2.7.1(2)). Étendu à deux moments par l'auteur | **Non sûr**, faible |
+| H2 | Mz,Rd est partagé à égalité entre rangées du haut et du bas : aucun My n'en sort | Exact si les bras sont égaux, approché sinon. L'épreuve du §3 ne le met pas en défaut | Inconnu |
+| H3 | Un boulon d'une rangée chargée d'un seul côté de l'âme porte FRd/2 | Le tronçon en T de la norme est chargé des deux côtés. D'un seul, l'âme de la poutre et la platine fléchissent : non vérifié | **Non sûr possible** |
+| H4 | Compression sur une demi-semelle, âme du poteau pressée hors de son axe | Formules de 6.2.6.2 et 6.2.6.7 écrites pour une charge centrée | **Non sûr possible** |
+| H5 | Condition de ductilité 6.4.2(2) étendue à Mz | Écrite pour My | Inconnu |
+| H6 | Interaction avec N par (6.24), puis somme | Formule contestée dans des publications | Inconnu |
+| H7 | L'analyse prend la liaison rigide ou articulée autour de l'axe faible | Les essais donnent 30 à 50 fois moins de raideur qu'autour de l'axe fort | **Non sûr** pour la flèche latérale |
+| H8 | Cordons des semelles : effort 3·Mz/b | Répartition élastique | Sûr |
+| H9 | Torsion de la semelle du poteau plafonnée à 0,3·bc·tfc²·fyc/√3 | Lue dans un manuel de SCIA, non dans les articles d'origine ; terme de l'âme laissé de côté | Sûr sur quatre essais |
+
+**La démonstration du §2 est donc conditionnelle** : la somme linéaire est une borne inférieure *si* chaque répartition respecte les résistances. H3, H4 et H6 portent sur ces résistances mêmes.
+
+**Défaut trouvé et corrigé (D70)** : sous Mz, des boulons tendus gardaient toute leur résistance au cisaillement.
+
+**Ce que le logiciel affiche** : état « Partiel », jamais « Contrôles satisfaits », avec la phrase « ce taux n'est pas une vérification normative », dans les tableaux, la vue 3D, la conception, le bilan, la note PDF et le classeur.
+
+**Pour trancher** : [protocole](protocole_d23/README.md) de dix assemblages et 70 cas de charge, à exécuter par un tiers. **Non exécuté à ce jour.**
+
+## 6. Ce qui reste ouvert
+
+1. **Rigidité autour de l'axe faible.** Dans ces essais, 316 et 348 kN.m/rad, contre 11 700 à 14 900 autour de l'axe fort. Une analyse qui suppose la liaison rigide pour Mz surestime Mz dans l'assemblage et sous-estime la flèche latérale. À saisir par l'utilisateur (« raideur Mz »). La résistance Mz,Rd est, elle, toujours calculée.
 2. Poteau non raidi, sans platine de contrebutée ; nœuds à quatre barres et torsion d'ensemble du poteau : non traités.
 3. Aucun exemple chiffré de dimensionnement publié n'a été trouvé.
 4. Aucun ingénieur n'a relu cette méthode.

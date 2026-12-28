@@ -22,6 +22,16 @@ En silence : `CalculCharpentes-<version>-installation.exe /S`.
 
 Fermez le logiciel, lancez le nouvel installateur. Projets, moteurs, réglages et sauvegardes sont gardés, dans `%LOCALAPPDATA%\CalculCharpentes`. Si la base change de version, une sauvegarde est faite avant.
 
+## Quelle version
+
+| Version | Branche | Pied sous deux moments une fois installé (D67) |
+|---|---|---|
+| 0.15.1 | `main` | **S'arrête sur une erreur** |
+| 0.15.2, non fusionnée | `hotfix/0.15.2-d67-installateur` | Fonctionne |
+| 0.17.1, candidate | `v5/corrections-normatives-d64-d56-d23` | Fonctionne |
+
+L'auto-contrôle `--essai` de la 0.15.1 **ne montre pas ce défaut**.
+
 ## Désinstaller
 
 « Applications installées ». **Vos données restent.** Pour les effacer aussi, supprimez vous-même le dossier ci-dessus.

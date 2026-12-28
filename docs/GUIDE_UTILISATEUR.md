@@ -140,10 +140,13 @@ Chaque contrôle montre son article, sa formule, ses valeurs et la combinaison l
 |---|---|
 | Contrôles satisfaits | Tous les contrôles **réalisés** passent. Lisez aussi ce qui n'est pas traité |
 | Non satisfait | Au moins un taux dépasse 1 |
-| Incomplet | Un contrôle nécessaire n'est pas programmé. Ne pas conclure |
+| Incomplet | Un contrôle nécessaire n'est pas programmé, ou une donnée manque. Ne pas conclure |
+| **Partiel** | Un taux vient d'une méthode hors norme (deux moments sur une platine ou un pied). Ce n'est pas une vérification : à justifier autrement |
 | Impossible | Donnée manquante ou cas hors du domaine |
 
-**Cornière de contreventement comprimée** : elle est calculée si ses deux bouts ont au moins deux boulons. Avec un seul, elle reste « Incomplet ».
+**Cornière de contreventement comprimée** : elle est calculée si elle va d'une barre à une autre, avec deux boulons au moins à chaque bout, **et si vous déclarez le maintien en rotation de ses bouts, avec sa justification** (**Vérification EC3 > Paramètres**, « Cornière, bouts tenus »). Sinon elle reste « Incomplet », sans taux.
+
+**Défaut en arc** : au second ordre, une barre très comprimée et encastrée peut rester « Incomplet ». Maintenez-la mieux, renforcez-la, ou justifiez-la à part. Réduire la longueur de flambement saisie n'y change rien.
 **« Défaut en arc »** : la barre est trop comprimée pour une analyse sans défaut de rectitude. Maintenez-la mieux, renforcez-la, ou justifiez-la à part.
 
 Par défaut, la longueur de flambement est celle de la barre : **corrigez-la** pour un portique qui peut se déplacer.

@@ -26,6 +26,7 @@ conversation, ni dans un service en ligne. Leurs formules sont reprises **par l'
 | [Bibliothèque de références](docs/BIBLIOTHEQUE_REFERENCES.md) | Dix-neuf familles de cas, comparés à l'extérieur |
 | [Assemblages](docs/VALIDATION_ASSEMBLAGES.md), [deux moments, D23](docs/VALIDATION_D23.md) | Ce qui appuie chaque famille |
 | [Protocole d'essais indépendants](docs/PROTOCOLE_ESSAIS_INDEPENDANTS.md) | Essais, fiches d'anomalie, grille |
+| [Rapport de qualification](docs/RAPPORT_QUALIFICATION.md) | Verdict, changements, essais de la version |
 | [Défauts](docs/ETAT_DEFAUTS.md), [registre détaillé](docs/REGISTRE_CORRECTIONS.md), [risques](docs/REGISTRE_RISQUES.md) | Ce qui a été corrigé, ce qui reste |
 | [Performances](docs/PERFORMANCES.md) | Durées et mémoire mesurées |
 | [Intégration locale des classeurs](docs/INTEGRATION_LOCALE.md) | Ajouter un moteur sans rien transmettre |

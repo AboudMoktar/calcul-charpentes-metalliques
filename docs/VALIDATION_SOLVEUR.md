@@ -47,12 +47,42 @@ Sept structures décrites séparément pour le logiciel et pour OpenSees 3.8, à
 |---|---|---|
 | Flexion-torsion, gauchissement | Second ordre et αcr sans déversement ; 13 à 51 % d'écart sur des barres très élancées, contre un calcul corotationnel | Pannes et arbalétriers non maintenus. Le déversement est vérifié à part (6.3.2) |
 | Grandes rotations | Câbles, structures très souples | Déplacement de plus de 1/20 de la portée |
-| Défaut en arc | Moments sous-estimés si NEd > 0,25·Ncr | Signalé barre par barre (D64) |
+| Défaut en arc | Moments sous-estimés si 5.3.2(6) le demande | Barre « Incomplet » (D64), [ci-dessous](#défaut-en-arc-calcul-à-la-main) |
 | Plasticité | Pas de redistribution ; résultat prudent | Classe 1 seulement |
 | Sections variables | À découper en tronçons constants | Jarrets, PRS à hauteur variable |
 | Contact, appuis à un seul sens | Soulèvement non suivi | Réaction de traction sur un appui simple |
 | Coques | Plaques à part | Nœuds, voiles |
 | Dynamique temporelle | Modes et forces latérales seulement | Machines, foules |
+
+### Défaut en arc, calcul à la main
+
+EN 1993-1-1, 5.3.2(6). Trois choses distinctes :
+
+| | |
+|---|---|
+| **Négliger** le défaut | Permis dans l'analyse qui donne les efforts pour 6.3, dont les courbes de flambement le couvrent déjà |
+| Devoir l'**introduire** | Ossature sensible au second ordre (αcr < 10), **et** une attache résistant au moment à un bout au moins, **et** λ̄ > 0,5·√(A·fy/NEd) |
+| Le **traiter** | Défaut e0 du tableau 5.1, ou charges équivalentes (5.3.2(7)). **Non programmé** |
+
+λ̄ est pris « dans le plan, la barre étant supposée articulée à ses extrémités ». La longueur est donc celle de la barre, non une longueur de flambement.
+
+**Cas.** Poteau HEA 200, S355, 6,00 m, encastré en pied. A = 53,83 cm², iz = 4,98 cm.
+
+1. λ1 = 93,9·√(235/355) = 76,4
+2. λ̄z = (6 000/49,8)/76,4 = 1,577
+3. Seuil : NEd = A·fy·(0,5/λ̄z)² = 5 383 × 355 × 0,1005 = **192 kN**
+4. Autre voie : Ncr,z = π² × 210 000 × 1 336·10⁴/6 000² = 769 kN, et 0,25·Ncr,z = 192 kN
+
+Le logiciel change d'état entre 190 et 194 kN. Ncr est aussi retrouvée par différences finies, à 0,3 % près. **Avec une longueur de flambement saisie de 3 m, la 0.17.0 plaçait ce seuil à 769 kN** : un poteau à 400 kN n'était pas signalé.
+
+| État rendu | Quand |
+|---|---|
+| Sans objet, avec sa raison | Jamais comprimée ; αcr ≥ 10 ; aucune attache résistant au moment |
+| Condition remplie | NEd ≤ 0,25·Ncr : le défaut peut être négligé |
+| Incomplet | Condition non remplie, ou données invalides |
+| « Non satisfait » | **Jamais** : dépasser le seuil n'est pas une ruine, mais une obligation que le logiciel ne sait pas remplir |
+
+**À faire relire.** Une pièce coupée en plusieurs barres par la saisie est prise entière, entre points tenus. Un point est tenu par un appui, ou par une barre à 60° au plus de la direction étudiée, ni tirant ni console. Le texte ne donne pas cette règle. αcr inconnu n'écarte pas la clause.
 
 ## 2. Sections et profilés
 
