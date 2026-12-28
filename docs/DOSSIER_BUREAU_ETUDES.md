@@ -21,7 +21,7 @@ Version 0.17.0, **candidate**. Ce dossier sert à **évaluer** le logiciel, non 
 | 13 Fiches d'anomalie | Idem, « Fiche d'anomalie » |
 | 14 Grille d'évaluation | Idem, « Grille d'évaluation » |
 
-Installation : [INSTALLATION](INSTALLATION.md). Usage : [GUIDE_UTILISATEUR](GUIDE_UTILISATEUR.md). Performances : [PERFORMANCES](PERFORMANCES.md).
+Installation : [INSTALLATION](INSTALLATION.md). Usage : [GUIDE_UTILISATEUR](GUIDE_UTILISATEUR.md). Performances : [PERFORMANCES](PERFORMANCES.md). Qualité : [QUALITE](QUALITE.md).
 
 ## 1. Présentation
 

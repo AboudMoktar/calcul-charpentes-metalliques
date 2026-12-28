@@ -27,6 +27,17 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 
 ## Étapes
 
+### Étape 7 : grandes structures, références doubles, dossier du bureau d'études, version 0.17.0 candidate (28/12/2026)
+
+- **Commits**, branche `v5/qualification-professionnelle`, créée depuis `ea4595b15d14b0edc8309fb3283f4c69c3d92066`. **Commit essayé** : voir le tableau. `main` n'est pas modifiée.
+- **Ajouté** : sept structures modélisées deux fois (logiciel et OpenSees 3.8) ; campagne de performances de 1 000 à 50 000 barres ; cornières comprimées par une aile (BB.1.2(1)B) ; condition du défaut en arc (5.3.2(6)) ; analyse interruptible ; vue 3D, volet de détail, couleurs, recherche ; tableaux et rapports sans coupure ; onze documents, dont le [dossier du bureau d'études](DOSSIER_BUREAU_ETUDES.md).
+- **Défauts trouvés** : D62 à D66 du [registre](REGISTRE_CORRECTIONS.md). **D62 avait été introduit en 0.16.0.** D64 : limite qui n'était pas annoncée pour la barre concernée. D23 reste **partiel**.
+- **Régressions introduites puis corrigées pendant l'étape** : efforts sous la combinaison affichée disparus de l'écran (vu par la suite, essai inchangé) ; arrêt du dessin quand la barre choisie est masquée (vu en faisant les captures, essai ajouté).
+- **Essais modifiés ou supprimés** : aucune ligne d’un essai antérieur n’est retirée. 27 ajoutés : 19 dans `test_qualification_0_17_0.py`, 8 dans `test_interface.py`.
+- **Démonstrations** : les trois projets 0.16.0 rejoués donnent les mêmes résultats ; aucune nouvelle démonstration.
+- **Solveur** : mêmes équations, version 1.4. Changent : la recherche des nœuds, la référence de l'équilibre quand un appui est déplacé (D63), l'usage de la mémoire.
+- **Reste ouvert** : voir le [registre des risques et travaux restants](REGISTRE_RISQUES.md).
+
 ### Étape 6 : audit contradictoire de la 0.15.1, version 0.16.0 candidate (27/12/2026)
 
 - **Commits**, branche `v5/composants-audit`, créée depuis `d42060d08dc44bf95ae4623ee5bc7c6e2c37d70b` : `e3a5d9099e7be8b85aa1987a4b8ac8c8873519dd`, `ca279ff920a8a523395c5049584a1fe8e8a7522f`, `0ccbee98b484e3b0d033707db00bca179bb5aecd`, `8d13a353a27e8413cc4a67b3d389022f995329fc`, `0a17657d0378c3eb267560efaa79419e8e932bcf` (**commit essayé**). `main` n'est pas modifiée.
