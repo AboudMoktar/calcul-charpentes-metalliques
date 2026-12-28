@@ -503,7 +503,9 @@ def test_panne_au_faitage_sur_la_platine_prolongee(hall):
         assert joint.type == "continuite" and p.genre == "Platine" and p.dimensions["t"] == a.cotes["tp"] == joint.cotes["tp"]
         assert not [q for q in d.pieces if q.assemblage == a.id and q.genre in ("Plat", "Soudure")]
         v = c.attaches.verification[a.id]
-        assert v.etat == "Contrôles satisfaits" and _un(v.controles, "soudure").valeurs["joint"][0] > 0 and "paroi_normale" not in {z.code for z in v.controles}
+        # 0.17.2 : méthode hors norme, donc « Partiel » ; tous les autres contrôles restent satisfaits, et les taux passent
+        assert v.etat == "Partiel" and v.taux <= 1 and {z.code for z in v.controles if z.etat == "partiel"} == {"soudure", "paroi_support"} and all(z.etat in ("partiel", "satisfait", "non_applicable") for z in v.controles)
+        assert _un(v.controles, "soudure").valeurs["joint"][0] > 0 and "paroi_normale" not in {z.code for z in v.controles}
 
 
 def test_plat_rapporte_au_bord_d_une_platine_n_est_pas_satisfait(hall):

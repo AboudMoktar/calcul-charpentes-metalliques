@@ -196,9 +196,11 @@ def test_tous_les_bouts_ont_un_assemblage(petite):
     assert not a.non_definis and petite.modele.assemblages
     assert {x.etat for x in a.verification.values()} <= {"Contrôles satisfaits", "Incomplet", "Partiel"}
     for x in a.verification.values():
-        # 0.17.1, D23 : « Partiel » n'est admis que pour deux moments, tous les autres contrôles étant satisfaits ; et deux moments ne donnent jamais « Contrôles satisfaits »
-        assert (x.etat == "Partiel") <= ({z.code for z in x.controles if z.etat == "partiel"} == {"moment_biaxial"} and all(z.etat in ("partiel", "satisfait", "non_applicable") for z in x.controles))
-        assert not (x.etat == "Contrôles satisfaits" and any(z.code == "moment_biaxial" and z.taux is not None for z in x.controles))
+        # « Partiel » n'est admis que pour les méthodes hors norme connues (0.17.1, D23 : deux moments ; 0.17.2, D22, D32, D44 : âme sous un plat, attaches proches, platine prolongée),
+        # tous les autres contrôles étant satisfaits ; et aucune d'elles ne donne jamais « Contrôles satisfaits »
+        prolongee = any(z.libelle.startswith("Platine prolongée") for z in x.controles)
+        assert (x.etat == "Partiel") <= (set() < {z.code for z in x.controles if z.etat == "partiel"} <= ({"soudure", "paroi_support"} if prolongee else {"moment_biaxial", "paroi_normale", "paroi_groupe"}) and all(z.etat in ("partiel", "satisfait", "non_applicable") for z in x.controles))
+        assert not (x.etat == "Contrôles satisfaits" and (prolongee or any((z.code == "moment_biaxial" or z.article.startswith("hors EN 1993-1-8")) and z.taux is not None for z in x.controles)))
         if x.etat == "Incomplet":  # fondations non décrites dans ce programme : seul l'ancrage dans le béton reste à justifier
             assert {z.code for z in x.controles if z.etat == "non_traite"} <= {"ancrage", "ancrage_V"}
     from charpente.detail.pieces import Constructeur
