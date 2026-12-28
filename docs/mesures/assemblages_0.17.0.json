@@ -1,0 +1,98 @@
+{
+ "machine": {
+  "processeur": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "coeurs": 2,
+  "memoire_Go": 7.8,
+  "systeme": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "virtuelle": true
+ },
+ "resultats": [
+  {
+   "partie": "assemblages",
+   "cible": 1000,
+   "phases": {
+    "assemblages": {
+     "s": 3.72,
+     "Mo": 173
+    }
+   },
+   "assemblages": {
+    "plat_ame": 420,
+    "encastrement": 480,
+    "pied": 88
+   },
+   "etats": {
+    "Non satisfait": 234,
+    "Contrôles satisfaits": 676,
+    "Incomplet": 78
+   },
+   "Mo_max": 173
+  },
+  {
+   "partie": "assemblages",
+   "cible": 5000,
+   "phases": {
+    "assemblages": {
+     "s": 17.74,
+     "Mo": 434
+    }
+   },
+   "assemblages": {
+    "plat_ame": 2280,
+    "encastrement": 2470,
+    "pied": 260
+   },
+   "etats": {
+    "Incomplet": 34,
+    "Non satisfait": 836,
+    "Contrôles satisfaits": 4140
+   },
+   "Mo_max": 434
+  },
+  {
+   "partie": "assemblages",
+   "cible": 10000,
+   "phases": {
+    "assemblages": {
+     "s": 38.93,
+     "Mo": 768
+    }
+   },
+   "assemblages": {
+    "plat_ame": 4608,
+    "encastrement": 4896,
+    "pied": 425
+   },
+   "etats": {
+    "Non satisfait": 2155,
+    "Incomplet": 8,
+    "Contrôles satisfaits": 7766
+   },
+   "Mo_max": 768
+  },
+  {
+   "partie": "assemblages",
+   "cible": 25000,
+   "phases": {
+    "assemblages": {
+     "s": 124.53,
+     "Mo": 2262
+    }
+   },
+   "assemblages": {
+    "plat_ame": 11718,
+    "encastrement": 12276,
+    "pied": 704
+   },
+   "etats": {
+    "Non satisfait": 5223,
+    "Incomplet": 4,
+    "Contrôles satisfaits": 19471
+   },
+   "Mo_max": 2262
+  }
+ ]
+}

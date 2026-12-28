@@ -92,6 +92,7 @@ def ossature(cible: int, combinaisons: int = 12):
 
 PHASES = ("modele", "controle", "construction", "resolution", "critique", "enveloppes", "fleches", "barres")
 SECOND = ("second",)
+ASSEMBLAGES = ("assemblages",)
 PROJET = ("enregistrement", "analyse_projet", "relecture", "ecran", "resultats_ecran", "image_mouvement", "image_moment", "image_enveloppe", "tri_tableau", "recherche", "maquette", "ifc", "relecture_ifc")
 
 
@@ -136,6 +137,43 @@ def second_ordre(cible: int, phases: list[str]) -> dict:
     e = mesure("second", lambda: nonlineaire.combinaison(a, f, True, set()))
     if e is not None:
         r |= {"iterations_second": e.iterations, "equilibre_second": e.equilibre}
+    r["Mo_max"] = round(memoire())
+    return r
+
+
+def assemblages(cible: int, phases: list[str]) -> dict:
+    """Trois familles : plats d'âme des solives, encastrements des poutres X, pieds. Cotes de départ, non dimensionnées : la durée compte, non les taux."""
+    r: dict = {"cible": cible, "phases": {}}
+    mesure, memoire = _chronometre(cible, phases, r)
+    from charpente.structure import assemblages as sa
+    from charpente.structure import resultats
+    from charpente.structure.modele import Assemblage
+    from charpente.structure.verification import section_du_catalogue
+
+    P, M = catalogues()
+    m = ossature(cible)
+    sec = {b.profil: section_du_catalogue(b.profil, P[b.profil]) for b in m.barres}
+    poutre = {c: b.id for b in m.barres if b.id.startswith("PX") for c in [b.id[2:]]}
+    poteau = {b.j: b for b in m.barres if b.nature == "Poteau"}
+    liste = []
+    for b in m.barres:
+        for bout, p in (("i", b.i), ("j", b.j)):
+            if b.nature == "Solive":
+                sup, genre, d = poutre[p[1:]], "plat_ame", 16
+            elif b.id.startswith("PX"):
+                sup, genre, d = poteau[p].id, "encastrement", 20
+            elif b.nature == "Poteau" and bout == "i" and p.endswith(".0"):
+                sup, genre, d = "", "pied", 20
+            else:
+                continue
+            s = sec[m.barre(sup).profil] if sup else None
+            liste.append(Assemblage(id=f"{genre}-{b.id}-{bout}", type=genre, barre=b.id, bout=bout, support=sup, diametre=d, cotes=sa.proposer(genre, sec[b.profil], s, d)))
+    m.assemblages = liste
+    res = resultats.analyser(m, P, M)
+    v = mesure("assemblages", lambda: sa.verifier_assemblages(m, res, P, M))
+    r["assemblages"] = {g: sum(x.type == g for x in liste) for g in ("plat_ame", "encastrement", "pied")}
+    if v:
+        r["etats"] = {e: sum(x.etat == e for x in v.values()) for e in {x.etat for x in v.values()}}
     r["Mo_max"] = round(memoire())
     return r
 
@@ -263,15 +301,15 @@ if __name__ == "__main__":
     q = argparse.ArgumentParser()
     q.add_argument("tailles", nargs="+", type=int)
     q.add_argument("--sortie", type=Path)
-    q.add_argument("--phases", default=",".join([*PHASES, *SECOND, *PROJET]))
-    q.add_argument("--fils", choices=["calcul", "second", "projet"])
+    q.add_argument("--phases", default=",".join([*PHASES, *SECOND, *ASSEMBLAGES, *PROJET]))
+    q.add_argument("--fils", choices=["calcul", "second", "assemblages", "projet"])
     o = q.parse_args()
     if o.fils:
-        print("RESULTAT " + json.dumps({"calcul": une_taille, "second": second_ordre, "projet": un_projet}[o.fils](o.tailles[0], o.phases.split(","))))
+        print("RESULTAT " + json.dumps({"calcul": une_taille, "second": second_ordre, "assemblages": assemblages, "projet": un_projet}[o.fils](o.tailles[0], o.phases.split(","))))
         sys.exit()
     tout = {"machine": machine(), "resultats": []}
     for n in o.tailles:
-        for partie, noms in (("calcul", PHASES), ("second", SECOND), ("projet", PROJET)):
+        for partie, noms in (("calcul", PHASES), ("second", SECOND), ("assemblages", ASSEMBLAGES), ("projet", PROJET)):
             if not set(noms) & set(o.phases.split(",")):
                 continue
             p = subprocess.run([sys.executable, __file__, str(n), "--phases", o.phases, "--fils", partie], capture_output=True, text=True, check=False)

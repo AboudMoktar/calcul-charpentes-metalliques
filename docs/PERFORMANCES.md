@@ -49,7 +49,19 @@ Mesuré le 28/12/2026 par `outils/validation/performances.py`, chaque partie dan
 | 25 000 | Oui | Une combinaison en 4 min, 5,2 Go. Les douze n'ont pas été mesurées ; l'une après l'autre, elles demanderaient de l'ordre de 50 min |
 | 50 000 | Oui, avec 5,2 Go | **Non.** Environ 12 Go seraient nécessaires. Jamais essayé |
 
-**Non mesuré** au-delà de 400 barres : assemblages, plans d'exécution, conception automatique, qui ne connaît que les halls. L'exactitude à grande taille repose sur l'équilibre et le conditionnement, contrôlés à chaque analyse, non sur une comparaison extérieure.
+**Assemblages**, dix combinaisons ELU, trois familles (plats d'âme, encastrements, pieds) :
+
+| Barres | 1 000 | 5 000 | 10 000 | 25 000 |
+|---|---|---|---|---|
+| Assemblages | 988 | 5 010 | 9 929 | 24 698 |
+| Vérification, secondes | 3,7 | 18 | 39 | 125 |
+| Mémoire, Mo | 173 | 434 | 768 | 2 262 |
+
+Cotes de départ, non dimensionnées : seule la durée compte. Valeurs brutes : [assemblages_0.17.0.json](mesures/assemblages_0.17.0.json).
+
+**Haute résolution** : écran Structure relu à 150 % et 200 %, sans texte coupé, en rendu logiciel sous Linux.
+
+**Non mesuré** au-delà de 400 barres : plans d'exécution, conception automatique, qui ne connaît que les halls. L'exactitude à grande taille repose sur l'équilibre et le conditionnement, contrôlés à chaque analyse, non sur une comparaison extérieure.
 
 **αcr passe sous 10 dès 10 000 barres sur cette ossature** : une vraie structure de cette taille demanderait donc le second ordre, et 50 000 barres resteraient hors de portée sur ce poste.
 
