@@ -5,6 +5,7 @@
 Windows, session graphique et pywinauto requis. Le logiciel n'est pas modifié ; la base n'est lue que logiciel fermé."""
 
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -35,13 +36,29 @@ def photo(nom):
 
 
 def degager():
-    """Machine virtuelle neuve : Windows 11 y affiche en plein écran sa configuration de compte, et la machine ses consoles. Elles sont masquées, sans être fermées ni remplies."""
+    """Machine virtuelle neuve : Windows 11 y affiche en plein écran sa configuration de compte, et la machine ses consoles. Les consoles sont masquées, l'écran de compte est arrêté sans être rempli."""
     import ctypes
+    from ctypes import wintypes
 
+    u = ctypes.windll.user32
+    if not os.environ.get("GITHUB_ACTIONS"):
+        return  # jamais sur le poste d'une personne
     for w in Desktop(backend="win32").windows():
-        if w.class_name() in ("Shell_OOBEProxy", "ConsoleWindowClass") or w.window_text() == "System Properties":
-            print(f"  fenêtre du système masquée : {w.window_text()!r}", flush=True)
-            ctypes.windll.user32.ShowWindow(w.handle, 0)
+        if w.class_name() == "ConsoleWindowClass" or w.window_text() == "System Properties":
+            u.ShowWindow(w.handle, 0)
+    for _ in range(5):
+        h, pid = u.GetForegroundWindow(), wintypes.DWORD()
+        t = ctypes.create_unicode_buffer(200)
+        u.GetWindowTextW(h, t, 200)
+        if t.value != "Microsoft account":
+            break
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        nom = subprocess.run(["tasklist", "/FI", f"PID eq {pid.value}", "/FO", "CSV", "/NH"], capture_output=True, text=True, check=False).stdout.split(",")[0].strip().strip('"')
+        print(f"  écran de compte de Windows arrêté : {nom}", flush=True)
+        if nom.lower() in ("explorer.exe", "csrss.exe", "dwm.exe", ""):
+            break
+        subprocess.run(["taskkill", "/PID", str(pid.value), "/F", "/T"], check=False, capture_output=True)
+        time.sleep(3)
 
 
 def ouvrir():
