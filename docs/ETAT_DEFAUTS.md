@@ -41,7 +41,7 @@ Mission corrective du 28/12/2026, version 0.17.1 candidate. Causes et commits : 
 | **Correction** | Domaine « vérifié », « non vérifié » ou « non pris en charge ». Aucun taux, ni χ, ni Nb,Rd hors du premier. Le maintien des bouts se déclare, avec sa justification, et figure dans la note |
 | **Fichiers** | `normes/ec3_barres.py`, `structure/verification.py`, `structure/modele.py`, `interface/pages/verifications.py` |
 | **Essais** | 8 `test_d56_*`, `test_corniere_*` |
-| **Références** | Même édition, BB.1.2(1)B et (2). Un seul boulon : excentricité par **6.2.9**, Lcr = L ; confirmé par ArcelorMittal, *Orange Book* |
+| **Références** | Même édition, BB.1.2(1)B et (2). Les conditions y ont été lues ; **les trois expressions (BB.1) n'y sont pas rendues par l'extraction**, elles viennent de deux publications. Un seul boulon : excentricité par **6.2.9**, Lcr = L ; confirmé par ArcelorMittal, *Orange Book* |
 | **Preuve** | **3, calculé à la main** |
 | **Limites** | Un boulon, classe 4 en partie efficace, cornière fléchie, bout hors d'une membrure : non calculés. Le maintien est **déclaré par l'utilisateur**, non vérifié par le logiciel. La norme ne chiffre pas « approprié » |
 | **Statut** | **Corrigé dans son domaine** ; « Incomplet » au-delà |
