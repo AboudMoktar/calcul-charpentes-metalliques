@@ -126,9 +126,9 @@ Relevez le **mode de ruine**, non le seul taux. Un même taux par un autre mode 
 
 | Essai | Réponse juste |
 |---|---|
-| Retirer le contreventement d'une façade | Analyse refusée |
+| Retirer le contreventement d'une façade | Analyse refusée si la structure devient un mécanisme ; sinon, αcr ou déplacements qui l'annoncent |
 | Supprimer un assemblage | Le bilan le nomme |
-| Pied à trois tiges | Refusé |
+| Pied à trois tiges | « Impossible », avec le motif |
 | Cornière sur un seul boulon | « Incomplet », sans taux |
 | Longueur de flambement de 1 m saisie sur le poteau de C11 | Toujours « Incomplet » |
 | Petit Mz sur la platine de D03 | « Partiel », même à un taux faible |
