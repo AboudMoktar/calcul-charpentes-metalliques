@@ -36,7 +36,7 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 - **Exécutable installé, réseau coupé par le pare-feu, sur Windows Server 2025 et sur Windows 11 ARM** : 132 modules chargés, 8 ressources intactes ; SciPy ; analyse ; barres ; assemblages ; projet enregistré, rouvert à l'identique, **pied sous Mz = 9,0 kN.m, taux 0,36** ; conception ; plans ; NC1 ; 21 écrans ; sauvegarde. Lancement normal, installation refusée logiciel ouvert, réinstallation, désinstallation avec données conservées. Mise à jour depuis la 0.1.0 : Windows Server seulement.
 - **Machines virtuelles** de GitHub. Windows 11 : processeur ARM, programme x64 émulé.
 - **Limites** : aucune machine physique, ni Windows 10, ni Windows 11 Intel ou AMD. Installateur non signé. La suite d'essais tourne sur le code source, non dans l'exécutable. Dans la 0.15.x, `scipy.spatial` ne sert qu'à `scipy.optimize`.
-- **Restent présents ici**, corrigés seulement dans la candidate 0.17.1 : D48 à D66, et deux défauts du côté non sûr trouvés le 28/12/2026 et reproduits sur ce code. **D69** : valider les paramètres d'une poutre de roulement efface « semelle supérieure seule ». **D70** : sous deux moments, certains boulons gardent trop de résistance au cisaillement.
+- **Restent présents ici**, corrigés seulement dans la candidate 0.17.1 : ceux de D48 à D66 qui concernent la 0.15.1, et deux défauts du côté non sûr trouvés le 28/12/2026 et reproduits sur ce code. **D69** : valider les paramètres d'une poutre de roulement efface « semelle supérieure seule ». **D70** : sous deux moments, certains boulons gardent trop de résistance au cisaillement.
 
 ### Étape 5 : durée de la conception, version 0.15.1 (27/12/2026)
 
