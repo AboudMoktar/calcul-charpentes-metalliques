@@ -4,7 +4,7 @@
 
 Mesuré le 28/12/2026 par `outils/validation/performances.py`, chaque partie dans un processus neuf. Valeurs brutes : [performances_0.17.0.json](mesures/performances_0.17.0.json).
 
-**Machine** : virtuelle, 2 cœurs à 2,3 GHz, 7,8 Go, Linux. **Aucune mesure sur un PC sous Windows, ni sur une carte graphique.**
+**Machine** : virtuelle, 2 cœurs à 2,3 GHz, 7,8 Go, Linux. Windows : [plus bas](#sous-windows). **Aucune mesure sur une machine physique, ni sur une carte graphique.**
 **Structure** : bâtiment industriel régulier à plusieurs niveaux, 4 cas, 12 combinaisons. C'est une charge de travail, non un projet.
 
 | | 1 000 | 5 000 | 10 000 | 25 000 | 50 000 |
@@ -40,6 +40,21 @@ Mesuré le 28/12/2026 par `outils/validation/performances.py`, chaque partie dan
 | Second ordre | 205 | 672 | 1 409 | 5 200 | — |
 | Projet et écran | 272 | 486 | 778 | 2 393 | 5 160 |
 | Écart d'équilibre (admis 1e-6) | 1e-13 | 4e-13 | 8e-13 | 2e-12 | 3e-12 |
+
+### Sous Windows
+
+Poste virtuel de GitHub, Windows Server 2025, essai n° 52226940753, en secondes. Au-delà de 10 000 barres : non mesuré. [Valeurs brutes](mesures/performances_windows_0.17.0.json).
+
+| | 1 000 | 5 000 | 10 000 |
+|---|---|---|---|
+| Résolution, premier ordre | 0,04 | 0,32 | 1,3 |
+| Second ordre, 1 combinaison | 0,19 | 1,9 | 8,9 |
+| Vérification EC3 | 2,5 | 9,3 | 18 |
+| Assemblages (988, 5 010, 9 929) | 3,3 | 13 | 33 |
+| Analyser et enregistrer | 0,28 | 1,8 | 7,0 |
+| Ouvrir l'écran | 0,22 | 0,69 | 1,4 |
+| Image en mouvement | 0,00 | 0,01 | 0,01 |
+| Écrire l'IFC | 0,34 | 2,0 | 4,8 |
 
 ### Ce qui est démontré, et ce qui ne l'est pas
 

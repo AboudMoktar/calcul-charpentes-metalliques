@@ -5,7 +5,7 @@
 | Caractéristique | Ce qui l'appuie | Ce qui manque | Appréciation |
 |---|---|---|---|
 | Adéquation fonctionnelle | [Bibliothèque de références](BIBLIOTHEQUE_REFERENCES.md), [état](ETAT.md) | Revue d'ingénieur, annexes nationales, quatre méthodes hors norme | Moyenne |
-| Performance | [Mesures](PERFORMANCES.md) de 1 000 à 50 000 barres | PC sous Windows, second ordre à 50 000 | Bonne au premier ordre |
+| Performance | [Mesures](PERFORMANCES.md) de 1 000 à 50 000 barres | Machine physique, second ordre à 50 000 | Bonne au premier ordre |
 | Compatibilité | IFC, STEP, DXF relus par d'autres programmes | NC1 et DWG écrits, jamais relus par un tiers | Moyenne |
 | Capacité d'interaction | Écrans pilotés par des essais, captures relues | Aucun essai avec des utilisateurs, aucun lecteur d'écran | Non démontrée |
 | Fiabilité | Écriture d'un bloc, sauvegardes contrôlées, analyse interrompue sans trace, aucun processus oublié (D66) | Usage prolongé réel | Bonne en essai |

@@ -1,0 +1,458 @@
+{
+ "machine": "poste virtuel de GitHub, Windows Server 2025, essai n° 52226940753, valeurs relevées dans son journal",
+ "resultats": [
+  {
+   "partie": "calcul",
+   "cible": 1000,
+   "phases": {
+    "modele": {
+     "s": 0.01,
+     "Mo": 113
+    },
+    "controle": {
+     "s": 0.1,
+     "Mo": 114
+    },
+    "construction": {
+     "s": 0.2,
+     "Mo": 117
+    },
+    "resolution": {
+     "s": 0.04,
+     "Mo": 133
+    },
+    "critique": {
+     "s": 0.07,
+     "Mo": 133
+    },
+    "enveloppes": {
+     "s": 0.07,
+     "Mo": 133
+    },
+    "fleches": {
+     "s": 0.01,
+     "Mo": 133
+    },
+    "barres": {
+     "s": 2.55,
+     "Mo": 140
+    }
+   },
+   "barres": 1029,
+   "points": 592,
+   "appuis": 88,
+   "charges": 1044,
+   "cas": 4,
+   "combinaisons": 12,
+   "ddl": 3024,
+   "residu": 1.1368683772161603e-13,
+   "equilibre": 1.2340366145850628e-13,
+   "rcond": 0.00010045467469202902,
+   "alpha_cr": 18.07497492640791,
+   "etats": {
+    "Contrôles satisfaits": 987,
+    "Non satisfait": 42
+   },
+   "Mo_max": 140
+  },
+  {
+   "partie": "second",
+   "cible": 1000,
+   "phases": {
+    "second": {
+     "s": 0.19,
+     "Mo": 186
+    }
+   },
+   "ddl_second": 20106,
+   "iterations_second": 4,
+   "equilibre_second": 2.877314679587042e-14,
+   "Mo_max": 186
+  },
+  {
+   "partie": "assemblages",
+   "cible": 1000,
+   "phases": {
+    "assemblages": {
+     "s": 3.32,
+     "Mo": 145
+    }
+   },
+   "assemblages": {
+    "plat_ame": 420,
+    "encastrement": 480,
+    "pied": 88
+   },
+   "etats": {
+    "Non satisfait": 234,
+    "Contrôles satisfaits": 676,
+    "Incomplet": 78
+   },
+   "Mo_max": 145
+  },
+  {
+   "partie": "projet",
+   "cible": 1000,
+   "phases": {
+    "enregistrement": {
+     "s": 0.02,
+     "Mo": 178
+    },
+    "analyse_projet": {
+     "s": 0.28,
+     "Mo": 198
+    },
+    "relecture": {
+     "s": 0.04,
+     "Mo": 198
+    },
+    "ecran": {
+     "s": 0.22,
+     "Mo": 233
+    },
+    "resultats_ecran": {
+     "s": 0.02,
+     "Mo": 233
+    },
+    "image_mouvement": {
+     "s": 0.0,
+     "Mo": 234
+    },
+    "image_moment": {
+     "s": 0.03,
+     "Mo": 234
+    },
+    "image_enveloppe": {
+     "s": 0.06,
+     "Mo": 234
+    },
+    "tri_tableau": {
+     "s": 0.06,
+     "Mo": 234
+    },
+    "recherche": {
+     "s": 0.02,
+     "Mo": 234
+    },
+    "maquette": {
+     "s": 0.07,
+     "Mo": 234
+    },
+    "ifc": {
+     "s": 0.34,
+     "Mo": 234
+    },
+    "relecture_ifc": {
+     "s": 0.29,
+     "Mo": 243
+    }
+   },
+   "base_Mo": 2.5,
+   "pieces": 1029,
+   "ifc_Mo": 1.1,
+   "Mo_max": 243
+  },
+  {
+   "partie": "calcul",
+   "cible": 5000,
+   "phases": {
+    "modele": {
+     "s": 0.09,
+     "Mo": 124
+    },
+    "controle": {
+     "s": 0.51,
+     "Mo": 131
+    },
+    "construction": {
+     "s": 1.01,
+     "Mo": 142
+    },
+    "resolution": {
+     "s": 0.32,
+     "Mo": 274
+    },
+    "critique": {
+     "s": 0.63,
+     "Mo": 274
+    },
+    "enveloppes": {
+     "s": 0.14,
+     "Mo": 276
+    },
+    "fleches": {
+     "s": 0.08,
+     "Mo": 276
+    },
+    "barres": {
+     "s": 9.31,
+     "Mo": 276
+    }
+   },
+   "barres": 5225,
+   "points": 2795,
+   "appuis": 260,
+   "charges": 5180,
+   "cas": 4,
+   "combinaisons": 12,
+   "ddl": 15210,
+   "residu": 2.2737367544323206e-13,
+   "equilibre": 4.228761690294641e-13,
+   "rcond": 3.9448841336495744e-05,
+   "alpha_cr": 12.606942598606569,
+   "etats": {
+    "Contrôles satisfaits": 5105,
+    "Non satisfait": 120
+   },
+   "Mo_max": 276
+  },
+  {
+   "partie": "second",
+   "cible": 5000,
+   "phases": {
+    "second": {
+     "s": 1.94,
+     "Mo": 594
+    }
+   },
+   "ddl_second": 101850,
+   "iterations_second": 4,
+   "equilibre_second": 7.660770990757506e-14,
+   "Mo_max": 594
+  },
+  {
+   "partie": "assemblages",
+   "cible": 5000,
+   "phases": {
+    "assemblages": {
+     "s": 13.29,
+     "Mo": 285
+    }
+   },
+   "assemblages": {
+    "plat_ame": 2280,
+    "encastrement": 2470,
+    "pied": 260
+   },
+   "etats": {
+    "Incomplet": 34,
+    "Non satisfait": 836,
+    "Contrôles satisfaits": 4140
+   },
+   "Mo_max": 285
+  },
+  {
+   "partie": "projet",
+   "cible": 5000,
+   "phases": {
+    "enregistrement": {
+     "s": 0.1,
+     "Mo": 200
+    },
+    "analyse_projet": {
+     "s": 1.76,
+     "Mo": 361
+    },
+    "relecture": {
+     "s": 0.33,
+     "Mo": 361
+    },
+    "ecran": {
+     "s": 0.69,
+     "Mo": 361
+    },
+    "resultats_ecran": {
+     "s": 0.02,
+     "Mo": 361
+    },
+    "image_mouvement": {
+     "s": 0.01,
+     "Mo": 361
+    },
+    "image_moment": {
+     "s": 0.04,
+     "Mo": 361
+    },
+    "image_enveloppe": {
+     "s": 0.07,
+     "Mo": 361
+    },
+    "tri_tableau": {
+     "s": 0.08,
+     "Mo": 361
+    },
+    "recherche": {
+     "s": 0.06,
+     "Mo": 361
+    },
+    "maquette": {
+     "s": 0.49,
+     "Mo": 361
+    },
+    "ifc": {
+     "s": 1.99,
+     "Mo": 361
+    },
+    "relecture_ifc": {
+     "s": 1.65,
+     "Mo": 374
+    }
+   },
+   "base_Mo": 12.7,
+   "pieces": 5225,
+   "ifc_Mo": 5.4,
+   "Mo_max": 374
+  },
+  {
+   "partie": "calcul",
+   "cible": 10000,
+   "phases": {
+    "modele": {
+     "s": 0.13,
+     "Mo": 138
+    },
+    "controle": {
+     "s": 1.04,
+     "Mo": 148
+    },
+    "construction": {
+     "s": 2.11,
+     "Mo": 171
+    },
+    "resolution": {
+     "s": 1.33,
+     "Mo": 567
+    },
+    "critique": {
+     "s": 2.71,
+     "Mo": 567
+    },
+    "enveloppes": {
+     "s": 0.42,
+     "Mo": 571
+    },
+    "fleches": {
+     "s": 0.17,
+     "Mo": 571
+    },
+    "barres": {
+     "s": 17.69,
+     "Mo": 571
+    }
+   },
+   "barres": 10374,
+   "points": 5423,
+   "appuis": 425,
+   "charges": 10176,
+   "cas": 4,
+   "combinaisons": 12,
+   "ddl": 29988,
+   "residu": 3.0316490059097606e-13,
+   "equilibre": 7.631350442360187e-13,
+   "rcond": 2.5919049256071254e-05,
+   "alpha_cr": 9.323464293616638,
+   "etats": {
+    "Non satisfait": 192,
+    "Contrôles satisfaits": 10182
+   },
+   "Mo_max": 571
+  },
+  {
+   "partie": "second",
+   "cible": 10000,
+   "phases": {
+    "second": {
+     "s": 8.91,
+     "Mo": 1316
+    }
+   },
+   "ddl_second": 202032,
+   "iterations_second": 5,
+   "equilibre_second": 1.4350622112999403e-13,
+   "Mo_max": 1316
+  },
+  {
+   "partie": "assemblages",
+   "cible": 10000,
+   "phases": {
+    "assemblages": {
+     "s": 32.99,
+     "Mo": 591
+    }
+   },
+   "assemblages": {
+    "plat_ame": 4608,
+    "encastrement": 4896,
+    "pied": 425
+   },
+   "etats": {
+    "Non satisfait": 2155,
+    "Incomplet": 8,
+    "Contrôles satisfaits": 7766
+   },
+   "Mo_max": 591
+  },
+  {
+   "partie": "projet",
+   "cible": 10000,
+   "phases": {
+    "enregistrement": {
+     "s": 0.48,
+     "Mo": 225
+    },
+    "analyse_projet": {
+     "s": 6.98,
+     "Mo": 675
+    },
+    "relecture": {
+     "s": 0.58,
+     "Mo": 675
+    },
+    "ecran": {
+     "s": 1.42,
+     "Mo": 675
+    },
+    "resultats_ecran": {
+     "s": 0.02,
+     "Mo": 675
+    },
+    "image_mouvement": {
+     "s": 0.01,
+     "Mo": 675
+    },
+    "image_moment": {
+     "s": 0.31,
+     "Mo": 675
+    },
+    "image_enveloppe": {
+     "s": 0.22,
+     "Mo": 675
+    },
+    "tri_tableau": {
+     "s": 0.42,
+     "Mo": 675
+    },
+    "recherche": {
+     "s": 0.1,
+     "Mo": 675
+    },
+    "maquette": {
+     "s": 0.72,
+     "Mo": 675
+    },
+    "ifc": {
+     "s": 4.78,
+     "Mo": 675
+    },
+    "relecture_ifc": {
+     "s": 3.71,
+     "Mo": 675
+    }
+   },
+   "base_Mo": 17.4,
+   "pieces": 10374,
+   "ifc_Mo": 10.9,
+   "Mo_max": 675
+  }
+ ]
+}
