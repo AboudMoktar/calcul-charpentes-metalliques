@@ -53,6 +53,30 @@ def cliquer(ou, nom, genre="Button"):
     time.sleep(1.2)
 
 
+def fenetres():
+    """Tout ce qui est ouvert sur le bureau : une fenêtre du système peut couvrir le logiciel."""
+    import ctypes
+
+    for w in Desktop(backend="win32").windows():
+        if w.is_visible() and w.window_text():
+            print("  fenêtre", repr(w.window_text()), w.class_name(), w.rectangle())
+    h = ctypes.windll.user32.GetForegroundWindow()
+    t = ctypes.create_unicode_buffer(200)
+    ctypes.windll.user32.GetWindowTextW(h, t, 200)
+    print("  premier plan :", repr(t.value), flush=True)
+
+
+def activer(b):
+    """Action d'accessibilité du bouton, celle qu'emploie un lecteur d'écran : ne dépend ni de la souris, ni de ce qui couvre la fenêtre."""
+    for attribut, action in (("iface_invoke", "Invoke"), ("iface_toggle", "Toggle"), ("iface_selection_item", "Select")):
+        try:
+            getattr(getattr(b, attribut), action)()
+            return action
+        except Exception:  # noqa: BLE001 : ce bouton n'offre pas cette action
+            continue
+    return None
+
+
 def boutons(f):
     return {x.window_text().strip() for x in f.descendants(control_type="Button") if x.is_visible()}
 
@@ -64,12 +88,8 @@ def aller(f, ecran, temoin):
         if essai == 0:
             b.click_input()
         else:
-            f.set_focus()
-            send_keys("^k", pause=0.05)
-            time.sleep(2)
-            send_keys(ecran.replace(" ", "{SPACE}"), pause=0.03)
-            time.sleep(1)
-            send_keys("{ENTER}")
+            fenetres()
+            print("  action d'accessibilité :", activer(b), flush=True)
         for _ in range(10):
             time.sleep(1)
             if temoin in boutons(f):
@@ -139,15 +159,14 @@ menu.click_input()
 time.sleep(1)
 d = dialogue(app, "Portiques")
 listes = [x for x in d.descendants(control_type="ComboBox") if x.is_visible()]
-for liste, debut, voulu in zip(listes[:3], ("HEA", "IPE", "S"), ("HEA 200  (", "IPE 300  (", "S235"), strict=True):  # l'espace ouvrirait la liste : premières lettres, puis flèches
-    liste.set_focus()
-    send_keys(debut, pause=0.03)
-    for _ in range(90):
-        if liste.iface_value.CurrentValue.startswith(voulu):
-            break
-        send_keys("{DOWN}")
-        time.sleep(0.05)
-    dire(liste.iface_value.CurrentValue.startswith(voulu), f"choix dans la liste : {liste.iface_value.CurrentValue}")
+for liste, nom in zip(listes[:3], ("HEA 200", "IPE 300", "S235"), strict=True):  # comme un utilisateur : ouvrir la liste, taper le nom, valider
+    liste.click_input()
+    time.sleep(1)
+    send_keys(nom.replace(" ", "{SPACE}"), pause=0.04)
+    time.sleep(0.5)
+    send_keys("{ENTER}")
+    time.sleep(0.5)
+    dire(liste.iface_value.CurrentValue.startswith(nom), f"choix dans la liste : {liste.iface_value.CurrentValue}")
 cliquer(d, "Générer")
 cliquer(f, "Cas", "TabItem")
 cliquer(f, "Ajouter")

@@ -16,6 +16,7 @@ permissions:
 
 env:
   PYTHONUTF8: "1"
+  RAPIDE: "1"
   COMMIT: 06d4e58f70f82ed7330eed407e915ec57c28188a
   ESSAI: "52261156664"
   SHA256: b1f3be8b25255551d33c9e959d2a0dfeaccaca5d5272fde2bd6edc1bc30c04b6

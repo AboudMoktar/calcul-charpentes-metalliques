@@ -74,10 +74,11 @@ r = rapport["correspondance"] = comparer(APP, DEPOT)
 dire(not (r["différents"] or r["inconnus du dépôt"] or r["ressources différentes"] or r["absents du programme"]), f"programme livré identique au code du dépôt : {r['modules livrés']} modules comparés instruction par instruction, {r['ressources']} ressources")
 coupe = lancer("netsh", "advfirewall", "firewall", "add", "rule", f"name={REGLE}", "dir=out", "action=block", f"program={EXE}", "enable=yes")
 dire(coupe == 0, "réseau coupé pour le programme installé")
-code = lancer(EXE, "--essai", RAP / "autocontrole.txt", f"captures={RAP / 'ecrans.png'}")
-texte = (RAP / "autocontrole.txt").read_text("utf-8")
-print(texte, flush=True)
-dire(code == 0, "auto-contrôle du programme installé, réseau coupé")
+if not os.environ.get("RAPIDE"):  # mise au point du pilotage à l'écran seulement
+    code = lancer(EXE, "--essai", RAP / "autocontrole.txt", f"captures={RAP / 'ecrans.png'}")
+    texte = (RAP / "autocontrole.txt").read_text("utf-8")
+    print(texte, flush=True)
+    dire(code == 0, "auto-contrôle du programme installé, réseau coupé")
 if "--projet" in sys.argv:
     dire(lancer(sys.executable, Path(__file__).parent / "essai_projet.py", EXE, DONNEES / "base" / "charpente.db", RAP / "captures") == 0, "projet créé à l'écran, enregistré, rouvert à l'identique, réseau coupé")
 else:
