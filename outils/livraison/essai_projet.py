@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pywinauto import Desktop
 from pywinauto.application import Application
+from pywinauto.keyboard import send_keys
 
 EXE, BASE, CAP = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 CAP.mkdir(parents=True, exist_ok=True)
@@ -57,18 +58,23 @@ def boutons(f):
 
 
 def aller(f, ecran, temoin):
-    """Change d'écran et attend une commande qui n'existe que là. Écran bas : le menu défile, la souris peut manquer le bouton ; il est alors activé comme au clavier."""
+    """Change d'écran et attend une commande qui n'existe que là. Écran bas : le menu défile, la souris peut manquer le bouton ; il est alors atteint par la recherche Ctrl+K, comme le ferait un utilisateur."""
     b = next(x for genre in ("Button", "CheckBox", "RadioButton") for x in f.descendants(control_type=genre) if x.window_text().strip() == ecran)
     for essai in range(3):
         if essai == 0:
             b.click_input()
         else:
-            b.set_focus()
-            b.type_keys("{SPACE}")
+            f.set_focus()
+            send_keys("^k", pause=0.05)
+            time.sleep(2)
+            send_keys(ecran.replace(" ", "{SPACE}"), pause=0.03)
+            time.sleep(1)
+            send_keys("{ENTER}")
         for _ in range(10):
             time.sleep(1)
             if temoin in boutons(f):
                 return
+    print("bouton du menu :", b.rectangle(), "fenêtre :", f.rectangle())
     dire(False, f"écran « {ecran} » non atteint, commandes visibles : {sorted(boutons(f))}")
 
 
@@ -110,7 +116,7 @@ def lire():
     an = c.execute("select empreinte, length(resultat) from analyses where projet_id = ? order by date desc", (pr[0][0],)).fetchone()
     c.close()
     d = json.loads(m[1])
-    return {"revision": m[0], "empreinte": m[2], "points": len(d["points"]), "barres": len(d["barres"]), "appuis": len(d["appuis"]), "cas": len(d["cas"]), "combinaisons": len(d["combinaisons"]), "analyse, empreinte et taille": an and list(an)}
+    return {"revision": m[0], "empreinte": m[2], "points": len(d["points"]), "barres": len(d["barres"]), "profilés": sorted({b["profil"] for b in d["barres"]}), "appuis": len(d["appuis"]), "cas": len(d["cas"]), "combinaisons": len(d["combinaisons"]), "analyse, empreinte et taille": an and list(an)}
 
 
 p, app, f = ouvrir()
@@ -133,10 +139,15 @@ menu.click_input()
 time.sleep(1)
 d = dialogue(app, "Portiques")
 listes = [x for x in d.descendants(control_type="ComboBox") if x.is_visible()]
-for liste, texte in zip(listes[:3], ("HEA 200", "IPE 300", "S235")):
+for liste, debut, voulu in zip(listes[:3], ("HEA", "IPE", "S"), ("HEA 200  (", "IPE 300  (", "S235"), strict=True):  # l'espace ouvrirait la liste : premières lettres, puis flèches
     liste.set_focus()
-    liste.type_keys(texte, with_spaces=True, pause=0.02)
-    time.sleep(0.5)
+    send_keys(debut, pause=0.03)
+    for _ in range(90):
+        if liste.iface_value.CurrentValue.startswith(voulu):
+            break
+        send_keys("{DOWN}")
+        time.sleep(0.05)
+    dire(liste.iface_value.CurrentValue.startswith(voulu), f"choix dans la liste : {liste.iface_value.CurrentValue}")
 cliquer(d, "Générer")
 cliquer(f, "Cas", "TabItem")
 cliquer(f, "Ajouter")
@@ -148,7 +159,14 @@ cliquer(f, "Combinaisons", "TabItem")
 cliquer(f, "Générer EN 1990")
 cliquer(dialogue(app, "Combinaisons EN 1990"), "Générer")
 cliquer(f, "Analyser")
-time.sleep(12)
+for _ in range(30):
+    time.sleep(1)
+    if "Hypothèses et qualité" in boutons(f):  # commande de l'onglet Résultats, montré à la fin de l'analyse
+        break
+else:
+    print("textes à l'écran :", sorted({x.window_text() for w in app.windows() for x in w.descendants(control_type="Text") if x.is_visible()})[:60])
+    dire(False, "analyse terminée à l'écran")
+dire(True, "analyse terminée à l'écran, résultats affichés")
 photo("2_analyse")
 fermer(p, f)
 avant = lire()
