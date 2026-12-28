@@ -279,6 +279,8 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
         bloquer("Analyse au second ordre : définissez les combinaisons, chacune est calculée séparément.")
     if m.options.defaut_aplomb and not m.options.second_ordre:
         avertir("Le défaut d'aplomb n'est appliqué que dans l'analyse au second ordre.")
+    if m.options.defaut_arc and not m.options.second_ordre:
+        avertir("Le défaut en arc n'est introduit que dans l'analyse au second ordre.")
     for v in m.verifications:
         if v.barre in ids_sains and any(t.x > longueurs[v.barre] + TOLERANCE for t in v.maintiens):
             avertir(f"{v.barre} : maintien latéral placé au-delà de la barre.", ("barre", v.barre))

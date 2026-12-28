@@ -91,7 +91,7 @@ def bilan_projet(m: ModeleStructure, etat_analyse: str, r: ResultatAnalyse | Non
         manques.append(f"Rigidité des assemblages : {len(mous)} semi-rigide(s) que l'analyse traite comme rigides ({', '.join(mous[:6])}{'…' if len(mous) > 6 else ''}) (EN 1993-1-8, 5.1)")
     hors_norme = [i for i, x in assem.items() if any(c.partiel for c in x.controles)]
     if hors_norme:
-        manques.append(f"Assemblages sous deux moments : {len(hors_norme)} calculé(s) par une méthode hors norme, non validée ({', '.join(hors_norme[:6])}{'…' if len(hors_norme) > 6 else ''}). À justifier par un autre moyen")
+        manques.append(f"Assemblages : {len(hors_norme)} calculé(s) au moins en partie par une méthode hors norme, non validée ({', '.join(hors_norme[:6])}{'…' if len(hors_norme) > 6 else ''}). À justifier par un autre moyen")
     if m.assemblages:
         sans = sans_assemblage(m)
         if sans:

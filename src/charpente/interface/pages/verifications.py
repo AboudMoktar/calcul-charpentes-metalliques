@@ -163,7 +163,7 @@ class PageVerifications(Page):
                 raise DonneesInvalides("Maintien des bouts établi : indiquez sur quoi il repose (détail d'exécution, calcul de rigidité, essai).")
             if any(x is not None and x <= 0 for x in (d["Lcr_y"], d["Lcr_z"], d["Lcr_T"], d["aire_nette"], d["fleche_z"], d["fleche_y"])):
                 raise DonneesInvalides("Les longueurs, aires et limites doivent être strictement positives.")
-            m.verifications = [x for x in m.verifications if x.barre not in ids] + [ParametresBarre(barre=i, **d, semelle_seule=m.parametres(i).semelle_seule) for i in ids]  # réglage des poutres de roulement, propre à chaque barre et absent de ce formulaire
+            m.verifications = [x for x in m.verifications if x.barre not in ids] + [ParametresBarre(barre=i, **d, semelle_seule=m.parametres(i).semelle_seule if roul.checkState() == Qt.CheckState.PartiallyChecked else roul.isChecked()) for i in ids]  # case à demi cochée : les barres choisies diffèrent, chacune garde le sien
             self._enregistrer(m, "Paramètres de vérification modifiés")
 
         f = Formulaire(self, f"Barre {ids[0]}" if len(ids) == 1 else f"{len(ids)} barres", ok, largeur=600,
@@ -184,6 +184,12 @@ class PageVerifications(Page):
         om = w("Justification de ce maintien", v.origine_maintien, "Obligatoire si la rotation est empêchée")
         flz, fly = w("Flèche z limitée à L /", v.fleche_z, "Exemple : 200"), w("Flèche y limitée à L /", v.fleche_y)
         ofl = w("Origine de la limite", v.origine_fleche)
+        roul = f.ajouter("Poutre de roulement", QCheckBox("Mz repris par la semelle supérieure seule : compté deux fois"))
+        roul.setToolTip("Effort horizontal des galets appliqué en haut du rail : à cocher pour une poutre de roulement. Décochée, Mz est réparti sur toute la section, ce qui est moins sévère.\n"
+                        "À demi cochée : les barres choisies n'ont pas toutes le même réglage, et chacune garde le sien.")
+        reglages = {m.parametres(i).semelle_seule for i in ids}
+        roul.setTristate(len(reglages) > 1)
+        roul.setCheckState(Qt.CheckState.PartiallyChecked if len(reglages) > 1 else Qt.CheckState.Checked if True in reglages else Qt.CheckState.Unchecked)
         exclue = f.ajouter("", QCheckBox("Exclure de la vérification"))
         exclue.setChecked(v.exclue)
         f.exec()

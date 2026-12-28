@@ -17,6 +17,7 @@ from ..normes.referentiels import Annexe
 
 FORMAT = 1
 DDL = ("dx", "dy", "dz", "rx", "ry", "rz")
+COURBES = ("a0", "a", "b", "c", "d")  # courbes de flambement, tableau 6.1 de l'EN 1993-1-1
 RELACHEMENTS = ("N", "Vy", "Vz", "Mt", "My", "Mz")
 NATURES_CAS = ("Permanente", "Exploitation", "Neige", "Vent", "Thermique", "Accidentelle", "Autre")
 TYPES_COMBINAISON = ("ELU", "ELS", "Autre")
@@ -198,6 +199,7 @@ class OptionsAnalyse(_M):
     defaut_aplomb: float = Field(0.0, ge=0, le=0.05)  # φ, rad ; forces horizontales équivalentes φ × charges verticales
     direction_aplomb: Literal["+X", "-X", "+Y", "-Y"] = "+X"
     origine_aplomb: str = ""
+    defaut_arc: bool = False  # au second ordre : e0 introduit dans chaque barre comprimée qui l'exige (EN 1993-1-1, 5.3.2(6)), structure.imperfections
     charge_critique: bool = False
     excentricites: bool = False  # décalages des barres pris en compte par des bras rigides
     modes: int = Field(0, ge=0, le=50)
@@ -392,11 +394,20 @@ class ModeleStructure(_M):
         return f"{prefixe}{n}"
 
     def empreinte(self) -> str:
-        return hashlib.sha256(json.dumps(self.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
+        return hashlib.sha256(json.dumps(self._sans_arc(self.model_dump(mode="json")), sort_keys=True).encode()).hexdigest()
+
+    @staticmethod
+    def _sans_arc(d: dict) -> dict:
+        """Option absente avant la 0.17.2 : éteinte, elle ne change pas l'empreinte, et l'analyse d'un ancien projet reste à jour."""
+        if not d["options"].get("defaut_arc"):
+            d["options"].pop("defaut_arc", None)
+        return d
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
         d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons"})
+        if self._sans_arc(d)["options"].get("defaut_arc"):  # e0 vient de l'annexe nationale
+            d["e0"] = [self.annexe.v(f"e0_{c}") for c in COURBES]
         if self.fondations:  # les combinaisons gardées dépendent des appuis à justifier
             d["appuis_fondes"] = self.appuis_fondes
         for b in d["barres"]:

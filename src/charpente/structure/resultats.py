@@ -415,8 +415,8 @@ def _memoire_second(ddl: int) -> float:
     return 550.0 * (ddl / 1.02e5) ** 1.35
 
 
-def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str, avance=None) -> list:
-    """États du second ordre, ou (type d'erreur, texte, nœuds) pour la première combinaison impossible : les erreurs passent ainsi d'un processus à l'autre."""
+def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str, arcs=None, avance=None) -> list:
+    """(état du second ordre, états avec défauts en arc, défauts introduits) de chaque combinaison, ou (type d'erreur, texte, nœuds) pour la première combinaison impossible : les erreurs passent ainsi d'un processus à l'autre."""
     from . import nonlineaire as nl
 
     r: list = []
@@ -427,7 +427,9 @@ def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str
     for i, f in taches:
         depart = departs.get(i)
         try:
-            r.append(nl.combinaison(a, f, True, souples, phi, direction, depart))
+            e = nl.combinaison(a, f, True, souples, phi, direction, depart)
+            variantes, introduits = arcs.variantes(a, i, e) if arcs else ([], {})
+            r.append([e, {nom: nl.combinaison(a, f, True, souples, phi, direction, e, charges) for nom, charges in variantes}, introduits])
         except DonneesInvalides as e:
             r.append((type(e), str(e), [e.noeuds, e.nature] if hasattr(e, "noeuds") else []))
             return r + r[-1:] * (len(taches) - len(r))
@@ -480,6 +482,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
     """
     from . import nonlineaire as nl
     from .analytique import construire
+    from .imperfections import Introduction
 
     o = m.options
     souples = {b.id for b in m.barres if b.traction_seule}
@@ -516,11 +519,18 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         if o.second_ordre:
             taches = list(facteurs.items())
             avance = (lambda k: progres(k, total)) if progres else None
-            faits = repartir(_second_ordre, taches, a, souples, o.defaut_aplomb, o.direction_aplomb, avance=avance, memoire=_memoire_second(int((~a.bloque).sum()))) if len(taches) * len(a.longueur) > SEUIL_PARALLELE else None
-            for (i, _), e in zip(taches, faits or _second_ordre(taches, a, souples, o.defaut_aplomb, o.direction_aplomb, avance), strict=True):
+            arcs = Introduction(m, sections, materiaux) if o.defaut_arc else None
+            introduits: dict[str, dict] = {}
+            faits = repartir(_second_ordre, taches, a, souples, o.defaut_aplomb, o.direction_aplomb, arcs, avance=avance, memoire=_memoire_second(int((~a.bloque).sum()))) if len(taches) * len(a.longueur) > SEUIL_PARALLELE else None
+            for (i, _), e in zip(taches, faits or _second_ordre(taches, a, souples, o.defaut_aplomb, o.direction_aplomb, arcs, avance), strict=True):
                 if isinstance(e, tuple):
                     raise e[0](f"Combinaison {i} : {e[1]}", *e[2])
-                etats[i] = e
+                etats[i] = e[0]
+                if e[2]:
+                    introduits[i] = e[2]
+                for nom, z in e[1].items():
+                    etats[f"{i}, {nom}"] = z
+                    combis[f"{i}, {nom}"] = {**combis[i], "nom": f"{combis[i]['nom'] or i}, {nom}", "base": i}
         for nom, attr in (("deplacements", "deplacements"), ("reactions", "reactions"), ("extremites", "extremites"), ("q", "q")):
             setattr(r, nom, np.concatenate([getattr(r, nom), np.array([getattr(e, attr) for e in etats.values()])]))
         r.cas = [*r.cas, *(f"={i}" for i in etats)]
@@ -531,6 +541,10 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
             r.hypotheses[0] = "Combinaisons : analyse élastique au second ordre des efforts normaux (P-Δ et P-δ), petites rotations, sans couplage de la flexion avec la torsion ni défaut de rectitude des barres. Cas de charge isolés : premier ordre"
             r.non_traite = [x for x in non_traite if x != "effets du second ordre"]
             r.complements["second_ordre"] = True
+            if arcs:
+                r.complements["defaut_arc"] = introduits
+                r.hypotheses[0] = r.hypotheses[0].replace(" ni défaut de rectitude des barres", "")
+                r.hypotheses.append(arcs.dire(introduits))
             if o.defaut_aplomb:
                 r.hypotheses.append(f"Défaut d'aplomb φ = {o.defaut_aplomb:.5f} rad selon {o.direction_aplomb}, par forces horizontales équivalentes. ".replace(".", ",", 1)
                                     + (o.origine_aplomb or "Origine non renseignée"))

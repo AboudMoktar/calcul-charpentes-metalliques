@@ -1299,7 +1299,9 @@ class PageStructure(Page):
             m = self.copie()
             n = m.options
             n.second_ordre, n.charge_critique, n.modes, n.excentricites = so.isChecked(), cc.isChecked(), mo.value(), ex.isChecked()
-            n.cisaillement = ci.isChecked()
+            n.cisaillement, n.defaut_arc = ci.isChecked(), arc.isChecked()
+            if n.defaut_arc and not n.second_ordre:
+                raise DonneesInvalides("Le défaut en arc demande l'analyse au second ordre : cochez aussi « Second ordre ».")
             n.defaut_aplomb, n.direction_aplomb, n.origine_aplomb = _nb(phi, "φ"), di.currentData(), org.text().strip()
             n.masses = {k: v for k, w in ma.items() if (v := _nb(w, f"Masse de {k}"))}
             if n.defaut_aplomb and not n.origine_aplomb:
@@ -1314,6 +1316,10 @@ class PageStructure(Page):
         ex.setChecked(o.excentricites)
         ci = f.ajouter("", QCheckBox("Déformation d'effort tranchant (Timoshenko)"))
         ci.setChecked(o.cisaillement)
+        arc = f.ajouter("", QCheckBox("Défaut en arc des barres comprimées qui l'exigent (5.3.2(6))"))
+        arc.setToolTip("e0/L du tableau 5.1 selon la courbe de flambement, par charges équivalentes, dans un sens, dans l'autre, puis dans celui où chaque barre fléchit déjà.\n"
+                       "Chaque combinaison ELU concernée est calculée jusqu'à six fois de plus.")
+        arc.setChecked(o.defaut_arc)
         phi = f.ajouter("Défaut d'aplomb φ (rad)", QLineEdit(ecrire_nombre(o.defaut_aplomb)))
         di = f.ajouter("Direction du défaut", liste(["+X", "-X", "+Y", "-Y"], o.direction_aplomb))
         org = f.ajouter("Origine du défaut", QLineEdit(o.origine_aplomb))

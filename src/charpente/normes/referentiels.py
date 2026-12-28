@@ -72,6 +72,7 @@ PARAMETRES = {
     "gamma_m2": Parametre("γM2, rupture et assemblages", 1.25, "EN 1993-1-1, 6.1(1) ; EN 1993-1-8, 2.2(2)", 1.0, 1.75),
     "phi0": Parametre("φ0, défaut d'aplomb initial", 1 / 200, "EN 1993-1-1, 5.3.2(3)", 1 / 500, 1 / 100),
     "alpha_cr": Parametre("αcr au-delà duquel le premier ordre suffit", 10.0, "EN 1993-1-1, 5.2.1(3)", 5.0, 20.0),
+    **{f"e0_{c}": Parametre(f"e0/L, défaut en arc, courbe {c}, analyse élastique", 1 / n, "EN 1993-1-1, 5.3.2(3), tableau 5.1", 1 / 1000, 1 / 50) for c, n in (("a0", 350), ("a", 300), ("b", 250), ("c", 200), ("d", 150))},
     "gamma_c": Parametre("γc, béton sous les platines", 1.5, "EN 1992-1-1, tableau 2.1N", 1.2, 2.0),
     "rho": Parametre("ρ, masse volumique de l'air (kg/m³)", 1.25, "EN 1991-1-4, 4.5(1)", 1.0, 1.4),
     "kl": Parametre("kl, turbulence", 1.0, "EN 1991-1-4, 4.4(1)", 0.5, 1.5),

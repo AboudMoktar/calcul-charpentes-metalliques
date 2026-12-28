@@ -168,7 +168,7 @@ class PagePlans(Page):
         self.page.setVisible(False)
         if self.plan is None:
             self.vue.vider()
-            self.notes.setText("Formats acceptés : DXF, IFC, PDF, images, et DWG avec le convertisseur ODA.")
+            self.notes.setText("Formats acceptés : DXF, DWG, IFC, PDF et images. Un DWG est lu directement, sans autre logiciel.")
             return
         p = self.plan
         self.b_conv.setVisible(p.format in ("PDF", "Image"))

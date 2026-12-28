@@ -842,3 +842,47 @@ def test_d69_poutre_de_roulement_garde_son_reglage(app, noyau, monkeypatch):
     v = noyau.structure.charger(pid).tous_parametres()
     assert len(v) == 2 and v["R"].semelle_seule and not v["S"].semelle_seule
     f.close()
+
+
+def test_d69_reglage_de_poutre_de_roulement_visible(app, fenetre, monkeypatch, messages):
+    """Le réglage se lit et se change dans le formulaire ; s'il diffère d'une barre à l'autre, la case à demi cochée laisse à chacune le sien."""
+    from charpente.structure.modele import Barre, ModeleStructure, ParametresBarre, Point
+
+    n = fenetre.noyau
+    pid = n.projets.creer(reference="D69B", designation="Roulement").id
+    n.structure.enregistrer(pid, ModeleStructure(points=[Point(id="A", x=0), Point(id="B", x=6), Point(id="C", x=12)], barres=[Barre(id="R", i="A", j="B"), Barre(id="S", i="B", j="C")],
+                                                 verifications=[ParametresBarre(barre="R", semelle_seule=True)]))
+    fenetre.ouvrir_projet(pid)
+    fenetre.aller("Vérification EC3")
+    p = fenetre.page("Vérification EC3")
+    vu = []
+
+    def formulaire(ids, agir):
+        def exec_(f):
+            c = next(x for x in f.findChildren(QtWidgets.QCheckBox) if "semelle supérieure seule" in x.text())
+            vu.append(c.checkState())
+            agir(c)
+            f._valider()
+            return 1
+
+        monkeypatch.setattr("charpente.interface.composants.Formulaire.exec", exec_)
+        monkeypatch.setattr(p.t, "cles", lambda: ids)
+        p.parametres()
+        return {i: n.structure.charger(pid).parametres(i).semelle_seule for i in "RS"}
+
+    E = Qt.CheckState
+    assert formulaire(["R"], lambda c: None) == {"R": True, "S": False}
+    assert formulaire(["R", "S"], lambda c: None) == {"R": True, "S": False}
+    assert formulaire(["R", "S"], lambda c: c.setCheckState(E.Checked)) == {"R": True, "S": True}
+    assert formulaire(["S"], lambda c: c.setChecked(False)) == {"R": True, "S": False}
+    assert vu == [E.Checked, E.PartiallyChecked, E.PartiallyChecked, E.Checked] and messages == []
+
+
+def test_ecran_plans_annonce_la_lecture_directe_du_dwg(app, fenetre):
+    from charpente.plans.service import FORMATS
+
+    pid = fenetre.noyau.projets.creer(reference="DWG", designation="Plans").id
+    fenetre.ouvrir_projet(pid)
+    fenetre.aller("Plans")
+    t = fenetre.page("Plans").notes.text()
+    assert ".dwg" in FORMATS and "DWG est lu directement" in t and "ODA" not in t

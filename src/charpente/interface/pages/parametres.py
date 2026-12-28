@@ -16,7 +16,7 @@ class PageParametres(Page):
         self.nom, self.societe, self.oda = QLineEdit(), QLineEdit(), QLineEdit()
         self.nom.setPlaceholderText("Repris dans les validations et l'historique")
         self.societe.setPlaceholderText("Affichée sur la page de garde des rapports")
-        self.oda.setPlaceholderText("Facultatif : ODAFileConverter.exe, pour lire les DWG")
+        self.oda.setPlaceholderText("Facultatif : ODAFileConverter.exe, pour écrire en DWG")
         g = QFormLayout()
         g.setHorizontalSpacing(14)
         g.setVerticalSpacing(10)

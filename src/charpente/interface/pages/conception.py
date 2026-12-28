@@ -430,7 +430,7 @@ class PageConception(Page):
         s = c.programme.largeur * c.programme.longueur
         t = (f"{'Barres satisfaites, assemblages INCOMPLETS' if inc else 'Barres satisfaites, assemblages PARTIELS' if par else 'Contrôles programmés satisfaits'} : {nombre_fr(round(c.masse), 6)} kg de profilés, {nombre_fr(round(c.masse / s, 1))} kg/m² au sol." if c.abouti else
              f"SOLUTION NON SATISFAISANTE ({nombre_fr(round(c.masse), 6)} kg). Voir l'onglet « Hypothèses et limites ».")
-        t += (f" {inc} assemblage(s) gardent un contrôle à faire par ailleurs." if inc else "") + (f" {par} assemblage(s) sous deux moments : méthode hors norme, non validée, à justifier par un autre moyen." if par else "") + (f" {sum(map(len, c.attaches.non_definis.values()))} bout(s) de barre sans assemblage." if c.attaches and c.attaches.non_definis else "")
+        t += (f" {inc} assemblage(s) gardent un contrôle à faire par ailleurs." if inc else "") + (f" {par} assemblage(s) calculé(s) en partie par une méthode hors norme, non validée, à justifier par un autre moyen." if par else "") + (f" {sum(map(len, c.attaches.non_definis.values()))} bout(s) de barre sans assemblage." if c.attaches and c.attaches.non_definis else "")
         self.bilan.setText(t + "\n" + AVERTISSEMENT)
         self.bilan.setObjectName("info" if c.abouti and not inc and not par else "alerte")
         self.bilan.style().unpolish(self.bilan)

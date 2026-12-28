@@ -308,6 +308,13 @@ def resistance_ame(d: float, t: float, fy: float, long: float, travers: float, n
     return min(CALAGE_AME * math.sqrt(1 - n * n) * lignes_de_rupture(d, t, fy, long, travers, bout), 1.3 * (1 - n) * lignes_de_rupture(d, t, fy, long, travers, bout, True))
 
 
+PARTIEL_AME = ("l'EN 1993-1-8 ne donne pas de règle pour un plat qui tire ou pousse sur l'âme d'un I ; ce taux n'est pas une vérification normative. Lignes de rupture calées sur les calculs OpenSees de l'auteur, "
+               "sans essai de laboratoire ni relecture par un ingénieur indépendant. À justifier par un autre moyen")
+PARTIEL_ENVELOPPE = ("le tableau 7.13 porte sur un seul plat ; l'étendre à plusieurs plats proches est un choix du logiciel, non une vérification normative. À justifier par un autre moyen")
+PARTIEL_PLATINE = ("l'EN 1993-1-8 ne traite pas une platine de joint prolongée qui reçoit une autre barre ; le partage des efforts entre les cordons est une hypothèse de l'auteur, sans référence publiée. "
+                   "Ce taux n'est pas une vérification normative. À justifier par un autre moyen")
+
+
 def paroi_plat(p: PlatAme, sup: Section | None, asup: Acier | None, face: str, k: Coefficients, V: float, N: float, n: float | None = None, travers: bool | None = None, bout: float | None = None) -> list[Controle]:
     """Paroi du support qui reçoit un plat soudé, sous V le long du plat et N perpendiculaire à la paroi (valeur nette au nœud).
 
@@ -352,6 +359,7 @@ def paroi_plat(p: PlatAme, sup: Section | None, asup: Acier | None, face: str, k
         long, large = (p.tp, p.hp) if travers else (p.hp, p.tp)
         r.append(_c("paroi_normale", nom + ", effort normal", "hors EN 1993-1-8 : lignes de rupture calées sur OpenSees ; voir SCI P358, contrôle 14", N, resistance_ame(libre, t, asup.fy, long, large, n, bout) / k.gamma_m0,
                     "NEd / (0,75·√(1-n²)·fy·t²·(η + 2·√2·√(1-β))/(1-β))", β=(min(0.85, large / libre), "-"), η=(long / libre, "-"), n=(max(0.0, n), "-"), **({"au bout libre": (bout, "mm")} if bout is not None and bout < 0.71 * libre else {})))
+        r[-1].partiel = PARTIEL_AME
         return r
     rc = d.get("r") or 0.0
     beff = (p.tp + 2 * math.sqrt(2) * p.a if travers else p.hp) + 5 * (d["tf"] + rc)
@@ -410,7 +418,9 @@ def paroi_groupe(plats: list[tuple[float, float, float, float]], sup: Section, a
     else:
         R = resistance_ame(d["h"] - 2 * (d["tf"] + (d.get("r") or 0.0)), d["tw"], asup.fy, hi - lo, large, n, bout) / k.gamma_m0
         art = "hors EN 1993-1-8 : lignes de rupture calées sur OpenSees, plat enveloppe"
-    return _c("paroi_groupe", nom, art, E, R, "ΣNEd / N,Rd(longueur enveloppe)", longueur=(hi - lo, "mm"), n=(max(0.0, n), "-"))
+    c = _c("paroi_groupe", nom, art, E, R, "ΣNEd / N,Rd(longueur enveloppe)", longueur=(hi - lo, "mm"), n=(max(0.0, n), "-"))
+    c.partiel = PARTIEL_ENVELOPPE if sup.forme == "RHS" else PARTIEL_AME
+    return c
 
 
 def plat_ame(p: PlatAme, poutre: Section, ap: Acier, k: Coefficients, V: float, N: float = 0.0, asup: Acier | None = None) -> list[Controle]:
@@ -485,9 +495,9 @@ def cordons_de_la_platine(sup: Section, asup: Acier, a_f: float, a_w: float, k: 
     pire = max(math.hypot(Fy / A + w * abs(z), Fz / A + w * abs(y)) for p, q, _ in L for y, z in (p, q))
     f = soudure_simplifiee(_faible(ap, asup), k)
     Wp = tp * (2 * h) ** 2 / 6  # section de la platine au droit de l'âme, sur la seule hauteur du support
-    return [Controle("soudure", "Cordons de la platine prolongée : attache et joint ensemble", "4.5.3.3", pire / f + joint, formule="τ / fvw,d + taux des cordons du joint", valeurs={"τ": (pire, "MPa"), "fvw,d": (f, "MPa"), "joint": (joint, "-")}),
+    return [Controle("soudure", "Cordons de la platine prolongée : attache et joint ensemble", "4.5.3.3", pire / f + joint, partiel=PARTIEL_PLATINE, formule="τ / fvw,d + taux des cordons du joint", valeurs={"τ": (pire, "MPa"), "fvw,d": (f, "MPa"), "joint": (joint, "-")}),
             Controle("paroi_support", "Platine prolongée, dans son plan", "EN 1993-1-1, 6.2.1(5)", math.sqrt(((V * bras) / Wp + N / (2 * h * tp)) ** 2 + 3 * (V / (2 * h * tp)) ** 2) * k.gamma_m0 / ap.fy if not dans_la_hauteur else
-                     math.sqrt((N / (2 * b * tp) + V * bras / (tp * (2 * b) ** 2 / 6)) ** 2 + 3 * (V / (2 * b * tp)) ** 2) * k.gamma_m0 / ap.fy, formule="√(σ² + 3·τ²) / (fy/γM0)", valeurs={"tp": (tp, "mm")})]
+                     math.sqrt((N / (2 * b * tp) + V * bras / (tp * (2 * b) ** 2 / 6)) ** 2 + 3 * (V / (2 * b * tp)) ** 2) * k.gamma_m0 / ap.fy, partiel=PARTIEL_PLATINE, formule="√(σ² + 3·τ²) / (fy/γM0)", valeurs={"tp": (tp, "mm")})]
 
 
 # ------------------------------------------------------------------------------------------ barre de treillis en tube carré (7.5)

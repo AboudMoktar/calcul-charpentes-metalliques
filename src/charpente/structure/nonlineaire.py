@@ -74,12 +74,14 @@ def _aplomb(a: Analytique, phi: float, direction: str) -> None:
     a.q = a.q + signe * phi * np.einsum("ti,cte->ctie", h, np.abs(qz))
 
 
-def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, traction: set[str], phi: float = 0.0, direction: str = "+X", depart: Etat | None = None) -> Etat:
-    """depart : état du premier ordre, d'où partent les itérations du second. Il n'influe que sur leur nombre."""
+def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, traction: set[str], phi: float = 0.0, direction: str = "+X", depart: Etat | None = None, arc: tuple[np.ndarray, np.ndarray] | None = None) -> Etat:
+    """arc : charges équivalentes aux défauts en arc, sur les nœuds (n, 6) et les tronçons (t, 3, 2). depart : état du premier ordre, d'où partent les itérations du second. Il n'influe que sur leur nombre."""
     gb = sv.gabarit(a0)
     a = _restreindre(a0, facteurs)
     if phi:
         _aplomb(a, phi, direction)
+    if arc is not None:
+        a.f_noeuds, a.q = a.f_noeuds + arc[0], a.q + arc[1]
     n, nt = len(a.noeuds), len(a.longueur)
     souples = np.array([b in traction for b in a.barre_du_troncon])
     actives = np.ones(nt, bool)
