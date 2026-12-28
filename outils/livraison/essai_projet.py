@@ -34,12 +34,25 @@ def photo(nom):
         print("capture impossible :", type(e).__name__)
 
 
+def degager():
+    """Machine virtuelle neuve : Windows 11 y affiche en plein écran sa configuration de compte, et la machine ses consoles. Elles sont masquées, sans être fermées ni remplies."""
+    import ctypes
+
+    for w in Desktop(backend="win32").windows():
+        if w.class_name() in ("Shell_OOBEProxy", "ConsoleWindowClass") or w.window_text() == "System Properties":
+            print(f"  fenêtre du système masquée : {w.window_text()!r}", flush=True)
+            ctypes.windll.user32.ShowWindow(w.handle, 0)
+
+
 def ouvrir():
+    degager()
     p = subprocess.Popen([str(EXE)])
     app = Application(backend="uia").connect(process=p.pid, timeout=90)
     f = app.window(title="Calcul Charpentes Métalliques", control_type="Window", found_index=0)
     f.wait("visible ready", timeout=90)
+    degager()
     f.maximize()
+    f.set_focus()
     time.sleep(2)
     return p, app, f
 
