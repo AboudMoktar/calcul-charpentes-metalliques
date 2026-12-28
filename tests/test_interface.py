@@ -785,13 +785,14 @@ def test_points_d_une_grande_structure_ne_cachent_pas_ses_barres(app):
     def noirs():
         im = v.grab().toImage().convertToFormat(QImage.Format.Format_RGB888)
         t = np.frombuffer(im.constBits(), np.uint8).reshape(im.height(), im.bytesPerLine())[:, : 3 * im.width()].reshape(im.height(), im.width(), 3)
-        return int((t.max(axis=2) < 70).sum())
+        return int((t.max(axis=2) < 70).sum()), int((t.min(axis=2) < 215).sum())  # pixels noirs, pixels dessinés (hors grille claire)
 
-    loin = noirs()
+    noir, dessin = noirs()
     v.choisir((), [m.points[0].id])
     assert v.points_sel == {m.points[0].id}
     v.echelle *= 12
-    assert loin < 1000 and noirs() > 300  # avant : 17 767 pixels noirs sur 200 000
+    assert noir < dessin / 4  # les barres restent visibles. Une part, non un nombre de pixels : l'épaisseur des traits et les polices changent d'un système à l'autre
+    assert noirs()[0] > 300  # de près, les points sont là
 
 
 def test_diagramme_avec_une_barre_choisie_mais_masquee(app):
