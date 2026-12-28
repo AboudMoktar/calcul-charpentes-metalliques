@@ -265,6 +265,24 @@ def _controles(td: Path, etape, est_verrouille):
         f = m.fondations[0]
         return f"séisme {z.Fb['X']:.0f} kN, semelle {f.Bx:g} × {f.By:g} × {f.h:g} m, {n} fichiers de plans".replace(".", ",")
 
+    def pied():
+        """Pied sous deux moments : l'équilibre plastique passe par un module de SciPy que l'installateur a longtemps écarté (D67)."""
+        import numpy as np
+
+        from .normes import ec3_assemblages as ea
+        from .normes.ec3_barres import Coefficients
+        from .sections import bibliotheque as bib
+        from .structure.verification import acier_du_catalogue, section_du_catalogue
+
+        P = {l["cle"]: l["caracteristiques"] for l in bib.lignes()}
+        S = {(l.get("cle") or l["designation"].replace(" ", "")): l["caracteristiques"] for l in bib.lignes_aciers()}
+        s, a, k = section_du_catalogue("HEA200", P["HEA200"]), acier_du_catalogue("S235", S["S235"], 10), Coefficients()
+        p = ea.PiedPoteau(400, 300, 25, a, 25, tiges=4, d_tige=24, entraxe=300, pince=50, ecart=150, a=5)
+        MR = ea.moment_pied(p, s, k, 50e3)[0]
+        t = [next(c.taux for c in ea.pied_poteau(p, s, a, k, -50e3, My, 0.0, Mz) if c.code == "moment_biaxial") for My, Mz in ((MR, 2e3), (MR / 2, 5e6))]
+        assert abs(t[0] - 1) < 0.01 and np.isfinite(t[1]) and t[1] > 0.5, t
+        return f"{MR / 1e6:.1f} kN.m retrouvés par l'équilibre plastique".replace(".", ",", 1)
+
     def isolement_():
         """Un programme de Windows, recopié, tourne dans le conteneur : il répond, donc l'isolement se crée sur ce poste."""
         import os
@@ -358,7 +376,7 @@ def _controles(td: Path, etape, est_verrouille):
         return f"{len(f.boutons)} écrans"
 
     for nom, fn in (("Verrou réseau", reseau), ("Base de données", base), ("Lecture de classeur et concordance", moteur),
-                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Lecture DWG et reconnaissance de texte", plans_etrangers), ("Fichiers de fabrication NC1", fabrication), ("Calcul réparti", reparti), ("Conception automatique", conception), ("Séisme et fondations", fondations), ("Isolement des programmes externes", isolement_), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
+                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Lecture DWG et reconnaissance de texte", plans_etrangers), ("Fichiers de fabrication NC1", fabrication), ("Calcul réparti", reparti), ("Conception automatique", conception), ("Pied de poteau sous deux moments", pied), ("Séisme et fondations", fondations), ("Isolement des programmes externes", isolement_), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
         etape(nom, fn)
     assert est_verrouille()
     if "n" in x:

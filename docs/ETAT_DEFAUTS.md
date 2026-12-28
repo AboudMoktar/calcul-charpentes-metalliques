@@ -1,4 +1,4 @@
-# État final des défauts D1 à D66
+# État final des défauts D1 à D68
 
 Réexamen de la mission du 28/12/2026. Le détail, les causes et les commits sont dans le [registre](REGISTRE_CORRECTIONS.md).
 
@@ -13,7 +13,7 @@ Réexamen de la mission du 28/12/2026. Le détail, les causes et les commits son
 | D28, D57 plats sur tubes | **Partiel** | Formules lues sur le rectificatif officiel ; domaine du tableau 7.13 non confirmé, restreint à 30 |
 | D31 orientation du plat | Corrigé | Deux formules publiées |
 | D34, D48 bracons, acier des cordons | Corrigés | À la main ; règle confirmée par deux sources publiques |
-| D38 pied sous deux moments | **Partiel** | Programmation linéaire ; aucune référence publiée |
+| D38 pied sous deux moments | **Partiel** | Programmation linéaire ; aucune référence publiée. Inutilisable une fois installé jusqu'à la 0.16.0 : voir D67 |
 | D49 nombre impair de tiges | Corrigé par refus | 3 et 5 refusées ; 2, 4, 6 acceptées |
 | D39 NC1 | **Non vérifiable ici** | Relu par le seul lecteur du logiciel ; aucune machine |
 | D40, D45, D54 combinaisons | Corrigés | Contre-épreuve sans tri : 13 285 taux d'assemblage, 4 032 de barre |
@@ -26,6 +26,8 @@ Réexamen de la mission du 28/12/2026. Le détail, les causes et les commits son
 | D60 masse des boulons | Corrigé | Volume à la main et par les solides |
 | D61 bouts sans assemblage | Corrigé | 393 retraits, un par un, tous signalés |
 | D62, D63, D65, D66 | Corrigés | Essais propres |
+| **D67** pied sous deux moments, logiciel installé | Corrigé | Exécutables de la 0.16.0 et de la 0.17.0 construits et comparés. **Toujours présent dans `main` (0.15.1)** |
+| D68 | Corrigé avant livraison | Essai de la recette de l'installateur |
 | **D64** défaut en arc | **Partiel** | La barre concernée est « Incomplet » ; le défaut n'est pas introduit dans l'analyse |
 
 ## Contrôlé de nouveau en priorité

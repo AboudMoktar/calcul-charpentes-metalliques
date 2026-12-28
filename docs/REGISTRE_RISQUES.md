@@ -14,7 +14,8 @@
 | R8 | Windows 10 et Windows 11 Intel ou AMD jamais essayés | Modérée | Faible | Windows Server 2025 (même famille) et Windows 11 ARM | Deux postes |
 | R9 | Installateur non signé : alerte de Windows, substitution possible | Modérée | Moyenne | Empreinte SHA-256 publiée | Certificat de signature, payant : décision du propriétaire |
 | R10 | Mémoire : 5,2 Go à 50 000 barres au premier ordre, environ 12 Go au second | Modérée | Forte à cette taille | Mesuré, annoncé | Autre factorisation |
-| R11 | Dépendances sous LGPL : obligations en cas de vente | Juridique | À étudier | Liste et textes livrés, bibliothèques séparées | Avis d'un juriste |
+| R11 | Dépendances sous LGPL : obligations en cas de vente. **`cadquery-ocp-proxy` 8.0.1.1.0 a été retirée par ses auteurs : « License fixes in newer release »** | Juridique | À étudier | Liste et textes livrés, bibliothèques séparées | Passer à la version suivante et refaire les essais ; avis d'un juriste |
+| R13 | Le logiciel installé diffère du code essayé (D67) | Majeure | Réduite | Recette comparée au code à chaque essai ; auto-contrôle de l'installation | Rejouer toute la suite dans le logiciel installé |
 | R12 | Un seul poste de sauvegarde | Modérée | Moyenne | Sauvegarde quotidienne, copie proposée | Copie extérieure par l'utilisateur |
 
 ## Travaux restants

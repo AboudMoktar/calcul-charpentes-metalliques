@@ -31,11 +31,12 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 
 - **Commits**, branche `v5/qualification-professionnelle`, créée depuis `ea4595b15d14b0edc8309fb3283f4c69c3d92066`. **Commit essayé** : voir le tableau. `main` n'est pas modifiée.
 - **Ajouté** : sept structures modélisées deux fois (logiciel et OpenSees 3.8) ; campagne de performances de 1 000 à 50 000 barres ; cornières comprimées par une aile (BB.1.2(1)B) ; condition du défaut en arc (5.3.2(6)) ; analyse interruptible ; vue 3D, volet de détail, couleurs, recherche ; tableaux et rapports sans coupure ; onze documents, dont le [dossier du bureau d'études](DOSSIER_BUREAU_ETUDES.md).
-- **Défauts trouvés** : D62 à D66 du [registre](REGISTRE_CORRECTIONS.md). **D62 avait été introduit en 0.16.0.** D64 : limite qui n'était pas annoncée pour la barre concernée. D23 reste **partiel**.
+- **Défauts trouvés** : D62 à D68 du [registre](REGISTRE_CORRECTIONS.md). **D62 avait été introduit en 0.16.0. D67 est dans `main` depuis la 0.15.0 : une fois le logiciel installé, un pied sous deux moments ne se vérifie pas.** D64 : limite qui n'était pas annoncée pour la barre concernée. D23 reste **partiel**.
 - **Régressions introduites puis corrigées pendant l'étape** : efforts sous la combinaison affichée disparus de l'écran (vu par la suite, essai inchangé) ; arrêt du dessin quand la barre choisie est masquée (vu en faisant les captures, essai ajouté).
-- **Essais modifiés ou supprimés** : aucune ligne d’un essai antérieur n’est retirée. 27 ajoutés : 19 dans `test_qualification_0_17_0.py`, 8 dans `test_interface.py`.
+- **Essais modifiés ou supprimés** : aucune ligne d’un essai antérieur n’est retirée. 30 ajoutés : 20 dans `test_qualification_0_17_0.py`, 8 dans `test_interface.py`, 2 dans `test_livraison.py`.
 - **Démonstrations** : les trois projets 0.16.0 rejoués donnent les mêmes résultats ; aucune nouvelle démonstration.
 - **Solveur** : mêmes équations, version 1.4. Changent : la recherche des nœuds, la référence de l'équilibre quand un appui est déplacé (D63), l'usage de la mémoire.
+- **Essais Windows en échec avant le bon** : n° 52207292932 (outil de mesure employant un module absent de Windows), 52213205248 (essai de la vue réglé sur le rendu de Linux : seuil de pixels remplacé par une part du dessin), 52219186675 (suite réussie, exécutable défaillant : D68, qui a fait trouver D67). Annulés, remplacés par un commit plus récent : 52196869734, 52201235283, 52203941570.
 - **Reste ouvert** : voir le [registre des risques et travaux restants](REGISTRE_RISQUES.md).
 
 ### Étape 6 : audit contradictoire de la 0.15.1, version 0.16.0 candidate (27/12/2026)
