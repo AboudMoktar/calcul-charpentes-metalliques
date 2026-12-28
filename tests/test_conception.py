@@ -194,8 +194,11 @@ def test_un_profil_plus_leger_ne_conviendrait_pas(petite):
 def test_tous_les_bouts_ont_un_assemblage(petite):
     a = petite.attaches
     assert not a.non_definis and petite.modele.assemblages
-    assert {x.etat for x in a.verification.values()} <= {"Contrôles satisfaits", "Incomplet"}
+    assert {x.etat for x in a.verification.values()} <= {"Contrôles satisfaits", "Incomplet", "Partiel"}
     for x in a.verification.values():
+        # 0.17.1, D23 : « Partiel » n'est admis que pour deux moments, tous les autres contrôles étant satisfaits ; et deux moments ne donnent jamais « Contrôles satisfaits »
+        assert (x.etat == "Partiel") <= ({z.code for z in x.controles if z.etat == "partiel"} == {"moment_biaxial"} and all(z.etat in ("partiel", "satisfait", "non_applicable") for z in x.controles))
+        assert not (x.etat == "Contrôles satisfaits" and any(z.code == "moment_biaxial" and z.taux is not None for z in x.controles))
         if x.etat == "Incomplet":  # fondations non décrites dans ce programme : seul l'ancrage dans le béton reste à justifier
             assert {z.code for z in x.controles if z.etat == "non_traite"} <= {"ancrage", "ancrage_V"}
     from charpente.detail.pieces import Constructeur
