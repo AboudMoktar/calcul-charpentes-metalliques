@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import licences
+import manifeste
 
 ICI = Path(__file__).parent
 RACINE = ICI.parent
@@ -32,6 +33,7 @@ def fichier_version() -> None:
 def executable() -> None:
     fichier_version()
     licences.rassembler()
+    manifeste.ecrire(ICI / "construction_manifeste" / "manifeste.json")
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(ICI / "sortie"),
                     "--workpath", str(ICI / "construction"), str(ICI / "CalculCharpentes.spec")], check=True, cwd=RACINE)
 

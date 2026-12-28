@@ -56,6 +56,27 @@ def _controles(td: Path, etape, est_verrouille):
 
     x = {}
 
+    def livraison():
+        """Chaque module et chaque ressource que le code emploie se trouve dans l'exécutable, y compris ceux qui ne servent qu'à une vérification rare (D67)."""
+        import hashlib
+        import importlib
+        import json
+
+        if not getattr(sys, "frozen", False):
+            return "sans objet hors de l'exécutable"
+        racine = Path(sys._MEIPASS)
+        attendu = json.loads((racine / "controle" / "manifeste.json").read_text("utf-8"))
+        absents = {}
+        for nom in attendu["modules"]:
+            try:
+                importlib.import_module(nom)
+            except Exception as e:  # noqa: BLE001 — tout ce qui empêche un module de se charger compte
+                absents[nom] = f"{type(e).__name__} {e}"
+        assert not absents, f"modules absents ou défectueux : {absents}"
+        faux = [f for f, h in attendu["ressources"].items() if not (p := racine / "charpente" / "ressources" / f).is_file() or hashlib.sha256(p.read_bytes()).hexdigest() != h]
+        assert not faux, f"ressources absentes ou modifiées : {faux}"
+        return f"{len(attendu['modules'])} modules chargés, {len(attendu['ressources'])} ressources intactes"
+
     def reseau():
         import socket
 
@@ -265,6 +286,62 @@ def _controles(td: Path, etape, est_verrouille):
         f = m.fondations[0]
         return f"séisme {z.Fb['X']:.0f} kN, semelle {f.Bx:g} × {f.By:g} × {f.h:g} m, {n} fichiers de plans".replace(".", ",")
 
+    def scipy_():
+        """Les deux parties de SciPy qui manquaient, par le calcul et non par le seul chargement."""
+        from scipy.optimize import linprog
+        from scipy.spatial import cKDTree
+
+        r = linprog([-1, -2], A_ub=[[1, 1], [1, 0]], b_ub=[4, 3], method="highs")  # maximum de x + 2y sous x + y ≤ 4, x ≤ 3 : 8 en (0, 4)
+        assert r.status == 0 and abs(r.fun + 8) < 1e-9, r
+        d, i = cKDTree([[0, 0, 0], [3, 4, 0]]).query([3, 4, 12])
+        assert i == 1 and abs(d - 12) < 1e-12
+        return "optimisation linéaire et recherche dans l'espace"
+
+    def projet():
+        """Un projet enregistré, fermé, rouvert, analysé, vérifié : barres, assemblages, et pieds sous deux moments avec Mz de plus de 1 kN.m."""
+        from .noyau import Noyau
+        from .sections import bibliotheque as bib
+        from .structure import assemblages as sa
+        from .structure.modele import Appui, Assemblage, Barre, CasCharge, ChargeBarre, ChargePoint, Combinaison, ModeleStructure, Point
+        from .structure.verification import section_du_catalogue
+
+        P = {p["cle"]: p["caracteristiques"] for p in bib.lignes()}
+        lieu = Emplacements(td / "projet complet")
+        n = Noyau(lieu, sauvegarde_auto=False)
+        for p in bib.lignes():
+            if p["cle"] in ("HEA200", "IPE270"):
+                n.catalogues.enregistrer("profil", p["designation"], p["caracteristiques"], "Bibliothèque", p["famille"])
+        for p in bib.lignes_aciers():
+            n.catalogues.enregistrer("materiau", p["designation"], p["caracteristiques"], "Bibliothèque")
+        s = {k: section_du_catalogue(k, P[k]) for k in ("HEA200", "IPE270")}
+        tous = ["dx", "dy", "dz", "rx", "ry", "rz"]
+        m = ModeleStructure(
+            points=[Point(id="A", x=0), Point(id="B", x=0, z=4), Point(id="C", x=5, z=4), Point(id="D", x=5)],
+            barres=[Barre(id="P1", i="A", j="B", profil="HEA200", materiau="S235", nature="Poteau"), Barre(id="P2", i="D", j="C", profil="HEA200", materiau="S235", nature="Poteau"),
+                    Barre(id="T", i="B", j="C", profil="IPE270", materiau="S235", nature="Poutre", relache_i=["My"], relache_j=["My"])],
+            appuis=[Appui(point="A", bloques=tous), Appui(point="D", bloques=tous)], cas=[CasCharge(id="G"), CasCharge(id="H")],
+            charges_barres=[ChargeBarre(cas="G", barre="T", q1=-10)], charges_points=[ChargePoint(cas="H", point="B", fx=5, fy=1.5)],
+            type_analyse="espace", combinaisons=[Combinaison(id="ELU1", facteurs={"G": 1.35, "H": 1.5}, origine="Essai")])
+        m.assemblages = [Assemblage(id=f"PIED-{b}", type="pied", barre=b, bout="i", diametre=24, cotes=sa.proposer("pied", s["HEA200"], None, 24)) for b in ("P1", "P2")]
+        m.assemblages += [Assemblage(id=f"T-{e}", type="platine_articulee", barre="T", bout=e, support=b, diametre=16, cotes=sa.proposer("platine_articulee", s["IPE270"], s["HEA200"], 16)) for e, b in (("i", "P1"), ("j", "P2"))]
+        pid = n.projets.creer(reference="COMPLET", designation="Enregistré puis rouvert").id
+        n.structure.enregistrer(pid, m)
+        n.fermer()
+        n = Noyau(lieu, sauvegarde_auto=False)
+        try:
+            assert [p.id for p in n.projets.lister()] == [pid] and n.structure.charger(pid).empreinte() == m.empreinte(), "projet changé par l'enregistrement"
+            r = n.structure.analyser(pid)
+            mz = abs(float(r.efforts("ELU1", "P1", 3)["Mz"][0]))
+            barres, attaches = n.structure.verifications(pid), n.structure.assemblages(pid)
+            assert set(barres) == {"P1", "P2", "T"} and all(v.taux and v.etat != "Impossible" for v in barres.values()), {k: (v.etat, v.motif) for k, v in barres.items()}
+            assert len(attaches) == 4 and all(v.taux and v.etat != "Impossible" for v in attaches.values()), {k: (v.etat, v.motif) for k, v in attaches.items()}
+            c = next(c for c in attaches["PIED-P1"].controles if c.code == "moment_biaxial")
+            assert mz > 1 and c.taux is not None and c.taux > 0, (mz, c)
+            assert n.rapports.generer(pid, "pdf").stat().st_size > 10000
+            return f"rouvert à l'identique, 3 barres, 4 assemblages, pied sous deux moments (Mz = {round(mz, 1)} kN·m) : {round(c.taux, 2)}".replace(".", ",")
+        finally:
+            n.fermer()
+
     def isolement_():
         """Un programme de Windows, recopié, tourne dans le conteneur : il répond, donc l'isolement se crée sur ce poste."""
         import os
@@ -357,8 +434,8 @@ def _controles(td: Path, etape, est_verrouille):
         f.close()
         return f"{len(f.boutons)} écrans"
 
-    for nom, fn in (("Verrou réseau", reseau), ("Base de données", base), ("Lecture de classeur et concordance", moteur),
-                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Lecture DWG et reconnaissance de texte", plans_etrangers), ("Fichiers de fabrication NC1", fabrication), ("Calcul réparti", reparti), ("Conception automatique", conception), ("Séisme et fondations", fondations), ("Isolement des programmes externes", isolement_), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
+    for nom, fn in (("Contenu de l'exécutable", livraison), ("Modules de calcul SciPy", scipy_), ("Verrou réseau", reseau), ("Base de données", base), ("Lecture de classeur et concordance", moteur),
+                    ("Calcul", calcul), ("Analyse de structure", structure), ("Rapports", rapports), ("Plans", plans), ("Solides, STEP et IFC", maquette), ("Neige, vent, Eurocode 3, assemblages", verifications), ("Plans d'exécution et dessin 2D", dessins), ("Lecture DWG et reconnaissance de texte", plans_etrangers), ("Fichiers de fabrication NC1", fabrication), ("Calcul réparti", reparti), ("Conception automatique", conception), ("Séisme et fondations", fondations), ("Projet rouvert, pied sous deux moments", projet), ("Isolement des programmes externes", isolement_), ("Plaques", elements_finis), ("Rendu 3D", rendu), ("Sauvegarde et restauration", sauvegarde), ("Écrans", ecrans)):
         etape(nom, fn)
     assert est_verrouille()
     if "n" in x:

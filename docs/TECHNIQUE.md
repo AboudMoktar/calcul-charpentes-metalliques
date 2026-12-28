@@ -144,6 +144,8 @@ Le verrou agit au niveau de Python : il complète un pare-feu, il ne le remplace
 Sous Windows avec Python 3.13 et NSIS : `pip install -r packaging/requirements-windows.txt`, `pip install --no-deps -r packaging/requirements-modeles.txt`, puis `python packaging/construire.py`. Le script lance les tests, crée
 l'exécutable, exécute son contrôle `--essai`, puis produit `packaging/sortie/CalculCharpentes-<version>-installation.exe`.
 
+**Contenu de l'exécutable.** `packaging/manifeste.py` relève dans le code tous les modules extérieurs, y compris ceux importés au milieu d'une fonction, et les ressources. `tests/test_livraison.py` compare ce relevé à la recette PyInstaller, à `pyproject.toml` et à `requirements-windows.txt`. Le relevé est joint à l'exécutable, qui charge chaque module et relit chaque ressource pendant `--essai`.
+
 GitHub Actions fait la même chose sur `windows-latest` à chaque envoi sur `main`, `v3/**` ou `v4/**`, puis installe, contrôle, met à jour et désinstalle le logiciel
 (`packaging/essai_installation.py`). L'installateur est un artefact du workflow.
 

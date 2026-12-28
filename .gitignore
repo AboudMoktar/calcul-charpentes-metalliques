@@ -249,6 +249,7 @@ cas.json
 # Construction Windows
 /packaging/construction/
 /packaging/construction_licences/
+/packaging/construction_manifeste/
 /packaging/sortie/
 !packaging/*.spec
 /packaging/version.txt
