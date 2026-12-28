@@ -25,6 +25,6 @@ La 0.14.0 supposait tout plat le long du support, d'où ses valeurs prudentes po
 
 **Ce que cette comparaison ne dit pas.** Ni essai de laboratoire, ni référence publiée pour cette géométrie ; un seul acier ; plat centré ; voilement et second ordre non modélisés ; pas de cisaillement simultané. Le modèle est de l'auteur du logiciel, même si le calcul ne l'est pas. À faire relire par un ingénieur.
 
-## Platine sous deux moments (D23) : non validée
+## Platine sous deux moments (D23) : partielle
 
-Un modèle OpenSees de la platine complète, avec contact unilatéral et boulons, a été écrit et **n'a pas convergé** au-delà de l'élasticité. Aucun résultat n'en est tiré. Aucune référence publiée n'a été trouvée. La méthode reste « partielle » ; elle est restreinte en 0.15.0 : sans platine assez mince au sens de 6.4.2(2), la redistribution entre rangées n'est plus admise.
+Un modèle OpenSees de la platine complète, avec contact unilatéral et boulons, a été écrit et **n'a pas convergé** au-delà de l'élasticité. Aucun résultat n'en est tiré. Depuis la 0.17.0, la méthode est comparée à un équilibre optimal et à quatre essais publiés : [dossier D23](VALIDATION_D23.md).

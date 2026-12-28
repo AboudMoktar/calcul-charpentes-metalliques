@@ -33,7 +33,10 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 | Disposition des pièces aux nœuds : croix décalées, goussets et plats (D21) | Fait en 0.13.0 |
 | Poutre au vent maillée sur les pannes, lisses posées sur les poteaux, nœuds de ferme avec écart | Fait en 0.14.0 |
 | Âme sous un plat comparée à OpenSees, pieds sous deux moments, coupe en V, bracons complets, jeux de montage, NC1 de toutes les pièces | Fait en 0.15.0 |
-| Coupe en V du montant de faîtage ; pied de poteau sous Mz ; tête du bardage | **À faire en premier** |
+| Coupe en V du montant de faîtage ; pied de poteau sous Mz ; tête du bardage | Fait en 0.15.0 |
+| Audit contradictoire, exports relus pièce par pièce | Fait en 0.16.0 |
+| Grandes structures jusqu'à 50 000 barres, double modélisation, dossier du bureau d'études | Fait en 0.17.0 |
+| **Revue par un ingénieur indépendant** | **À faire en premier**, voir le [registre des risques et travaux restants](REGISTRE_RISQUES.md) |
 | Pannes posées sur les arbalétriers, en option : demande la torsion de l'arbalétrier et des raidisseurs | À étudier |
 | Jarrets, efforts de stabilisation des butons de membrure inférieure, longrines | À faire |
 | Gauchissement (septième degré de liberté), sections variables | À faire |

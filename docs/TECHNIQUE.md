@@ -61,6 +61,10 @@ Refus plutôt que résultat douteux : `Instabilite` si la matrice est singulièr
 
 **Combinaisons.** `structure/selection.py` garde celles qui peuvent gouverner une barre ou un assemblage, et inscrit dans le modèle l'empreinte de ce qui les a produites. `ServiceStructure.analyser` les refait si elle a changé.
 
+**Interruption.** `analyser(..., progres)` appelle `progres(fait, total)` entre deux combinaisons ; une exception `Interrompu` y arrête tout, avant l'enregistrement. Pas de reprise au milieu : l'analyse repart du début.
+
+**Grands modèles.** Recherches dans l'espace par arbres (`analytique._Nuage`), rang gardé des objets du modèle (`ModeleStructure._objet`), lectures groupées des résultats (`fleches_groupees`, `valeurs_extremes`, `contraintes`), tableaux virtuels (`interface/composants.py`). Mesures : `outils/validation/performances.py`.
+
 **Calcul réparti.** `parallele.repartir` partage le second ordre et la vérification des barres entre processus (`spawn`). Une erreur de démarrage ramène au calcul sur place. `CHARPENTECALC_PROCESSUS=1` l'interdit.
 
 Au second ordre, avec des barres en traction seule ou une charge critique demandée, chaque combinaison est résolue séparément, sans superposition.
@@ -144,7 +148,7 @@ Le verrou agit au niveau de Python : il complète un pare-feu, il ne le remplace
 Sous Windows avec Python 3.13 et NSIS : `pip install -r packaging/requirements-windows.txt`, `pip install --no-deps -r packaging/requirements-modeles.txt`, puis `python packaging/construire.py`. Le script lance les tests, crée
 l'exécutable, exécute son contrôle `--essai`, puis produit `packaging/sortie/CalculCharpentes-<version>-installation.exe`.
 
-GitHub Actions fait la même chose sur `windows-latest` à chaque envoi sur `main`, `v3/**` ou `v4/**`, puis installe, contrôle, met à jour et désinstalle le logiciel
+GitHub Actions fait la même chose sur `windows-latest` à chaque envoi sur `main`, `v3/**`, `v4/**` ou `v5/composants*`, ou à la demande sur une autre branche, puis installe, contrôle, met à jour et désinstalle le logiciel
 (`packaging/essai_installation.py`). L'installateur est un artefact du workflow.
 
 Pour publier une version : modifier `__version__` dans `src/charpente/__init__.py`, compléter `docs/ETAT.md`, construire, essayer sur un poste.

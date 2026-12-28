@@ -37,6 +37,23 @@ excentricités par bras rigides, déformation d'effort tranchant (en option), ap
 - **Trois bâtiments entiers** sortis de la conception automatique (deux nefs sous neige, un versant sous vent, mezzanine et ouverture), lisses décalées comprises : déplacements à 1e-5 près, efforts à 0,5 %. PyNite demande une raideur infime aux nœuds libres de tourner : de 10⁻¹ à 10⁻⁹, l'écart lui est proportionnel et tombe de 4·10⁻³ à 2·10⁻¹⁰.
 - 5 000 ossatures comparées à un calcul de rang exact pour la détection des mécanismes : aucun désaccord.
 
+### Structures modélisées deux fois
+
+Sept structures décrites séparément pour le logiciel et pour OpenSees 3.8, à partir des mêmes données de projet : charges, liaisons, poids propre, températures et tassements ne sont pas transmis d'un programme à l'autre. Déplacements à 0,03 %, réactions à 0,01 %, moments à 0,25 %, fréquences à 0,8 %. [Tableau complet](BIBLIOTHEQUE_REFERENCES.md).
+
+### Limites théoriques
+
+| Sujet | Effet de l'absence | Quand s'en méfier |
+|---|---|---|
+| Flexion-torsion, gauchissement | Second ordre et αcr sans déversement ; 13 à 51 % d'écart sur des barres très élancées, contre un calcul corotationnel | Pannes et arbalétriers non maintenus. Le déversement est vérifié à part (6.3.2) |
+| Grandes rotations | Câbles, structures très souples | Déplacement de plus de 1/20 de la portée |
+| Défaut en arc | Moments sous-estimés si NEd > 0,25·Ncr | Signalé barre par barre (D64) |
+| Plasticité | Pas de redistribution ; résultat prudent | Classe 1 seulement |
+| Sections variables | À découper en tronçons constants | Jarrets, PRS à hauteur variable |
+| Contact, appuis à un seul sens | Soulèvement non suivi | Réaction de traction sur un appui simple |
+| Coques | Plaques à part | Nœuds, voiles |
+| Dynamique temporelle | Modes et forces latérales seulement | Machines, foules |
+
 ## 2. Sections et profilés
 
 Aires, inerties et modules sont calculés sur le contour exact, congés compris, puis recoupés avec les valeurs publiées de profilés courants. Les 773 profilés livrés passent un contrôle de cohérence.
@@ -67,7 +84,7 @@ retirer de l'acier, ne fait jamais baisser un taux.
 | Plat d'âme avec effort normal, encastrement avec effort normal (6.24), **barre de treillis en tube carré** | **Calculs à la main seulement** |
 | **Barre posée sur la semelle de son support** | Âme sous réaction d'about : SBE, partie 8, 518 kN (523 kN trouvés, χF non arrondi). Tronçons en T, boulons, âme du support : calculs à la main seulement |
 | **Paroi d'un support en I sous un plat ou un gousset** | Guide SCI P358, contrôle 14 : 405 kN retrouvés ; la formule du logiciel est à 0,62 fois cette valeur. Travail virtuel, calcul de l'auteur |
-| **Platine sous deux moments** | Programmation linéaire, autre méthode du même auteur. Aucun exemple publié trouvé |
+| **Platine sous deux moments** | Programmation linéaire, 800 cas ; quatre essais de laboratoire publiés, côté sûr. **Partiel** : [dossier](VALIDATION_D23.md) |
 | **Tube soudé sur la semelle d'un poteau (tableau 7.21)** | Calcul à la main seulement |
 | **Barre soudée, éclissage** | **Calculs à la main seulement.** Aucun exemple publié comparé |
 

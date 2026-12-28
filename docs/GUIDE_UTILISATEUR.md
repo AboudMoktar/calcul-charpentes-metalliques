@@ -25,7 +25,7 @@ Au premier lancement, renseignez votre nom dans **Paramètres** : il signe les v
 | 6 | Optimisation (facultatif) | Réduisez la masse, puis relancez les vérifications |
 | 7 | Maquette 3D | Contrôlez l'aspect, les interférences et le montage, exportez IFC ou STEP |
 | 8 | Plans d'exécution | Produisez les plans et les nomenclatures |
-| 9 | Rapports | Note de calcul PDF, Excel, CSV |
+| 9 | Rapports | Note de calcul PDF, Excel, CSV. **Note complète PDF** : tous les tableaux, sans coupure, en annexe |
 
 Vos propres calculs passent par **Moteurs de calcul** ([procédure](INTEGRATION_LOCALE.md)), **Éléments structurels** et **Résultats**.
 
@@ -88,6 +88,34 @@ Coordonnées en m, Z vers le haut, forces en kN, moments en kN.m.
 **Transformer** déplace, tourne, copie en miroir, coupe, réunit ou groupe la sélection. Souris : molette pour zoomer, glisser pour tourner (3D) ou déplacer, Maj + glisser pour déplacer en 3D. Ctrl+Z annule.
 Le modèle est enregistré tout seul, et chaque enregistrement est conservé.
 
+### Se déplacer et choisir
+
+| Geste | Effet |
+|---|---|
+| Molette, + et − | Zoomer |
+| Flèches | Déplacer la vue |
+| F | Tout cadrer |
+| 1 à 4 | Vues 3D, face, dessus, côté |
+| Ctrl + glisser | Choisir par un cadre |
+| I, H, A | Isoler la sélection, la masquer, tout remontrer |
+| Échap | Annuler |
+| Ctrl+F | Choisir par identifiant, groupe, nature, niveau, profilé ou matériau |
+| Ctrl+K | Rechercher un écran, une barre, un point, une commande |
+| Clic droit | Actions sur la sélection |
+
+Menu **Affichage** : **Trancher le modèle** ne garde qu'une épaisseur de la structure. **Enregistrer cette vue** garde l'angle, le zoom, les barres isolées et la tranche.
+
+### Lire les résultats
+
+- Un clic sur une barre ou un point ouvre le **volet de détail** : profilé, efforts, combinaison qui gouverne, taux, article. Un lien montre la combinaison dans la vue.
+- **Combinaison « ≡ »** : l'enveloppe, c'est-à-dire les extrêmes de toutes les combinaisons.
+- **Couleur** : taux, état, profilé, contrainte ou déplacement. Gris : aucun résultat à jour.
+- Une analyse longue s'**interrompt** entre deux combinaisons. Rien n'est enregistré ; elle repart du début.
+
+### Grandes structures
+
+Voir les [durées mesurées](PERFORMANCES.md). Au-delà de 10 000 barres : ne gardez que les combinaisons utiles, et calculez la charge critique à part.
+
 ### Neige et vent
 
 Pour un bâtiment fermé, à deux versants symétriques ou en terrasse, faîtage selon Y. Le logiciel lit la géométrie dans le modèle, puis crée tous les cas utiles.
@@ -114,6 +142,9 @@ Chaque contrôle montre son article, sa formule, ses valeurs et la combinaison l
 | Non satisfait | Au moins un taux dépasse 1 |
 | Incomplet | Un contrôle nécessaire n'est pas programmé. Ne pas conclure |
 | Impossible | Donnée manquante ou cas hors du domaine |
+
+**Cornière de contreventement comprimée** : elle est calculée si ses deux bouts ont au moins deux boulons. Avec un seul, elle reste « Incomplet ».
+**« Défaut en arc »** : la barre est trop comprimée pour une analyse sans défaut de rectitude. Maintenez-la mieux, renforcez-la, ou justifiez-la à part.
 
 Par défaut, la longueur de flambement est celle de la barre : **corrigez-la** pour un portique qui peut se déplacer.
 
