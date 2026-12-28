@@ -187,7 +187,7 @@ class PageStructure(Page):
         self.vue.decrire = self._resume_barre
         self.c_vue = liste(list(VUES), "Face XZ")
         self.c_vue.activated.connect(lambda _: self.vue.definir_vue(self.c_vue.currentData()))
-        self.k_dessin = QCheckBox("Dessiner des barres")
+        self.k_dessin = QCheckBox("Dessiner")
         self.k_dessin.setToolTip("Cliquez un point de départ puis d'arrivée. Dans une vue à plat, un clic dans le vide crée un point sur la grille.")
         self.k_dessin.toggled.connect(self._mode_dessin)
         self.pas = QDoubleSpinBox()

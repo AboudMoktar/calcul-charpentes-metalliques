@@ -1,5 +1,73 @@
 # Performances mesurées
 
+## Grandes structures, 0.17.0
+
+Mesuré le 28/12/2026 par `outils/validation/performances.py`, chaque partie dans un processus neuf. Valeurs brutes : [performances_0.17.0.json](mesures/performances_0.17.0.json).
+
+**Machine** : virtuelle, 2 cœurs à 2,3 GHz, 7,8 Go, Linux. **Aucune mesure sur un PC sous Windows, ni sur une carte graphique.**
+**Structure** : bâtiment industriel régulier à plusieurs niveaux, 4 cas, 12 combinaisons. C'est une charge de travail, non un projet.
+
+| | 1 000 | 5 000 | 10 000 | 25 000 | 50 000 |
+|---|---|---|---|---|---|
+| Barres | 1 029 | 5 225 | 10 374 | 26 253 | 50 600 |
+| Points | 592 | 2 795 | 5 423 | 13 178 | 25 164 |
+| Inconnues, premier ordre | 3 024 | 15 210 | 29 988 | 74 844 | 144 342 |
+| Inconnues, second ordre | 20 106 | 101 850 | 202 032 | 510 570 | 983 862 |
+| **Calcul, secondes** | | | | | |
+| Contrôle du modèle | 0,10 | 0,51 | 1,1 | 2,7 | 5,3 |
+| Construction | 0,21 | 1,1 | 2,8 | 6,2 | 12 |
+| Résolution, premier ordre, 4 cas | 0,04 | 0,48 | 2,7 | 19 | 67 |
+| Charge critique, 1 combinaison | 0,08 | 1,0 | 7,0 | 21 | 74 |
+| **Second ordre, 1 combinaison** | 0,24 | 3,0 | 15 | 252 | — |
+| Enveloppes, toutes les barres | 0,02 | 0,13 | 0,43 | 1,2 | 2,7 |
+| Flèches | 0,01 | 0,05 | 0,12 | 0,31 | 0,57 |
+| Vérification EC3, 12 combinaisons | 3,1 | 14 | 25 | 65 | 119 |
+| **Projet et écran, secondes** | | | | | |
+| Enregistrer | 0,02 | 0,06 | 0,13 | 0,32 | 0,62 |
+| Analyser et enregistrer | 0,29 | 1,7 | 4,7 | 26 | 80 |
+| Relire les résultats | 0,04 | 0,31 | 0,52 | 1,6 | 3,2 |
+| Ouvrir l'écran | 0,27 | 0,66 | 1,2 | 3,4 | 6,9 |
+| Image en mouvement | 0,01 | 0,02 | 0,02 | 0,04 | 0,08 |
+| Diagramme My | 0,05 | 0,06 | 0,29 | 0,58 | 1,0 |
+| Enveloppe My | 0,08 | 0,09 | 0,18 | 0,81 | 2,0 |
+| Trier le tableau | 0,09 | 0,10 | 0,34 | 1,1 | 1,9 |
+| Rechercher | 0,02 | 0,06 | 0,10 | 0,22 | 0,41 |
+| Maquette | 0,08 | 0,47 | 0,70 | 1,8 | 4,0 |
+| Écrire l'IFC | 0,38 | 2,6 | 6,6 | 27 | 79 |
+| Relire l'IFC | 0,32 | 1,8 | 4,1 | 9,6 | 19 |
+| **Mémoire maximale, Mo** | | | | | |
+| Calcul, premier ordre | 168 | 396 | 684 | 2 213 | 4 886 |
+| Second ordre | 205 | 672 | 1 409 | 5 200 | — |
+| Projet et écran | 272 | 486 | 778 | 2 393 | 5 160 |
+| Écart d'équilibre (admis 1e-6) | 1e-13 | 4e-13 | 8e-13 | 2e-12 | 3e-12 |
+
+### Ce qui est démontré, et ce qui ne l'est pas
+
+| Taille | Premier ordre, barres, écran, IFC | Second ordre |
+|---|---|---|
+| Jusqu'à 10 000 | Oui, fluide | Oui : 15 s par combinaison |
+| 25 000 | Oui | Une combinaison en 4 min, 5,2 Go. Les douze n'ont pas été mesurées ; l'une après l'autre, elles demanderaient de l'ordre de 50 min |
+| 50 000 | Oui, avec 5,2 Go | **Non.** Environ 12 Go seraient nécessaires. Jamais essayé |
+
+**Non mesuré** au-delà de 400 barres : assemblages, plans d'exécution, conception automatique, qui ne connaît que les halls. L'exactitude à grande taille repose sur l'équilibre et le conditionnement, contrôlés à chaque analyse, non sur une comparaison extérieure.
+
+**αcr passe sous 10 dès 10 000 barres sur cette ossature** : une vraie structure de cette taille demanderait donc le second ordre, et 50 000 barres resteraient hors de portée sur ce poste.
+
+**Interrompre.** Possible entre deux combinaisons, entre deux barres vérifiées. La résolution elle-même ne se coupe pas : jusqu'à 67 s à 50 000 barres. Pas de reprise au milieu : l'analyse repart du début.
+
+### Ce qui a changé depuis la 0.16.0
+
+| Point | 0.16.0 | 0.17.0 |
+|---|---|---|
+| Croisements et points sur une barre | Abandonnés au-delà de 3 000 barres | Sans limite |
+| Refus d'une ossature instable de 5 000 barres, nœuds nommés | 283 s pour la seule forme | 30 s en tout |
+| Tableaux à l'écran | 400 lignes | Toutes, 50 000 essayées |
+| Note PDF, enveloppes | 300 barres | Toutes, dans la note complète |
+| Mémoire après une panne | Processus restés ouverts | Aucun |
+
+## Mesures antérieures
+
+
 Halls à portiques de 30 m avec pannes, 3 cas de charge, 10 combinaisons. Mesure : `python outils/mesurer_performances.py`, serveur Linux à 2 cœurs, le 24/12/2026.
 
 ```

@@ -578,12 +578,14 @@ class Vue3D(QWidget):
         dense = len(m.points) > (40 if self.vue in ("3D", "libre") else 400)
         if not self._leger:
             g.setFont(self._police(11))
-            if len(P) > 3000:
+            # vus de loin, les points d'une grande structure se touchent et cachent les barres : ils reviennent en zoomant
+            serres = len(vus) > 300 and float(np.median(np.linalg.norm(z - a, axis=1))) < 16
+            if len(P) > 3000 and not serres:
                 q = e[pts_vus]
                 g.setPen(QPen(QColor(ENCRE), 2.2))
                 g.drawPointsNp(q[:, 0].copy(), q[:, 1].copy())
             marques = self.points_sel | {i for q, i in self.alertes if q == "point"} | ({self.depart} if self.depart else set())
-            for i in (geo.points if len(P) <= 3000 else marques):
+            for i in (geo.points if len(P) <= 3000 and not serres else marques):
                 if i not in ind or (not pts_vus[ind[i]] and i not in marques):
                     continue
                 x, y = e[ind[i]]
@@ -609,7 +611,7 @@ class Vue3D(QWidget):
         if self.filtre_actif:
             g.setFont(self._police(11, True))
             g.setPen(QColor("#8A5A00"))
-            g.drawText(QRectF(10, self.height() - 42, self.width() - 100, 18), Qt.AlignmentFlag.AlignLeft, f"Affichage partiel : {len(vus)} barres sur {len(geo.barres)} (A : tout)")
+            g.drawText(QRectF(10, self.height() - 42, self.width() - 88, 18), Qt.AlignmentFlag.AlignLeft, f"Partiel : {len(vus)} barres sur {len(geo.barres)}. A : tout")
         if self.dessin and self.depart and getattr(self, "_souris", None) is not None:
             s = self._accrocher(self._souris)
             if s is not None:
@@ -621,9 +623,11 @@ class Vue3D(QWidget):
 
     def _echelle_couleurs(self, g):
         titre, lignes = self.legende_couleurs
+        g.setFont(self._police(11, True))
+        titre_large = g.fontMetrics().horizontalAdvance(titre)  # le titre est en gras, plus large
         g.setFont(self._police(11))
         fm = g.fontMetrics()
-        large = max([fm.horizontalAdvance(titre) + 8, *(fm.horizontalAdvance(t) + 30 for _, t in lignes)], default=0) + 16
+        large = max([titre_large + 4, *(fm.horizontalAdvance(t) + 30 for _, t in lignes)], default=0) + 16
         haut = 24 + 17 * len(lignes)
         x, y = self.width() - large - 10, 34
         g.setPen(QPen(QColor("#D3DADF"), 1))
@@ -905,7 +909,7 @@ class Vue3D(QWidget):
             seuil = 0.02 if nb < 60 else 0.98
             pics = np.nonzero(np.abs(val).max(axis=1) > seuil * maxi)[0]
             if self.barres_sel and len(self.barres_sel) < 60:
-                pics = np.union1d(pics, [n for n in range(len(t)) if r.barres[t[n]] in self.barres_sel])
+                pics = np.union1d(pics, np.array([n for n in range(len(t)) if r.barres[t[n]] in self.barres_sel], int))  # la barre choisie peut être masquée : liste vide
             for n in pics[:400]:
                 for i in {int(np.argmax(val[n])), int(np.argmin(val[n]))}:
                     if abs(val[n, i]) > 0.02 * maxi:

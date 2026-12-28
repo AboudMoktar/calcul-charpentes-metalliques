@@ -13,7 +13,7 @@
 | R7 | NC1 jamais essayé sur machine | Majeure pour l'atelier | Inconnue | Avertissement, [protocole](PROTOCOLE_ESSAIS_INDEPENDANTS.md) | Un atelier |
 | R8 | Windows 10 et Windows 11 Intel ou AMD jamais essayés | Modérée | Faible | Windows Server 2025 (même famille) et Windows 11 ARM | Deux postes |
 | R9 | Installateur non signé : alerte de Windows, substitution possible | Modérée | Moyenne | Empreinte SHA-256 publiée | Certificat de signature, payant : décision du propriétaire |
-| R10 | Mémoire : 5 Go à 50 000 barres | Modérée | Forte à cette taille | Mesuré, annoncé | Autre factorisation |
+| R10 | Mémoire : 5,2 Go à 50 000 barres au premier ordre, environ 12 Go au second | Modérée | Forte à cette taille | Mesuré, annoncé | Autre factorisation |
 | R11 | Dépendances sous LGPL : obligations en cas de vente | Juridique | À étudier | Liste et textes livrés, bibliothèques séparées | Avis d'un juriste |
 | R12 | Un seul poste de sauvegarde | Modérée | Moyenne | Sauvegarde quotidienne, copie proposée | Copie extérieure par l'utilisateur |
 
@@ -30,7 +30,7 @@
 | T7 | Cornière à un boulon | 6.2.9 avec excentricité | Modéré | — | N + M selon les axes principaux |
 | T8 | Gauchissement et flexion-torsion | Nouvel élément à 14 degrés de liberté | Modéré | T1 | Formulation écrite, 10 cas publiés |
 | T9 | Sections variables, plasticité, contact, grandes rotations, temporel, coques couplées | Non développés | — | T1, T8 | Un par un, avec validation |
-| T10 | Second ordre au-delà de 25 000 barres | Une factorisation par combinaison | Performance | — | Factorisation par blocs, déjà parallèle par combinaison |
+| T10 | Second ordre au-delà de 25 000 barres | Mémoire : environ 12 Go à 50 000 barres | Performance | — | Condenser les nœuds intermédiaires des barres ; ordre d'élimination par dissection ; diagonale de la factorisation sans copie |
 | T11 | Assemblages des structures à plusieurs niveaux | La conception automatique ne connaît que les halls | Fonctionnel | — | Attribution automatique poutre-poteau par rôle |
 | T12 | Windows 10, Windows 11 Intel ou AMD, Excel réel | Aucun poste d'essai | Modéré | Un poste | `--essai`, puis le protocole |
 | T13 | Signature | Certificat payant | Modéré | Décision du propriétaire | Achat, `signtool` dans la construction |

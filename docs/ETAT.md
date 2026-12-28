@@ -23,7 +23,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Second ordre P-Δ et P-δ, charge critique αcr, modes propres | [I] **sans couplage de la flexion avec la torsion, ni défaut de rectitude des barres** | B, **C (OpenSees, trois bâtiments entiers : 0,07 % sur les déplacements, 0,02 % sur les fréquences)** |
 | Déformation d'effort tranchant (Timoshenko) | [I] | B |
 | Appuis élastiques, tassements d'appui | [I] linéaires ; **tassement sans effort accepté (D63)** | B, **C** |
-| **Grandes structures** | [I] jusqu'à 25 000 barres au second ordre ; 50 000 au premier ordre, voir [les mesures](PERFORMANCES.md) | A |
+| **Grandes structures** | [P] 50 000 barres **au premier ordre** ; second ordre mesuré jusqu'à 25 000, une combinaison à la fois. [Mesures](PERFORMANCES.md) | A |
 | **Analyse interruptible** entre deux combinaisons ; rien n'est enregistré, elle repart du début | [I] | A |
 | **Défaut en arc des barres (5.3.2(6))** | [N] ; **la barre concernée est « Incomplet »** (D64) | B pour la condition |
 | Liaisons semi-rigides | [P] raideur linéaire, saisie par vous ou calculée à partir de l'assemblage | B, **C** |

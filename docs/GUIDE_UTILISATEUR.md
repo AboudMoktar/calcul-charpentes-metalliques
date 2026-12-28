@@ -76,7 +76,7 @@ L'onglet **Explorateur** montre tout le modèle en arborescence : barres par rô
 
 Coordonnées en m, Z vers le haut, forces en kN, moments en kN.m.
 
-1. **Générer** crée portiques, poutre continue ou ferme. Sinon, ajoutez points et barres dans les onglets, ou cochez **Dessiner des barres** et cliquez dans une vue à plat.
+1. **Générer** crée portiques, poutre continue ou ferme. Sinon, ajoutez points et barres dans les onglets, ou cochez **Dessiner** et cliquez dans une vue à plat.
 2. **Appui** se pose sur des points choisis, bloqué ou élastique. **Tassement** impose un déplacement à un appui. Un double clic sur une barre règle ses liaisons, leur raideur, son orientation et son décalage.
 3. Onglet **Cas** : créez G, Q… Cochez « poids propre » dans un seul cas.
 4. **Charger** les barres ou les points choisis. Vers le bas : valeur négative.

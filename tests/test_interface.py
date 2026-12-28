@@ -760,3 +760,63 @@ def test_ecrans_utilisables_en_petit_et_en_haute_resolution(app, grand_projet):
         app.processEvents()
         assert s.vue.width() >= 360 and s.vue.height() >= 200 and f.width() <= max(taille[0], 1500), taille
         assert not f.grab().isNull()
+
+
+def test_points_d_une_grande_structure_ne_cachent_pas_ses_barres(app):
+    """Vue de loin, une ossature de trois mille barres ne montrait que les pastilles noires de ses points. Elles reviennent en zoomant ; un point choisi reste marqué."""
+    import importlib.util
+    from pathlib import Path
+
+    import numpy as np
+    from PySide6.QtGui import QImage
+
+    from charpente.interface.vue3d import Vue3D
+
+    spec = importlib.util.spec_from_file_location("performances", Path(__file__).parents[1] / "outils" / "validation" / "performances.py")
+    b = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(b)
+    m = b.ossature(3000)
+    v = Vue3D()
+    v.resize(500, 400)
+    v.definir(m)
+    v.reperes = v.noms = False
+    v.ajuster()
+
+    def noirs():
+        im = v.grab().toImage().convertToFormat(QImage.Format.Format_RGB888)
+        t = np.frombuffer(im.constBits(), np.uint8).reshape(im.height(), im.bytesPerLine())[:, : 3 * im.width()].reshape(im.height(), im.width(), 3)
+        return int((t.max(axis=2) < 70).sum())
+
+    loin = noirs()
+    v.choisir((), [m.points[0].id])
+    assert v.points_sel == {m.points[0].id}
+    v.echelle *= 12
+    assert loin < 1000 and noirs() > 300  # avant : 17 767 pixels noirs sur 200 000
+
+
+def test_diagramme_avec_une_barre_choisie_mais_masquee(app):
+    """Isoler une partie de la structure en gardant ailleurs une barre choisie : le dessin du diagramme s'arrêtait en erreur."""
+    import importlib.util
+    from pathlib import Path
+
+    from charpente.interface.vue3d import Vue3D
+    from charpente.structure.resultats import analyser
+
+    spec = importlib.util.spec_from_file_location("performances", Path(__file__).parents[1] / "outils" / "validation" / "performances.py")
+    b = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(b)
+    m = b.ossature(1000)
+    r = analyser(m, *b.catalogues())
+    v = Vue3D()
+    v.resize(500, 400)
+    v.definir(m)
+    v.ajuster()
+    for grandeur in ("My", "N", "Vz", "u"):
+        v.montrer_resultat(r, "ELU1", grandeur)
+        for source in ("ELU1", "≡ELU") if grandeur != "u" else ("ELU1",):
+            v.montrer_resultat(r, source, grandeur)
+            v.choisir([m.barres[0].id])
+            for reste in ([x.id for x in m.barres[1:]], [m.barres[-1].id], [m.barres[0].id]):
+                v.isoler(reste)
+                assert not v.grab().isNull()
+            v.tout_montrer()

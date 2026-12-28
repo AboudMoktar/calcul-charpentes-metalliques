@@ -27,6 +27,8 @@ Installation : [INSTALLATION](INSTALLATION.md). Usage : [GUIDE_UTILISATEUR](GUID
 
 Logiciel Windows, local, sans Internet. Il modélise une ossature en barres, la calcule, vérifie barres, assemblages, pieds et fondations selon les Eurocodes, produit maquette, plans, nomenclatures, IFC, STEP, NC1 et note de calcul. Une conception automatique propose des halls complets.
 
+Captures : [un hall](captures/exemple-1_moment_taux.png), [une ossature de 5 225 barres, une file isolée](captures/ossature_5225_barres_file_isolee.png).
+
 ## 3. Domaines d'application
 
 | À évaluer dès maintenant | À ne pas employer |
