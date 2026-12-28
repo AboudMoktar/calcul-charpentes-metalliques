@@ -1,0 +1,52 @@
+# Captures d'écran du logiciel installé sous Windows, rangées dans docs/captures de cette seule branche. Ne construit pas le logiciel, ne publie rien.
+name: Captures Windows
+
+on:
+  push:
+    branches: ["docs/captures-0.17.1"]
+    paths: ["outils/captures/**", ".github/workflows/captures.yml"]
+
+concurrency:
+  group: captures
+  cancel-in-progress: true
+
+permissions:
+  contents: write  # range les images dans la branche des captures
+  actions: read
+
+env:
+  PYTHONUTF8: "1"
+  SHA256: b1f3be8b25255551d33c9e959d2a0dfeaccaca5d5272fde2bd6edc1bc30c04b6
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - run: pip install pywinauto pillow
+      - uses: actions/download-artifact@v4
+        with:
+          name: CalculCharpentes-installation
+          run-id: "52261156664"
+          github-token: ${{ github.token }}
+          path: livre
+      - name: Installer, utiliser, photographier
+        shell: pwsh
+        run: |
+          $i = (Get-ChildItem livre\*-installation.exe).FullName
+          if ((Get-FileHash $i).Hash.ToLower() -ne $env:SHA256) { throw "installateur inattendu" }
+          try { Set-DisplayResolution -Width 1440 -Height 900 -Force } catch { "définition d'écran inchangée" }
+          python outils/captures/captures_windows.py $i docs/captures/windows
+      - name: Ranger les images dans la branche
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/captures/windows
+          git commit -qm "Captures Windows de la 0.17.1" && git pull -q --rebase && git push -q
