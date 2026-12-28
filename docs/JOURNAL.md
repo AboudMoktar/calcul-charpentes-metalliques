@@ -8,7 +8,8 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
-| 0.15.1, non fusionnée dans `main` : accord de l'utilisateur attendu | `38481c8a7e85aca66f53a4f479d0c33e4c7ddf03` | n° 52125336708 : Windows Server 2025 et Windows 11 (ARM) réussis | 762 réussis, 4 non exécutés | 734 réussis, 32 non exécutés | 73 réussis | `36f16799dcf19f1f0476a640709763ed97b89f967f01b4f6ed6aa75a28d204e1` |
+| 0.15.2, **correctif, non fusionné, non publié** (branche `hotfix/0.15.2-d67-installateur`) | `edbb28426f2d93299fcd63a96ae726eabfe6c109` | n° 52250429424 : Windows Server 2025 et Windows 11 (ARM) réussis | 768 réussis, 4 non exécutés | 740 réussis, 32 non exécutés | 73 réussis | `52e2bf6f7b37f2e41caaa175f9da2c8d0667c7fd437e980fe442084cf0f03d05` |
+| 0.15.1, fusionnée dans `main` le 27/12/2026 (`d2b3146463f218d1eb3ae8823867a317dd934b1e`) | `38481c8a7e85aca66f53a4f479d0c33e4c7ddf03` | n° 52125336708 : Windows Server 2025 et Windows 11 (ARM) réussis | 762 réussis, 4 non exécutés | 734 réussis, 32 non exécutés | 73 réussis | `36f16799dcf19f1f0476a640709763ed97b89f967f01b4f6ed6aa75a28d204e1` |
 | 0.15.0, **non fusionnée dans `main`** | `d0fc7784af270fd3deaf1d10faeb0ea15bd07b41` | n° 52026037860 : Windows Server 2025 réussi, **Windows 11 non démarré, puis échoué** (27/12 : plus de dix minutes d'auto-contrôle, D47) | 759 réussis, 4 non exécutés | 731 réussis, 32 non exécutés | 73 réussis | `d5a4a0ed69f3308176ff6196373e72873f0062fa7b2b375f1aaf7a0272a76bda` |
 | 0.14.0 | `f399044af662351259a8ccd6ec527a1d1456878b` | n° 41 | 693 réussis, 4 non exécutés | 665 réussis, 32 non exécutés | 73 réussis | `e587f1d94745c00260878477f2a5bc82eeba22a97a9541f663b47ca62d61edd7` |
 | 0.13.0 | `b15c8d9a29582e618d2e94acb88f8f181f8adbfc` | n° 37 | 656 réussis, 4 non exécutés | 634 réussis, 26 non exécutés | 67 réussis | `006d217e811bee26d96a8b41c2ef442415adb98c078d6a8edd876de9ce8bc51f` |
@@ -25,6 +26,17 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
 ## Étapes
+
+### Correctif 0.15.2 : D67, modules absents du logiciel installé (28/12/2026)
+
+- **Départ** : `main`, `d2b3146463f218d1eb3ae8823867a317dd934b1e`. **Commit essayé** : `edbb28426f2d93299fcd63a96ae726eabfe6c109`. Rien de la 0.17 n'y est repris.
+- **Défaut reproduit sur le code de `main`** : exécutable construit sous Linux avec les versions de l'installateur, `No module named 'scipy.optimize'` au pied sous deux moments.
+- **Modifié** : la recette n'écarte plus `scipy.optimize`, `scipy.spatial`, `scipy.fft`. Pillow, employé mais non déclaré, l'est maintenant. **Aucune formule ni aucun résultat ne change.**
+- **Contrôle ajouté** : `packaging/manifeste.py` relève dans le code chaque module extérieur, même importé au milieu d'une fonction, et chaque ressource. Les essais le comparent à la recette et aux dépendances déclarées ; l'exécutable installé charge chaque module et relit chaque ressource.
+- **Exécutable installé, réseau coupé par le pare-feu, sur Windows Server 2025 et sur Windows 11 ARM** : 132 modules chargés, 8 ressources intactes ; SciPy ; analyse ; barres ; assemblages ; projet enregistré, rouvert à l'identique, **pied sous Mz = 9,0 kN.m, taux 0,36** ; conception ; plans ; NC1 ; 21 écrans ; sauvegarde. Lancement normal, installation refusée logiciel ouvert, réinstallation, désinstallation avec données conservées. Mise à jour depuis la 0.1.0 : Windows Server seulement.
+- **Machines virtuelles** de GitHub. Windows 11 : processeur ARM, programme x64 émulé.
+- **Limites** : aucune machine physique, ni Windows 10, ni Windows 11 Intel ou AMD. Installateur non signé. La suite d'essais tourne sur le code source, non dans l'exécutable. Dans la 0.15.x, `scipy.spatial` ne sert qu'à `scipy.optimize`.
+- **Restent présents ici**, corrigés seulement dans la candidate 0.17.1 : D48 à D66, et deux défauts du côté non sûr trouvés le 28/12/2026 et reproduits sur ce code. **D69** : valider les paramètres d'une poutre de roulement efface « semelle supérieure seule ». **D70** : sous deux moments, certains boulons gardent trop de résistance au cisaillement.
 
 ### Étape 5 : durée de la conception, version 0.15.1 (27/12/2026)
 
