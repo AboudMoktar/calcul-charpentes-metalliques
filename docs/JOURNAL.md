@@ -8,6 +8,7 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
+| 0.17.2, **candidate, non fusionnée, non publiée** (branche `v5/corrections-0.17.2`). La 0.17.1 reste la version de référence | `a3a0f227771bac21efed75597c6fd6651d77eb24` | n° 52345060844 : Windows Server 2025 et Windows 11 (ARM) réussis | 900 réussis, 4 non exécutés | 872 réussis, 32 non exécutés | 73 réussis | `9541a4fdb15d111cc3b3b9bc8d5081249d629803a05fd63668f49a1976882a61` |
 | 0.17.1, **candidate, non fusionnée, non publiée** (branche `v5/corrections-normatives-d64-d56-d23`) | `06d4e58f70f82ed7330eed407e915ec57c28188a` | n° 52261156664 : Windows Server 2025 et Windows 11 (ARM) réussis | 881 réussis, 4 non exécutés | 853 réussis, 32 non exécutés | 73 réussis | `b1f3be8b25255551d33c9e959d2a0dfeaccaca5d5272fde2bd6edc1bc30c04b6` |
 | 0.15.2, **correctif de `main` pour D67, non fusionné, non publié** (branche `hotfix/0.15.2-d67-installateur`, son propre journal) | `edbb28426f2d93299fcd63a96ae726eabfe6c109` | n° 52250429424 : Windows Server 2025 et Windows 11 (ARM) réussis | 768 réussis, 4 non exécutés | 740 réussis, 32 non exécutés | 73 réussis | `52e2bf6f7b37f2e41caaa175f9da2c8d0667c7fd437e980fe442084cf0f03d05` |
 | 0.17.0, **candidate, non fusionnée, non publiée** (branche `v5/qualification-professionnelle`) | `759f0b5f84811f7524ed3ada7db0a8f5ff4a1d83` | n° 52226940753 : Windows Server 2025 et Windows 11 (ARM) réussis | 834 réussis, 4 non exécutés | 806 réussis, 32 non exécutés | 73 réussis | `bfeefccfb799176b3e38dfd90e13b72332205475f548baa89e556c33f45103e4` |
@@ -29,6 +30,15 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
 ## Étapes
+
+### Étape 9 : quatre corrections, version 0.17.2 candidate (28/12/2026)
+
+- **D22, D32, D44** : les taux tirés d'une méthode hors norme (âme d'un I sous un plat, attaches proches, platine prolongée) donnent « Partiel » et non « Contrôles satisfaits ». Aucun nombre ne change dans les trois exemples : 98, 148 et 104 attaches changent d'état.
+- **D69** : réglage de la poutre de roulement visible dans le formulaire.
+- **Écran « Plans »** : il disait à tort que lire un DWG demande un convertisseur.
+- **D64** : défaut en arc introduit dans l'analyse au second ordre, sur option. Comparé à des formules fermées et à OpenSees avec des poteaux réellement courbés. [Méthode, contrôles et limites](VALIDATION_SOLVEUR.md#défaut-en-arc-introduit-dans-lanalyse).
+- **Essais modifiés** : `test_conception.py` et `test_version_0_15_0.py` exigeaient l'ancien état ; ils exigent maintenant « Partiel » pour ces seules méthodes, tous les autres contrôles restant satisfaits. `test_demonstrations.py` : relevés 0.17.2 ajoutés, anciens conservés.
+- **Paquet Ubuntu de la 0.17.1**, sur la branche `v5/paquet-ubuntu` : même code, essai n° 52353546521 réussi sur Ubuntu 22.04 et 24.04.
 
 ### Étape 8 : D64, D56, D23, version 0.17.1 candidate (28/12/2026)
 
