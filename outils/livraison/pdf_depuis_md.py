@@ -45,7 +45,8 @@ def _largeurs(lignes, total):
     for j in range(n):
         mots = [max((len(m) for m in re.split(r"\s+", re.sub(r"[*`]|\]\([^)]*\)", "", x[j]))), default=1) for x in lignes]
         longueur = [len(re.sub(r"[*`]|\]\([^)]*\)", "", x[j])) for x in lignes]
-        poids.append((min(max(mots), 34), max(4, (sum(longueur) / len(longueur)) ** 0.75 + max(longueur) ** 0.6)))
+        vide = 45 if len(lignes) > 3 and not any(longueur[1:]) else 0  # colonne à remplir par le lecteur
+        poids.append((min(max(mots), 20), vide or max(4, (sum(longueur) / len(longueur)) ** 0.75 + max(longueur) ** 0.6)))
     mini = [m * 4.7 + 9 for m, _ in poids]
     if sum(mini) >= total:
         return [total * m / sum(mini) for m in mini]
@@ -127,7 +128,7 @@ def ecrire(sortie: Path, md: str, titre: str, pied: str, format_="A4", echelle=1
         c.setFont("T", 7)
         c.setFillColor(GRIS)
         c.drawString(marge, 10 * mm, pied)
-        c.drawRightString(page[0] - marge, 10 * mm, f"{titre}, page {d.page}")
+        c.drawRightString(page[0] - marge, 10 * mm, f"page {d.page}")
         c.restoreState()
 
     doc = BaseDocTemplate(str(sortie), pagesize=page, leftMargin=marge, rightMargin=marge, topMargin=16 * mm, bottomMargin=18 * mm, title=titre, author="Calcul Charpentes Métalliques", subject=pied, lang="fr")

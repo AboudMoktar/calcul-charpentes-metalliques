@@ -35,8 +35,11 @@ def titre(md: str) -> str:
     return re.search(r"^# (.*)", md, re.M)[1].replace("`", "")
 
 
-def convertir(source: Path, cible: Path) -> None:
+def convertir(source: Path, cible: Path, *remplacer: tuple[str, str]) -> None:
     md = source.read_text("utf-8")
+    for a, b in remplacer:
+        assert a in md, a
+        md = md.replace(a, b)
     pdf.ecrire(cible, md, titre(md), PIED)
 
 
@@ -74,7 +77,7 @@ def construire(sortie: Path, installateur: Path | None, controles: Path | None) 
     classeurs.poste(sortie / "12_Fiche_de_poste_physique.xlsx", postes)
     for a, b in ANNEXES:
         convertir(DOCS / f"{a}.md", A / f"{b}.pdf")
-    convertir(DOCS / "protocole_d23" / "README.md", A / "Protocole_D23" / "Protocole_D23.pdf")
+    convertir(DOCS / "protocole_d23" / "README.md", A / "Protocole_D23" / "Protocole_D23.pdf", ("[logiciel.json](logiciel.json)", "D23_reponses_du_logiciel.json, dossier Z"))
     for f in ("geometries.json", "chargements.csv"):
         shutil.copy2(DOCS / "protocole_d23" / f, A / "Protocole_D23" / f)
     if controles:

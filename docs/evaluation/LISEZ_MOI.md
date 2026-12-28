@@ -23,6 +23,8 @@
 | A | Annexes techniques | Défauts, risques, références, protocole deux moments |
 | Z | **Sous pli : réponses du logiciel** | **À ouvrir seulement après vos propres calculs** |
 
+**Niveaux de preuve.** La matrice (11) emploie cinq niveaux écrits en toutes lettres. Les annexes A2 et A3 emploient des lettres : A essayé, B vérifié à la main ou par une solution exacte, C comparé, D validé. Rien n'est au niveau D.
+
 ## Par où commencer
 
 1. Lisez les limites (06).
