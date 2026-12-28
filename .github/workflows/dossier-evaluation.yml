@@ -1,0 +1,56 @@
+# Dossier d'évaluation de la 0.17.1 : reprend l'installateur déjà construit, le contrôle, et assemble le dossier. Ne construit pas le logiciel, ne publie rien.
+name: Dossier d'évaluation
+
+on:
+  push:
+    branches: ["docs/evaluation-independante-*"]
+    paths: ["outils/livraison/**", "docs/evaluation/**", ".github/workflows/dossier-evaluation.yml"]
+
+concurrency:
+  group: dossier-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONUTF8: "1"
+  COMMIT: 06d4e58f70f82ed7330eed407e915ec57c28188a
+  ESSAI: "52261156664"
+  SHA256: b1f3be8b25255551d33c9e959d2a0dfeaccaca5d5272fde2bd6edc1bc30c04b6
+
+jobs:
+  controle:
+    strategy:
+      fail-fast: false
+      matrix:
+        systeme: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.systeme }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+          path: code_livre
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - run: pip install pyinstaller==6.22.3 pywinauto pillow
+      - uses: actions/download-artifact@v4
+        with:
+          name: CalculCharpentes-installation
+          run-id: ${{ env.ESSAI }}
+          github-token: ${{ github.token }}
+          path: livre
+      - name: Contrôle de l'installateur réel
+        shell: pwsh
+        run: python outils/livraison/controler_installateur.py (Get-ChildItem livre\*-installation.exe).FullName code_livre controle $env:SHA256 --projet
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Controle-${{ matrix.systeme }}
+          path: controle
+          retention-days: 90
