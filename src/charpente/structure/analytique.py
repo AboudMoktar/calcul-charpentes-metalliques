@@ -20,6 +20,7 @@ MONTRES = 40  # problèmes cités dans un message d'erreur
 PETIT = 300  # points ou barres : au-delà, les voisins sont cherchés dans un arbre spatial
 TOLERANCE = 1e-3  # m : en dessous, un point est considéré comme posé sur la barre
 VERTICALE = 1e-3  # pente horizontale en dessous de laquelle une barre est orientée comme un poteau (1 mm par mètre)
+DIVISIONS_CABLE = 24  # segments droits d'un câble : flèche et tension à 0,1 % de la chaînette
 PRESQUE = 0.05  # m : entre les deux, un raccord manqué est probable et signalé
 
 
@@ -277,8 +278,9 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
         bloquer("Des barres travaillent en traction seule : définissez les combinaisons, car les cas de charge ne se superposent plus.")
     if m.options.second_ordre and not m.combinaisons:
         bloquer("Analyse au second ordre : définissez les combinaisons, chacune est calculée séparément.")
-    if m.options.defaut_aplomb and not m.options.second_ordre:
-        avertir("Le défaut d'aplomb n'est appliqué que dans l'analyse au second ordre.")
+    if m.options.defaut_aplomb and not (m.options.second_ordre or m.options.grands_deplacements):
+        avertir("Le défaut d'aplomb n'est appliqué que dans l'analyse au second ordre ou en grands déplacements.")
+    _non_lineaire(m, bloquer)
     if m.options.defaut_arc and not m.options.second_ordre:
         avertir("Le défaut en arc n'est introduit que dans l'analyse au second ordre.")
     for v in m.verifications:
@@ -318,6 +320,26 @@ def _raccords(m, barres, pts, avertir):
         for k, ecart in zip(proches, ecarts, strict=True):
             if TOLERANCE <= ecart < PRESQUE and noms[k] not in (b.i, b.j):
                 avertir(f"{noms[k]} passe à {ecart * 1000:.0f} mm de {b.id} sans y être relié.", ("point", noms[k]))
+
+
+def _non_lineaire(m: ModeleStructure, bloquer) -> None:
+    """Câbles et grands déplacements : ce que ce calcul demande, et ce qu'il ne sait pas faire."""
+    o, cables = m.options, {b.id for b in m.barres if b.cable}
+    noms = ", ".join(sorted(cables)[:8]) + ("…" if len(cables) > 8 else "")
+    if cables and not o.grands_deplacements:
+        bloquer(f"Câble ({noms}) : cochez « Grands déplacements et câbles » dans les options d'analyse.")
+    if cables and (o.charge_critique or o.modes):
+        bloquer("Le multiplicateur critique αcr et les modes propres ne sont pas calculés pour une structure à câbles. Décochez ces deux options.")
+    if any(x.barre in cables and x.genre == "moment" for x in m.charges_barres):
+        bloquer("Un câble ne peut pas reprendre un moment : retirez cette charge.")
+    if not o.grands_deplacements:
+        return
+    if not m.combinaisons:
+        bloquer("Grands déplacements : définissez les combinaisons, chacune est calculée séparément.")
+    if o.defaut_arc:
+        bloquer("Le défaut en arc n'est pas introduit en grands déplacements : choisissez l'analyse au second ordre, ou décochez-le.")
+    if o.excentricites and any(b.cable and (b.decalage_y or b.decalage_z) for b in m.barres):
+        bloquer("Un câble va d'un point à l'autre : retirez son décalage.")
 
 
 def _sur_about_libre(x, b: Barre, pts, lg: float) -> bool:
@@ -480,9 +502,10 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
                 x = min(x, lg)
                 if all(abs(x - t) > TOLERANCE for t in coupes):
                     coupes[x] = None
-        for i in range(1, 1 if b.traction_seule else divisions):  # découpage demandé par les analyses au second ordre ; un tirant n'en a pas besoin
-            x = lg * i / divisions
-            if all(abs(x - t) > lg / divisions / 4 for t in coupes):
+        parts = 1 if b.traction_seule else DIVISIONS_CABLE if b.cable else divisions
+        for i in range(1, parts):  # découpage demandé par les analyses au second ordre ; un tirant n'en a pas besoin
+            x = lg * i / parts
+            if all(abs(x - t) > lg / parts / 4 for t in coupes):
                 coupes[x] = None
         abscisses = sorted(coupes)
         a, u = np.array(pts[b.i].xyz), (np.array(pts[b.j].xyz) - np.array(pts[b.i].xyz)) / lg

@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.17.2
+# État des fonctionnalités — version 0.18.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -25,6 +25,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Appuis élastiques, tassements d'appui | [I] linéaires ; **tassement sans effort accepté (D63)** | B, **C** |
 | **Grandes structures** | [P] 50 000 barres **au premier ordre** ; second ordre mesuré jusqu'à 25 000, une combinaison à la fois. [Mesures](PERFORMANCES.md) | A |
 | **Analyse interruptible** entre deux combinaisons ; rien n'est enregistré, elle repart du début | [I] | A |
+| **Câbles et grands déplacements** | [P] **sur option** : équilibre sur la structure déformée, câbles posés tendus ou avec du mou, bras rigides, abouts coulissants, charge limite annoncée en pourcentage. Résistance des câbles et de leurs ancrages **non vérifiée**. Plasticité, gauchissement et charges suiveuses non traités. [Contrôles](VALIDATION_SOLVEUR.md#câbles-et-grands-déplacements) | A, C (OpenSees) |
 | **Défaut en arc des barres (5.3.2(6))** | [P] **introduit dans l'analyse au second ordre, sur option**, par charges équivalentes : d'un côté, de l'autre, puis du côté de la déformée. Sans l'option, la barre concernée est « Incomplet ». Cornières non traitées, conception automatique sans l'option (D64) | B, **C (OpenSees, un portique aux poteaux réellement courbés)** |
 | Liaisons semi-rigides | [P] raideur linéaire, saisie par vous ou calculée à partir de l'assemblage | B, **C** |
 | Barres en traction seule, températures, excentricités | [I] | B, **C** |

@@ -277,7 +277,7 @@ def _structure(d, st, P, titre):
         f += [P("Modes propres", "h2"), _tableau(["Mode", "Fréquence (Hz)", "Période (s)", "Masse X (%)", "Masse Y (%)", "Masse Z (%)"], [
             (i, n(x["frequence"], 4), n(1 / x["frequence"], 4), *(n(round(100 * y, 1)) for y in x["masses"])) for i, x in enumerate(c["modes"], 1)], [20, 32, 30, 30, 30, 30], st)]
     if c.get("detendues"):
-        f.append(P("Barres en traction seule détendues : " + " ; ".join(f"{k} : {', '.join(v)}" for k, v in c["detendues"].items()) + ".", "p"))
+        f.append(P("Barres en traction seule ou câbles détendus : " + " ; ".join(f"{k} : {', '.join(v)}" for k, v in c["detendues"].items()) + ".", "p"))
     elu, els = r.sources("ELU"), r.sources("ELS")
     sources = elu or r.cas_reels
     barres = list(r._t) if d.complet else list(r._t)[:300]

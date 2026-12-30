@@ -469,6 +469,61 @@ def test_appui_elastique_tassement_et_liaison_semi_rigide_a_l_ecran(app, fenetre
     assert not messages, messages
 
 
+def test_cable_et_grands_deplacements_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
+    """Cocher « Câble » coche l'analyse qu'il demande ; l'écran refuse ce qui n'est pas traité et montre le résultat."""
+    from PySide6.QtCore import QTimer
+    from test_grands_deplacements import SEC, _porteur
+    from test_structure import MATERIAUX
+
+    noyau.catalogues.enregistrer("profil", "CAB", SEC["CAB"], "Essai", "Essai")
+    noyau.catalogues.enregistrer("materiau", "M", MATERIAUX["M"], "Essai")
+    m = _porteur()
+    m.barres[0].tension_pose = 0.0
+    m.barres[0].cable = False
+    pid = noyau.projets.creer(reference="CB", designation="Câble").id
+    noyau.structure.enregistrer(pid, m)
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Structure")
+    page = fenetre.page("Structure")
+
+    def remplir(cases, champs):
+        def go():
+            d = app.activeModalWidget()
+            for w in d.findChildren(QtWidgets.QCheckBox):
+                for debut, v in cases.items():
+                    if w.text().startswith(debut):
+                        w.setChecked(v)
+            for w in d.findChildren(QtWidgets.QLineEdit):
+                for aide, v in champs.items():
+                    if aide in w.toolTip():
+                        w.setText(v)
+            d._valider()
+            if d.isVisible():
+                messages.append(d.message.text())
+                d.reject()
+        QTimer.singleShot(0, go)
+
+    remplir({}, {"Effort du câble posé": "5"})
+    page.modifier_barres(["c"])
+    assert "cochez « Câble »" in messages.pop() and not page.m.barres[0].cable
+    remplir({"Câble": True}, {"Effort du câble posé": "5", "Longueur à vide": "2"})
+    page.modifier_barres(["c"])
+    assert "pas les deux" in messages.pop()
+    remplir({"Câble": True}, {"Effort du câble posé": "5"})
+    page.modifier_barres(["c"])
+    assert page.m.barres[0].cable and page.m.barres[0].tension_pose == 5 and page.m.options.grands_deplacements
+    remplir({"Grands déplacements": False}, {})
+    page.options()
+    assert "cette structure a des câbles" in messages.pop().lower() and page.m.options.grands_deplacements
+    remplir({"Grands déplacements": True, "Second ordre": True}, {})
+    page.options()
+    assert page.m.options.grands_deplacements and not page.m.options.second_ordre and not messages
+    page.analyser()
+    attendre(app)
+    r = noyau.structure.derniere(pid)[1]
+    assert not messages and r.enveloppe("c", ["E"])["N"][1].valeur == pytest.approx(99.73, abs=0.1)
+
+
 def test_ecran_fondations(app, fenetre, noyau, messages, monkeypatch):
     """Sol saisi, fondations proposées puis modifiées : l'écran, le bilan, les plans et le rapport suivent."""
     import pypdfium2 as pdfium

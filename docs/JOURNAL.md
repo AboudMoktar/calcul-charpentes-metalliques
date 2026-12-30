@@ -31,6 +31,14 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 
 ## Étapes
 
+### Étape 10 : câbles et grands déplacements, version 0.18.0 candidate (30/12/2026)
+
+- **Demande** : un moteur de calcul semblable à Hercule (SOCOTEC). Premier lot, sur la branche `v5/moteur-grands-deplacements`, partie de la 0.17.2. `main` et la 0.17.1 ne changent pas. Aucun code d'Hercule n'est repris : la méthode vient d'articles publiés, cités dans le module.
+- **Ajouté** : analyse en grands déplacements et câbles, sur option. [Contrôles et limites](VALIDATION_SOLVEUR.md#câbles-et-grands-déplacements).
+- **Défaut trouvé et corrigé pendant l'étape** : avec un premier pas de 50 %, le calcul sautait par-dessus un claquage et rendait l'équilibre d'après la ruine. Un contrôle de continuité du mouvement le refuse (`test_claquage`).
+- **Sans l'option, rien ne change** : même solveur, mêmes empreintes des anciens projets.
+- **Reste, par rapport à Hercule** : analyse sismique modale complète, calcul par phases, calcul par parties de structure, plaques liées aux barres.
+
 ### Étape 9 : quatre corrections, version 0.17.2 candidate (28/12/2026)
 
 - **D22, D32, D44** : les taux tirés d'une méthode hors norme (âme d'un I sous un plat, attaches proches, platine prolongée) donnent « Partiel » et non « Contrôles satisfaits ». Aucun nombre ne change dans les trois exemples : 98, 148 et 104 attaches changent d'état.

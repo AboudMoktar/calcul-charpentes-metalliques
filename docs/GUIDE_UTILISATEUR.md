@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.17.2-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.18.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -82,7 +82,9 @@ Coordonnées en m, Z vers le haut, forces en kN, moments en kN.m.
 4. **Charger** les barres ou les points choisis. Vers le bas : valeur négative.
 5. **Générer > Neige et vent** : voir plus bas.
 6. Onglet **Combinaisons** : **Générer EN 1990**. Les coefficients proposés sont ceux recommandés par la norme ; votre annexe nationale peut en fixer d'autres.
-7. **Options** : second ordre, défaut d'aplomb, charge critique, modes propres, déformation d'effort tranchant.
+7. **Options** : second ordre, **grands déplacements et câbles**, défaut d'aplomb, charge critique, modes propres, déformation d'effort tranchant.
+   - **Câble** : dans la fiche de la barre, cochez « Câble », puis donnez sa tension de pose (kN) ou sa surlongueur (%). L'effort est calculé, la résistance du câble et de ses ancrages ne l'est pas : la barre reste « Incomplet ».
+   - **Grands déplacements** : pour une structure très souple ou haubanée, ou pour voir l'effet de la torsion des lisses. Comptez 2 à 10 secondes par combinaison pour un petit hall : ne gardez que les combinaisons utiles. Si la structure ne tient pas, le logiciel dit à quelle part de la charge.
 8. **Contrôler** signale les oublis, **Analyser** calcule. Choisissez la combinaison et le diagramme sous la vue.
 
 **Transformer** déplace, tourne, copie en miroir, coupe, réunit ou groupe la sélection. Souris : molette pour zoomer, glisser pour tourner (3D) ou déplacer, Maj + glisser pour déplacer en 3D. Ctrl+Z annule.

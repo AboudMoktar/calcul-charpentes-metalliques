@@ -34,7 +34,7 @@ class Bilan:
 
 
 def _raides(m: ModeleStructure) -> bool:
-    return any(c.categorie == APLOMB for c in m.cas) or bool(m.options.second_ordre and m.options.defaut_aplomb)
+    return any(c.categorie == APLOMB for c in m.cas) or bool((m.options.second_ordre or m.options.grands_deplacements) and m.options.defaut_aplomb)
 
 
 def sans_assemblage(m: ModeleStructure) -> list[str]:

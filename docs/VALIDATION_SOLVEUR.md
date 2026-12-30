@@ -46,13 +46,41 @@ Sept structures décrites séparément pour le logiciel et pour OpenSees 3.8, à
 | Sujet | Effet de l'absence | Quand s'en méfier |
 |---|---|---|
 | Flexion-torsion, gauchissement | Second ordre et αcr sans déversement ; 13 à 51 % d'écart sur des barres très élancées, contre un calcul corotationnel | Pannes et arbalétriers non maintenus. Le déversement est vérifié à part (6.3.2) |
-| Grandes rotations | Câbles, structures très souples | Déplacement de plus de 1/20 de la portée |
+| Grandes rotations, sans l'option | Câbles, structures très souples | Déplacement de plus de 1/20 de la portée. **Depuis la 0.18.0, sur option**, [ci-dessous](#câbles-et-grands-déplacements) |
 | Défaut en arc, sans l'option | Moments sous-estimés si 5.3.2(6) le demande | Barre « Incomplet » (D64), [ci-dessous](#défaut-en-arc-calcul-à-la-main) |
 | Plasticité | Pas de redistribution ; résultat prudent | Classe 1 seulement |
 | Sections variables | À découper en tronçons constants | Jarrets, PRS à hauteur variable |
 | Contact, appuis à un seul sens | Soulèvement non suivi | Réaction de traction sur un appui simple |
 | Coques | Plaques à part | Nœuds, voiles |
 | Dynamique temporelle | Modes et forces latérales seulement | Machines, foules |
+
+### Câbles et grands déplacements
+
+Depuis la 0.18.0, sur option (`structure/grands_deplacements.py`). Élément de poutre corotationnel, seize tronçons par barre ; câble en vingt-quatre segments droits, sans flexion ni compression. La charge monte par pas. Un pas est refusé si l'équilibre n'est pas atteint, s'il est instable, ou si la structure a **sauté** vers un équilibre lointain (claquage).
+
+| Cas | Comparé à | Écart |
+|---|---|---|
+| Efforts de l'élément | Dérivées de son énergie, écrite à part | 1e-7 |
+| Console, force transversale jusqu'à 10·EI/L² | Élastique exacte (intégrales elliptiques) | 0,02 % |
+| Console enroulée en cercle complet | Cercle | 0,1 % |
+| Barre comprimée d'Euler | Refus entre 99 et 101 % de la charge critique | 1 % |
+| Deux bielles en V (von Mises) | Formule fermée ; refus à 80 % ± 1 quand la charge limite vaut 80 % | 1e-5 |
+| Câble pesant, tendu, mou, incliné, 25 % de surlongueur | Chaînette élastique (Irvine) | 0,2 % |
+| Portique à croix détendue | Analyse au second ordre du logiciel : l'écart s'annule avec la charge | 0,6 % à 58 mm |
+| Ossature à αcr = 1,9, mât haubané, câble porteur, équerre dans l'espace | **OpenSees**, structures décrites deux fois | 0,5 ; 0,2 ; 0,1 ; 0,1 % |
+| Hangar entier EXEMPLE-1, trois combinaisons | **OpenSees**, transformation corotationnelle | 2,3 % sur un déplacement, 0,08 kN sur les réactions |
+
+**Ce que cela règle.** L'analyse au second ordre s'écarte de 15 à 18 % d'OpenSees sur les déplacements des lisses fléchies dans les deux sens, faute de coupler la flexion et la torsion. Les grands déplacements ramènent cet écart à 2,3 % au plus.
+
+**D'où viennent les 2,3 %.** Une lisse coulissante s'écarte de son point d'attache : l'effort qu'elle y laisse tord le poteau (8,86 kN × 3,3 mm = 0,029 kN.m, la torsion relevée). L'élément de liaison d'OpenSees néglige ce bras. Le poids propre des tirants y fait aussi naître une tension, qu'OpenSees néglige : pour comparer, ce poids est posé à leurs bouts, des deux côtés.
+
+**Limites.**
+
+- Ni plasticité, ni gauchissement, ni défaut en arc, ni charge suiveuse. αcr et modes propres refusés s'il y a des câbles.
+- Seize tronçons par barre : 1,5 % d'erreur sur les déplacements de l'ossature à αcr = 1,9, 0,3 % sous 70 % de sa charge.
+- Un tirant est un seul tronçon. La tension que fait naître son propre poids, bouts bloqués, est sous-estimée : 3,3 kN au lieu de 4,2 pour une cornière de 7 m. Tendu à 5 kN par la structure, l'écart est nul.
+- **Résistance des câbles et de leurs ancrages non vérifiée** (EN 1993-1-11) : un câble est toujours « Incomplet ».
+- Durée : 2 à 7 s par combinaison pour un petit hall, plus pour un grand.
 
 ### Défaut en arc, calcul à la main
 

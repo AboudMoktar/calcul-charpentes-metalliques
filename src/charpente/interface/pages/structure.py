@@ -41,7 +41,8 @@ def _nb(w: QLineEdit, nom: str, defaut: float | None = 0.0) -> float | None:
 
 
 def _aide(w, texte: str):
-    w.setPlaceholderText("Facultatif")
+    if isinstance(w, QLineEdit):
+        w.setPlaceholderText("Facultatif")
     w.setToolTip(texte)
     return w
 
@@ -735,6 +736,16 @@ class PageStructure(Page):
                 y = m.barre(nom.text().strip() if seul else x.id)
                 y.profil, y.materiau, y.angle = profil.currentData(), mat.currentData(), _nb(angle, "Angle")
                 y.traction_seule = ts.isChecked()
+                y.tension_pose = y.surlongueur = 0.0
+                y.cable = ca.isChecked()
+                pose, mou = _nb(tp, "Tension de pose"), _nb(sl, "Surlongueur")
+                if not y.cable and (pose or mou):
+                    raise DonneesInvalides("La tension de pose et la surlongueur ne concernent qu'un câble : cochez « Câble ».")
+                if pose and mou:
+                    raise DonneesInvalides("Un câble est posé tendu ou avec du mou, pas les deux : videz l'une des deux cases.")
+                y.tension_pose, y.surlongueur = pose, mou
+                if y.cable:
+                    m.options.grands_deplacements, m.options.second_ordre = True, False
                 y.decalage_y, y.decalage_z = _nb(dy, "Décalage y"), _nb(dz, "Décalage z")
                 y.raideur_i, y.raideur_j = {}, {}
                 y.relache_i, y.relache_j, y.nature = li.currentData(), lj.currentData(), nature.currentText().strip()
@@ -762,6 +773,10 @@ class PageStructure(Page):
         dz = f.ajouter("Décalage de l'axe, z local (mm)", QLineEdit(ecrire_nombre(b.decalage_z)))
         ts = f.ajouter("", QCheckBox("Travaille en traction seule (contreventement souple)"))
         ts.setChecked(b.traction_seule)
+        ca = f.ajouter("", _aide(QCheckBox("Câble (ni flexion ni compression)"), "Demande l'analyse en grands déplacements, cochée d'office. La résistance du câble et de ses ancrages n'est pas vérifiée."))
+        ca.setChecked(b.cable)
+        tp = f.ajouter("Câble : tension de pose (kN)", _aide(QLineEdit(ecrire_nombre(b.tension_pose)), "Effort du câble posé, avant les charges, ses deux bouts tenus à leur place."))
+        sl = f.ajouter("Câble : surlongueur (%)", _aide(QLineEdit(ecrire_nombre(b.surlongueur)), "Longueur à vide en plus de la distance entre les deux bouts : un câble qui pend."))
         f.exec()
 
     def _mode_dessin(self, actif):
@@ -1299,7 +1314,13 @@ class PageStructure(Page):
             m = self.copie()
             n = m.options
             n.second_ordre, n.charge_critique, n.modes, n.excentricites = so.isChecked(), cc.isChecked(), mo.value(), ex.isChecked()
-            n.cisaillement, n.defaut_arc = ci.isChecked(), arc.isChecked()
+            n.cisaillement, n.defaut_arc, n.grands_deplacements = ci.isChecked(), arc.isChecked(), gd.isChecked()
+            if n.grands_deplacements:
+                if n.defaut_arc:
+                    raise DonneesInvalides("Le défaut en arc n'est pas introduit en grands déplacements : gardez l'analyse au second ordre, ou décochez-le.")
+                n.second_ordre = False  # déjà compris
+            elif any(b.cable for b in m.barres):
+                raise DonneesInvalides("Cette structure a des câbles : ils demandent les grands déplacements.")
             if n.defaut_arc and not n.second_ordre:
                 raise DonneesInvalides("Le défaut en arc demande l'analyse au second ordre : cochez aussi « Second ordre ».")
             n.defaut_aplomb, n.direction_aplomb, n.origine_aplomb = _nb(phi, "φ"), di.currentData(), org.text().strip()
@@ -1311,6 +1332,8 @@ class PageStructure(Page):
         f = self._former("Options d'analyse", ok, largeur=600, intro="Au second ordre, chaque combinaison est calculée séparément sur la structure déformée.")
         so, cc = f.ajouter("", QCheckBox("Second ordre (P-Δ et P-δ)")), f.ajouter("", QCheckBox("Multiplicateur critique αcr de chaque combinaison"))
         so.setChecked(o.second_ordre)
+        gd = f.ajouter("", _aide(QCheckBox("Grands déplacements et câbles"), "Équilibre sur la structure déformée, sans limite sur les rotations. Comprend le second ordre.\nPlus long : comptez plusieurs fois le temps du second ordre."))
+        gd.setChecked(o.grands_deplacements)
         cc.setChecked(o.charge_critique)
         ex = f.ajouter("", QCheckBox("Prendre en compte les barres décalées (bras rigides)"))
         ex.setChecked(o.excentricites)

@@ -148,6 +148,7 @@ def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: floa
     return cs, notes
 
 
+CABLE = "Câble : son effort est calculé, mais ni sa résistance ni celle de ses ancrages ne sont vérifiées (EN 1993-1-11 non programmée)."
 SEUIL_PARALLELE = 6000  # vérifications d'une barre sous une combinaison au-delà desquelles la répartition fait gagner du temps
 
 
@@ -198,6 +199,9 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         if progres:
             progres(n, len(liste))
         if v.exclue:
+            continue
+        if b.cable:
+            x.etat, x.motif = "Incomplet", CABLE
             continue
         x.motif = ""
         L = m.longueur(b)

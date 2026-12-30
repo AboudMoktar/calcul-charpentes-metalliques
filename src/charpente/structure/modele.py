@@ -61,6 +61,9 @@ class Barre(_M):
     traction_seule: bool = False  # contreventement souple : exige l'analyse par combinaison
     raideur_i: dict[str, float] = Field(default_factory=dict)  # assemblage semi-rigide : « My », « Mz » ou « Mt » → kN.m/rad
     raideur_j: dict[str, float] = Field(default_factory=dict)
+    cable: bool = False  # ni flexion ni compression : exige l'analyse en grands déplacements
+    tension_pose: float = Field(0.0, ge=0)  # kN, effort du câble posé, ses deux bouts tenus à leur place
+    surlongueur: float = Field(0.0, ge=0, le=100)  # %, longueur à vide en plus de la distance entre les deux bouts
 
     @field_validator("relache_i", "relache_j")
     @classmethod
@@ -80,6 +83,14 @@ class Barre(_M):
     def _liaison_unique(self):
         if set(self.raideur_i) & set(self.relache_i) or set(self.raideur_j) & set(self.relache_j):
             raise ValueError("une même liaison ne peut pas être à la fois libre et semi-rigide")
+        return self
+
+    @model_validator(mode="after")
+    def _pose_unique(self):
+        if self.tension_pose and self.surlongueur:
+            raise ValueError("un câble est posé tendu ou avec du mou, pas les deux")
+        if not self.cable and (self.tension_pose or self.surlongueur):
+            raise ValueError("la tension de pose et la surlongueur ne concernent qu'un câble")
         return self
 
 
@@ -195,6 +206,7 @@ class OptionsAnalyse(_M):
     """Linéaire par défaut. Au second ordre ou avec des barres en traction seule, chaque combinaison est calculée séparément."""
 
     second_ordre: bool = False
+    grands_deplacements: bool = False  # équilibre sur la structure déformée, rotations finies et câbles ; comprend les effets du second ordre
     cisaillement: bool = False  # déformation d'effort tranchant (Timoshenko), avec les aires Avy et Avz du catalogue
     defaut_aplomb: float = Field(0.0, ge=0, le=0.05)  # φ, rad ; forces horizontales équivalentes φ × charges verticales
     direction_aplomb: Literal["+X", "-X", "+Y", "-Y"] = "+X"
@@ -394,19 +406,24 @@ class ModeleStructure(_M):
         return f"{prefixe}{n}"
 
     def empreinte(self) -> str:
-        return hashlib.sha256(json.dumps(self._sans_arc(self.model_dump(mode="json")), sort_keys=True).encode()).hexdigest()
+        return hashlib.sha256(json.dumps(self._sans_neuf(self.model_dump(mode="json")), sort_keys=True).encode()).hexdigest()
 
     @staticmethod
-    def _sans_arc(d: dict) -> dict:
-        """Option absente avant la 0.17.2 : éteinte, elle ne change pas l'empreinte, et l'analyse d'un ancien projet reste à jour."""
-        if not d["options"].get("defaut_arc"):
-            d["options"].pop("defaut_arc", None)
+    def _sans_neuf(d: dict) -> dict:
+        """Options absentes des anciennes versions : éteintes, elles ne changent pas l'empreinte, et l'analyse d'un ancien projet reste à jour."""
+        for k in ("defaut_arc", "grands_deplacements"):
+            if not d["options"].get(k):
+                d["options"].pop(k, None)
+        for b in d["barres"]:
+            if not b.get("cable"):
+                for k in ("cable", "tension_pose", "surlongueur"):
+                    b.pop(k, None)
         return d
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
         d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons"})
-        if self._sans_arc(d)["options"].get("defaut_arc"):  # e0 vient de l'annexe nationale
+        if self._sans_neuf(d)["options"].get("defaut_arc"):  # e0 vient de l'annexe nationale
             d["e0"] = [self.annexe.v(f"e0_{c}") for c in COURBES]
         if self.fondations:  # les combinaisons gardées dépendent des appuis à justifier
             d["appuis_fondes"] = self.appuis_fondes

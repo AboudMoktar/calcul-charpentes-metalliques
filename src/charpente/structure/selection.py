@@ -267,7 +267,7 @@ def empreinte(m: ModeleStructure, fondations: bool = True) -> str:
     d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "deplacements_imposes", "annexe"})
     if m.fondations and fondations:
         d["appuis_fondes"] = m.appuis_fondes
-    d["options"] = m.options.model_dump(mode="json", include={"second_ordre", "excentricites", "cisaillement"})
+    d["options"] = m.options.model_dump(mode="json", include={"second_ordre", "excentricites", "cisaillement"} | ({"grands_deplacements"} if m.options.grands_deplacements else set()))
     return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
 
 
@@ -332,8 +332,10 @@ def etudier(m: ModeleStructure, P: dict, M: dict, combis: list[Combinaison], sec
 
     ec = sections or {b.id: s for b in m.barres for s in [_section(b.profil, P, section_du_catalogue)]}
     e = Etude(m, ec, {b.id: _fy(M[b.materiau]) for b in m.barres}, {b.id: m.longueur(b) for b in m.barres}, assemblages, appuis_fondes=tuple(m.appuis_fondes))
-    base, ordre = m.combinaisons, (m.options.second_ordre, m.options.charge_critique, m.options.modes)
-    m.options.second_ordre, m.options.charge_critique, m.options.modes = False, False, 0
+    if any(b.cable for b in m.barres):
+        raise DonneesInvalides("Structure à câbles : les combinaisons ne peuvent pas être triées au premier ordre, qui ne connaît pas les câbles. Définissez vous-même celles à calculer.")
+    base, ordre = m.combinaisons, (m.options.second_ordre, m.options.charge_critique, m.options.modes, m.options.grands_deplacements)
+    m.options.second_ordre, m.options.charge_critique, m.options.modes, m.options.grands_deplacements = False, False, 0, False
     try:
         for i in range(0, len(combis), LOT):
             m.combinaisons = combis[i:i + LOT]
@@ -348,7 +350,7 @@ def etudier(m: ModeleStructure, P: dict, M: dict, combis: list[Combinaison], sec
                 avance(min(i + LOT, len(combis)), len(combis))
     finally:
         m.combinaisons = base
-        m.options.second_ordre, m.options.charge_critique, m.options.modes = ordre
+        m.options.second_ordre, m.options.charge_critique, m.options.modes, m.options.grands_deplacements = ordre
     return e
 
 

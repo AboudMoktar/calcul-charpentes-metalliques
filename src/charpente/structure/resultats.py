@@ -438,6 +438,22 @@ def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str
     return r
 
 
+def _grands(taches: list, a, souples: set[str], cables: dict[str, float], phi: float, direction: str, avance=None) -> list:
+    """État en grands déplacements de chaque combinaison, ou (type d'erreur, texte, compléments) pour la première impossible."""
+    from . import grands_deplacements as gd
+
+    r: list = []
+    for i, f in taches:
+        try:
+            r.append(gd.combinaison(a, f, souples, cables, phi, direction))
+        except DonneesInvalides as e:
+            r.append((type(e), f"Combinaison {i} : {e}", [e.noeuds, e.nature, *([e.part] if hasattr(e, "part") else [])] if hasattr(e, "noeuds") else []))
+            return r + r[-1:] * (len(taches) - len(r))
+        if avance:
+            avance(len(r))
+    return r
+
+
 def _sommet(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     """Maximum en valeur absolue, affiné par la parabole passant par trois stations voisines."""
     i = int(np.argmax(np.abs(y)))
@@ -480,14 +496,17 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
     Au second ordre ou avec des barres en traction seule, chaque combinaison devient un cas à part, nommé « =ELU1 », que la combinaison ELU1 reprend avec le
     coefficient 1 : enveloppes, diagrammes, moteurs et rapports lisent les résultats de la même façon. progres(fait, total), appelé entre deux combinaisons, peut interrompre : rien n'est alors rendu.
     """
+    from . import grands_deplacements as gd
     from . import nonlineaire as nl
     from .analytique import construire
     from .imperfections import Introduction
 
     o = m.options
     souples = {b.id for b in m.barres if b.traction_seule}
-    separe = o.second_ordre or bool(souples)
-    a: Analytique = construire(m, sections, materiaux, nl.DIVISIONS if o.second_ordre or o.charge_critique or o.modes else 1)
+    cables = {b.id: b for b in m.barres if b.cable}
+    grands, second = o.grands_deplacements, o.second_ordre and not o.grands_deplacements
+    separe = grands or second or bool(souples)
+    a: Analytique = construire(m, sections, materiaux, gd.DIVISIONS if grands else nl.DIVISIONS if o.second_ordre or o.charge_critique or o.modes else 1)
     s: Solution = resoudre(a)
     hyp = [*HYPOTHESES, "Structure plane : aucun mouvement hors du plan XZ" if m.type_analyse == "plan" else "Structure dans l'espace"]
     if a.excentre is not None and a.excentre.any():
@@ -513,10 +532,20 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         qualite={"rcond": s.rcond, "residu": s.residu, "equilibre": s.equilibre, "noeuds": len(a.noeuds), "troncons": len(a.longueur)},
         avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
-    total = len(facteurs) * (int(o.second_ordre) + int(o.charge_critique))  # étapes longues : une par combinaison et par calcul
+    total = len(facteurs) * (int(second or grands) + int(o.charge_critique))  # étapes longues : une par combinaison et par calcul
     if separe:
-        etats = {} if o.second_ordre else nl.premier_ordre(a, facteurs, souples)
-        if o.second_ordre:
+        etats = {} if second or grands else nl.premier_ordre(a, facteurs, souples)
+        if grands:
+            taches = list(facteurs.items())
+            avance = (lambda k: progres(k, total)) if progres else None
+            pose = {i: b.tension_pose / a.proprietes[a.troncons[i][0], 0] if b.tension_pose else 1 / (1 + b.surlongueur / 100) - 1 for i, b in cables.items()}
+            args = (a, souples, pose, o.defaut_aplomb, o.direction_aplomb)
+            faits = repartir(_grands, taches, *args, avance=avance, memoire=_memoire_second(int((~a.bloque).sum()))) if len(taches) * len(a.longueur) > SEUIL_PARALLELE / 40 else None
+            for (i, _), e in zip(taches, faits or _grands(taches, *args, avance), strict=True):
+                if isinstance(e, tuple):
+                    raise e[0](e[1], *e[2])
+                etats[i] = e
+        if second:
             taches = list(facteurs.items())
             avance = (lambda k: progres(k, total)) if progres else None
             arcs = Introduction(m, sections, materiaux) if o.defaut_arc else None
@@ -537,7 +566,15 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         r.combinaisons = {i: {**d, "facteurs": {f"={i}": 1.0}, "facteurs_origine": d["facteurs"]} for i, d in combis.items()}
         r.qualite["equilibre"] = max(r.qualite["equilibre"], *(e.equilibre for e in etats.values()))
         r.complements["detendues"] = {i: e.inactives for i, e in etats.items() if e.inactives}
-        if o.second_ordre:
+        if grands:
+            r.hypotheses[0] = ("Combinaisons : analyse élastique en grands déplacements, équilibre écrit sur la structure déformée, rotations finies, charge appliquée par pas et stabilité contrôlée à chaque pas. "
+                               "Sans gauchissement ni défaut de rectitude des barres. Les charges gardent leur direction. Cas de charge isolés : premier ordre" + (", câbles comptés comme des barres : à titre indicatif seulement" if cables else ""))
+            r.non_traite = [x for x in non_traite if x != "effets du second ordre"] + (["résistance des câbles et de leurs ancrages", "vibrations des câbles"] if cables else [])
+            r.complements["second_ordre"] = r.complements["grands_deplacements"] = True
+            if cables:
+                tendus = [f"{i} posé à {b.tension_pose:g} kN" if b.tension_pose else f"{i}, longueur à vide +{b.surlongueur:g} %" if b.surlongueur else i for i, b in cables.items()]
+                r.hypotheses.append("Câbles sans flexion ni compression, élastiques : " + ", ".join(tendus[:30]).replace(".", ",") + ("…" if len(tendus) > 30 else ""))
+        if second:
             r.hypotheses[0] = "Combinaisons : analyse élastique au second ordre des efforts normaux (P-Δ et P-δ), petites rotations, sans couplage de la flexion avec la torsion ni défaut de rectitude des barres. Cas de charge isolés : premier ordre"
             r.non_traite = [x for x in non_traite if x != "effets du second ordre"]
             r.complements["second_ordre"] = True
@@ -545,6 +582,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
                 r.complements["defaut_arc"] = introduits
                 r.hypotheses[0] = r.hypotheses[0].replace(" ni défaut de rectitude des barres", "")
                 r.hypotheses.append(arcs.dire(introduits))
+        if second or grands:
             if o.defaut_aplomb:
                 r.hypotheses.append(f"Défaut d'aplomb φ = {o.defaut_aplomb:.5f} rad selon {o.direction_aplomb}, par forces horizontales équivalentes. ".replace(".", ",", 1)
                                     + (o.origine_aplomb or "Origine non renseignée"))
@@ -561,7 +599,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
             r.complements.setdefault("alpha_cr", {})[i] = float(lam[0]) if np.isfinite(lam[0]) else None
             r.formes[f"Flambement {i}"] = forme[0]
         fini = [v for i, v in r.complements.get("alpha_cr", {}).items() if v is not None and combis[i]["type"] == "ELU"]
-        if fini and min(fini) < 10 and not o.second_ordre:
+        if fini and min(fini) < 10 and not (second or grands):
             r.avertissements.append(f"αcr = {min(fini):.2f}, inférieur à 10 : les effets du second ordre ne peuvent pas être négligés (EN 1993-1-1, 5.2.1).".replace(".", ",", 1))
         if fini and min(fini) <= 1:
             r.avertissements.insert(0, f"{INEXPLOITABLE} : la charge critique est dépassée (αcr = {min(fini):.2f}).".replace(".", ",", 1))
@@ -570,5 +608,6 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         r.complements["modes"] = [{"frequence": float(f), "masses": [float(x) for x in p]} for f, p in zip(freq, part, strict=True) if np.isfinite(f)]
         for k in range(len(r.complements["modes"])):
             r.formes[f"Mode {k + 1}"] = formes[k]
-    r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
+    if not grands:  # l'hypothèse des petits déplacements n'est plus faite
+        r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
     return r
