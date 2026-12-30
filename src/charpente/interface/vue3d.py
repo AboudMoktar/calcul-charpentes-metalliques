@@ -25,6 +25,7 @@ ENVELOPPE = "≡"  # source « ≡ELU » : minimum et maximum de toutes les comb
 FLUIDE = 6000  # barres visibles au-delà desquelles le dessin s'allège pendant un mouvement
 # Direction locale du tracé : les moments sont dessinés du côté tendu.
 AXE_TRACE = {"N": (2, 1), "Vz": (2, 1), "My": (2, -1), "Vy": (1, 1), "Mz": (1, -1), "Mt": (2, 1)}
+ABSENTE = "#B4C0C8"
 
 
 class _Geometrie:
@@ -95,6 +96,7 @@ class Vue3D(QWidget):
         self.coupe: tuple[int, float, float] | None = None  # axe, de, à (m) : tranche du modèle
         self.couleurs: dict[str, str] | None = None  # couleur de chaque barre, avec sa légende
         self.legende_couleurs: tuple[str, list[tuple[str, str]]] = ("", [])
+        self.absentes: set[str] = set()  # barres qui ne sont pas en place dans l'état provisoire affiché
         self.decrire = None  # barre → complément de l'infobulle
         self._masque = None
         self.cas_visible = ""
@@ -547,6 +549,9 @@ class Vue3D(QWidget):
                 c = self.couleurs.get(geo.barres[k], "#C9D1D6")
                 genre[n] = c
             epais |= {c: 3.0 if len(vus) < 4000 else 1.8 for c in set(genre)}
+        if self.absentes and trace:
+            genre[[n for n, k in enumerate(vus) if geo.barres[k] in self.absentes]] = ABSENTE
+            epais[ABSENTE] = 1.2
         if self.alertes or self.barres_sel:
             for n, k in enumerate(vus):
                 i = geo.barres[k]
@@ -558,7 +563,7 @@ class Vue3D(QWidget):
         a, z = e[geo.I[vus]], e[geo.J[vus]]
         for c in sorted(set(genre), key=lambda x: (x == MINIUM, x == "#A8261C", x)):
             k = genre == c
-            g.setPen(QPen(QColor(c), 1.2 if self._leger else epais.get(c, 2.4), Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap if self._leger or len(vus) > 4000 else Qt.PenCapStyle.RoundCap))
+            g.setPen(QPen(QColor(c), 1.2 if self._leger else epais.get(c, 2.4), Qt.PenStyle.DotLine if c == ABSENTE else Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap if self._leger or len(vus) > 4000 else Qt.PenCapStyle.RoundCap))
             g.drawLines(self._segments(a[k], z[k]))
         pts_vus = self._points_visibles()
         if not self._leger:
@@ -608,6 +613,10 @@ class Vue3D(QWidget):
                 g.drawText(QPointF((a[n, 0] + z[n, 0]) / 2 + 4, (a[n, 1] + z[n, 1]) / 2 - 4), t)
         if self.couleurs is not None:
             self._echelle_couleurs(g)
+        if self.absentes and trace:
+            g.setFont(self._police(11))
+            g.setPen(QColor(ACIER))
+            g.drawText(QRectF(10, self.height() - 60, self.width() - 88, 18), Qt.AlignmentFlag.AlignLeft, "En pointillé : barres pas en place")
         if self.filtre_actif:
             g.setFont(self._police(11, True))
             g.setPen(QColor("#8A5A00"))
@@ -788,7 +797,7 @@ class Vue3D(QWidget):
         """Courbes à dessiner, en tableaux : (rangs des tronçons, lignes de base (t, n, 3), valeurs [(t, n)…], côté du tracé (t, 3), déplacements ou None). Gardées tant que ni le résultat, ni la grandeur, ni le filtre ne changent."""
         if self._trace is None:
             r, src, geo = self.resultat, self.source, self._geo
-            connues = [geo.barres[k] for k in np.nonzero(self.visibles())[0] if geo.barres[k] in r._t]
+            connues = [geo.barres[k] for k in np.nonzero(self.visibles())[0] if geo.barres[k] in r._t and geo.barres[k] not in self.absentes]
             if not connues:
                 return None
             t, _ = r._rang(connues)

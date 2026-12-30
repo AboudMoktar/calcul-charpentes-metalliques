@@ -141,6 +141,13 @@ def test_le_modele_suit_ses_phases_et_les_anciens_projets_ne_changent_pas():
     assert ModeleStructure.model_validate(d).empreinte() == n.empreinte() and ModeleStructure.model_validate(d).empreinte_analyse() == n.empreinte_analyse() != _continue([Phase(id="F1", barres=["1"])]).empreinte_analyse()
 
 
+def test_barres_en_place_a_chaque_phase():
+    from charpente.structure.phases import absentes
+
+    m = _continue([Phase(id="F1", barres=["1"], cas=["G"]), Phase(id="F2", barres=["2"]), Phase(id="F3", retirees=["1"])])
+    assert [absentes(m, f) for f in ("F1", "F2", "F3", "G")] == [{"2"}, set(), {"1"}, set()]
+
+
 def test_resultat_par_phases_enregistre_et_relu():
     r = calc(_etayee([Phase(id="P1", barres=["1"], cas=["G"]), Phase(id="P2", appuis_retires=["M"])]))
     x = ResultatAnalyse.depuis_json(json.loads(json.dumps(r.en_json())))

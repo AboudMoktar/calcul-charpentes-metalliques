@@ -88,6 +88,17 @@ def constats(m: ModeleStructure) -> list[str]:
     return r
 
 
+def absentes(m: ModeleStructure, phase: str) -> set[str]:
+    """Barres qui ne sont pas en place à la fin de cette phase. Aucune si ce nom n'est pas celui d'une phase."""
+    rang = next((k for k, f in enumerate(m.phases, 1) if f.id == phase), None)
+    if rang is None:
+        return set()
+    la: set[str] = set()
+    for f in m.phases[:rang]:
+        la = (la | set(f.barres)) - set(f.retirees)
+    return {b.id for b in m.barres} - la
+
+
 def _partie(a: Analytique, t: np.ndarray, bloque: np.ndarray, ressorts, f, q, thermique, imposes) -> Analytique:
     """Les tronçons `t` seuls, avec leurs charges. Les nœuds gardent leur rang."""
     troncons: dict[str, list[int]] = {}

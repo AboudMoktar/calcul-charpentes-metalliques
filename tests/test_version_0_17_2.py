@@ -165,6 +165,7 @@ def test_d64_option_eteinte_ne_perime_aucun_ancien_projet():
     d = m.model_dump(mode="json")
     d["options"].pop("defaut_arc")  # projet d'avant la 0.17.2
     d["options"].pop("grands_deplacements")  # et d'avant la 0.18.0
+    assert d.pop("phases") == [] and d.pop("seisme") is None  # et d'avant la 0.19.0
     for b in d["barres"]:
         for k in ("cable", "tension_pose", "surlongueur"):
             b.pop(k)

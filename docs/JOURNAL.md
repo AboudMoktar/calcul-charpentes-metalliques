@@ -41,7 +41,7 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 - **Refus levé pendant l'étape** : les phases refusaient d'abord les barres en traction seule. Tous les halls faits par le logiciel en ont : la fonction leur était donc fermée. Elles sont maintenant suivies à chaque étape du montage.
 - **Défaut ancien corrigé** : un formulaire pouvait dépasser la hauteur de l'écran. Pour un hall, celui des options faisait 1 700 points de haut, et son bouton Enregistrer était hors de vue. Il défile maintenant (`test_formulaire_plus_haut_que_l_ecran`).
 - **Oubli ancien corrigé** : des forces sismiques qui n'entrent dans aucune combinaison sont maintenant signalées. Avant, rien ne disait que le séisme n'était pas vérifié. Les forces latérales sont aussi concernées.
-- **Essai antérieur modifié** : `test_seisme_a_l_ecran`. Le formulaire a deux champs de plus, les rangs lus par l'essai suivent. Ses exigences sont les mêmes, d'autres s'y ajoutent.
+- **Essais antérieurs modifiés** : `test_seisme_a_l_ecran` (le formulaire a deux champs de plus, les rangs lus par l'essai suivent, d'autres exigences s'ajoutent) et `test_d64_option_eteinte_ne_perime_aucun_ancien_projet` (il retire aussi du projet reconstitué les deux champs apparus en 0.19.0, comme à l'étape 10). Leurs exigences restent les mêmes.
 - **Sans phase ni séisme, rien ne change** : même solveur, mêmes empreintes des anciens projets.
 - **Reste, par rapport à Hercule** : plaques liées aux barres. Autres limites : [état des fonctionnalités](ETAT.md#limites-dans-les-fonctions-disponibles).
 

@@ -721,6 +721,10 @@ def test_phases_et_partie_a_l_ecran(app, fenetre, noyau, messages):
     attendre(app)
     r = noyau.structure.derniere(pid)[1]
     assert not messages and r.enveloppe("1", ["G"])["My"][1].valeur == pytest.approx(45) and "Coulage_étayé" in r.sources("ELU")
+    page.c_source.setCurrentIndex(page.c_source.findData("E"))
+    assert page.vue.absentes == set()
+    page.c_source.setCurrentIndex(page.c_source.findData("Coulage_étayé"))
+    assert page.vue.absentes == set() and page.vue.grab()
     saisir({"Supprimer": True}, quelle=2)
     page.phases()
     assert [p.id for p in page.m.phases] == ["Coulage_étayé"] and not messages
@@ -1031,6 +1035,26 @@ def test_ecran_plans_annonce_la_lecture_directe_du_dwg(app, fenetre):
     fenetre.aller("Plans")
     t = fenetre.page("Plans").notes.text()
     assert ".dwg" in FORMATS and "DWG est lu directement" in t and "ODA" not in t
+
+
+def test_etat_provisoire_dessine_sans_les_barres_a_venir(app, grand_projet):
+    """L'état d'une phase ne montre des efforts que sur les barres en place ; les autres sont en pointillé."""
+    from charpente.structure.modele import Phase
+
+    s = grand_projet[1]
+    m = s.m.model_copy(deep=True)
+    m.combinaisons = [c for c in m.combinaisons if c.type == "ELU"][:2]
+    ys = sorted({round(m.point(a.point).y, 3) for a in m.appuis})
+    la = [b.id for b in m.barres if all(m.point(p).y <= ys[1] + 1e-3 for p in (b.i, b.j))]
+    m.phases = [Phase(id="T1", barres=la, cas=["G"])]
+    s.changer(m)
+    s.analyser()
+    attendre(app)
+    s.c_diag.setCurrentIndex(s.c_diag.findData("My"))
+    s.c_source.setCurrentIndex(s.c_source.findData("T1"))
+    assert s.vue.absentes == {b.id for b in m.barres} - set(la) and {s.resultat.barres[t] for t in s.vue._preparer_trace()[0]} == set(la) and s.vue.grab()
+    s.c_source.setCurrentIndex(s.c_source.findData(m.combinaisons[0].id))
+    assert not s.vue.absentes and len({s.resultat.barres[t] for t in s.vue._preparer_trace()[0]}) == len(m.barres)
 
 
 def test_formulaire_plus_haut_que_l_ecran(app, grand_projet):

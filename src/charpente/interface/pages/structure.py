@@ -16,6 +16,7 @@ from ...structure import climat, generateurs, parties, selection, transformation
 from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, generer, reglages
 from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
                                  ChargeBarre, ChargePoint, Combinaison, DeplacementImpose, ModeleStructure, Phase, Point)
+from ...structure.phases import absentes
 from ...structure.phases import constats as constats_phases
 from ...structure.resultats import EFFORTS
 from ...structure.solveur import Instabilite
@@ -1620,6 +1621,7 @@ class PageStructure(Page):
         r = self.resultat
         src = self.c_source.currentData() if r else None
         self.vue.cas_visible = src if r and src in r.cas else (self.t["cas"].cle() or "") if self.onglets.currentIndex() == 3 else ""
+        self.vue.absentes = absentes(self.m, src) if r else set()
         self.vue.montrer_resultat(r, self.c_source.currentData() if r else None, ("u" if self.c_source.currentData() in r.formes else self.c_diag.currentData()) if r and self.c_source.currentData() else None,
                                   self.c_amp.currentData() or 1.0)
         if r:
