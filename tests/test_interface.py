@@ -1189,6 +1189,37 @@ def test_chargements_puis_automatisation_a_l_ecran(app, fenetre, noyau, messages
     assert a.etats["analyse"].statut != "À jour" and a.etats["plans"].statut != "À faire"
 
 
+def test_options_accident_et_damier_a_l_ecran(app, fenetre, noyau, messages):
+    """Les deux options n'apparaissent que si le modèle les justifie, et sont retenues pour la prochaine régénération."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QCheckBox
+    from test_automatisation import _petit
+
+    from charpente.structure.modele import CasCharge, ChargePoint
+
+    m = _petit()
+    m.cas += [CasCharge(id="Q2", nature="Exploitation", categorie="B : bureaux"), CasCharge(id="CHOC", nature="Accidentelle")]
+    m.charges_points += [ChargePoint(cas="Q2", point="A2", fz=-1), ChargePoint(cas="CHOC", point="A1", fx=50)]
+    pid = noyau.projets.creer(reference="AC", designation="Essai").id
+    noyau.structure.enregistrer(pid, m)
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Structure")
+    p, vus = fenetre.page("Structure"), []
+
+    def go():
+        d = app.activeModalWidget()
+        cases = {c.text(): c for c in d.findChildren(QCheckBox)}
+        vus.extend(cases)
+        next(c for t, c in cases.items() if "damier" in t).setChecked(True)
+        d._valider()
+
+    QTimer.singleShot(50, go)
+    p.generer_en1990()
+    assert not messages and any("6.11b" in t for t in vus)
+    f = [set(c.facteurs) for c in p.m.combinaisons]
+    assert {"G", "Q2"} in f and {"G", "Q"} in f and any("CHOC" in x for x in f) and p.m.selection["reglages"]["damiers"]
+
+
 def test_etat_provisoire_dessine_sans_les_barres_a_venir(app, grand_projet):
     """L'état d'une phase ne montre des efforts que sur les barres en place ; les autres sont en pointillé."""
     from charpente.structure.modele import Phase
