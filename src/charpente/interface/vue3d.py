@@ -13,6 +13,7 @@ from PySide6.QtCore import QLineF, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
+from ..domaine.erreurs import DonneesInvalides
 from ..rapports.donnees import nombre_fr
 from ..structure.analytique import axes_locaux
 from ..structure.modele import ModeleStructure
@@ -57,6 +58,10 @@ class _Geometrie:
         libre = lambda r: "My" in r or "Mz" in r  # noqa: E731
         self.rot_i = np.array([libre(b.relache_i) for b in self.liste], bool)
         self.rot_j = np.array([libre(b.relache_j) for b in self.liste], bool)
+        try:
+            self.charges = m.charges_effectives  # celles des surfaces comprises
+        except DonneesInvalides:  # surface à corriger : l'écran le dit, la vue montre le reste
+            self.charges = m.charges_barres
         self.appuis = [(a, self.ind[a.point]) for a in m.appuis if a.point in self.ind]
 
 
@@ -753,7 +758,7 @@ class Vue3D(QWidget):
         m, cb, cp = self.m, [], []
         pts = self._points_visibles()
         montrees = {self._geo.barres[k] for k in np.nonzero(self.visibles())[0]}
-        for c in m.charges_barres:
+        for c in self._geo.charges:
             if (not self.cas_visible or c.cas == self.cas_visible) and c.barre in montrees:
                 cb.append(c)
         for c in m.charges_points:

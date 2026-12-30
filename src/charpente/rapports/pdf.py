@@ -248,7 +248,7 @@ def _structure(d, st, P, titre):
     lignes = [(c.cas, c.barre, {"repartie": "Répartie", "ponctuelle": "Ponctuelle", "moment": "Moment", "thermique": "Température"}[c.genre],
                f"{c.direction.upper()} {({'global': 'global', 'local': 'local', 'projete': 'projeté'})[c.repere]}",
                n(c.q1) + (f" à {n(c.q2)}" if c.q2 is not None else "") + {"repartie": " kN/m", "ponctuelle": " kN", "moment": " kN.m", "thermique": " °C"}[c.genre]
-               + (f" (de {n(c.a)} m" + (f" à {n(c.b)} m)" if c.b is not None else ")") if c.a or c.b is not None else "")) for c in m.charges_barres]
+               + (f" (de {n(c.a)} m" + (f" à {n(c.b)} m)" if c.b is not None else ")") if c.a or c.b is not None else "")) for c in m.charges_effectives]
     lignes += [(c.cas, c.point, "Sur un point", "global", " ; ".join(f"{k} {n(v)} {u}" for k, v, u in zip(
         ("Fx", "Fy", "Fz", "Mx", "My", "Mz"), c.vecteur, ["kN"] * 3 + ["kN.m"] * 3, strict=True) if v)) for c in m.charges_points]
     if lignes:
@@ -256,6 +256,12 @@ def _structure(d, st, P, titre):
         if len(lignes) > 400:
             d.annexes["Charges"] = (["Cas", "Sur", "Genre", "Direction", "Valeur"], lignes, [20, 30, 28, 30, 66])
             f.append(P(f"{len(lignes) - 400} autres charges : {_ou(d)}."))
+    if m.surfaces:
+        from ..structure.surfaces import reports
+
+        f += [P("Surfaces de charge", "h2"), _tableau(["Surface", "Cas", "Charge", "Valeur (kN/m²)", "Aire (m²)", "Origine"], [
+            (s.id, c.cas, c.libelle or "—", n(c.q) + (" projetée" if c.projete else "") + (", normale" if c.direction == "n" else f", {c.direction.upper()}"), n(round(reports(m, s)[1], 2)), c.origine or "Non renseignée") for s in m.surfaces for c in s.charges], [20, 18, 40, 36, 20, 40], st),
+            P("Report sur les barres : une direction, moitié sur chacune des deux barres qui portent chaque bande ; deux directions, à la barre la plus proche. Les charges de barres ci-dessus comprennent celles des surfaces.", "p")]
     if m.panneaux:
         f += [P("Panneaux", "h2"), _tableau(["Panneau", "Coins", "Épaisseur (mm)", "Matériau", "Côtés tenus"], [(p.id, ", ".join(p.points), n(p.epaisseur), p.materiau, " ; ".join(f"{k} : {', '.join(x)}" for k, x in p.appuis.items()) or "—") for p in m.panneaux], [22, 62, 26, 26, 38], st)]
         if m.charges_panneaux:

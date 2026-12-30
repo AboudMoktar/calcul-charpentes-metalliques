@@ -156,8 +156,9 @@ def tableaux(d: Descente) -> dict[str, tuple[list[str], list[list]]]:
     """Tableaux prêts pour l'écran, Excel et la note."""
     z = lambda v: round(float(v), 2) + 0.0  # noqa: E731
     cas = [c.cas for c in d.cas]
-    t = {"Équilibre par cas": (["Cas", "Nom", *(f"{o}, Z (kN)" for o in ORIGINES), "Total X (kN)", "Total Y (kN)", "Total Z (kN)", "Réactions X", "Réactions Y", "Réactions Z", "Écart (kN)"],
-                               [[c.cas, c.nom, *(z(c.par_origine[o][2]) for o in ORIGINES), *map(z, c.total), *map(z, c.reactions), round(c.ecart, 4)] for c in d.cas]),
+    vues = [o for o in ORIGINES if any(np.abs(c.par_origine[o]).max() > 1e-9 for c in d.cas)]
+    t = {"Équilibre par cas": (["Cas", "Nom", *(f"{o}, Z (kN)" for o in vues), "Total X (kN)", "Total Y (kN)", "Total Z (kN)", "Réactions X", "Réactions Y", "Réactions Z", "Écart (kN)"],
+                               [[c.cas, c.nom, *(z(c.par_origine[o][2]) for o in vues), *map(z, c.total), *map(z, c.reactions), round(c.ecart, 4)] for c in d.cas]),
          "Surfaces": (["Surface", "Cas", "Charge", "q (kN/m²)", "Aire (m²)", "q × aire (kN)", "Reporté sur les barres (kN)", "Barres"], [[s.surface, s.cas, s.libelle, s.q, z(s.aire), z(s.attendu), z(s.reporte), len(s.porteuses)] for s in d.surfaces]),
          "Poteaux": (["Poteau", "Tête z (m)", "Pied z (m)", *(f"{c} (kN)" for c in cas), "ELU max (kN)", "Sous", "ELS max (kN)", "Sous (ELS)"],
                      [[p.barre, z(p.haut), z(p.bas), *(z(p.N[c]) for c in cas), z(p.elu[0]), p.elu[1], z(p.els[0]), p.els[1]] for p in d.poteaux]),

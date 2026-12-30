@@ -71,10 +71,12 @@ def _structure(d: DonneesRapport) -> dict:
                       " ; ".join(f"{o} {k} {v:g}" for o, d in (("origine", b.raideur_i), ("extrémité", b.raideur_j)) for k, v in d.items())] for b in m.barres]),
          "Charges": (["Cas", "Sur", "Genre", "Repère", "Direction", "Valeur", "Valeur fin", "Début (m)", "Fin (m)", "Unité"],
                      [[c.cas, c.barre, c.genre, c.repere, c.direction, c.q1, c.q2, c.a, c.b, {"repartie": "kN/m", "ponctuelle": "kN", "moment": "kN.m", "thermique": "°C"}[c.genre]]
-                      for c in m.charges_barres] + [[c.cas, c.point, "point", "global", k, v, None, None, None, "kN" if k[0] == "f" else "kN.m"]
+                      for c in m.charges_effectives] + [[c.cas, c.point, "point", "global", k, v, None, None, None, "kN" if k[0] == "f" else "kN.m"]
                                                     for c in m.charges_points for k, v in zip(("fx", "fy", "fz", "mx", "my", "mz"), c.vecteur, strict=True) if v]
                      + [[c.cas, c.point, "déplacement imposé", "global", k, v, None, None, None, "mm" if k[0] == "d" else "mrad"]
                         for c in m.deplacements_imposes for k, v in zip(("dx", "dy", "dz", "rx", "ry", "rz"), c.vecteur, strict=True) if v]),
+         **({"Surfaces de charge": (["Surface", "Barres", "Report", "Cas", "Charge", "Valeur (kN/m²)", "Direction", "Projetée", "Origine"],
+                                    [[s.id, ", ".join(s.barres), "Une direction" if s.report == "une" else "Deux directions", c.cas, c.libelle, c.q, c.direction, "Oui" if c.projete else "", c.origine] for s in m.surfaces for c in s.charges])} if m.surfaces else {}),
          **({"Panneaux": (["Panneau", "Coins", "Épaisseur (mm)", "Matériau", "Maille (m)", "Côtés tenus"], [[p.id, ", ".join(p.points), p.epaisseur, p.materiau, p.maille or None, " ; ".join(f"{k} : {', '.join(v)}" for k, v in p.appuis.items())] for p in m.panneaux]),
              "Charges des panneaux": (["Cas", "Panneau", "Direction", "Valeur (kN/m²)", "Projetée"], [[c.cas, c.panneau, c.direction, c.q, "Oui" if c.projete else ""] for c in m.charges_panneaux])} if m.panneaux else {}),
          "Combinaisons": (["Combinaison", "Type", "Cas", "Coefficient", "Origine"], [[c.id, c.type, k, v, c.origine] for c in m.combinaisons for k, v in c.facteurs.items()])}

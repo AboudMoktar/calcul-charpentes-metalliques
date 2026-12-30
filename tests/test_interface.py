@@ -46,7 +46,7 @@ def fenetre(app, noyau, messages):
 
 
 def test_tous_les_ecrans_sans_projet(app, fenetre, messages):
-    assert len(fenetre.boutons) == 21
+    assert len(fenetre.boutons) == 23
     for nom in fenetre.boutons:
         fenetre.aller(nom)
         app.processEvents()
@@ -1113,6 +1113,80 @@ def test_panneaux_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
     page.t["panneaux"].selectionner("TOLE")
     page.supprimer("panneaux")
     assert not page.m.panneaux and not page.m.charges_panneaux and page.c_diag.findData("P:vm") < 0 and not messages
+
+
+def test_chargements_puis_automatisation_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
+    """Un niveau chargé en trois saisies, une trémie, tout le projet mis à jour d'un bouton, la descente de charges, un visa."""
+    from PySide6.QtCore import QTimer
+    from test_automatisation import _petit
+
+    from charpente.donnees.catalogues import ApercuImport
+    from charpente.sections import bibliotheque as bib
+
+    noyau.catalogues.importer("profil", ApercuImport(bib.lignes()), bib.SOURCE)
+    noyau.catalogues.importer("materiau", ApercuImport(bib.lignes_aciers()), bib.SOURCE_ACIERS)
+    m = _petit()
+    m.surfaces = []
+    pid = noyau.projets.creer(reference="CH", designation="Bâtiment").id
+    noyau.structure.enregistrer(pid, m)
+    fenetre.ouvrir_projet(pid, aller=False)
+
+    def saisir(champs):
+        def go():
+            d = app.activeModalWidget()
+            for i in range(d.form.rowCount()):
+                w, lab = d.form.itemAt(i, d.form.ItemRole.FieldRole).widget(), d.form.itemAt(i, d.form.ItemRole.LabelRole)
+                nom = lab.widget().text() if lab and lab.widget() else ""
+                for k, v in champs.items():
+                    if nom.startswith(k):
+                        w.setPlainText(v) if hasattr(w, "setPlainText") else w.setText(v) if hasattr(w, "setText") else w.setCurrentIndex(w.findData(v))
+            d._valider()
+            if d.isVisible():
+                messages.append(d.message.text())
+                d.reject()
+        QTimer.singleShot(50, go)
+
+    fenetre.aller("Chargements")
+    p = fenetre.page("Chargements")
+    for z in (3.0, 6.0):
+        saisir({"Barres": z, "Usage": "B : bureaux"})
+        p.ajouter()
+        for cas, q in (("G", "-2,5"), ("Q", "-3")):
+            saisir({"Cas": cas, "Valeur": q, "Origine": "essai"})
+            p.ajouter_charge()
+    assert not messages and [(s.id, len(s.barres), len(s.charges)) for s in p.m.surfaces] == [("S1", 5, 2), ("S2", 5, 2)] and p.tc.model().rowCount() == 2
+    p.vue.choisir((), ["A2", "E2", "F2"])
+    p.t.selectionner("S2")
+    p.vue.points_sel = {"A2", "E2", "F2"}
+    p.tremie()
+    assert len(p.m.surfaces[1].ouvertures) == 1 and not messages and p.vue.grab()
+    p.descendre()
+    assert "analyse" in messages.pop()
+
+    fenetre.aller("Automatisation")
+    a = fenetre.page("Automatisation")
+    a.tout()
+    attendre(app)
+    assert not messages and a.etats["rapport"].statut == "À jour" and "étape(s) faite(s)" in a.bilan.text()
+    for code in a.etats:
+        a.t.selectionner(code)
+        a._montrer(code)
+        assert a.etats[code].etape.nom in a.detail.toPlainText()
+    a.t.selectionner("hypotheses")
+    a._montrer("hypotheses")
+    assert a.b_visa.isVisibleTo(a)
+    saisir({"Commentaire": "Charges relues"})
+    a.viser()
+    assert a.etats["hypotheses"].statut == "Visé" and not messages
+    fenetre.aller("Chargements")
+    p.descendre()
+    assert p.onglets.currentIndex() == 1 and [p.td.tabText(i) for i in range(p.td.count())] == ["Équilibre par cas", "Surfaces", "Poteaux", "Appuis"] and not messages
+    p.t.selectionner("S2")
+    p._montrer("S2")
+    p.supprimer()
+    assert len(p.m.surfaces) == 1
+    fenetre.aller("Automatisation")
+    assert a.etats["analyse"].statut != "À jour" and a.etats["plans"].statut != "À faire"
 
 
 def test_etat_provisoire_dessine_sans_les_barres_a_venir(app, grand_projet):

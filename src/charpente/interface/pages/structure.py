@@ -354,6 +354,8 @@ class PageStructure(Page):
         for k, c in enumerate(m.deplacements_imposes):
             v = " ; ".join(f"{n} {nombre_fr(x)} {'mm' if n[0] == 'd' else 'mrad'}" for n, x in zip(DDL, c.vecteur, strict=True) if x)
             lignes.append((("d", k), [c.cas, c.point, "Déplacement d'appui", "global", v or "Nul"]))
+        for s in m.surfaces:
+            lignes += [(("f", s.id, k), [c.cas, s.id, "Surface de charge", ("Normale" if c.direction == "n" else c.direction.upper()) + (" projetée" if c.projete else ""), f"{nombre_fr(c.q)} kN/m², écran Chargements"]) for k, c in enumerate(s.charges)]
         for k, c in enumerate(m.charges_panneaux):
             lignes.append((("s", k), [c.cas, c.panneau, "Surface", ("Normale" if c.direction == "n" else c.direction.upper()) + (" projetée" if c.projete else ""), f"{nombre_fr(c.q)} kN/m²"]))
         self.t["charges"].remplir(lignes)
@@ -1051,6 +1053,8 @@ class PageStructure(Page):
             m.charges_barres = [c for k, c in enumerate(m.charges_barres) if ("b", k) not in ids]
             m.charges_points = [c for k, c in enumerate(m.charges_points) if ("p", k) not in ids]
             m.charges_panneaux = [c for k, c in enumerate(m.charges_panneaux) if ("s", k) not in ids]
+            for s in m.surfaces:
+                s.charges = [c for k, c in enumerate(s.charges) if ("f", s.id, k) not in ids]
             m.deplacements_imposes = [c for k, c in enumerate(m.deplacements_imposes) if ("d", k) not in ids]
         self.changer(m)
 
@@ -1155,7 +1159,9 @@ class PageStructure(Page):
     @tenter
     def modifier_charge(self):
         k = self.t["charges"].cle()
-        if k and k[0] == "b":
+        if k and k[0] == "f":
+            self.f.aller("Chargements")
+        elif k and k[0] == "b":
             c = self.m.charges_barres[k[1]]
             self._charge_barre([c.barre], c, k[1])
         elif k and k[0] == "d":
