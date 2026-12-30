@@ -18,6 +18,7 @@ from charpente.structure import grands_deplacements as gd
 from charpente.structure.analytique import axes_locaux
 from charpente.structure.modele import Barre, ModeleStructure
 from charpente.structure.resultats import INEXPLOITABLE, ResultatAnalyse, analyser
+from charpente.structure.selection import empreinte, perimee
 from charpente.structure.verification import verifier_modele
 
 ELU = [dict(id="E", facteurs={"G": 1.0})]
@@ -388,9 +389,19 @@ def test_ancien_projet_meme_empreinte():
     d["options"].pop("grands_deplacements")
     ancien = ModeleStructure.model_validate(d)
     assert ancien.empreinte() == m.empreinte() and ancien.empreinte_analyse() == m.empreinte_analyse()
-    avant = m.empreinte_analyse()
+    avant = m.empreinte_analyse(), empreinte(m)
     m.options.grands_deplacements = True
-    assert m.empreinte_analyse() != avant
+    assert m.empreinte_analyse() != avant[0] and empreinte(m) != avant[1]
+
+
+def test_combinaisons_triees_d_un_ancien_projet_gardees():
+    """Les options nouvelles, éteintes, ne font pas refaire le tri des combinaisons d'un projet conçu par une version passée : leurs noms changeraient, avec les relevés qui les citent."""
+    import gzip
+
+    for v_ in ("0.15.0", "0.16.0", "0.17.1", "0.17.2"):
+        f = Path(__file__).parents[1] / f"demonstrations/{v_}/EXEMPLE-1.modele.json.gz"
+        m = ModeleStructure.model_validate(json.loads(gzip.decompress(f.read_bytes()))["modele"])
+        assert m.selection and not perimee(m), v_
 
 
 def test_resultat_enregistre_et_relu():

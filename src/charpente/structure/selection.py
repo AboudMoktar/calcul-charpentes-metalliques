@@ -268,7 +268,7 @@ def empreinte(m: ModeleStructure, fondations: bool = True) -> str:
     if m.fondations and fondations:
         d["appuis_fondes"] = m.appuis_fondes
     d["options"] = m.options.model_dump(mode="json", include={"second_ordre", "excentricites", "cisaillement"} | ({"grands_deplacements"} if m.options.grands_deplacements else set()))
-    return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(ModeleStructure._sans_neuf(d), sort_keys=True).encode()).hexdigest()
 
 
 def tracer(m: ModeleStructure, genre: str, etudiees: int, aplomb: dict | None = None, reglages: Reglages | None = None) -> None:

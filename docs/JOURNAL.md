@@ -36,6 +36,8 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 - **Demande** : un moteur de calcul semblable à Hercule (SOCOTEC). Premier lot, sur la branche `v5/moteur-grands-deplacements`, partie de la 0.17.2. `main` et la 0.17.1 ne changent pas. Aucun code d'Hercule n'est repris : la méthode vient d'articles publiés, cités dans le module.
 - **Ajouté** : analyse en grands déplacements et câbles, sur option. [Contrôles et limites](VALIDATION_SOLVEUR.md#câbles-et-grands-déplacements).
 - **Défaut trouvé et corrigé pendant l'étape** : avec un premier pas de 50 %, le calcul sautait par-dessus un claquage et rendait l'équilibre d'après la ruine. Un contrôle de continuité du mouvement le refuse (`test_claquage`).
+- **Défaut introduit puis corrigé pendant l'étape** : les réglages des câbles, même vides, changeaient l'empreinte du tri des combinaisons. Tout ancien projet était trié de nouveau. Vu par les démonstrations rejouées sous Windows (essai n° 52777647758, 8 échecs) ; sous Linux, le nouveau tri rendait les mêmes noms et seul le temps augmentait. Essai ajouté sur quatre projets passés.
+- **Essai antérieur modifié** : `test_d64_option_eteinte_ne_perime_aucun_ancien_projet` retire aussi du projet reconstitué les réglages apparus en 0.18.0. Son exigence est la même.
 - **Sans l'option, rien ne change** : même solveur, mêmes empreintes des anciens projets.
 - **Reste, par rapport à Hercule** : analyse sismique modale complète, calcul par phases, calcul par parties de structure, plaques liées aux barres.
 
