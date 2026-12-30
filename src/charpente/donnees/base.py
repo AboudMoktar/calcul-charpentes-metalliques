@@ -13,7 +13,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship,
 
 from ..domaine.erreurs import IntegriteCompromise
 
-VERSION_SCHEMA = 6
+VERSION_SCHEMA = 7
 
 
 def maintenant() -> datetime:
@@ -259,6 +259,23 @@ class Journal(Base):
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class EtapeFaite(Base):
+    """Passage d'une étape de l'enchaînement automatique, ou visa. Le dernier de chaque étape dit si elle est à jour ; les autres restent consultables."""
+
+    __tablename__ = "etapes_faites"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    projet_id: Mapped[str] = mapped_column(ForeignKey("projets.id", ondelete="CASCADE"), index=True)
+    etape: Mapped[str] = mapped_column(String(30))
+    empreinte: Mapped[str] = mapped_column(String(64))  # de tout ce dont l'étape dépend
+    statut: Mapped[str] = mapped_column(String(20))  # fait, erreur, propose, ecarte, vise
+    resume: Mapped[str] = mapped_column(Text, default="")
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    duree: Mapped[float] = mapped_column(Float, default=0.0)
+    date: Mapped[datetime] = mapped_column(DateTime, default=maintenant)
+    auteur: Mapped[str] = mapped_column(String(120), default="")
+    version: Mapped[str] = mapped_column(String(20), default="")
+
+
 class Parametre(Base):
     __tablename__ = "parametres"
     cle: Mapped[str] = mapped_column(String(60), primary_key=True)
@@ -278,10 +295,13 @@ _DECLENCHEURS = [
     "BEGIN SELECT RAISE(ABORT, 'Une analyse enregistrée ne peut pas être supprimée.'); END",
     "CREATE TRIGGER IF NOT EXISTS journal_fige BEFORE UPDATE ON journal "
     "BEGIN SELECT RAISE(ABORT, 'Le journal ne peut pas être modifié.'); END",
+    "CREATE TRIGGER IF NOT EXISTS etapes_figees BEFORE UPDATE ON etapes_faites "
+    "BEGIN SELECT RAISE(ABORT, 'Un passage enregistré ne peut pas être modifié.'); END",
 ]
 
 # Migrations : {version d'arrivée: [instructions SQL]}. Une sauvegarde est faite avant chaque migration.
 MIGRATIONS: dict[int, list[str]] = {
+    7: [],  # 0.21.0 : étapes de l'enchaînement automatique, surfaces de charge et panneaux dans le modèle
     6: [],  # 0.12.0 : sols et fondations dans le modèle
     5: [],  # 0.11.0 : appuis élastiques, déplacements imposés, liaisons semi-rigides, origine des combinaisons et massifs dans le modèle
     4: [],  # 0.10.0 : programme de conception et nouveaux assemblages dans le modèle

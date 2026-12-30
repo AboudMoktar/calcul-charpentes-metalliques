@@ -6,6 +6,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
+from .automatisation.chaine import ServiceAutomatisation
 from .calculs.optimisation import Optimisation
 from .calculs.service import ServiceCalculs
 from .donnees import sauvegardes
@@ -41,6 +42,7 @@ class Noyau:
         self.optimisation = Optimisation(self.calculs, self.catalogues)
         self.plans = ServicePlans(self.sessions, self.projets, self.catalogues, self.parametre, self.utilisateur)
         self.rapports = ServiceRapports(self.sessions, self.projets, self.calculs, self.registre, self.structure, self.parametre)
+        self.automatisation = ServiceAutomatisation(self.sessions, self.projets, self.structure, self.rapports, self.catalogues, self.utilisateur)
         self.messages_demarrage = list(self.registre.incidents)
 
     # -- paramètres

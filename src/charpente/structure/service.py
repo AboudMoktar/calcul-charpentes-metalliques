@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from ..domaine.erreurs import DonneesInvalides
 from ..domaine.unites import convertir
 from ..donnees.base import AnalyseEnregistree, Journal, Materiau, ModeleEnregistre, Profil, nouvel_id
-from . import selection
+from . import dependances, selection
 from .analytique import Constat, controler
 from .assemblages import verifier_assemblages
 from .bilan import Bilan, bilan_projet
@@ -184,16 +184,21 @@ class ServiceStructure:
             d.append("longueur")
         return f"{', '.join(d)} différent(s) du modèle de structure" if d else ""
 
-    def _cle(self, d, m: ModeleStructure) -> tuple[str, str, str]:
-        """Ce dont dépend une vérification : l'analyse, le modèle, et les valeurs de catalogue, y compris celles que l'analyse n'emploie pas (bracons, acier des platines)."""
-        return d[0].id, m.empreinte(), hashlib.sha256(json.dumps(self._catalogues_assemblages(m), sort_keys=True).encode()).hexdigest()
+    def _cle(self, d, m: ModeleStructure, resultat: str) -> tuple[str, str]:
+        """Ce dont dépend une vérification : l'analyse, la part du modèle qu'elle lit, et les valeurs de catalogue, y compris celles que l'analyse n'emploie pas (bracons, acier des platines)."""
+        return d[0].id, self.cle(m, resultat)
+
+    def cle(self, m: ModeleStructure, resultat: str) -> str:
+        """Empreinte de tout ce dont dépend ce résultat, analyse et catalogues compris : tant qu'elle ne change pas, il reste à jour."""
+        cat = self._catalogues_assemblages(m) if resultat == "assemblages" else self.catalogues(m)
+        return dependances.cle(m, resultat, "" if resultat == "documents" else self._empreinte(m), hashlib.sha256(json.dumps(cat, sort_keys=True).encode()).hexdigest())
 
     def verifications(self, pid: str, progres=None) -> dict:
         """Contrôles Eurocode 3 de toutes les barres. Refusé si l'analyse n'est pas à jour ; gardé en mémoire tant que rien ne change."""
         self.verifier_pret(pid)
         m = self.charger(pid)
         d = self.derniere(pid)
-        cle = self._cle(d, m)
+        cle = self._cle(d, m, "barres")
         if self._verif is None or self._verif[0] != cle:
             self._verif = (cle, verifier_modele(m, d[1], *self.catalogues(m), progres=progres))
         return self._verif[1]
@@ -201,7 +206,7 @@ class ServiceStructure:
     def verifications_connues(self, pid: str) -> dict | None:
         """Derniers contrôles des barres, seulement s'ils correspondent au modèle et à l'analyse actuels."""
         d = self.derniere(pid)
-        if d and self._verif and self.etat(pid) == "à jour" and self._verif[0] == self._cle(d, self.charger(pid)):
+        if d and self._verif and self.etat(pid) == "à jour" and self._verif[0] == self._cle(d, self.charger(pid), "barres"):
             return self._verif[1]
         return None
 
@@ -239,7 +244,7 @@ class ServiceStructure:
         """Contrôles EN 1993-1-8 des assemblages définis."""
         self.verifier_pret(pid)
         m, d = self.charger(pid), self.derniere(pid)
-        cle = self._cle(d, m)
+        cle = self._cle(d, m, "assemblages")
         if self._assem is None or self._assem[0] != cle:
             self._assem = (cle, verifier_assemblages(m, d[1], *self._catalogues_assemblages(m)))
         return self._assem[1]
@@ -247,7 +252,7 @@ class ServiceStructure:
     def assemblages_connus(self, pid: str) -> dict | None:
         """Derniers contrôles, seulement s'ils correspondent au modèle et à l'analyse actuels."""
         d = self.derniere(pid)
-        if d and self._assem and self.etat(pid) == "à jour" and self._assem[0] == self._cle(d, self.charger(pid)):
+        if d and self._assem and self.etat(pid) == "à jour" and self._assem[0] == self._cle(d, self.charger(pid), "assemblages"):
             return self._assem[1]
         return None
 
@@ -255,7 +260,7 @@ class ServiceStructure:
         """Contrôles EN 1997-1 et EN 1992-1-1 des fondations définies."""
         self.verifier_pret(pid)
         m, d = self.charger(pid), self.derniere(pid)
-        cle = self._cle(d, m)
+        cle = self._cle(d, m, "fondations")
         if self._fond is None or self._fond[0] != cle:
             self._fond = (cle, verifier_fondations(m, d[1], self.catalogues(m)[0]))
         return self._fond[1]
@@ -263,7 +268,7 @@ class ServiceStructure:
     def fondations_connues(self, pid: str) -> dict | None:
         """Derniers contrôles, seulement s'ils correspondent au modèle et à l'analyse actuels."""
         d = self.derniere(pid)
-        if d and self._fond and self.etat(pid) == "à jour" and self._fond[0] == self._cle(d, self.charger(pid)):
+        if d and self._fond and self.etat(pid) == "à jour" and self._fond[0] == self._cle(d, self.charger(pid), "fondations"):
             return self._fond[1]
         return None
 
@@ -311,6 +316,14 @@ class ServiceStructure:
         self.enregistrer(pid, m, f"Rigidités des assemblages reprises dans l'analyse : {n} semi-rigide(s) sur {len(rig)}")
         self.analyser(pid)
         return {"rigidites": rig, "refus": refus}
+
+    def descente(self, pid: str):
+        """Descente de charges de l'analyse à jour."""
+        from .descente import etablir
+
+        self.verifier_pret(pid)
+        m = self.charger(pid)
+        return etablir(m, self.derniere(pid)[1], self.catalogues(m)[1])
 
     def bilan(self, pid: str) -> Bilan:
         """Qualification du projet, d'après les seuls résultats à jour."""
