@@ -6,7 +6,7 @@ import math
 
 from ..domaine.erreurs import DonneesInvalides
 from .modele import APPUIS_USUELS, LIAISONS_USUELLES, Appui, Barre, ModeleStructure, Point
-from .transformations import copier_panneaux
+from .transformations import copier_panneaux, copier_surfaces
 
 ARTICULEE = LIAISONS_USUELLES["Articulée"]
 
@@ -158,7 +158,7 @@ def repeter(m: ModeleStructure, ids: list[str], dx: float, dy: float, dz: float,
             noms[b.id] = nom
             a.barres.append(b.model_copy(update={"id": nom, "i": corr[b.i], "j": corr[b.j]}))
             cb += [c.model_copy(update={"barre": nom}) for c in m.charges_barres if c.barre == b.id]
-        tous.append(corr)
+        tous.append((corr, noms))
         cv += [v.model_copy(update={"barre": noms[v.barre]}, deep=True) for v in m.verifications if v.barre in noms]
         for s in m.assemblages:  # un assemblage suit si son support est copié aussi
             if s.barre in noms and (not s.support or s.support in noms):
@@ -176,8 +176,9 @@ def repeter(m: ModeleStructure, ids: list[str], dx: float, dy: float, dz: float,
     n.deplacements_imposes = [*n.deplacements_imposes, *ci]
     n.verifications, n.assemblages = [*n.verifications, *cv], [*n.assemblages, *ca]
     n.charges_barres, n.charges_points = [*n.charges_barres, *cb], [*n.charges_points, *cp]
-    for corr in tous:
+    for corr, noms in tous:
         copier_panneaux(m, n, corr)
+        copier_surfaces(m, n, noms, corr)
     return n
 
 

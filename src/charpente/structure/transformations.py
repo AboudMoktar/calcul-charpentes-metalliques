@@ -98,6 +98,7 @@ def _copier(m, barres, f, reflechi: bool) -> tuple[ModeleStructure, list[str]]:
     r.deplacements_imposes += [c.model_copy(update={"point": corr[c.point]}) for c in m.deplacements_imposes if c.point in touches and corr[c.point] != c.point]
     r.verifications += [v.model_copy(update={"barre": noms[v.barre]}, deep=True) for v in m.verifications if v.barre in noms]
     copier_panneaux(m, r, corr)
+    copier_surfaces(m, r, noms, corr)
     for a in m.assemblages:
         if a.barre in noms and (not a.support or a.support in noms):
             r.assemblages.append(a.model_copy(update={"id": r.libre(a.id.rstrip("0123456789") or "A", "assemblages"), "barre": noms[a.barre], "support": noms.get(a.support, "")}, deep=True))
@@ -115,6 +116,14 @@ def copier_panneaux(m: ModeleStructure, r: ModeleStructure, corr: dict[str, str]
             nom = r.libre(p.id.rstrip("0123456789") or "V", "panneaux")
             r.panneaux.append(p.model_copy(update={"id": nom, "points": neufs}, deep=True))
             r.charges_panneaux += [c.model_copy(update={"panneau": nom}) for c in m.charges_panneaux if c.panneau == p.id]
+
+
+def copier_surfaces(m: ModeleStructure, r: ModeleStructure, noms: dict[str, str], corr: dict[str, str]) -> None:
+    """Ajoute à r la copie des surfaces dont toutes les barres ont été copiées."""
+    for s in m.surfaces:
+        if set(s.barres) <= set(noms):
+            r.surfaces.append(s.model_copy(update={"id": r.libre(s.id.rstrip("0123456789") or "S", "surfaces"), "barres": [noms[b] for b in s.barres], "porteuse": noms.get(s.porteuse, ""),
+                                                   "ouvertures": [[corr.get(p, p) for p in x] for x in s.ouvertures]}, deep=True))
 
 
 def _garder_orientation_copies(m, r, noms, f, reflechi):
@@ -209,6 +218,9 @@ def couper(m, barre: str, point: str) -> tuple[ModeleStructure, str]:
             if s1 > s0 + 1e-9:
                 charges.append(ch.model_copy(update={"barre": barre_, "a": s0 - o, "b": s1 - o, "q1": q(s0), "q2": None if ch.q2 is None else q(s1)}))
     r.charges_barres = charges
+    for s in r.surfaces:
+        if barre in s.barres:
+            s.barres.insert(s.barres.index(barre) + 1, n)
     for s in r.assemblages:
         if s.barre == barre and s.bout == "j":
             s.barre = n

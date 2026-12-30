@@ -52,7 +52,8 @@ def extraire(m: ModeleStructure, r: ResultatAnalyse, barres: list[str], combinai
     bloques = [d for d in DDL if m.type_analyse != "plan" or d in ("dx", "dz", "ry")]
     x.appuis = [a for a in x.appuis if a.point in ids and a.point not in bords] + [Appui(point=p, bloques=bloques) for p in bords]
     x.charges_points = [c for c in x.charges_points if c.point in ids]
-    x.charges_barres = [c for c in x.charges_barres if c.barre in garde]
+    x.charges_barres = [c for c in m.charges_effectives if c.barre in garde]  # celles des surfaces deviennent des charges de barres
+    x.surfaces = []
     x.deplacements_imposes = [c for c in x.deplacements_imposes if c.point in ids and c.point not in bords]
     x.verifications = [v for v in x.verifications if v.barre in garde]
     x.assemblages = [a for a in x.assemblages if a.barre in garde and (not a.support or a.support in garde)]

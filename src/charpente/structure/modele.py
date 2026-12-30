@@ -390,6 +390,30 @@ class ChargePanneau(_M):
     projete: bool = False  # rapportée à la surface vue dans la direction de la charge, comme la neige
 
 
+class ChargeSurface(_M):
+    """Une couche ou une action d'une surface, kN/m²."""
+
+    cas: str
+    q: float
+    direction: Literal["x", "y", "z", "n"] = "z"  # n : normale à la surface, vers le haut (façade : vers les coordonnées croissantes)
+    projete: bool = False  # rapportée à la surface vue dans la direction de la charge, comme la neige
+    libelle: str = ""  # bac acier, étanchéité, exploitation…
+    origine: str = ""
+
+
+class Surface(_M):
+    """Plancher, toiture ou façade dont les charges au m² vont aux barres qui la portent (structure.surfaces). Elle n'a pas de raideur : c'est un moyen de charger."""
+
+    id: str = Nom
+    nom: str = ""
+    barres: list[str] = Field(min_length=1)  # contour et porteurs, dans un même plan
+    report: Literal["une", "deux"] = "une"
+    porteuse: str = ""  # barre qui donne la direction des porteuses ; vide : la surface porte dans le sens le plus court de chaque maille
+    ouvertures: list[list[str]] = Field(default_factory=list)  # trémies : trois points au moins de la maille vide
+    categorie: str = ""  # usage selon l'EN 1991-1-1
+    charges: list[ChargeSurface] = Field(default_factory=list)
+
+
 class ModeleStructure(_M):
     format: int = FORMAT
     type_analyse: Literal["plan", "espace"] = "plan"  # plan : tout dans un plan vertical XZ
@@ -403,6 +427,7 @@ class ModeleStructure(_M):
     deplacements_imposes: list[DeplacementImpose] = Field(default_factory=list)
     panneaux: list[Panneau] = Field(default_factory=list)
     charges_panneaux: list[ChargePanneau] = Field(default_factory=list)
+    surfaces: list[Surface] = Field(default_factory=list)
     combinaisons: list[Combinaison] = Field(default_factory=list)
     options: OptionsAnalyse = Field(default_factory=OptionsAnalyse)
     reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
@@ -463,20 +488,31 @@ class ModeleStructure(_M):
             if not b.get("cable"):
                 for k in ("cable", "tension_pose", "surlongueur"):
                     b.pop(k, None)
-        for k in ("seisme", "phases", "panneaux", "charges_panneaux"):
+        for k in ("seisme", "phases", "panneaux", "charges_panneaux", "surfaces"):
             if not d.get(k):
                 d.pop(k, None)
         return d
 
     def empreinte_dynamique(self) -> str:
         """Ce dont dépendent les modes de vibration : la structure et ses charges, cas sismiques exceptés."""
-        d = self._sans_neuf(self.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "panneaux", "charges_panneaux", "options", "annexe"}))
+        d = self._sans_neuf(self.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "panneaux", "charges_panneaux", "surfaces", "options", "annexe"}))
         d["options"] = {k: d["options"][k] for k in ("excentricites", "cisaillement")}
         ids = {c["id"] for c in d["cas"] if c["categorie"] == "Séisme"}
         for k, cle in (("cas", "id"), ("charges_points", "cas"), ("charges_barres", "cas"), ("charges_panneaux", "cas")):
             if k in d:
                 d[k] = [c for c in d[k] if c[cle] not in ids]
+        for s in d.get("surfaces", ()):
+            s["charges"] = [c for c in s["charges"] if c["cas"] not in ids]
         return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
+
+    @property
+    def charges_effectives(self) -> list[ChargeBarre]:
+        """Charges des barres telles que l'analyse les prend : celles saisies, et celles que les surfaces leur apportent."""
+        if not self.surfaces:
+            return self.charges_barres
+        from .surfaces import derivees
+
+        return [*self.charges_barres, *derivees(self)]
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
@@ -529,6 +565,7 @@ class ModeleStructure(_M):
         self.verifications = [v for v in self.verifications if v.barre != i]
         self.assemblages = [a for a in self.assemblages if i not in (a.barre, a.support)]
         self.bracons = [b for b in self.bracons if i not in (b.barre, b.panne)]
+        self._surfaces(lambda x: None if x == i else x)
         self._phases(lambda k, x: None if k in ("barres", "retirees") and x == i else x)
 
     def supprimer_cas(self, i: str) -> None:
@@ -537,6 +574,8 @@ class ModeleStructure(_M):
         self.charges_barres = [c for c in self.charges_barres if c.cas != i]
         self.deplacements_imposes = [c for c in self.deplacements_imposes if c.cas != i]
         self.charges_panneaux = [c for c in self.charges_panneaux if c.cas != i]
+        for s in self.surfaces:
+            s.charges = [c for c in s.charges if c.cas != i]
         self.options.masses = {k: v for k, v in self.options.masses.items() if k != i}
         gardees = []
         for c in self.combinaisons:
@@ -547,6 +586,17 @@ class ModeleStructure(_M):
         self._phases(lambda k, x: None if k == "cas" and x == i else x)
         if self.seisme and any(i in v for v in self.seisme.get("vecteurs", [])):
             self.seisme = None  # une répartition amputée d'un de ses modes n'a plus de sens
+
+    def _surfaces(self, change) -> None:
+        """Applique change(barre) → nouveau nom, ou None, aux barres des surfaces. Une surface sans barre disparaît."""
+        for s in self.surfaces:
+            s.porteuse = change(s.porteuse) or "" if s.porteuse else ""
+        gardees = []
+        for s in self.surfaces:
+            if b := [y for x in s.barres if (y := change(x))]:
+                s.barres = b
+                gardees.append(s)
+        self.surfaces = gardees
 
     def _phases(self, change) -> None:
         """Applique change(liste, nom) → nouveau nom, ou None pour le retirer, à tout ce que citent les phases."""
@@ -574,9 +624,12 @@ class ModeleStructure(_M):
                     x.point = neuf
             for x in self.panneaux:
                 x.points = [neuf if p == ancien else p for p in x.points]
+            for s in self.surfaces:
+                s.ouvertures = [[neuf if p == ancien else p for p in x] for x in s.ouvertures]
             for f in self.fondations:
                 f.points = [neuf if p == ancien else p for p in f.points]
         elif genre == "barre":
+            self._surfaces(lambda x: neuf if x == ancien else x)
             for c in [*self.charges_barres, *self.verifications, *self.assemblages]:
                 if c.barre == ancien:
                     c.barre = neuf
@@ -590,7 +643,7 @@ class ModeleStructure(_M):
                 if x.panneau == ancien:
                     x.panneau = neuf
         elif genre == "cas":
-            for x in [*self.charges_points, *self.charges_barres, *self.deplacements_imposes, *self.charges_panneaux]:
+            for x in [*self.charges_points, *self.charges_barres, *self.deplacements_imposes, *self.charges_panneaux, *(c for s in self.surfaces for c in s.charges)]:
                 if x.cas == ancien:
                     x.cas = neuf
             self.options.masses = {(neuf if k == ancien else k): v for k, v in self.options.masses.items()}

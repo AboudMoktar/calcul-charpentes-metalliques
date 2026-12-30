@@ -170,6 +170,17 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
             bloquer(f"Identifiant de {quoi} en double : {d}.")
     if not m.barres:
         bloquer("Le modèle ne contient aucune barre.")
+    effectives = m.charges_barres
+    if m.surfaces:
+        from .surfaces import defauts, derivees
+
+        pb, avis = defauts(m)
+        for t in pb:
+            bloquer(t)
+        for t in avis:
+            avertir(t)
+        if not pb:
+            effectives = [*m.charges_barres, *derivees(m)]
     if not m.appuis and not any(p.appuis for p in m.panneaux):
         bloquer("Aucun appui : la structure n'est tenue par rien.")
     pts = {p.id: p for p in m.points}
@@ -228,7 +239,7 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
     if m.type_analyse == "plan" and len({round(p.y, 6) for p in m.points}) > 1:
         bloquer("Analyse plane : tous les points doivent avoir la même coordonnée Y. Choisissez l'analyse dans l'espace.")
     if m.type_analyse == "plan" and (any(x.fy or x.mx or x.mz for x in m.charges_points) or any(
-            (x.repere != "local" and x.direction == "y") if x.genre != "moment" else x.direction != "y" for x in m.charges_barres)):
+            (x.repere != "local" and x.direction == "y") if x.genre != "moment" else x.direction != "y" for x in effectives)):
         bloquer("Analyse plane : une charge agit hors du plan XZ.")
     _raccords(m, saines, pts, avertir)
     _croisements(saines, pts, avertir)
@@ -259,7 +270,7 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
     for x in m.charges_points:
         if x.cas not in cas or x.point not in pts:
             bloquer(f"Charge sur un point ou un cas inexistant ({x.point}, {x.cas}).")
-    for x in m.charges_barres:
+    for x in effectives:
         if x.cas not in cas or x.barre not in noms_b:
             bloquer(f"Charge sur une barre ou un cas inexistant ({x.barre}, {x.cas}).")
         elif x.barre in ids_sains:
@@ -282,7 +293,7 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
         bloquer("Aucun cas de charge.")
     for i in sorted(cas & {x.id for x in m.combinaisons}):
         bloquer(f"« {i} » désigne à la fois un cas de charge et une combinaison : renommez l'un des deux.")
-    charges = {x.cas for x in m.charges_points} | {x.cas for x in m.charges_barres} | {x.id for x in m.cas if x.poids_propre} | {x.cas for x in m.deplacements_imposes} | {x.cas for x in m.charges_panneaux}
+    charges = {x.cas for x in m.charges_points} | {x.cas for x in effectives} | {x.id for x in m.cas if x.poids_propre} | {x.cas for x in m.deplacements_imposes} | {x.cas for x in m.charges_panneaux}
     for x in m.cas:
         if x.id not in charges:
             avertir(f"Le cas {x.id} ne contient aucune charge.")
@@ -599,7 +610,7 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
         arbre = cKDTree(maillage.noeuds)
 
     par_barre: dict[str, list] = {}
-    for ch in m.charges_barres:
+    for ch in m.charges_effectives:
         par_barre.setdefault(ch.barre, []).append(ch)
     icas = {c.id: k for k, c in enumerate(m.cas)}
     conn, nom_b, debut, lgs, rot, prop, rel, exc, raid = [], [], [], [], [], [], [], [], []

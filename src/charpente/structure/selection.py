@@ -264,7 +264,7 @@ def poser_aplomb(m: ModeleStructure, P: dict, M: dict, tetes: list[tuple[str, st
 
 def empreinte(m: ModeleStructure, fondations: bool = True) -> str:
     """Tout ce dont dépendent les combinaisons et leur choix : géométrie, profilés, liaisons, appuis, cas, charges, options et annexe. Pas les combinaisons elles-mêmes."""
-    d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "panneaux", "charges_panneaux", "deplacements_imposes", "annexe"})
+    d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "panneaux", "charges_panneaux", "surfaces", "deplacements_imposes", "annexe"})
     if m.fondations and fondations:
         d["appuis_fondes"] = m.appuis_fondes
     if m.seisme and "vecteurs" in m.seisme:
