@@ -724,6 +724,10 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         for k in range(len(r.complements["modes"])):
             r.formes[f"Mode {k + 1}"] = formes[k]
     r.avertissements += constats_sismiques(m)
+    if r.panneaux:
+        from .panneaux import grandes_fleches
+
+        r.avertissements += grandes_fleches(m, r)
     if not grands:  # l'hypothèse des petits déplacements n'est plus faite
         r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
     return r

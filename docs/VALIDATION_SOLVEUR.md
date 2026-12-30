@@ -51,7 +51,7 @@ Sept structures décrites séparément pour le logiciel et pour OpenSees 3.8, à
 | Plasticité | Pas de redistribution ; résultat prudent | Classe 1 seulement |
 | Sections variables | À découper en tronçons constants | Jarrets, PRS à hauteur variable |
 | Contact, appuis à un seul sens | Soulèvement non suivi | Réaction de traction sur un appui simple |
-| Coques | Plaques à part | Nœuds, voiles |
+| Coques courbes | Panneaux plans seulement, au premier ordre, [ci-dessous](#panneaux-reliés-aux-barres) | Silos, tubes de grand diamètre |
 | Dynamique temporelle | Modes, forces latérales et analyse modale spectrale seulement | Machines, foules |
 
 ### Câbles et grands déplacements
@@ -190,6 +190,26 @@ Depuis la 0.19.0. Structures décrites deux fois : dans l'essai, et dans un prog
 **Ce qui n'est pas comparé** : la composante verticale et la torsion accidentelle n'ont été confrontées qu'à des calculs à la main ; les halls entiers sous séisme modal n'ont pas été calculés par un autre logiciel.
 
 **Sans référence publiée** : poinçonnement excentré, ancrage des barres de semelle, bracon excentré sur un boulon.
+
+### Panneaux reliés aux barres
+
+Depuis la 0.20.0. Flexion MITC4, membrane à modes incompatibles corrigés, rotation normale liée à la matière par pénalité (`structure/panneaux.py`).
+
+| Cas | Comparé à | Écart |
+|---|---|---|
+| Mouvements de solide, états constants sur des mailles irrégulières et inclinées | Solution exacte | 1e-9 |
+| Plaque mince carrée appuyée, puis encastrée, 16 × 16 | Timoshenko, flèche | 0,1 et 0,3 % |
+| Moment au centre de la plaque appuyée | Timoshenko | 1 % |
+| Voile en console dans son plan ; rotation de son bout | Flexion et cisaillement | 1,1 % ; 0,1 % |
+| Membrane de Cook, mailles obliques, 16 × 16 | Valeur admise, 23,96 | 0,4 % |
+| Bande de tôle posée sur une poutre décalée | Section composée (Steiner) | 1,5 % |
+| Plancher et voile sur ossature, trois chargements : déplacements | **OpenSees**, ShellMITC4 | 0,02 % |
+| La même : poteaux libres | idem | 0,001 du plus fort effort |
+| La même : poutres le long du plancher | idem | jusqu'à 4 % du plus fort effort, à mailles de 0,25 m ; l'écart diminue avec la maille |
+| Tirant détendu sous un plancher | La structure sans ce tirant | 1e-5 |
+| Séisme : masse, période, cisaillement du voile | Calcul à la main ; forces latérales contre analyse modale | 0,1 % ; 1e-6 ; 35 % admis, les deux méthodes diffèrent |
+
+**À savoir.** Le long d'un panneau, l'effort tranchant d'une poutre près de ses bouts dépend du maillage : le panneau et la poutre s'y partagent l'effort sur la dernière maille. L'effort dans la direction des coins rentrants aussi.
 
 ## 5. Neige et vent, EN 1991-1-3 et 1-4
 

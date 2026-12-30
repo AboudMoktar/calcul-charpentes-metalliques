@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.19.0
+# État des fonctionnalités — version 0.20.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -29,7 +29,8 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | **Défaut en arc des barres (5.3.2(6))** | [P] **introduit dans l'analyse au second ordre, sur option**, par charges équivalentes : d'un côté, de l'autre, puis du côté de la déformée. Sans l'option, la barre concernée est « Incomplet ». Cornières non traitées, conception automatique sans l'option (D64) | B, **C (OpenSees, un portique aux poteaux réellement courbés)** |
 | Liaisons semi-rigides | [P] raideur linéaire, saisie par vous ou calculée à partir de l'assemblage | B, **C** |
 | Barres en traction seule, températures, excentricités | [I] | B, **C** |
-| Plaques | [P] calculées à part, sans lien avec les barres | B |
+| Plaques | [P] calculées à part, avec voilement | B |
+| **Panneaux reliés aux barres** | [P] tôles, voiles et planchers plans à quatre coins, **au premier ordre** : coque plane, maillages raccordés nœud à nœud, bords tenus, charges de surface, séisme, tirants détendus. Contrainte de von Mises donnée. **Voilement et attaches non vérifiés**. [Contrôles](VALIDATION_SOLVEUR.md#panneaux-reliés-aux-barres) | B, **C (OpenSees)** |
 | Gauchissement et torsion gênée, sections variables, grandes rotations, plasticité, contact, appuis non linéaires, coques, analyse temporelle, flambement local par éléments finis | [N] | |
 
 ## Actions et normes
@@ -49,9 +50,9 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | EN 1992-1-1, semelles et fûts : flexion, effort tranchant, poinçonnement, ancrage des barres, dispositions | [P] section rectangulaire, sans étriers dans la semelle | B, C (SkyCiv) pour la flexion, l'effort tranchant et l'armature minimale |
 | Annexes nationales | [P] coefficients réglables et tracés ; aucune annexe n'est fournie | A |
 | EN 1998-1, forces latérales | [P] acier peu dissipatif (DCL, q de 1 à 2), bâtiments réguliers ; effort à la base contrôlé par la réponse modale (CQC) ; combinaisons (6.12b) | B, C (exemple du JRC) |
-| **EN 1998-1, analyse modale spectrale** | [P] acier peu dissipatif (DCL), bâtiments irréguliers compris ; CQC, masse résiduelle, torsion accidentelle de 5 %, composante verticale sur demande. Les efforts restent simultanés : chaque répartition de forces est un équilibre. [Contrôles](VALIDATION_SOLVEUR.md#analyse-modale-phases-et-parties) | B, **C (OpenSees)** |
-| **Calcul par phases de montage** | [P] **premier ordre** : barres et appuis posés ou retirés, charges à leur date, tirants détendus ou retendus à chaque étape, états provisoires vérifiés. Longueurs de flambement de l'ouvrage terminé ; charges d'exécution à saisir par vous | B, **C (OpenSees)** |
-| **Calcul par parties** | [P] extraction de barres dans un projet à part, bords tenus aux déplacements de la structure complète, écart vérifié. Pas de retour automatique vers la structure complète | A, B |
+| EN 1998-1, analyse modale spectrale | [P] acier peu dissipatif (DCL), bâtiments irréguliers compris ; CQC, masse résiduelle, torsion accidentelle de 5 %, composante verticale sur demande. Les efforts restent simultanés : chaque répartition de forces est un équilibre. [Contrôles](VALIDATION_SOLVEUR.md#analyse-modale-phases-et-parties) | B, **C (OpenSees)** |
+| Calcul par phases de montage | [P] **premier ordre** : barres et appuis posés ou retirés, charges à leur date, tirants détendus ou retendus à chaque étape, états provisoires vérifiés. Longueurs de flambement de l'ouvrage terminé ; charges d'exécution à saisir par vous | B, **C (OpenSees)** |
+| Calcul par parties | [P] extraction de barres dans un projet à part, bords tenus aux déplacements de la structure complète, écart vérifié. Pas de retour automatique vers la structure complète | A, B |
 | Incendie, fatigue, zones dissipatives sismiques, AISC, ASCE, CSA, AS, IS, CM66, NV65 | [N] | |
 
 ## Conception, détail et fabrication
@@ -112,6 +113,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Neige | Accumulation contre un obstacle, neige exceptionnelle |
 | Annexes nationales | Aucune n'est fournie |
 | Séisme | Zones dissipatives (q > 2), réduction de q des bâtiments irréguliers, contrôle des déplacements entre étages, effets P-Δ sismiques (4.4.2.2(2)), interaction sol-structure. Forces latérales : composante verticale, bâtiments irréguliers |
+| Panneaux | Second ordre, αcr, grands déplacements, phases, extraction d'une partie ; voilement, résistance post-critique, attaches ; ouvertures, triangles, épaisseur variable, tôles nervurées ; température ; plans, maquette et export IFC. Contraintes lues au centre des mailles : le pic à un angle ou sous une charge ponctuelle dépend du maillage |
 | Phases de montage | Second ordre et câbles pendant le montage ; reprise de la géométrie ; vérins ; longueurs de flambement et actions propres aux états provisoires (EN 1991-1-6) |
 | Barres | Défaut de rectitude dans l'analyse : couvert par les courbes de flambement (6.3), **sauf si 5.3.2(6) l'exige : barre « Incomplet »**, fatigue, incendie, rupture fragile, charges concentrées sur l'âme, sections variables |
 | Assemblages | Âme de profilé tirée par un plat : règle calée sur des éléments finis, sans essai de laboratoire ; cordons des raidisseurs ; continuité de membrure par soudure bout à bout, à faire à pleine pénétration (4.7.1). Tubes à recouvrement, gousset fendu dans un tube, boulons précontraints, gousset comprimé, encastrement sur l'âme d'un poteau, soulèvement d'une platine à tiges intérieures |

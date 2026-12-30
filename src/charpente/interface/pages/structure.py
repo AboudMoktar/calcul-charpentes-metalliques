@@ -15,7 +15,8 @@ from ...rapports.donnees import nombre_fr
 from ...structure import climat, generateurs, parties, selection, transformations
 from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, generer, reglages
 from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
-                                 ChargeBarre, ChargePoint, Combinaison, DeplacementImpose, ModeleStructure, Phase, Point)
+                                 ChargeBarre, ChargePanneau, ChargePoint, Combinaison, DeplacementImpose, ModeleStructure, Panneau, Phase, Point)
+from ...structure.panneaux import en_tournant
 from ...structure.phases import absentes
 from ...structure.phases import constats as constats_phases
 from ...structure.resultats import EFFORTS
@@ -26,7 +27,7 @@ from ..composants import (Formulaire, Page, Tableau, bloc, bouton, confirmer, ec
 from ..couleurs import MODES, par_champ, par_contrainte, par_etat, par_taux
 from ..explorateur import Explorateur
 from ..style import COULEURS_STATUT
-from ..vue3d import DIAGRAMMES, ENVELOPPE, VUES, Vue3D, files_et_niveaux
+from ..vue3d import DIAGRAMMES, DIAGRAMMES_PANNEAUX, ENVELOPPE, VUES, Vue3D, files_et_niveaux
 from .elements import NATURES
 
 ANNULATIONS = 100
@@ -169,6 +170,18 @@ class PageStructure(Page):
         self.explorateur.choisi.connect(self._depuis_explorateur)
         self.explorateur.ouvrir.connect(self.f.aller)
         self.onglets.addTab(self.explorateur, "Explorateur")
+        self.t["panneaux"] = Tableau(["Panneau", "t (mm)", "σ (MPa)", "Sous", "u (mm)", "Matériau", "Coins", "Côtés tenus"], multiple=True, etirer=7)
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 10, 0, 0)
+        v.setSpacing(8)
+        v.addWidget(libelle("Tôles, voiles et planchers plans, reliés aux barres et aux points posés sur eux. Pour en créer un, choisissez ses quatre coins dans la vue (Ctrl). "
+                            "σ : contrainte équivalente élastique. Le voilement et les attaches ne sont pas vérifiés.", "note"))
+        v.addWidget(self.t["panneaux"], 1)
+        v.addLayout(ligne(bouton("Ajouter", self.ajouter_panneau), bouton("Modifier", self.modifier_panneau), bouton("Charger", self.charger_panneaux), bouton("Supprimer", lambda: self.supprimer("panneaux"), "danger")))
+        self.onglets.addTab(w, "Panneaux")
+        self.t["panneaux"].choisi.connect(lambda i: (setattr(self.vue, "panneau_sel", i or ""), self.vue.update()))
+        self.t["panneaux"].active.connect(lambda _: self.modifier_panneau())
         self.onglets.currentChanged.connect(lambda i: i == 6 and self._explorer())
         self.note_resultats = libelle("", "note")
         self.onglets.widget(5).layout().insertWidget(0, self.note_resultats)
@@ -341,6 +354,8 @@ class PageStructure(Page):
         for k, c in enumerate(m.deplacements_imposes):
             v = " ; ".join(f"{n} {nombre_fr(x)} {'mm' if n[0] == 'd' else 'mrad'}" for n, x in zip(DDL, c.vecteur, strict=True) if x)
             lignes.append((("d", k), [c.cas, c.point, "Déplacement d'appui", "global", v or "Nul"]))
+        for k, c in enumerate(m.charges_panneaux):
+            lignes.append((("s", k), [c.cas, c.panneau, "Surface", ("Normale" if c.direction == "n" else c.direction.upper()) + (" projetée" if c.projete else ""), f"{nombre_fr(c.q)} kN/m²"]))
         self.t["charges"].remplir(lignes)
         self.t["cas"].remplir((c.id, [c.id, c.nom, c.nature, "Oui" if c.poids_propre else ""]) for c in m.cas)
         self.t["combinaisons"].remplir((c.id, [c.id, c.type, " + ".join(f"{nombre_fr(v)} {k}" for k, v in c.facteurs.items()), c.origine]) for c in m.combinaisons)
@@ -692,6 +707,85 @@ class PageStructure(Page):
         usuel.activated.connect(lambda _: usuel.currentData() and [k.setChecked(d in usuel.currentData()) for d, k in cases.items()])
         f.exec()
 
+    # ------------------------------------------------------------------ panneaux
+
+    def _panneau(self, points: list[str], p: Panneau | None = None):
+        from ...structure.panneaux import defauts
+
+        def ok():
+            m = self.copie()
+            x = Panneau(id=nom.text().strip(), points=points, epaisseur=_nb(ep, "Épaisseur", None) or 0, materiau=mat.currentData() or "", maille=_nb(maille, "Maille"), nature=nature.text().strip(),
+                        appuis={k: w.currentData().split(",") for k, w in cotes.items() if w.currentData()})
+            if faux := defauts(x, {q.id: q for q in m.points}):
+                raise DonneesInvalides(faux[0])
+            if p:
+                m.renommer("panneau", p.id, x.id)
+                m.panneaux = [x if y.id == x.id else y for y in m.panneaux]
+            elif any(y.id == x.id for y in m.panneaux):
+                raise DonneesInvalides(f"« {x.id} » existe déjà.")
+            else:
+                m.panneaux.append(x)
+                m.type_analyse = "espace"
+            self.changer(m)
+
+        f = self._former(f"Panneau {p.id}" if p else "Nouveau panneau", ok, largeur=600, intro=f"Coins : {', '.join(points)}. Le panneau est relié à toutes les barres posées le long de ses bords et à tous les points posés sur lui.")
+        nom = f.ajouter("Nom *", QLineEdit(p.id if p else self.m.libre("D", "panneaux")))
+        ep = f.ajouter("Épaisseur (mm) *", QLineEdit(ecrire_nombre(p.epaisseur) if p else ""))
+        mat = self._catalogue(f, "Matériau *", "materiau", p.materiau if p else next((b.materiau for b in self.m.barres if b.materiau), ""))
+        maille = f.ajouter("Taille de maille (m)", _aide(QLineEdit(ecrire_nombre(p.maille) if p and p.maille else ""), "Vide : un huitième du plus grand côté. Divisez-la par deux et comparez : c'est le seul contrôle de la précision des contraintes."))
+        nature = f.ajouter("Nature", _aide(QLineEdit(p.nature if p else ""), "Voile, plancher, diaphragme…"))
+        choix = [("Libre ou porté par les barres", ""), ("Articulé au sol", "dx,dy,dz"), ("Encastré", ",".join(DDL)), ("Appui vertical seul", "dz")]
+        cotes = {}
+        for k in range(4):
+            a = ",".join(p.appuis.get(str(k + 1), ())) if p else ""
+            cotes[str(k + 1)] = f.ajouter(f"Côté {points[k]} – {points[(k + 1) % 4]}", liste([*choix, *([(a, a)] if a not in [v for _, v in choix] else [])], a))
+        f.exec()
+
+    @tenter
+    def ajouter_panneau(self):
+        ids = self._points()
+        if len(ids) != 4:
+            raise DonneesInvalides(f"Choisissez les quatre coins du panneau dans la vue, avec la touche Ctrl ({len(ids)} choisi(s)).")
+        self._panneau(en_tournant(self.m, ids))
+
+    @tenter
+    def modifier_panneau(self):
+        i = self.t["panneaux"].cle()
+        if not i:
+            raise DonneesInvalides("Choisissez un panneau dans le tableau.")
+        p = next(x for x in self.m.panneaux if x.id == i)
+        self._panneau(list(p.points), p)
+
+    @tenter
+    def charger_panneaux(self):
+        ids = self.t["panneaux"].cles()
+        if not ids:
+            raise DonneesInvalides("Choisissez un ou plusieurs panneaux dans le tableau.")
+        self._charge_panneau(ids)
+
+    def _charge_panneau(self, ids, c: ChargePanneau | None = None, rang=None):
+        cas = self._exiger_cas()
+
+        def ok():
+            q = _nb(val, "Valeur", None)
+            if not q:
+                raise DonneesInvalides("La valeur est obligatoire.")
+            m = self.copie()
+            neuves = [ChargePanneau(cas=kc.currentData(), panneau=i, direction=di.currentData(), q=q, projete=pr.isChecked()) for i in ids]
+            if rang is None:
+                m.charges_panneaux += neuves
+            else:
+                m.charges_panneaux[rang] = neuves[0]
+            self.changer(m)
+
+        f = self._former("Charge sur " + ", ".join(ids[:5]) + ("…" if len(ids) > 5 else ""), ok, intro="Charge uniforme sur tout le panneau. Direction Z : vers le bas, la valeur est négative. Le poids propre vient du cas qui le demande.")
+        kc = f.ajouter("Cas de charge", liste(cas, c.cas if c else cas[0][1]))
+        di = f.ajouter("Direction", liste([("Z, verticale", "z"), ("X", "x"), ("Y", "y"), ("Normale au panneau (vent, pression)", "n")], c.direction if c else "z"))
+        val = f.ajouter("Valeur (kN/m²) *", QLineEdit(ecrire_nombre(c.q) if c else ""))
+        pr = f.ajouter("", QCheckBox("Rapportée à la surface projetée (neige)"))
+        pr.setChecked(bool(c and c.projete))
+        f.exec()
+
     # ------------------------------------------------------------------ barres
 
     @tenter
@@ -936,7 +1030,8 @@ class PageStructure(Page):
         m = self.copie()
         if cle == "points":
             liees = {b.id for b in m.barres if b.i in ids or b.j in ids}
-            if liees and not confirmer(self, f"{len(liees)} barre(s) reliée(s) à ces points seront aussi supprimées.", "Supprimer", danger=True):
+            liees |= {p.id for p in m.panneaux if set(p.points) & set(ids)}
+            if liees and not confirmer(self, f"{len(liees)} barre(s) ou panneau(x) relié(s) à ces points seront aussi supprimés.", "Supprimer", danger=True):
                 return
             for i in ids:
                 m.supprimer_point(i)
@@ -947,11 +1042,15 @@ class PageStructure(Page):
             if not confirmer(self, f"Supprimer le cas {ids[0]}, ses charges et ses coefficients dans les combinaisons ?", "Supprimer", danger=True):
                 return
             m.supprimer_cas(ids[0])
+        elif cle == "panneaux":
+            for i in ids:
+                m.supprimer_panneau(i)
         elif cle == "combinaisons":
             m.combinaisons = [c for c in m.combinaisons if c.id not in ids]
         else:
             m.charges_barres = [c for k, c in enumerate(m.charges_barres) if ("b", k) not in ids]
             m.charges_points = [c for k, c in enumerate(m.charges_points) if ("p", k) not in ids]
+            m.charges_panneaux = [c for k, c in enumerate(m.charges_panneaux) if ("s", k) not in ids]
             m.deplacements_imposes = [c for k, c in enumerate(m.deplacements_imposes) if ("d", k) not in ids]
         self.changer(m)
 
@@ -1062,6 +1161,9 @@ class PageStructure(Page):
         elif k and k[0] == "d":
             c = self.m.deplacements_imposes[k[1]]
             self._tassement([c.point], c, k[1])
+        elif k and k[0] == "s":
+            c = self.m.charges_panneaux[k[1]]
+            self._charge_panneau([c.panneau], c, k[1])
         elif k:
             c = self.m.charges_points[k[1]]
             self._charge_point([c.point], c, k[1])
@@ -1583,6 +1685,14 @@ class PageStructure(Page):
         elu = r.sources("ELU") if r else []
         self.c_source.setCurrentIndex(max(0, self.c_source.findData(garde if self.c_source.findData(garde) >= 0 else (elu[0] if elu else None))))
         self.c_source.blockSignals(False)
+        self.c_diag.blockSignals(True)
+        for k in range(self.c_diag.count() - 1, -1, -1):
+            if str(self.c_diag.itemData(k) or "").startswith("P:") and not (r and r.panneaux):
+                self.c_diag.removeItem(k)
+        if r and r.panneaux and self.c_diag.findData("P:vm") < 0:
+            for nom, k in DIAGRAMMES_PANNEAUX.items():
+                self.c_diag.addItem(nom, k)
+        self.c_diag.blockSignals(False)
         for w in (self.c_source, self.c_diag, self.c_amp):
             w.setEnabled(r is not None)
         if r:
@@ -1595,6 +1705,7 @@ class PageStructure(Page):
         else:
             self.t["resultats"].remplir([])
             self.note_resultats.setText(self.etat_texte)
+        self._remplir_panneaux(r)
         self._tracer()
         self._colorer()
 
@@ -1616,6 +1727,13 @@ class PageStructure(Page):
         self._lignes = lignes
         v, groupe = self._controles or {}, {b.id: b.groupe for b in self.m.barres}
         self.t["resultats"].remplir((b, [b, *x, round(v[b].taux, 3) if b in v and v[b].taux is not None else None, groupe.get(b, "")]) for b, x in lignes)
+
+    def _remplir_panneaux(self, r):
+        from ...structure.panneaux import bilan
+
+        b = {x.panneau: x for x in bilan(r)} if r else {}
+        self.t["panneaux"].remplir((p.id, [p.id, p.epaisseur, *((round(b[p.id].contrainte, 1), b[p.id].source, round(b[p.id].deplacement * 1000, 2)) if p.id in b else (None, "", None)),
+                                           p.materiau or "À définir", ", ".join(p.points), " ; ".join(f"{k} : {', '.join(v)}" for k, v in p.appuis.items()) or "—"]) for p in self.m.panneaux)
 
     def _tracer(self):
         r = self.resultat

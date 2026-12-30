@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.19.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.20.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -142,6 +142,19 @@ Ce qui n'est cité nulle part arrive à la fin. Après l'analyse, chaque état p
 Comptez une minute pour un hall de 240 barres et 320 combinaisons.
 À savoir : calcul au premier ordre ; le vent ou les engins pendant le chantier sont à ajouter dans des cas à vous ; **les longueurs de flambement restent celles de l'ouvrage terminé**. Si une barre est moins bien tenue pendant le montage, vérifiez-la à part.
 
+### Panneaux reliés aux barres
+
+Pour un plancher en tôle, un voile, un diaphragme ou une grande tôle. Écran **Structure**, onglet **Panneaux**.
+
+1. Dans la vue, choisissez les **quatre coins** du panneau (touche Ctrl), puis **Ajouter**. Donnez l'épaisseur et le matériau. Un côté posé au sol se tient dans la même fenêtre.
+2. **Charger** : charge uniforme en kN/m², verticale, horizontale ou normale au panneau. Vers le bas, la valeur est négative.
+3. Analysez au premier ordre. Dans la liste des diagrammes, les lignes « Panneaux : … » colorent la contrainte, les efforts ou les moments. L'onglet donne la contrainte la plus forte de chaque panneau.
+4. Refaites le calcul avec une **taille de maille** deux fois plus petite. Si la contrainte change beaucoup, réduisez encore.
+
+Le panneau est relié à toutes les barres posées le long de ses bords ou de ses lignes de maillage, et à tous les points posés sur lui. Une barre reliée par un about articulé reste articulée.
+Si le logiciel signale un panneau qui se creuse de plus de son épaisseur, la tôle est trop souple pour ce calcul : raidissez-la.
+**À vérifier à part** : le voilement du panneau et ses attaches (soudures, vis, boulons). Une tôle nervurée ou un bac n'est pas une tôle plane : ne l'entrez pas avec son épaisseur réelle.
+
 ### Travailler sur une partie de la structure
 
 Analysez d'abord la structure complète, sélectionnez des barres, puis **Transformer > Extraire la sélection dans un projet**. Le nouveau projet ne contient que ces barres, avec leurs charges, et retrouve les mêmes efforts ; l'écart mesuré s'affiche.
@@ -235,7 +248,7 @@ l'acceptez ; les assemblages sont alors à revoir. Ce n'est pas toujours le mini
 
 ## Plaques
 
-Calcul séparé d'une plaque rectangulaire, avec ouvertures, appuis et charges : flèche, moments, contraintes, voilement. Rien n'est repris de la structure ni enregistré dans le projet.
+Calcul séparé d'une plaque rectangulaire, avec ouvertures, appuis et charges : flèche, moments, contraintes, voilement. Rien n'est repris de la structure ni enregistré dans le projet. Pour une tôle, un voile ou un plancher relié aux barres, voyez [Panneaux](#panneaux-reliés-aux-barres).
 
 ## Sauvegarder
 

@@ -8,6 +8,7 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
+| 0.20.0, **candidate, non fusionnée, non publiée** (branche `v5/moteur-plaques-barres`). La 0.17.1 reste la version de référence | @SHA | @WIN | @LIN | @WR | @PY | @INST |
 | 0.19.0, **candidate, non fusionnée, non publiée** (branche `v5/moteur-seisme-phases-parties`). La 0.17.1 reste la version de référence | `7320ba5f56de83a7549c8990ddd099279600bd2b` | n° 52825998179 : Windows Server 2025 et Windows 11 (ARM) réussis | 972 réussis, 4 non exécutés | 944 réussis, 32 non exécutés | 73 réussis | `acf28d9d74cbb7b3d5c333505fb16d0204a7682d01cd8c27b4e41f781f3716b3` |
 | 0.18.0, **candidate, non fusionnée, non publiée** (branche `v5/moteur-grands-deplacements`). La 0.17.1 reste la version de référence | `914a3407111df439f55ac9dd2c69560c3bbc753d` | n° 52796622702 : Windows Server 2025 et Windows 11 (ARM) réussis | 938 réussis, 4 non exécutés | 910 réussis, 32 non exécutés | 73 réussis | `651f88bf1598803ddb00a3c19dc6136d08c2aa087340051c69a2b0b3f6a5dd26` |
 | 0.17.2, **candidate, non fusionnée, non publiée** (branche `v5/corrections-0.17.2`). La 0.17.1 reste la version de référence | `a3a0f227771bac21efed75597c6fd6651d77eb24` | n° 52345060844 : Windows Server 2025 et Windows 11 (ARM) réussis | 900 réussis, 4 non exécutés | 872 réussis, 32 non exécutés | 73 réussis | `9541a4fdb15d111cc3b3b9bc8d5081249d629803a05fd63668f49a1976882a61` |
@@ -32,6 +33,13 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
 ## Étapes
+
+### Étape 12 : panneaux reliés aux barres, version 0.20.0 candidate (30 et 31/12/2026)
+
+- **Demande** : le dernier point de la liste donnée par rapport à Hercule. Branche `v5/moteur-plaques-barres`, partie de la 0.19.0. `main` et la 0.17.1 ne changent pas.
+- **Ajouté** : panneaux plans (tôles, voiles, planchers) maillés et calculés avec les barres, onglet Panneaux, résultats en couleurs, rapports. [Contrôles et limites](VALIDATION_SOLVEUR.md#panneaux-reliés-aux-barres).
+- **Choix prudents** : second ordre, αcr, grands déplacements et phases sont refusés avec des panneaux, car la perte de raideur d'une tôle comprimée n'est pas calculée. Le tri des combinaisons ne lit que les barres : avec des panneaux, toutes les combinaisons sont gardées.
+- **Sans panneau, rien ne change** : même solveur, mêmes empreintes des anciens projets.
 
 ### Étape 11 : séisme modal, phases de montage, parties de structure, version 0.19.0 candidate (30/12/2026)
 

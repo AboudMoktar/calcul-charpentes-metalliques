@@ -39,6 +39,17 @@ def axes(C: np.ndarray) -> np.ndarray:
     return np.array([x, y / np.linalg.norm(y), z])
 
 
+def en_tournant(m: ModeleStructure, ids: list[str]) -> list[str]:
+    """Quatre points rangés en faisant le tour ; le premier choisi reste le premier."""
+    C = np.array([m.point(i).xyz for i in ids], float)
+    c = C - C.mean(0)
+    _, _, V = np.linalg.svd(c)
+    a = np.arctan2(c @ V[1], c @ V[0])
+    r = [ids[k] for k in np.argsort(a)]
+    k = r.index(ids[0])
+    return r[k:] + r[:k]
+
+
 def defauts(p: Panneau, pts: dict) -> list[str]:
     """Ce qui empêche ce panneau d'être maillé."""
     if manque := [c for c in p.points if c not in pts]:
@@ -403,3 +414,23 @@ def bilan(r) -> list[Bilan]:
         i, j = np.unravel_index(int(np.argmax(u[:, n])), (len(els), len(n)))
         sortie.append(Bilan(p, float(v[k]), qui[k], float(u[i, n[j]]), els[i], len(q)))
     return sortie
+
+
+def grandes_fleches(m: ModeleStructure, r) -> list[str]:
+    """Panneaux dont la surface se creuse de plus de leur épaisseur : la théorie des petites flèches n'y est plus juste."""
+    sources, de, pts, trop = r.sources("ELU") or r.cas_reels, np.array(r.panneaux), {p.id: np.array(p.xyz) for p in m.points}, []
+    U = np.array([r.deplacement_noeuds(s)[:, :3] for s in sources])
+    rang = {p: k for k, p in enumerate(r.points)}
+    for p in m.panneaux:
+        q = de == p.id
+        n, z = np.unique(r.mailles[q]), r.mailles_axes[q][0][2]
+        s, t = _reperer(np.array([pts[c] for c in p.points]), r.noeuds[n])[0].T
+        w = U @ z
+        coins = w[:, [rang[c] for c in p.points]] @ np.array([(1 - s) * (1 - t), s * (1 - t), s * t, (1 - s) * t])
+        f = float(np.abs(w[:, n] - coins).max()) * 1000
+        if f > p.epaisseur:
+            trop.append(f"{p.id} ({f:.0f} mm pour {p.epaisseur:g} mm d'épaisseur)".replace(".", ","))
+    if not trop:
+        return []
+    return ["Panneaux qui se creusent de plus de leur épaisseur : " + ", ".join(trop[:8]) + ("…" if len(trop) > 8 else "") + ". Une tôle aussi souple travaille aussi en traction entre ses bords, ce que ce calcul néglige : "
+            "sa flèche et ses moments sont surestimés, et la traction qu'elle exerce sur les barres de bord n'est pas comptée. Ajoutez des raidisseurs ou épaississez-la."]

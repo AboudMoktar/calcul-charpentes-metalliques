@@ -21,11 +21,25 @@ from .style import ACIER, ACIER_CLAIR, BLEU, ENCRE, MINIUM, VERT
 VUES = {"3D": (-55.0, 22.0), "Face XZ": (-90.0, 0.0), "Dessus XY": (-90.0, 90.0), "Côté YZ": (0.0, 0.0)}
 DIAGRAMMES = {"Aucun": None, "Déformée": "u", "Effort normal N": "N", "Effort tranchant Vz": "Vz", "Moment My": "My", "Effort tranchant Vy": "Vy",
               "Moment Mz": "Mz", "Torsion Mt": "Mt", "Réactions d'appui": "R"}
+# Résultats des panneaux, ajoutés à la liste quand la structure en a. Efforts par mètre, dans les axes du panneau (x : du premier au deuxième coin).
+DIAGRAMMES_PANNEAUX = {"Panneaux : contrainte équivalente": "P:vm", "Panneaux : effort nx": "P:nx", "Panneaux : effort ny": "P:ny", "Panneaux : cisaillement nxy": "P:nxy", "Panneaux : moment mx": "P:mx",
+                       "Panneaux : moment my": "P:my", "Panneaux : moment mxy": "P:mxy", "Panneaux : tranchant qx": "P:qx", "Panneaux : tranchant qy": "P:qy"}
 ENVELOPPE = "≡"  # source « ≡ELU » : minimum et maximum de toutes les combinaisons de ce type
 FLUIDE = 6000  # barres visibles au-delà desquelles le dessin s'allège pendant un mouvement
 # Direction locale du tracé : les moments sont dessinés du côté tendu.
 AXE_TRACE = {"N": (2, 1), "Vz": (2, 1), "My": (2, -1), "Vy": (1, 1), "Mz": (1, -1), "Mt": (2, 1)}
 ABSENTE = "#B4C0C8"
+
+
+def degrade(x: float) -> QColor:
+    """Du bleu au rouge par le gris clair, lisible sans distinguer le rouge du vert."""
+    x = min(1.0, max(0.0, float(x)))
+    pts = [(0.0, (44, 95, 138)), (0.25, (127, 178, 209)), (0.5, (232, 234, 235)), (0.75, (227, 160, 80)), (1.0, (168, 38, 28))]
+    for (a, p), (b, q) in zip(pts, pts[1:], strict=False):
+        if x <= b:
+            t = (x - a) / (b - a)
+            return QColor(*(round(u + (v - u) * t) for u, v in zip(p, q, strict=True)))
+    return QColor(*pts[-1][1])
 
 
 class _Geometrie:
@@ -89,6 +103,8 @@ class Vue3D(QWidget):
         self._geo = _Geometrie(self.m)
         self.barres_sel: set[str] = set()
         self.points_sel: set[str] = set()
+        self.panneau_sel = ""
+        self._maxi_u = 0.0  # plus fort déplacement dessiné, panneaux compris
         self.alertes: set[tuple[str, str]] = set()
         self.noms, self.charges, self.sections, self.reperes = True, True, False, False
         self.cachees: set[str] = set()
@@ -542,6 +558,8 @@ class Vue3D(QWidget):
         fin = "#9AA8B2" if trace else ACIER
         if self.reperes:
             self._files(g)
+        if m.panneaux:
+            self._panneaux(g, bool(trace))
         genre = np.full(len(vus), fin, dtype=object)
         epais = {fin: 1.6 if trace else 2.4 if len(vus) < 4000 else 1.4}
         if self.couleurs is not None:
@@ -864,6 +882,8 @@ class Vue3D(QWidget):
         if self.grandeur == "R":
             self._reactions(g)
             return
+        if self.grandeur.startswith("P:"):
+            return
         r, src, x = self.resultat, self.source, self._preparer_trace()
         g.setFont(self._police(11, True))
         if x is None:
@@ -876,7 +896,7 @@ class Vue3D(QWidget):
             maxi = float(nu.max(initial=0))
             if maxi <= 0:
                 return
-            k = 55 / self.echelle / maxi * self.amplitude
+            k = 55 / self.echelle / (max(maxi, self._maxi_u) if self.m.panneaux and r.mailles is not None else maxi) * self.amplitude
             e = projeter(base + k * u)
             self._courbes(g, e, 2.2 if len(t) < 4000 else 1.2)
             if src in r.formes:
@@ -938,6 +958,93 @@ class Vue3D(QWidget):
         g.drawRect(r)
         g.setPen(QColor(ENCRE))
         g.drawText(r, Qt.AlignmentFlag.AlignCenter, t)
+
+    def _panneaux(self, g, trace: bool):
+        """Panneaux : simples surfaces, ou mailles colorées par le résultat choisi, ou déformées."""
+        r, src = self.resultat, self.source
+        if self.filtre_actif:
+            return
+        if not trace or (self.grandeur != "u" and not self.grandeur.startswith("P:")):
+            for p in self.m.panneaux:
+                if all(c in self._geo.ind for c in p.points):
+                    e = self.ecran(self._geo.P[[self._geo.ind[c] for c in p.points]])
+                    sel = p.id == self.panneau_sel
+                    c = QColor(MINIUM if sel else BLEU)
+                    c.setAlpha(70 if sel else 34)
+                    g.setBrush(c)
+                    g.setPen(QPen(QColor(MINIUM if sel else BLEU), 1.6 if sel else 0.8))
+                    g.drawPolygon(QPolygonF([QPointF(*x) for x in e]))
+                    if self.noms and not trace:
+                        g.setPen(QColor(BLEU))
+                        g.setFont(self._police(11, True))
+                        g.drawText(QPointF(*e.mean(axis=0)), p.id)
+            return
+        if r.mailles is None:
+            return
+        X = r.noeuds
+        if self.grandeur == "u":
+            if src.startswith(ENVELOPPE):
+                return
+            u = r.formes[src][:, :3] if src in r.formes else r.deplacement_noeuds(src)[:, :3]
+            maxi = float(np.linalg.norm(u, axis=1).max(initial=0))
+            if maxi <= 0:
+                return
+            if (x := self._preparer_trace()) is not None and x[4] is not None:  # même échelle pour les barres et les panneaux
+                maxi = max(maxi, float(np.linalg.norm(x[4], axis=2).max(initial=0)))
+            self._maxi_u = maxi
+            X = X + 55 / self.echelle / maxi * self.amplitude * u
+        coins = X[r.mailles]
+        e = self.ecran(coins.reshape(-1, 3)).reshape(-1, 4, 2)
+        ordre = np.argsort((coins.mean(axis=1) - self.centre) @ self.o)  # les mailles proches cachent les lointaines
+        g.setPen(QPen(QColor(255, 255, 255, 120), 0.5))
+        if self.grandeur == "u":
+            c = QColor(BLEU)
+            c.setAlpha(60)
+            g.setBrush(c)
+            for k in ordre:
+                g.drawPolygon(QPolygonF([QPointF(*x) for x in e[k]]))
+            return
+        v, titre, unite = self._valeurs_panneaux()
+        bas, haut = float(v.min()), float(v.max())
+        if self.grandeur == "P:vm":
+            bas = 0.0
+        else:
+            haut = max(abs(bas), abs(haut))
+            bas = -haut
+        if haut <= bas:
+            haut = bas + 1.0
+        for k in ordre:
+            c = degrade((v[k] - bas) / (haut - bas))
+            g.setBrush(c)
+            g.drawPolygon(QPolygonF([QPointF(*x) for x in e[k]]))
+        k = int(np.argmax(np.abs(v)))
+        self._legende(g, f"{titre}. {src.removeprefix(ENVELOPPE)}. Maximum {nombre_fr(float(v[k]), 4)} {unite}, {r.panneaux[k]}")
+        x0, y0, h = self.width() - 92, 44, 150
+        for i in range(h):
+            g.setPen(QPen(degrade(1 - i / h), 1))
+            g.drawLine(QPointF(x0, y0 + i), QPointF(x0 + 14, y0 + i))
+        g.setPen(QColor(ENCRE))
+        g.setFont(self._police(10))
+        for i in range(5):
+            g.drawText(QPointF(x0 + 18, y0 + 4 + i * h / 4), nombre_fr(haut - i * (haut - bas) / 4, 3))
+        g.drawText(QPointF(x0, y0 - 8), unite)
+        g.setBrush(Qt.BrushStyle.NoBrush)
+
+    def _valeurs_panneaux(self) -> tuple[np.ndarray, str, str]:
+        """Valeur de chaque maille pour le résultat choisi. Enveloppe : la plus forte en valeur absolue, avec son signe."""
+        from ..structure.panneaux import EFFORTS_PANNEAU
+
+        r, src, quoi = self.resultat, self.source, self.grandeur[2:]
+        cle = (src, quoi, r.signature(src) if not src.startswith(ENVELOPPE) else tuple(r.sources(src[1:])))
+        if getattr(self, "_mailles_de", None) != (id(r), cle):
+            sources = r.sources(src[1:]) if src.startswith(ENVELOPPE) else [src]
+            if quoi == "vm":
+                v = r.von_mises(sources)[0]
+            else:
+                t = np.array([r.efforts_panneaux(s)[:, list(EFFORTS_PANNEAU).index(quoi)] for s in sources])
+                v = t[np.abs(t).argmax(axis=0), np.arange(t.shape[1])]
+            self._mailles_de, self._mailles = (id(r), cle), v
+        return self._mailles, "Contrainte équivalente des panneaux" if quoi == "vm" else f"Panneaux, {quoi}", "MPa" if quoi == "vm" else EFFORTS_PANNEAU[quoi]
 
     def _legende(self, g, t):
         g.setPen(QColor(ENCRE))

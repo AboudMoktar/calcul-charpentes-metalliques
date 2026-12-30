@@ -8,7 +8,7 @@
 | 3 CAO 2D | Fait | 0.9.0 |
 | 4 Modélisation 3D | Fait | 0.9.0 |
 | 5 Modèle structurel | Fait | 0.2.0, excentricités en 0.9.0 |
-| 6 Analyse et éléments finis | Fait. Plaques calculées à part, non couplées aux barres | 0.9.0 |
+| 6 Analyse et éléments finis | Fait. Plaques calculées à part, et panneaux couplés aux barres depuis la 0.20.0 | 0.9.0 |
 | 7 BIM et échanges | Fait. DWG direct et textes reconnus en 0.10.0 | 0.10.0 |
 | 8 Normes et dimensionnement | Eurocodes 0, 1 et 3 dans le domaine décrit, annexe nationale réglable. CM66 et NV65 non réalisés | 0.10.0 |
 | 9 Bibliothèque de moteurs | Fait | 0.2.0, exécution par tableur en 0.9.0 |
@@ -40,7 +40,7 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 | Pannes posées sur les arbalétriers, en option : demande la torsion de l'arbalétrier et des raidisseurs | À étudier |
 | Jarrets, efforts de stabilisation des butons de membrure inférieure, longrines | À faire |
 | Gauchissement (septième degré de liberté), sections variables | À faire |
-| Plaques et coques couplées aux barres | À faire |
+| Plaques et coques couplées aux barres | Panneaux plans au premier ordre depuis la 0.20.0 ; coques courbes, second ordre et voilement : à faire |
 | Séisme par forces latérales, structures peu dissipatives | Fait en 0.12.0 |
 | Zones dissipatives, plasticité, grandes rotations, incendie, fatigue | À faire |
 | Autres familles d'ouvrages, autres codes (AISC, CSA…), sous réserve de disposer des textes | À faire |
@@ -54,4 +54,4 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 
 ## Ensuite, selon le besoin
 
-Règles CM66 et NV65 si leur texte est fourni ; fatigue des poutres de roulement  ; gousset fendu dans un tube ; feu ; plaques couplées aux barres.
+Règles CM66 et NV65 si leur texte est fourni ; fatigue des poutres de roulement  ; gousset fendu dans un tube ; feu.

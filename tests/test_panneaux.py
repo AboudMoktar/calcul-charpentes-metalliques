@@ -362,3 +362,11 @@ def test_barres_mal_reliees_signalees():
     m.barres += [Barre(id="D1", i="T00", j="T11", profil="I", materiau="M"), Barre(id="V1", i="L", j="H", profil="H", materiau="M")]
     t = " ".join(c.texte for c in controler(m, SECTIONS, MATERIAUX))
     assert "biais sur un panneau (D1 sur D)" in t and "sans point commun (V1 et D)" in t
+
+
+def test_tole_trop_souple_signalee():
+    """Au-delà de son épaisseur, la flèche d'une tôle n'est plus celle du calcul linéaire : l'analyse le dit, et se tait pour une tôle raide."""
+    m = _boite(maille=0.5)
+    assert "D (" in next(a for a in analyser(m, SECTIONS, MATERIAUX).avertissements if "se creusent" in a)
+    m.panneaux[0].epaisseur = 80
+    assert not any("se creusent" in a for a in analyser(m, SECTIONS, MATERIAUX).avertissements)

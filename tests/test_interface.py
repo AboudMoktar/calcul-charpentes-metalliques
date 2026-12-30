@@ -1037,6 +1037,84 @@ def test_ecran_plans_annonce_la_lecture_directe_du_dwg(app, fenetre):
     assert ".dwg" in FORMATS and "DWG est lu directement" in t and "ODA" not in t
 
 
+def test_panneaux_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
+    """Quatre points choisis dans le désordre, un panneau, sa charge, l'analyse, les couleurs de chaque résultat, une modification, une suppression."""
+    from PySide6.QtCore import QTimer
+    from test_panneaux import _boite
+
+    from charpente.donnees.catalogues import ApercuImport
+    from charpente.interface.vue3d import DIAGRAMMES_PANNEAUX
+    from charpente.sections import bibliotheque as bib
+    from charpente.structure.modele import Combinaison
+
+    noyau.catalogues.importer("profil", ApercuImport(bib.lignes()), bib.SOURCE)
+    noyau.catalogues.importer("materiau", ApercuImport(bib.lignes_aciers()), bib.SOURCE_ACIERS)
+    m = _boite()
+    m.panneaux, m.charges_panneaux, m.cas[0].poids_propre = [], [], True
+    for b in m.barres:
+        b.profil, b.materiau = {"H": "HEA200", "I": "IPE300"}[b.profil], "S235"
+    m.combinaisons = [Combinaison(id="E", facteurs={"G": 1.35, "Q": 1.5}, origine="essai"), Combinaison(id="S", type="ELS", facteurs={"G": 1, "Q": 1}, origine="essai")]
+    pid = noyau.projets.creer(reference="PAN", designation="Plancher").id
+    noyau.structure.enregistrer(pid, m)
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Structure")
+    page = fenetre.page("Structure")
+
+    def saisir(champs):
+        def go():
+            d = app.activeModalWidget()
+            for i in range(d.form.rowCount()):
+                w, lab = d.form.itemAt(i, d.form.ItemRole.FieldRole).widget(), d.form.itemAt(i, d.form.ItemRole.LabelRole)
+                nom = lab.widget().text() if lab and lab.widget() else ""
+                for k, v in champs.items():
+                    if nom.startswith(k):
+                        w.setText(v) if hasattr(w, "setText") else w.setCurrentIndex(w.findData(v))
+            d._valider()
+            if d.isVisible():
+                messages.append(d.message.text())
+                d.reject()
+        QTimer.singleShot(50, go)
+
+    page.ajouter_panneau()
+    assert "Choisissez d'abord" in messages.pop()
+    page.vue.choisir((), ["T00", "T10", "T01"])
+    page.ajouter_panneau()
+    assert "3 choisi" in messages.pop()
+    page.vue.choisir((), ["T00", "T11", "T10", "T01"])
+    saisir({"Nom": "D1"})
+    page.ajouter_panneau()
+    assert "0" in messages.pop() and not page.m.panneaux  # épaisseur oubliée
+    saisir({"Nom": "D1", "Épaisseur": "12", "Matériau": "S235", "Taille": "0,8"})
+    page.ajouter_panneau()
+    p = page.m.panneaux[0]
+    assert not messages and p.points[0] == "T00" and {p.points[1], p.points[3]} == {"T10", "T01"} and p.epaisseur == 12
+    page.t["panneaux"].selectionner("D1")
+    assert page.vue.panneau_sel == "D1" and page.vue.grab()
+    saisir({"Cas": "Q", "Valeur": "-3"})
+    page.charger_panneaux()
+    assert page.m.charges_panneaux[0].q == -3
+    page.analyser()
+    attendre(app)
+    r = noyau.structure.derniere(pid)[1]
+    assert not messages and r.reactions[r.cas.index("Q"), :, 2].sum() == pytest.approx(72)
+    for source in ("≡ELU", "E", "Q"):
+        page.c_source.setCurrentIndex(page.c_source.findData(source))
+        for k in (*DIAGRAMMES_PANNEAUX.values(), "u", "My"):
+            page.c_diag.setCurrentIndex(page.c_diag.findData(k))
+            assert page.c_diag.currentData() == k and not page.vue.grab().isNull()
+    import pypdfium2 as pdfium
+
+    texte = "\n".join(q.get_textpage().get_text_range() for q in pdfium.PdfDocument(noyau.rapports.generer(pid, "pdf")))
+    assert "Contrainte équivalente" in texte and "voilement et les attaches des panneaux ne sont pas" in " ".join(texte.split())
+    page.t["panneaux"].selectionner("D1")
+    saisir({"Nom": "TOLE", "Côté": "dz"})
+    page.modifier_panneau()
+    assert page.m.panneaux[0].id == "TOLE" and page.m.charges_panneaux[0].panneau == "TOLE" and page.m.panneaux[0].appuis == {str(k): ["dz"] for k in range(1, 5)}
+    page.t["panneaux"].selectionner("TOLE")
+    page.supprimer("panneaux")
+    assert not page.m.panneaux and not page.m.charges_panneaux and page.c_diag.findData("P:vm") < 0 and not messages
+
+
 def test_etat_provisoire_dessine_sans_les_barres_a_venir(app, grand_projet):
     """L'état d'une phase ne montre des efforts que sur les barres en place ; les autres sont en pointillé."""
     from charpente.structure.modele import Phase
