@@ -211,6 +211,20 @@ Depuis la 0.20.0. Flexion MITC4, membrane à modes incompatibles corrigés, rota
 
 **À savoir.** Le long d'un panneau, l'effort tranchant d'une poutre près de ses bouts dépend du maillage : le panneau et la poutre s'y partagent l'effort sur la dernière maille. L'effort dans la direction des coins rentrants aussi.
 
+### Surfaces de charge et descente de charges
+
+Depuis la 0.21.0 (`structure/surfaces.py`, `descente.py`).
+
+| Cas | Comparé à | Écart |
+|---|---|---|
+| Solives parallèles, charges de rive et intérieures | Calcul à la main | 1e-6 |
+| Dalle rectangulaire sur quatre côtés, trapèzes et triangles | Calcul à la main | 1e-6 |
+| Contour quelconque, plusieurs sens portants : force **et moment** reportés, une direction | Résultante de la surface | 1e-4 (arrondi des cotes) |
+| Trémie, toiture inclinée, charge projetée, pression normale | Calcul à la main | 1e-6 |
+| Réactions contre charges, poids propre et panneaux compris | Équilibre de chaque cas | 1e-6 kN |
+
+**À savoir.** « Deux directions » donne chaque point à la barre la plus proche. C'est l'usage pour une dalle appuyée sur ses quatre côtés, non un calcul de dalle : le moment d'ensemble n'est exact que pour un contour symétrique. Aucun autre logiciel n'a servi de comparaison pour ces reports.
+
 ## 5. Neige et vent, EN 1991-1-3 et 1-4
 
 - Pression dynamique recalculée formule par formule, et coefficient d'exposition à 10 m comparé à la figure 4.2.

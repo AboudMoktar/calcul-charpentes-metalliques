@@ -12,6 +12,8 @@
 
 **Après une coupure de courant.** Chaque modification est écrite d'un bloc, ou pas du tout. Le modèle en cours s'enregistre 20 s après chaque changement et à chaque changement d'écran : au pire, vingt secondes de saisie sont à refaire. Un calcul interrompu ne laisse aucun résultat partiel.
 
+**Passer à la 0.21.0.** La base est mise à niveau au premier démarrage, après une sauvegarde automatique. Une version antérieure ne peut plus l'ouvrir ensuite. Pour garder les deux versions, exportez vos projets (`.ccproj`) d'abord, ou essayez la 0.21.0 sur un autre poste.
+
 **Historique.** Chaque enregistrement du modèle crée une révision, consultable dans l'explorateur. Une analyse porte la révision qu'elle a calculée.
 
 **Conseil** : une copie par semaine sur un autre support, et un essai de restauration par trimestre.

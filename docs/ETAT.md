@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.20.0
+# État des fonctionnalités — version 0.21.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -37,6 +37,8 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 
 | Fonction | | Preuve |
 |---|---|---|
+| **Surfaces de charge** (planchers, toitures, façades) | [P] surfaces planes bordées et portées par des barres ; report dans une direction (force et moment exacts) ou deux (**bissectrices : règle d'usage, non un calcul de dalle**) ; trémies, charge projetée, pression normale. Refaites à chaque analyse d'après la géométrie. Origine demandée pour chaque charge. [Contrôles](VALIDATION_SOLVEUR.md#surfaces-de-charge-et-descente-de-charges) | A, B |
+| **Descente de charges** : charges appliquées contre réactions, cas par cas ; poteaux et appuis | [I] charges recalculées depuis les données, réactions prises dans l'analyse | A, B |
 | EN 1990, combinaisons (6.10) et ELS | [I] | B |
 | EN 1991-1-3 neige, EN 1991-1-4 vent | [P] bâtiments fermés courants ; voir les limites plus bas | B, C |
 | EN 1993-1-1, barres | [P] sections courantes | B, C (JRC, SOFiSTiK, ECCS) |
@@ -76,6 +78,9 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 
 | Fonction | | Preuve |
 |---|---|---|
+| **Enchaînement automatique** : douze étapes, du modèle à la note de calcul et aux plans ; seul ce qui a changé est refait | [P] chaque étape porte l'empreinte de tout ce qu'elle lit, prouvée par un modèle espion. **Ne crée ni assemblage, ni fondation, ni charge** : il vérifie ceux du modèle. N'inclut pas les fichiers NC1, l'IFC, ni les moteurs de vos classeurs | A |
+| **Propositions** : profilés à renforcer, à accepter ou à écarter | [P] profilés seulement ; recherche approchée | A |
+| **Visas** : une personne nommée a relu les hypothèses, puis le dossier. Le visa tombe dès qu'une donnée change | [I] **un visa dit qu'une personne a relu ; il n'est ni une signature, ni une validation par le logiciel** | A |
 | **Vue 3D** : files et niveaux, isoler, masquer, couper, vues enregistrées, sélection par cadre, clavier, diagrammes et enveloppes tirés de l'analyse à jour | [I] | A |
 | **Volet de détail** d'une barre ou d'un point : efforts, combinaison, longueurs de flambement, taux, article, état | [I] | A |
 | **Couleurs** par taux, état, profilé, contrainte ou déplacement, avec légende | [I] | A |
@@ -112,6 +117,8 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Vent | Débords, acrotères, effets dynamiques (hauteur de plus de 15 m), petits éléments (cpe,1). Écran « Structure » : pignons et un versant non posés, passez par « Conception » |
 | Neige | Accumulation contre un obstacle, neige exceptionnelle |
 | Annexes nationales | Aucune n'est fournie |
+| Surfaces de charge | Réduction des charges d'exploitation selon l'aire ou le nombre d'étages (6.3.1.2) ; charges concentrées de plancher ; continuité du bac ou de la dalle sur plusieurs portées ; **damiers de charge : le générateur de combinaisons prend tous les cas d'exploitation ensemble ou aucun**, les combinaisons en damier sont à saisir ; surfaces courbes ; neige et vent non posés sur les surfaces par le logiciel |
+| Combinaisons | Équilibre statique EQU et géotechnique GEO hors fondations, situations accidentelles, engins et ponts roulants en groupes de charges |
 | Séisme | Zones dissipatives (q > 2), réduction de q des bâtiments irréguliers, contrôle des déplacements entre étages, effets P-Δ sismiques (4.4.2.2(2)), interaction sol-structure. Forces latérales : composante verticale, bâtiments irréguliers |
 | Panneaux | Second ordre, αcr, grands déplacements, phases, extraction d'une partie ; voilement, résistance post-critique, attaches ; ouvertures, triangles, épaisseur variable, tôles nervurées ; température ; plans, maquette et export IFC. Contraintes lues au centre des mailles : le pic à un angle ou sous une charge ponctuelle dépend du maillage |
 | Phases de montage | Second ordre et câbles pendant le montage ; reprise de la géométrie ; vérins ; longueurs de flambement et actions propres aux états provisoires (EN 1991-1-6) |

@@ -42,8 +42,25 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 | Gauchissement (septième degré de liberté), sections variables | À faire |
 | Plaques et coques couplées aux barres | Panneaux plans au premier ordre depuis la 0.20.0 ; coques courbes, second ordre et voilement : à faire |
 | Séisme par forces latérales, structures peu dissipatives | Fait en 0.12.0 |
+| Surfaces de charge, descente de charges, enchaînement automatique, visas | Premier lot fait en 0.21.0, voir ci-dessous |
 | Zones dissipatives, plasticité, grandes rotations, incendie, fatigue | À faire |
 | Autres familles d'ouvrages, autres codes (AISC, CSA…), sous réserve de disposer des textes | À faire |
+
+## Programme « plateforme automatisée » (mission du 30/12/2026)
+
+| Priorité | Fait | Reste |
+|---|---|---|
+| 1 Modèle central | Un seul modèle ; étapes et documents périmés signalés, recalcul sélectif, passages inscrits | Comparaison visuelle de deux révisions, travail à plusieurs |
+| 2 Modélisation 3D | Barres, câbles, panneaux, halls générés | Bâtiments à étages, passerelles, racks, escaliers, tours par générateur |
+| 3 Chargements | Surfaces, trémies, origine de chaque charge, équilibre par cas, poteaux, appuis | Bibliothèque de couches ; réduction de l'exploitation ; engins, cuves, tuyauteries, température d'ensemble, accident |
+| 4 Combinaisons | EN 1990 (6.10), ELS, sismiques | EQU, GEO dans l'analyse, 6.10a et b, accidentelles, groupes de charges |
+| 5 Analyse | Voir [l'état](ETAT.md) | Gauchissement, plasticité, analyse temporelle |
+| 6 Dimensionnement | Proposition de profilés, à accepter | Critères de flèche et de coût dans l'enchaînement ; profils à froid |
+| 7 Assemblages | Proposés un par un, ou par la conception des halls | Création automatique pour toute structure ; D23 : validation indépendante |
+| 8 Fondations | Semelles et massifs | Longrines, pieux, radiers, création dans l'enchaînement |
+| 9 Plans | Lecture DXF, DWG, PDF, scans ; plans produits et tenus à jour | **D'un plan vers un modèle 3D proposé** |
+| 10 Fabrication, montage | NC1 jamais essayés sur machine ; phases au premier ordre | Séquence de montage proposée, liste de colisage |
+| 11 Automatisation | Douze étapes, propositions, visas | Propositions pour les assemblages et les fondations |
 
 ## Vers la 1.0.0
 

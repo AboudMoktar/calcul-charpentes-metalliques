@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.20.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.21.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -27,9 +27,42 @@ Au premier lancement, renseignez votre nom dans **Paramètres** : il signe les v
 | 8 | Plans d'exécution | Produisez les plans et les nomenclatures |
 | 9 | Rapports | Note de calcul PDF, Excel, CSV. **Note complète PDF** : tous les tableaux, sans coupure, en annexe |
 
+Une fois le modèle fait, l'écran **Automatisation** enchaîne les étapes 3 bis à 9 d'un seul bouton.
+
 Vos propres calculs passent par **Moteurs de calcul** ([procédure](INTEGRATION_LOCALE.md)), **Éléments structurels** et **Résultats**.
 
 Le bouton ☰ ou Ctrl+B masque le menu. La taille des volets et de la fenêtre est retenue. Un travail long s'arrête avec **Interrompre**, en haut à droite.
+
+## Automatisation
+
+L'écran liste douze étapes, des hypothèses à la relecture finale, avec leur état.
+
+| Bouton | Effet |
+|---|---|
+| **Tout mettre à jour** | Fait dans l'ordre tout ce qui n'est pas à jour. Ce qui n'a pas changé n'est pas refait |
+| **Jusqu'à cette étape** | S'arrête à l'étape choisie |
+| **Accepter**, **Écarter** | Des barres ne passent pas : le logiciel propose d'autres profilés. Rien ne change sans votre accord |
+| **Viser** | Vous avez relu les hypothèses, ou le dossier. Votre nom et la date sont inscrits. Le visa tombe dès qu'une donnée change |
+
+| État | Sens |
+|---|---|
+| À jour | Le résultat correspond au modèle. **Cela ne veut pas dire qu'il est bon** : « à relire » signale un échec ou un contrôle incomplet |
+| À refaire | Le modèle a changé depuis |
+| À compléter | Il manque une donnée que vous seul connaissez ; le détail dit laquelle |
+| En erreur | L'étape a échoué ; les suivantes n'ont pas été faites |
+
+Les plans et la note sont rangés dans le dossier du projet ; un clic les ouvre. Le logiciel n'ajoute ni charge, ni assemblage, ni fondation : il vérifie ceux que vous avez définis.
+
+## Chargements
+
+1. **Ajouter** une surface : un niveau entier, ou les barres choisies dans la vue (celles qui portent et celles qui bordent).
+2. Dites comment elle porte : **une direction** (bac, plancher sur solives) ou **deux** (dalle sur quatre côtés).
+3. Ajoutez ses charges en kN/m², couche par couche, avec leur origine. Vers le bas : valeur négative.
+4. **Trémie** : choisissez au moins trois points de la maille à vider. Le même bouton la remplit.
+
+Le logiciel reporte les charges sur les barres à chaque analyse. Une barre ajoutée au plancher doit être ajoutée à la surface : **Modifier**. Ne saisissez pas en plus la même charge sur les barres : elle serait comptée deux fois.
+
+**Descente de charges**, après l'analyse : charges appliquées contre réactions pour chaque cas, effort dans chaque poteau, réaction de chaque appui. **Exporter en Excel** garde les quatre tableaux.
 
 ## Conception automatique
 

@@ -39,6 +39,7 @@ class PageChargements(Page):
         w.setStretch(2, 1)
         v.addWidget(f, 3)
         self.tc = Tableau(["Cas", "Charge", "kN/m²", "Direction", "Total (kN)", "Origine"], etirer=5)
+        self.tc.choisi.connect(self._un_cas)
         self.tc.active.connect(lambda _: self.modifier_charge())
         g, w = bloc("Charges de la surface choisie", self.tc, ligne(bouton("Ajouter", self.ajouter_charge), bouton("Modifier", self.modifier_charge), bouton("Supprimer", self.supprimer_charge, "danger")))
         w.setStretch(1, 1)
@@ -84,7 +85,8 @@ class PageChargements(Page):
         if neuf:
             self.tables = {}
             self._tables()
-        self.info.setText(f"{len(self.m.barres)} barres, {len(self.m.surfaces)} surface(s)." if self.m.barres else "Dessinez d'abord la structure.")
+        if not self.m.barres:
+            self.info.setText("Dessinez d'abord la structure.")
 
     def _surface(self) -> Surface:
         s = next((s for s in self.m.surfaces if s.id == self.t.cle()), None)
@@ -105,6 +107,15 @@ class PageChargements(Page):
         f = lambda c: abs(float(n["xyz".index(c.direction)])) if c.projete and c.direction != "n" else 1.0  # noqa: E731
         self.tc.remplir((k, [c.cas, c.libelle, c.q, noms[c.direction] + (", projetée" if c.projete else ""), round(c.q * aire * f(c), 2) if aire is not None else None, c.origine or "Non renseignée"]) for k, c in enumerate(s.charges))
         self.vue.choisir(s.barres)
+        self._un_cas(0)
+
+    def _un_cas(self, k):
+        """La vue ne montre que le cas de la charge choisie : superposées, les valeurs ne se lisent pas."""
+        s = next((s for s in self.m.surfaces if s.id == self.t.cle()), None)
+        cas = s.charges[k].cas if s and k is not None and k < len(s.charges) else ""
+        self.vue.cas_visible = cas
+        self.vue.update()
+        self.info.setText(f"Charges du cas {cas}, reportées sur les barres." if cas else f"{len(self.m.barres)} barres, {len(self.m.surfaces)} surface(s).")
 
     def _enregistrer(self, m, action):
         self.n.structure.enregistrer(self.pid, m, action)

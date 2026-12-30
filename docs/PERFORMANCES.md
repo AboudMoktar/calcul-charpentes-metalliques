@@ -1,5 +1,22 @@
 # Performances mesurées
 
+## Enchaînement automatique, 0.21.0
+
+Mesuré le 30/12/2026 par `outils/validation/mesure_chaine.py`, un processus neuf par taille, même machine virtuelle que plus bas. Bâtiment à étages régulier, planchers chargés au m², 2 cas, 6 combinaisons, premier ordre. **Ni assemblages, ni fondations, donc pas de plans** : un projet complet demande davantage.
+
+| | 62 barres | 715 barres | 3 512 barres |
+|---|---|---|---|
+| Report des surfaces | 0,02 s | 0,12 s | 0,67 s |
+| Premier passage, du modèle à la note | 1,9 s | 12 s | 59 s |
+| dont analyse | 0,1 s | 0,7 s | 4,0 s |
+| dont vérification des barres | 0,2 s | 2,6 s | 16 s |
+| dont note de calcul | 1,2 s | 6,5 s | 30 s |
+| Après un changement de limite de flèche (barres et note refaites, analyse gardée) | 1,8 s | 11 s | 50 s |
+| Sans changement | 0,1 s | 0,8 s | 5,2 s |
+| Mémoire maximale | 173 Mo | 205 Mo | 400 Mo |
+
+Non mesuré au-delà.
+
 ## Grandes structures, 0.17.0
 
 Mesuré le 28/12/2026 par `outils/validation/performances.py`, chaque partie dans un processus neuf. Valeurs brutes : [performances_0.17.0.json](mesures/performances_0.17.0.json).

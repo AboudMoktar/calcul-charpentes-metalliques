@@ -11,6 +11,8 @@
 | Sections et profilés | `sections` | domaine |
 | Normes : barres, assemblages, neige et vent, déversement | `normes` | domaine, sections |
 | Vérification, assemblages, stabilisation, choix des combinaisons, bilan de projet, optimisation | `structure.verification`, `assemblages`, `stabilisation`, `selection`, `bilan`, `optimisation` | résultats, normes |
+| Charges de surface, descente de charges, dépendances des résultats | `structure.surfaces`, `descente`, `dependances` | modèle, résultats |
+| Enchaînement : étapes, propositions, visas, passages inscrits | `automatisation` | services de structure, projets et rapports |
 | Conception : programme, bâtiment, charges, dimensionnement, assemblages, variantes | `conception` | structure, normes, sections |
 | Moteurs métier | `moteurs` | domaine |
 | Répartition et calculs | `repartition`, `calculs` | moteurs, structure |
@@ -22,6 +24,16 @@
 
 Règles, contrôlées par un test : aucun service n'importe Qt ; le solveur ne connaît ni la base, ni les projets, ni les normes ; le modèle géométrique et le modèle
 analytique sont deux objets distincts, liés par une table de correspondance.
+
+## Un seul modèle, et ce qui en dépend
+
+Le modèle de structure est la seule donnée saisie. Tout le reste en découle et peut être refait.
+
+- **Empreintes.** Chaque résultat porte l'empreinte du modèle, moins ce qu'il ne lit pas (`structure.dependances`). On retire ce dont on est sûr, jamais l'inverse : un champ nouveau périme tout, par défaut. Un essai fait lire à chaque calcul un modèle espion, et échoue si un champ lu était retiré.
+- **Charges de surface.** Jamais enregistrées sur les barres : reportées à chaque lecture (`charges_effectives`). Déplacer une solive suffit.
+- **Passages.** Table `etapes_faites`, protégée par des déclencheurs : ni modification, ni suppression à la main. Elle garde la date, l'auteur, la version, la durée et le résultat.
+- **Trois niveaux.** A, fait sans demander. B, proposé : le modèle ne change que si vous acceptez. C, visa d'une personne nommée.
+- **Base au schéma 7.** Une version antérieure à la 0.21.0 ne peut plus l'ouvrir. Une sauvegarde est faite avant la mise à niveau.
 
 ## Langage : Python et Qt 6, C++ là où une mesure le justifie
 
