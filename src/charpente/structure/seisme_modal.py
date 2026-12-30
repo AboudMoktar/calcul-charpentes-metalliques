@@ -23,6 +23,7 @@ from . import solveur as sv
 from .analytique import construire
 from .combinaisons import SEISME
 from .modele import CasCharge, ChargePoint, ModeleStructure
+from .panneaux import masses_aux_coins
 from .seisme import NORME, Seisme, Spectre, correlation, participations, retirer
 
 MODES, MODES_MAX = 20, 160
@@ -105,6 +106,13 @@ def _effets(m, a, s, cas: list[int], profils, materiaux) -> tuple[np.ndarray, np
     bouts = [x[:, :, 6 * b + k] / resist[:, k, None] for b in (0, 1) for k in range(6)]
     coins = [x[:, :, 6 * b] / A[:, None] + sy * x[:, :, 6 * b + 4] / Wy[:, None] + sz * x[:, :, 6 * b + 5] / Wz[:, None] for b in (0, 1) for sy in (1, -1) for sz in (1, -1)]
     barres = np.concatenate([*bouts, *coins])
+    if a.coques is not None:  # panneaux : contraintes de chaque face au centre des mailles, rapportées à la limite élastique
+        t, p_id = a.coques.prop[:, 0], {p.id: p for p in m.panneaux}
+        fp = np.array([_fy(materiaux[p_id[i].materiau]) for i in a.panneaux]) * 1000
+        z = np.stack([a.coques.efforts(s.deplacements[c]) for c in cas], 1) / fp[:, None, None]  # (mailles, cas, 8)
+        for face in (1, -1):
+            sx, sy, xy = (z[..., k] / t[:, None] + face * 6 * z[..., k + 3] / t[:, None] ** 2 for k in range(3))
+            barres = np.concatenate([barres, sx, sy, sx - sy, np.sqrt(3) * xy])
     R = s.reactions[cas].transpose(1, 2, 0)  # (n, 6, cas)
     tenus = [a.noeud_du_point[p.point] for p in m.appuis if p.point in a.noeud_du_point]
     R = R[tenus].reshape(-1, len(cas))
@@ -132,6 +140,8 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
     poids = np.array([parts.get(c.id, 0.0) for c in m.cas])
     brutes = nl.masses_nodales(a, poids, m.gravite, sum(parts.get(c.id, 0.0) for c in m.cas if c.poids_propre))
     masses = masses_aux_points(a, brutes)
+    if a.coques is not None:
+        masses = masses_aux_coins(m, a, masses)
     libre = ~a.bloque.reshape(-1, 6)[:, :3] & (masses > 0)[:, None]
     actives = masses @ libre
     dirs = [d for d in ((0, 1, 2) if vertical else (0, 1)) if actives[d] > 1e-6 * masses.sum()]
@@ -238,5 +248,6 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
     x.notes.append(f"{len(vecteurs)} répartitions de forces, dans les deux sens, couvrent {int(suivis.sum())} efforts et réactions : chacun atteint au moins sa valeur modale combinée"
                    + (f" (majoration de {v(100 * (plus - 1), 1)} %)." if plus > 1.0005 else "."))
     x.notes.append("Limites : structure peu dissipative (DCL) ; zones dissipatives non traitées. Bâtiment irrégulier en élévation : la norme réduit q de 20 % (4.2.3.1(7)), le logiciel ne le fait pas à votre place. Les déplacements réels valent q fois ceux de l'analyse (4.4.2.2 et 4.4.3 à contrôler)."
-                   + (" Barres en traction seule : modes calculés avec une diagonale active sur deux." if tendues else ""))
+                   + (" Barres en traction seule : modes calculés avec une diagonale active sur deux." if tendues else "")
+                   + (" Panneaux : leur masse est reportée à leurs quatre coins, leurs vibrations propres ne sont pas comptées." if m.panneaux else ""))
     return x

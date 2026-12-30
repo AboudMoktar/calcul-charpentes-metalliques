@@ -129,7 +129,13 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
     propre = sum(parts.get(c.id, 0.0) for c in m.cas if c.poids_propre)
     masses = nl.masses_nodales(a, poids, m.gravite, propre)
     libres = int((~a.bloque.reshape(-1, 6)[:, :3]).sum())
-    f, phi, part = nl.modes_propres(a, poids, min(MODES, max(1, libres - 2)), m.gravite, propre)
+    if a.coques is not None:  # les vibrations propres d'un plancher souple cacheraient celles du bâtiment
+        from .panneaux import masses_aux_coins
+        from .seisme_modal import masses_aux_points
+
+        masses = masses_aux_coins(m, a, masses_aux_points(a, masses))
+        libres = int((~a.bloque.reshape(-1, 6)[:, :3] & (masses > 0)[:, None]).sum())
+    f, phi, part = nl.modes_propres(a, poids, min(MODES, max(1, libres - 2)), m.gravite, propre, masses if a.coques is not None else None)
     bon = np.isfinite(f) & (f > 0)
     f, phi, part = f[bon], phi[bon], part[bon]
     if not len(f):
@@ -172,5 +178,7 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
     x.notes.append("Limites : structure peu dissipative (DCL), composante verticale et zones dissipatives non traitées. Les déplacements réels valent q fois ceux de l'analyse (4.4.2.2 et 4.4.3 à contrôler).")
     if tendues:
         x.notes.append("Barres en traction seule : période calculée avec une diagonale active sur deux.")
+    if m.panneaux:
+        x.notes.append("Panneaux : leur masse est reportée à leurs quatre coins, leurs vibrations propres ne sont pas comptées.")
     m.seisme = {"methode": "laterale", "empreinte": m.empreinte_dynamique()}
     return x

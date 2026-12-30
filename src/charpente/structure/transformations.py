@@ -97,6 +97,7 @@ def _copier(m, barres, f, reflechi: bool) -> tuple[ModeleStructure, list[str]]:
     r.charges_points += [c.model_copy(update={"point": corr[c.point]}) for c in m.charges_points if c.point in touches and corr[c.point] != c.point]
     r.deplacements_imposes += [c.model_copy(update={"point": corr[c.point]}) for c in m.deplacements_imposes if c.point in touches and corr[c.point] != c.point]
     r.verifications += [v.model_copy(update={"barre": noms[v.barre]}, deep=True) for v in m.verifications if v.barre in noms]
+    copier_panneaux(m, r, corr)
     for a in m.assemblages:
         if a.barre in noms and (not a.support or a.support in noms):
             r.assemblages.append(a.model_copy(update={"id": r.libre(a.id.rstrip("0123456789") or "A", "assemblages"), "barre": noms[a.barre], "support": noms.get(a.support, "")}, deep=True))
@@ -104,6 +105,16 @@ def _copier(m, barres, f, reflechi: bool) -> tuple[ModeleStructure, list[str]]:
         r.type_analyse = "espace"
     _garder_orientation_copies(m, r, noms, f, reflechi)
     return r, list(noms.values())
+
+
+def copier_panneaux(m: ModeleStructure, r: ModeleStructure, corr: dict[str, str]) -> None:
+    """Ajoute à r la copie des panneaux dont les quatre coins ont été copiés, avec leurs charges."""
+    la = {frozenset(p.points) for p in r.panneaux}
+    for p in m.panneaux:
+        if set(p.points) <= set(corr) and frozenset(neufs := [corr[x] for x in p.points]) not in la:
+            nom = r.libre(p.id.rstrip("0123456789") or "V", "panneaux")
+            r.panneaux.append(p.model_copy(update={"id": nom, "points": neufs}, deep=True))
+            r.charges_panneaux += [c.model_copy(update={"panneau": nom}) for c in m.charges_panneaux if c.panneau == p.id]
 
 
 def _garder_orientation_copies(m, r, noms, f, reflechi):
@@ -224,6 +235,10 @@ def fusionner_points(m, tolerance: float = 0.005) -> tuple[ModeleStructure, int]
         b.i, b.j = vers.get(b.i, b.i), vers.get(b.j, b.j)
     for c in [*r.charges_points, *r.deplacements_imposes]:
         c.point = vers.get(c.point, c.point)
+    for p in list(r.panneaux):
+        p.points = [vers.get(x, x) for x in p.points]
+        if len(set(p.points)) < 4:
+            r.supprimer_panneau(p.id)
     ap = {}
     for a in r.appuis:
         a.point = vers.get(a.point, a.point)

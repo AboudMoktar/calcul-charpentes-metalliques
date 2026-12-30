@@ -361,6 +361,35 @@ class Phase(_M):
     cas: list[str] = Field(default_factory=list)  # charges appliquées à cette étape
 
 
+class Panneau(_M):
+    """Tôle, voile, plancher ou diaphragme plan à quatre coins, d'épaisseur constante, relié aux barres et aux points posés sur lui (structure.panneaux)."""
+
+    id: str = Nom
+    points: list[str] = Field(min_length=4, max_length=4)  # coins, en tournant
+    epaisseur: float = Field(gt=0, le=2000)  # mm
+    materiau: str = ""
+    maille: float = Field(0.0, ge=0)  # m ; 0 : un huitième du plus grand côté
+    nature: str = ""
+    appuis: dict[Literal["1", "2", "3", "4"], list[str]] = Field(default_factory=dict)  # côté (1 : du premier au deuxième coin) → mouvements bloqués sur toute sa longueur
+
+    @field_validator("appuis")
+    @classmethod
+    def _appuis(cls, v):
+        if any(set(x) - set(DDL) for x in v.values()):
+            raise ValueError("un appui bloque des déplacements ou des rotations connus")
+        return {k: [d for d in DDL if d in x] for k, x in sorted(v.items()) if x}
+
+
+class ChargePanneau(_M):
+    """Charge uniforme sur tout un panneau, kN/m²."""
+
+    cas: str
+    panneau: str
+    direction: Literal["x", "y", "z", "n"] = "z"  # n : normale au panneau, vers sa face supérieure
+    q: float
+    projete: bool = False  # rapportée à la surface vue dans la direction de la charge, comme la neige
+
+
 class ModeleStructure(_M):
     format: int = FORMAT
     type_analyse: Literal["plan", "espace"] = "plan"  # plan : tout dans un plan vertical XZ
@@ -372,6 +401,8 @@ class ModeleStructure(_M):
     charges_points: list[ChargePoint] = Field(default_factory=list)
     charges_barres: list[ChargeBarre] = Field(default_factory=list)
     deplacements_imposes: list[DeplacementImpose] = Field(default_factory=list)
+    panneaux: list[Panneau] = Field(default_factory=list)
+    charges_panneaux: list[ChargePanneau] = Field(default_factory=list)
     combinaisons: list[Combinaison] = Field(default_factory=list)
     options: OptionsAnalyse = Field(default_factory=OptionsAnalyse)
     reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
@@ -432,18 +463,19 @@ class ModeleStructure(_M):
             if not b.get("cable"):
                 for k in ("cable", "tension_pose", "surlongueur"):
                     b.pop(k, None)
-        for k in ("seisme", "phases"):
+        for k in ("seisme", "phases", "panneaux", "charges_panneaux"):
             if not d.get(k):
                 d.pop(k, None)
         return d
 
     def empreinte_dynamique(self) -> str:
         """Ce dont dépendent les modes de vibration : la structure et ses charges, cas sismiques exceptés."""
-        d = self._sans_neuf(self.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "options", "annexe"}))
+        d = self._sans_neuf(self.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "panneaux", "charges_panneaux", "options", "annexe"}))
         d["options"] = {k: d["options"][k] for k in ("excentricites", "cisaillement")}
         ids = {c["id"] for c in d["cas"] if c["categorie"] == "Séisme"}
-        for k, cle in (("cas", "id"), ("charges_points", "cas"), ("charges_barres", "cas")):
-            d[k] = [c for c in d[k] if c[cle] not in ids]
+        for k, cle in (("cas", "id"), ("charges_points", "cas"), ("charges_barres", "cas"), ("charges_panneaux", "cas")):
+            if k in d:
+                d[k] = [c for c in d[k] if c[cle] not in ids]
         return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
 
     def empreinte_analyse(self) -> str:
@@ -478,12 +510,18 @@ class ModeleStructure(_M):
     def supprimer_point(self, i: str) -> None:
         for b in [b for b in self.barres if i in (b.i, b.j)]:
             self.supprimer_barre(b.id)
+        for x in [x for x in self.panneaux if i in x.points]:
+            self.supprimer_panneau(x.id)
         self.points = [p for p in self.points if p.id != i]
         self.appuis = [a for a in self.appuis if a.point != i]
         self.charges_points = [c for c in self.charges_points if c.point != i]
         self.deplacements_imposes = [c for c in self.deplacements_imposes if c.point != i]
         self.fondations = [f.model_copy(update={"points": [p for p in f.points if p != i]}) for f in self.fondations if f.points != [i]]
         self._phases(lambda k, x: None if k in ("appuis", "appuis_retires") and x == i else x)
+
+    def supprimer_panneau(self, i: str) -> None:
+        self.panneaux = [p for p in self.panneaux if p.id != i]
+        self.charges_panneaux = [c for c in self.charges_panneaux if c.panneau != i]
 
     def supprimer_barre(self, i: str) -> None:
         self.barres = [b for b in self.barres if b.id != i]
@@ -498,6 +536,7 @@ class ModeleStructure(_M):
         self.charges_points = [c for c in self.charges_points if c.cas != i]
         self.charges_barres = [c for c in self.charges_barres if c.cas != i]
         self.deplacements_imposes = [c for c in self.deplacements_imposes if c.cas != i]
+        self.charges_panneaux = [c for c in self.charges_panneaux if c.cas != i]
         self.options.masses = {k: v for k, v in self.options.masses.items() if k != i}
         gardees = []
         for c in self.combinaisons:
@@ -516,7 +555,7 @@ class ModeleStructure(_M):
                 setattr(f, k, [y for x in getattr(f, k) if (y := change(k, x)) is not None])
 
     def renommer(self, genre: str, ancien: str, neuf: str) -> None:
-        listes = {"point": "points", "barre": "barres", "cas": "cas", "combinaison": "combinaisons"}
+        listes = {"point": "points", "barre": "barres", "cas": "cas", "combinaison": "combinaisons", "panneau": "panneaux"}
         objets = getattr(self, listes[genre])
         if ancien == neuf:
             return
@@ -533,6 +572,8 @@ class ModeleStructure(_M):
             for x in [*self.appuis, *self.charges_points, *self.deplacements_imposes]:
                 if x.point == ancien:
                     x.point = neuf
+            for x in self.panneaux:
+                x.points = [neuf if p == ancien else p for p in x.points]
             for f in self.fondations:
                 f.points = [neuf if p == ancien else p for p in f.points]
         elif genre == "barre":
@@ -544,8 +585,12 @@ class ModeleStructure(_M):
                     c.support = neuf
             for c in self.bracons:
                 c.barre, c.panne = (neuf if c.barre == ancien else c.barre), (neuf if c.panne == ancien else c.panne)
+        elif genre == "panneau":
+            for x in self.charges_panneaux:
+                if x.panneau == ancien:
+                    x.panneau = neuf
         elif genre == "cas":
-            for x in [*self.charges_points, *self.charges_barres, *self.deplacements_imposes]:
+            for x in [*self.charges_points, *self.charges_barres, *self.deplacements_imposes, *self.charges_panneaux]:
                 if x.cas == ancien:
                     x.cas = neuf
             self.options.masses = {(neuf if k == ancien else k): v for k, v in self.options.masses.items()}

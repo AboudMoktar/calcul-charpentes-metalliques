@@ -75,6 +75,8 @@ def _structure(d: DonneesRapport) -> dict:
                                                     for c in m.charges_points for k, v in zip(("fx", "fy", "fz", "mx", "my", "mz"), c.vecteur, strict=True) if v]
                      + [[c.cas, c.point, "déplacement imposé", "global", k, v, None, None, None, "mm" if k[0] == "d" else "mrad"]
                         for c in m.deplacements_imposes for k, v in zip(("dx", "dy", "dz", "rx", "ry", "rz"), c.vecteur, strict=True) if v]),
+         **({"Panneaux": (["Panneau", "Coins", "Épaisseur (mm)", "Matériau", "Maille (m)", "Côtés tenus"], [[p.id, ", ".join(p.points), p.epaisseur, p.materiau, p.maille or None, " ; ".join(f"{k} : {', '.join(v)}" for k, v in p.appuis.items())] for p in m.panneaux]),
+             "Charges des panneaux": (["Cas", "Panneau", "Direction", "Valeur (kN/m²)", "Projetée"], [[c.cas, c.panneau, c.direction, c.q, "Oui" if c.projete else ""] for c in m.charges_panneaux])} if m.panneaux else {}),
          "Combinaisons": (["Combinaison", "Type", "Cas", "Coefficient", "Origine"], [[c.id, c.type, k, v, c.origine] for c in m.combinaisons for k, v in c.facteurs.items()])}
     t |= {f"Maquette - {k}": v for k, v in d.nomenclatures.items() if v[1]}
     if d.bilan is not None:

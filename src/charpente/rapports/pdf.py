@@ -256,6 +256,10 @@ def _structure(d, st, P, titre):
         if len(lignes) > 400:
             d.annexes["Charges"] = (["Cas", "Sur", "Genre", "Direction", "Valeur"], lignes, [20, 30, 28, 30, 66])
             f.append(P(f"{len(lignes) - 400} autres charges : {_ou(d)}."))
+    if m.panneaux:
+        f += [P("Panneaux", "h2"), _tableau(["Panneau", "Coins", "Épaisseur (mm)", "Matériau", "Côtés tenus"], [(p.id, ", ".join(p.points), n(p.epaisseur), p.materiau, " ; ".join(f"{k} : {', '.join(x)}" for k, x in p.appuis.items()) or "—") for p in m.panneaux], [22, 62, 26, 26, 38], st)]
+        if m.charges_panneaux:
+            f.append(_tableau(["Cas", "Panneau", "Direction", "Valeur (kN/m²)"], [(c.cas, c.panneau, ("Normale" if c.direction == "n" else c.direction.upper()) + (" projetée" if c.projete else ""), n(c.q)) for c in m.charges_panneaux], [30, 40, 50, 54], st))
     if m.combinaisons:
         f += [P("Combinaisons", "h2"), _tableau(["Nom", "Type", "Coefficients", "Origine"], [
             (c.id, c.type, " + ".join(f"{n(v)} {k}" for k, v in c.facteurs.items()), c.origine) for c in m.combinaisons], [22, 16, 72, 64], st)]
@@ -280,6 +284,12 @@ def _structure(d, st, P, titre):
         f.append(P("Barres en traction seule ou câbles détendus : " + " ; ".join(f"{k} : {', '.join(v)}" for k, v in c["detendues"].items()) + ".", "p"))
     elu, els = r.sources("ELU"), r.sources("ELS")
     sources = elu or r.cas_reels
+    if r.panneaux:
+        from ..structure.panneaux import bilan
+
+        f += [P("Panneaux, " + ("combinaisons ELU" if elu else "cas de charge"), "h2"), _tableau(["Panneau", "Contrainte équivalente (MPa)", "Sous", "Déplacement (mm)", "Sous"], [
+            (x.panneau, n(x.contrainte, 4), x.source, n(x.deplacement * 1000, 4), x.source_u) for x in bilan(r)], [34, 46, 30, 34, 30], st),
+            P("Contrainte de von Mises élastique, au centre des mailles, la plus forte des deux faces. Le voilement et les attaches des panneaux ne sont pas vérifiés.", "alerte")]
     barres = list(r._t) if d.complet else list(r._t)[:300]
     lignes, fleches = [], r.fleches_groupees(barres, els)["fleche_z"] if els else None
     for rang, (b, e) in enumerate(r.enveloppes(sources, barres).items()):

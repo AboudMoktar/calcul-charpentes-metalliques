@@ -69,7 +69,7 @@ class ServiceStructure:
         pieces = [*m.barres, *(m.bracons if bracons else [])]
         with self._s() as s:
             p = {x.cle: x.caracteristiques for x in s.scalars(select(Profil).where(Profil.cle.in_({b.profil for b in pieces})))}
-            t = {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({b.materiau for b in pieces})))}
+            t = {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_({b.materiau for b in pieces} | {x.materiau for x in m.panneaux})))}
         return p, t
 
     def controler(self, m: ModeleStructure) -> list[Constat]:

@@ -185,9 +185,11 @@ def imposer(a: Analytique, K, F: np.ndarray, imposes: np.ndarray | None) -> tupl
 
 
 def appuis(a: Analytique, K, F: np.ndarray, imposes: np.ndarray | None):
-    """Ajoute les appuis élastiques à K, puis les déplacements imposés."""
+    """Ajoute les appuis élastiques et les panneaux à K, puis les déplacements imposés."""
     if a.ressorts is not None and a.ressorts.any():
         K = (K + sp.diags(a.ressorts.ravel())).tocsc()
+    if a.coques is not None:
+        K = (K + a.coques.K).tocsc()
     return K, *imposer(a, K, F, imposes)
 
 
@@ -244,8 +246,13 @@ class Gabarit:
         self.n, self.T, self.k0 = n, transformation(a), _rigidites(a)
         self.ddl = np.concatenate([6 * a.connexion[:, :1] + np.arange(6), 6 * a.connexion[:, 1:] + np.arange(6)], axis=1)
         cle = np.tile(self.ddl, (1, 12)).ravel().astype(np.int64) * n + np.repeat(self.ddl, 12, axis=1).ravel()
+        barres = len(cle)
+        if a.coques is not None:
+            fixe = a.coques.K.tocoo()
+            cle = np.concatenate([cle, fixe.col.astype(np.int64) * n + fixe.row])
         self._cles, self._ou = np.unique(cle, return_inverse=True)
-        self._ou = self._ou.ravel()
+        self._ou, reste = self._ou.ravel()[:barres], self._ou.ravel()[barres:]
+        self._fixe = np.bincount(reste, fixe.data, minlength=len(self._cles)) if a.coques is not None else None  # panneaux : leur raideur ne change pas d'une combinaison à l'autre
         self.lignes, self.colonnes = (self._cles % n).astype(np.int32), (self._cles // n).astype(np.int32)
         self.debuts = np.concatenate([[0], np.cumsum(np.bincount(self.colonnes, minlength=n))]).astype(np.int32)
         self.libre = ~a.bloque.ravel()
@@ -269,6 +276,8 @@ class Gabarit:
         """Valeurs assemblées, appuis élastiques compris. k : (t, 12, 12) en repère local, liaisons condensées."""
         g = np.matmul(self.T.transpose(0, 2, 1), np.matmul(k, self.T))
         v = np.bincount(self._ou, g.ravel(), minlength=len(self._cles))
+        if self._fixe is not None:
+            v = v + self._fixe
         if self._ressorts:
             v[self._ressorts[0]] += self._ressorts[1]
         return v
@@ -311,6 +320,8 @@ def _rotations_libres(a, K, F, libre, avert, blocs=None):
     ref = np.zeros(n)
     for e in (0, 1):  # rigidité de flexion usuelle au nœud, pour juger ce qui est nul
         np.maximum.at(ref, a.connexion[:, e], a.proprietes[:, 1:4].max(axis=1) / a.longueur)
+    if a.coques is not None:
+        np.maximum(ref, a.coques.raideur_noeuds, out=ref)
     # examen groupé : seuls les nœuds où une rotation manque de rigidité demandent un traitement
     tenu = ~libre.reshape(n, 6)[:, 3:]
     essai = blocs.copy()

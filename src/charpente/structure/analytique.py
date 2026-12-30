@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -15,6 +16,9 @@ from scipy.spatial import cKDTree
 from ..domaine.erreurs import DonneesInvalides, ErreurUnite
 from ..domaine.unites import convertir
 from .modele import DDL, RELACHEMENTS, Barre, ModeleStructure
+
+if TYPE_CHECKING:
+    from .panneaux import Coques
 
 MONTRES = 40  # problèmes cités dans un message d'erreur
 PETIT = 300  # points ou barres : au-delà, les voisins sont cherchés dans un arbre spatial
@@ -51,6 +55,8 @@ class Matiere:
     E: float  # kN/m²
     G: float
     alpha: float = math.nan  # 1/K
+    nu: float = math.nan
+    rho: float = math.nan  # kg/m³
 
 
 @dataclass
@@ -75,6 +81,8 @@ class Analytique:
     raideur: np.ndarray | None = None  # (t, 12) liaisons semi-rigides d'extrémité, kN.m/rad ; 0 : aucune
     ressorts: np.ndarray | None = None  # (n, 6) appuis élastiques, kN/m et kN.m/rad
     imposes: np.ndarray | None = None  # (cas, n, 6) déplacements d'appui, m et rad
+    coques: Coques | None = None  # mailles des panneaux
+    panneaux: list[str] = field(default_factory=list)  # panneau de chaque maille
 
 
 def axes_locaux(a, b, angle: float) -> np.ndarray:
@@ -120,7 +128,9 @@ def lire_matiere(nom: str, car: dict) -> Matiere:
     e, g, nu = v("E", "kN/m²"), v("G", "kN/m²"), v("nu", "-")
     if math.isnan(g) and not math.isnan(e) and not math.isnan(nu):
         g = e / (2 * (1 + nu))  # matériau isotrope
-    return Matiere(nom, e, g, v("alpha", "1/K"))
+    if math.isnan(nu) and e > 0 and g > 0:
+        nu = e / (2 * g) - 1
+    return Matiere(nom, e, g, v("alpha", "1/K"), nu, v("rho", "kg/m³"))
 
 
 def _manques(m: ModeleStructure, b: Barre, s: Section | None, mat: Matiere | None, poids: bool) -> list[str]:
@@ -154,13 +164,13 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
     c: list[Constat] = []
     bloquer = lambda t, o=None: c.append(Constat("bloquant", t, o))  # noqa: E731
     avertir = lambda t, o=None: c.append(Constat("avertissement", t, o))  # noqa: E731
-    for liste, quoi in ((m.points, "point"), (m.barres, "barre"), (m.cas, "cas de charge"), (m.combinaisons, "combinaison")):
+    for liste, quoi in ((m.points, "point"), (m.barres, "barre"), (m.cas, "cas de charge"), (m.combinaisons, "combinaison"), (m.panneaux, "panneau")):
         ids = [x.id for x in liste]
         for d in sorted({i for i in ids if ids.count(i) > 1}) if len(set(ids)) != len(ids) else []:
             bloquer(f"Identifiant de {quoi} en double : {d}.")
     if not m.barres:
         bloquer("Le modèle ne contient aucune barre.")
-    if not m.appuis:
+    if not m.appuis and not any(p.appuis for p in m.panneaux):
         bloquer("Aucun appui : la structure n'est tenue par rien.")
     pts = {p.id: p for p in m.points}
     # -- points
@@ -241,6 +251,8 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
     if len({a.point for a in m.appuis}) != len(m.appuis):
         bloquer("Un point porte deux appuis.")
     _continuite(m, saines, pts, bloquer, avertir)
+    if m.panneaux:
+        _panneaux(m, pts, materiaux, poids, bloquer, avertir)
     # -- charges
     par_id = {b.id: b for b in m.barres}
     cas, noms_b, ids_sains = {x.id for x in m.cas}, {b.id for b in m.barres}, {b.id for b in saines}
@@ -270,7 +282,7 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
         bloquer("Aucun cas de charge.")
     for i in sorted(cas & {x.id for x in m.combinaisons}):
         bloquer(f"« {i} » désigne à la fois un cas de charge et une combinaison : renommez l'un des deux.")
-    charges = {x.cas for x in m.charges_points} | {x.cas for x in m.charges_barres} | {x.id for x in m.cas if x.poids_propre} | {x.cas for x in m.deplacements_imposes}
+    charges = {x.cas for x in m.charges_points} | {x.cas for x in m.charges_barres} | {x.id for x in m.cas if x.poids_propre} | {x.cas for x in m.deplacements_imposes} | {x.cas for x in m.charges_panneaux}
     for x in m.cas:
         if x.id not in charges:
             avertir(f"Le cas {x.id} ne contient aucune charge.")
@@ -342,6 +354,68 @@ def constats_sismiques(m: ModeleStructure) -> list[str]:
         return []
     perimee = m.seisme and m.seisme.get("empreinte") and m.seisme["empreinte"] != m.empreinte_dynamique()
     return [*([SISMIQUE] if perimee else []), *([SANS_SISMIQUE] if m.combinaisons and not any(cas & set(c.facteurs) for c in m.combinaisons) else [])]
+
+
+def _points_du_panneau(x, pts: dict) -> list[str]:
+    """Points du modèle posés sur ce panneau, donc reliés à lui. Vide s'il est mal défini."""
+    from .panneaux import _reperer, defauts
+
+    if defauts(x, pts):
+        return []
+    noms = list(pts)
+    dessus = _reperer(np.array([pts[c].xyz for c in x.points], float), np.array([pts[i].xyz for i in noms], float))[1]
+    return [i for i, d in zip(noms, dessus, strict=True) if d]
+
+
+def _panneaux(m: ModeleStructure, pts: dict, materiaux: dict, poids: bool, bloquer, avertir) -> None:
+    from .panneaux import _reperer, axes, defauts
+
+    o = m.options
+    if m.type_analyse != "espace":
+        bloquer("Panneaux : choisissez l'analyse dans l'espace.")
+    if o.second_ordre or o.grands_deplacements or o.charge_critique:
+        bloquer("Panneaux : le calcul se fait au premier ordre. Décochez le second ordre, les grands déplacements et le multiplicateur critique αcr : la perte de raideur d'un panneau comprimé n'est pas calculée.")
+    if m.phases:
+        bloquer("Panneaux : ils ne sont pas pris en compte dans les phases de montage. Supprimez les phases.")
+    vus: dict[frozenset, str] = {}
+    for p in m.panneaux:
+        for t in defauts(p, pts):
+            bloquer(t)
+        if (k := frozenset(p.points)) in vus:
+            bloquer(f"Panneaux {vus[k]} et {p.id} : ils sont superposés, leurs raideurs s'ajouteraient.")
+        vus[k] = p.id
+        if p.materiau not in materiaux:
+            bloquer(f"Panneau {p.id} : donnée manquante : matériau.")
+            continue
+        x = lire_matiere(p.materiau, materiaux[p.materiau])
+        if man := [n for n, ok in (("E", x.E > 0), ("G ou nu", 0 <= x.nu < 0.5), ("rho", x.rho > 0 or not poids)) if not ok]:
+            bloquer(f"Panneau {p.id} : donnée manquante dans le matériau {p.materiau} : {', '.join(man)}.")
+    ids, cas = {p.id for p in m.panneaux}, {c.id for c in m.cas}
+    for c in m.charges_panneaux:
+        if c.panneau not in ids or c.cas not in cas:
+            bloquer(f"Charge sur un panneau ou un cas inexistant ({c.panneau}, {c.cas}).")
+    biais, percent = [], []
+    barres = [b for b in m.barres if b.i in pts and b.j in pts]
+    A, B = (np.array([pts[getattr(b, k)].xyz for b in barres], float).reshape(-1, 3) for k in "ij")
+    for p in m.panneaux:
+        if defauts(p, pts):
+            continue
+        C = np.array([pts[c].xyz for c in p.points], float)
+        z = axes(C)[2]
+        (sa, da), (sb, db) = _reperer(C, A), _reperer(C, B)
+        d = np.abs(sb - sa)
+        biais += [f"{barres[k].id} sur {p.id}" for k in np.nonzero(da & db & (d.min(axis=1) > 1e-6))[0]]
+        ha, hb = (A - C[0]) @ z, (B - C[0]) @ z
+        k = np.nonzero((np.minimum(ha, hb) < -TOLERANCE) & (np.maximum(ha, hb) > TOLERANCE))[0]
+        X = A[k] + (ha[k] / (ha[k] - hb[k]))[:, None] * (B[k] - A[k])
+        nuage = np.array([q.xyz for q in pts.values()], float)
+        percent += [f"{barres[q].id} et {p.id}" for q, x, ici in zip(k, X, _reperer(C, X)[1] if len(k) else (), strict=True) if ici and np.linalg.norm(nuage - x, axis=1).min() > TOLERANCE]
+    liste = lambda x: ", ".join(x[:8]) + ("…" if len(x) > 8 else "")  # noqa: E731
+    if biais:
+        avertir(f"Barre posée de biais sur un panneau ({liste(biais)}) : elle ne lui est reliée qu'aux nœuds du maillage qu'elle rencontre. Pour la relier partout, faites suivre à un bord du panneau la direction de la barre.")
+    if percent:
+        avertir(f"Barre qui traverse un panneau sans point commun ({liste(percent)}) : elles ne sont pas reliées. Si elles le sont, créez un point au croisement.")
+    avertir("Panneaux : le voilement et leurs attaches ne sont pas vérifiés.")
 
 
 def _non_lineaire(m: ModeleStructure, bloquer) -> None:
@@ -441,18 +515,29 @@ def _continuite(m, barres, pts, bloquer, avertir):
         utiles.update(chemin)
         for a, z in zip(chemin, chemin[1:], strict=False):
             parent[racine(a)] = racine(z)
+    tenus = {a.point for a in m.appuis}
+    for x in m.panneaux:
+        chemin = _points_du_panneau(x, pts)
+        utiles.update(chemin)
+        for z in chemin[1:]:
+            parent[racine(chemin[0])] = racine(z)
+        if x.appuis and chemin:
+            tenus.add(chemin[0])
     for p in pts:
         if p not in utiles:
             avertir(f"Le point {p} n'est relié à aucune barre.", ("point", p))
     for a in m.appuis:
         if a.point in pts and a.point not in utiles:
             avertir(f"L'appui en {a.point} ne tient aucune barre.", ("point", a.point))
-    tenues = {racine(a.point) for a in m.appuis if a.point in utiles}
+    tenues = {racine(p) for p in tenus if p in utiles}
     libres: dict[str, list[str]] = {}
     for b in barres:
         r = racine(b.i)
         if r not in tenues:
             libres.setdefault(r, []).append(b.id)
+    for x in m.panneaux:
+        if (chemin := _points_du_panneau(x, pts)) and (r := racine(chemin[0])) not in tenues and r not in libres:
+            bloquer(f"Panneau {x.id} : il n'est relié à aucun appui.")
     for ids in libres.values():
         bloquer("Partie sans aucun appui : " + ", ".join(ids[:8]) + ("…" if len(ids) > 8 else "") + ".", ("barre", ids[0]))
 
@@ -500,6 +585,19 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
             noms.append(p)
         return de_point[p]
 
+    maillage, arbre = None, None
+    if m.panneaux:
+        from .panneaux import mailler
+
+        maillage = mailler(m)
+        # les nœuds du maillage viennent d'abord, dans leur ordre : le rang d'un nœud de maille est celui du calcul
+        for k, (x, i) in enumerate(zip(maillage.noeuds, maillage.points, strict=True)):
+            noeuds.append(pts[i].xyz if i else tuple(x))
+            noms.append(i or maillage.noms[k])
+            if i:
+                de_point[i] = k
+        arbre = cKDTree(maillage.noeuds)
+
     par_barre: dict[str, list] = {}
     for ch in m.charges_barres:
         par_barre.setdefault(ch.barre, []).append(ch)
@@ -517,6 +615,15 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
         lg = sur[-1][0]
         coupes = {0.0: b.i, lg: b.j}
         coupes.update({t: p for t, p in sur})
+        if arbre is not None:  # une barre posée le long d'un panneau lui est reliée à chaque nœud de son maillage
+            a0 = np.array(pts[b.i].xyz)
+            u0 = (np.array(pts[b.j].xyz) - a0) / lg
+            ici = np.array(arbre.query_ball_point(a0 + u0 * lg / 2, lg / 2 + TOLERANCE), int)
+            r0 = maillage.noeuds[ici] - a0
+            t0 = r0 @ u0
+            for k in np.nonzero((np.linalg.norm(r0 - t0[:, None] * u0, axis=1) < TOLERANCE) & (t0 > TOLERANCE) & (t0 < lg - TOLERANCE))[0]:
+                if all(abs(t0[k] - t) > TOLERANCE for t in coupes):
+                    coupes[float(t0[k])] = int(ici[k])
         for ch in par_barre.get(b.id, []):
             if ch.genre == "thermique":
                 continue
@@ -539,7 +646,9 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
                 e[1] = 0.0
         ids = {}
         for t in abscisses:
-            if coupes[t] is not None:
+            if isinstance(coupes[t], int):
+                ids[t] = coupes[t]
+            elif coupes[t] is not None:
                 ids[t] = noeud_point(coupes[t])
             else:
                 ids[t] = len(noeuds)
@@ -614,6 +723,10 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
             bloque[de_point[ap.point]] = [d in ap.bloques for d in DDL]
     if m.type_analyse == "plan":
         bloque[:, [1, 3, 5]] = True
+    if maillage is not None:
+        from .panneaux import bloques
+
+        bloque[:len(maillage.noeuds)] |= bloques(m, maillage)
     ressorts, imposes = np.zeros((n, 6)), np.zeros((nc, n, 6))
     for ap in m.appuis:
         if ap.point in de_point:
@@ -632,6 +745,11 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
         raise DonneesInvalides("Charge appliquée sur un point relié à aucune barre : " + ", ".join(sorted(set(perdues))) + ".")
     for c, k, v in f_sup:
         f[c, k] += v
+    coques = None
+    if maillage is not None:
+        from .panneaux import charger
+
+        coques = charger(m, maillage, {k: lire_matiere(k, materiaux[k]) for k in {p.materiau for p in m.panneaux}}, n, icas, f)
     q = np.zeros((nc, t, 3, 2))
     for k, d in enumerate(q_troncons):
         for c, v in d.items():
@@ -640,4 +758,4 @@ def construire(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[st
     for c, ks, v in chauffes:
         th[c, ks] += v
     return Analytique(np.array(noeuds, float), de_point, noms, np.array(conn, int), nom_b, np.array(debut), np.array(lgs), np.array(rot),
-                      np.array(prop, float), np.array(rel), bloque, [c.id for c in m.cas], f, q, th, troncons, np.array(exc, float), np.array(raid, float), ressorts, imposes)
+                      np.array(prop, float), np.array(rel), bloque, [c.id for c in m.cas], f, q, th, troncons, np.array(exc, float), np.array(raid, float), ressorts, imposes, coques, maillage.panneau if maillage is not None else [])

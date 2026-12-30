@@ -29,6 +29,8 @@ def extraire(m: ModeleStructure, r: ResultatAnalyse, barres: list[str], combinai
         raise DonneesInvalides("Choisissez au moins une barre.")
     if len(garde) == len(m.barres):
         raise DonneesInvalides("Toute la structure est choisie : il n'y a rien à extraire.")
+    if m.panneaux:
+        raise DonneesInvalides("Une partie ne peut pas être extraite d'une structure à panneaux.")
     if m.phases:
         raise DonneesInvalides("Une partie ne peut pas être extraite d'un calcul par phases : ses efforts dépendent de l'ordre du montage.")
     if m.options.defaut_arc:

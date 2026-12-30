@@ -264,7 +264,7 @@ def poser_aplomb(m: ModeleStructure, P: dict, M: dict, tetes: list[tuple[str, st
 
 def empreinte(m: ModeleStructure, fondations: bool = True) -> str:
     """Tout ce dont dépendent les combinaisons et leur choix : géométrie, profilés, liaisons, appuis, cas, charges, options et annexe. Pas les combinaisons elles-mêmes."""
-    d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "deplacements_imposes", "annexe"})
+    d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "panneaux", "charges_panneaux", "deplacements_imposes", "annexe"})
     if m.fondations and fondations:
         d["appuis_fondes"] = m.appuis_fondes
     if m.seisme and "vecteurs" in m.seisme:
@@ -307,7 +307,7 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
         stab.poser(m)  # derniers efforts relevés ; sans eux (projets d'avant la 0.15.0), retire l'ancien cas
     for _ in range(8):  # les efforts de stabilisation dépendent de l'analyse, et l'analyse d'eux
         toutes = generer(m, choix, limite=LIMITE)
-        if s["genre"] == "determinantes":
+        if s["genre"] == "determinantes" and not m.panneaux:  # le tri ne lit que les barres : avec des panneaux, toutes les combinaisons sont gardées
             e = etudier(m, P, M, toutes, sections, avance=avance)
             garde = set().union(*e.des_barres("ELU").values(), *e.des_barres("ELS").values(), e.des_assemblages(), e.des_appuis())
             m.combinaisons = [c for c in toutes if c.id in garde]
@@ -320,7 +320,7 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
         raise DonneesInvalides("Les efforts de stabilisation (EN 1993-1-1, 5.3.3) ne convergent pas : la poutre au vent est trop souple.")
     if stab.lignes or (s.get("aplomb") or {}).get("stabilisation"):
         s["aplomb"]["stabilisation"] = stab.en_dict()
-    tracer(m, s["genre"], len(toutes), s.get("aplomb"), choix)
+    tracer(m, "complete" if m.panneaux else s["genre"], len(toutes), s.get("aplomb"), choix)
     if s.get("alpha_cr") and s.get("structure", s["empreinte"]) == m.selection["structure"]:  # seuls les appuis à justifier ont changé : la stabilité d'ensemble reste celle déjà calculée
         m.selection["alpha_cr"] = s["alpha_cr"]
     pris = {c.id for c in m.combinaisons}

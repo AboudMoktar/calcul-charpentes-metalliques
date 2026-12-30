@@ -403,6 +403,8 @@ def masses_nodales(a: Analytique, masses_cas: np.ndarray, gravite: float, propre
     demi = a.longueur * np.nan_to_num(a.proprietes[:, 5]) / 2 / 1000 * max(0.0, 1 - propre)  # t
     for e in (0, 1):
         np.add.at(m, a.connexion[:, e], demi)
+    if a.coques is not None:
+        m += a.coques.masses * max(0.0, 1 - propre)
     f = np.tensordot(masses_cas, a.f_noeuds, 1)[:, 2]
     qz = np.einsum("ti,tie->te", a.rotation[:, :, 2], np.tensordot(masses_cas, a.q, 1))
     m += np.maximum(-f, 0) / gravite

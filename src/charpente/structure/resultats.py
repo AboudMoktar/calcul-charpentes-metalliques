@@ -52,6 +52,7 @@ def _decoder(d: dict) -> np.ndarray:
 
 
 _TABLEAUX = ("noeuds", "connexion", "debut", "longueur", "rotation", "proprietes", "q", "deplacements", "reactions", "extremites", "excentre")
+_MAILLES = ("mailles", "mailles_prop", "mailles_axes")  # seulement si la structure a des panneaux
 
 
 @dataclass
@@ -79,6 +80,10 @@ class ResultatAnalyse:
     complements: dict = field(default_factory=dict)  # alpha_cr, modes, barres détendues
     excentre: np.ndarray | None = None  # (t, 3), du nœud à l'axe de la barre
     formes: dict = field(default_factory=dict)  # nom -> (n, 6), déformées sans échelle
+    panneaux: list[str] = field(default_factory=list)  # panneau de chaque maille
+    mailles: np.ndarray | None = None  # (q, 4) nœuds
+    mailles_prop: np.ndarray | None = None  # (q, 3) épaisseur (m), E (kN/m²), ν
+    mailles_axes: np.ndarray | None = None  # (q, 3, 3) axes du panneau, en lignes
 
     def __post_init__(self):
         if self.excentre is None:  # analyses enregistrées avant le solveur 1.3
@@ -142,9 +147,9 @@ class ResultatAnalyse:
     # -- stockage exact (aucun arrondi)
 
     def en_json(self) -> dict:
-        d = {k: v for k, v in self.__dict__.items() if k not in _TABLEAUX and k != "formes" and not k.startswith("_")}
+        d = {k: v for k, v in self.__dict__.items() if k not in (*_TABLEAUX, *_MAILLES) and k != "formes" and not k.startswith("_")}
         d["formes"] = {k: _coder(v) for k, v in self.formes.items()}
-        return {**d, "format": 1, "tableaux": {k: _coder(getattr(self, k)) for k in _TABLEAUX}}
+        return {**d, "format": 1, "tableaux": {k: _coder(getattr(self, k)) for k in (*_TABLEAUX, *(_MAILLES if self.mailles is not None else ()))}}
 
     @classmethod
     def depuis_json(cls, d: dict) -> ResultatAnalyse:
@@ -198,6 +203,32 @@ class ResultatAnalyse:
 
     def reactions_noeuds(self, source: str) -> np.ndarray:
         return np.tensordot(self.facteurs(source), self.reactions, 1)
+
+    # -- panneaux
+
+    @property
+    def noms_panneaux(self) -> list[str]:
+        return list(dict.fromkeys(self.panneaux))
+
+    def efforts_panneaux(self, source: str) -> np.ndarray:
+        """(mailles, 8) efforts au centre de chaque maille : nx, ny, nxy (kN/m), mx, my, mxy (kN.m/m), qx, qy (kN/m), dans les axes du panneau."""
+        from .panneaux import Coques
+
+        garde = self.memoire("panneaux")
+        k = garde.get(source)
+        if k is None or k[0] != self.signature(source):
+            if "coques" not in garde:
+                garde["coques"] = Coques(self.noeuds, self.mailles, self.mailles_prop, self.mailles_axes)
+            k = garde[source] = (self.signature(source), garde["coques"].efforts(self._combiner(source)[0]))
+        return k[1]
+
+    def von_mises(self, sources: list[str]) -> tuple[np.ndarray, list[str]]:
+        """Contrainte équivalente (MPa) la plus forte de chaque maille au centre, sur ses deux faces, et sa combinaison."""
+        from .panneaux import von_mises
+
+        v = np.array([von_mises(self.efforts_panneaux(s), self.mailles_prop[:, 0]) for s in sources])
+        k = v.argmax(axis=0)
+        return v.max(axis=0), [sources[i] for i in k]
 
     def _polynomes(self, source: str, t: np.ndarray) -> np.ndarray:
         """(6, len(t), 4) coefficients croissants en x de N, Vy, Vz, Mt, My, Mz sur chaque tronçon."""
@@ -608,6 +639,10 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         excentre=a.excentre, rotation=a.rotation, proprietes=a.proprietes, q=fin.q if montage else a.q, deplacements=s.deplacements, reactions=s.reactions, extremites=s.extremites,
         qualite={"rcond": s.rcond, "residu": s.residu, "equilibre": s.equilibre, "noeuds": len(a.noeuds), "troncons": len(a.longueur)},
         avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
+    if a.coques is not None:
+        r.panneaux, r.mailles, r.mailles_prop, r.mailles_axes = list(a.panneaux), a.coques.mailles, a.coques.prop, a.coques.R
+        hyp.append(f"Panneaux : coques planes élastiques, {len(a.panneaux)} mailles, reliées nœud à nœud aux barres et aux points posés sur elles. Contraintes lues au centre des mailles : réduisez la maille et comparez")
+        non_traite += ["voilement des panneaux", "attaches des panneaux aux barres", "effets du second ordre dans les panneaux"]
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
     total = len(facteurs) * (int(second or grands) + int(o.charge_critique)) + (len(facteurs) + len(m.phases) if montage and souples else 0)  # étapes longues : une par combinaison et par calcul
     if separe and not montage:
