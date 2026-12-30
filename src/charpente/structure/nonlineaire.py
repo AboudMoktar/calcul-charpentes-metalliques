@@ -411,12 +411,12 @@ def masses_nodales(a: Analytique, masses_cas: np.ndarray, gravite: float, propre
     return m
 
 
-def modes_propres(a: Analytique, masses_cas: np.ndarray, modes: int, gravite: float, propre: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def modes_propres(a: Analytique, masses_cas: np.ndarray, modes: int, gravite: float, propre: float = 0.0, masses: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Fréquences (Hz), formes et masses modales effectives (part de la masse totale selon X, Y, Z).
 
-    Masses concentrées aux nœuds : barres, plus les charges verticales descendantes des cas choisis, divisées par g.
+    Masses concentrées aux nœuds : barres, plus les charges verticales descendantes des cas choisis, divisées par g ; ou celles de `masses`, en t.
     """
-    n, m = len(a.noeuds), masses_nodales(a, masses_cas, gravite, propre)
+    n, m = len(a.noeuds), masses_nodales(a, masses_cas, gravite, propre) if masses is None else masses
     if not m.any():
         raise DonneesInvalides("Modes propres : aucune masse. Renseignez la masse linéique des profilés ou choisissez des cas de charge.")
     k = sv._rigidites(a)

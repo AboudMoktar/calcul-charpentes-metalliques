@@ -52,7 +52,7 @@ Sept structures décrites séparément pour le logiciel et pour OpenSees 3.8, à
 | Sections variables | À découper en tronçons constants | Jarrets, PRS à hauteur variable |
 | Contact, appuis à un seul sens | Soulèvement non suivi | Réaction de traction sur un appui simple |
 | Coques | Plaques à part | Nœuds, voiles |
-| Dynamique temporelle | Modes et forces latérales seulement | Machines, foules |
+| Dynamique temporelle | Modes, forces latérales et analyse modale spectrale seulement | Machines, foules |
 
 ### Câbles et grands déplacements
 
@@ -163,6 +163,29 @@ retirer de l'acier, ne fait jamais baisser un taux.
 | Flexion ajoutée à la panne | Le solveur, poutre à deux appuis |
 | Spectre de calcul, effort à la base, répartition | Exemple du Centre commun de recherche (EUR 25204) : 2 676 et 3 621 kN, douze forces d'étage à 1,5 kN près |
 | Période | 2π·√(m/k), k tirée d'une analyse statique séparée |
+
+| Analyse modale, phases, parties | [Ci-dessous](#analyse-modale-phases-et-parties) |
+
+### Analyse modale, phases et parties
+
+Depuis la 0.19.0. Structures décrites deux fois : dans l'essai, et dans un programme OpenSees séparé (`outils/validation`).
+
+| Cas | Comparé à | Écart |
+|---|---|---|
+| Ossature en L à deux niveaux, irrégulière, modes couplés : effort à la base | **OpenSees**, CQC et racine de la somme des carrés | 0,2 % |
+| La même : 92 efforts d'extrémité notables | idem | 0,4 % |
+| La même, réglage ordinaire : tous ces efforts | idem | de -0,4 à +6 %. L'excès vient de la majoration annoncée, 5 % |
+| Portique symétrique : effort à la base | Masse × ordonnée du spectre | 0,1 % |
+| Torsion accidentelle | Moment de 5 % de la longueur, résultante nulle | 1e-6 |
+| Masse des modes et cas résiduel | Masse libre totale | 0,2 % |
+| Poutre posée travée par travée ; poutre étayée puis désétayée | Formules exactes | 1e-6 |
+| Étai retiré d'un portique | Superposition de deux analyses ordinaires | 1e-8 kN |
+| Ossature spatiale, quatre étapes, un étai et un appui retirés : 792 efforts et les réactions | **OpenSees**, barres ajoutées sans contrainte | 2e-4 kN |
+| Portique sorti du hall EXEMPLE-1 | La structure complète, au premier ordre, au second et en grands déplacements | 1e-6 ; 1e-4 ; 1e-4 |
+
+**Un écart expliqué.** OpenSees trace une barre nouvelle entre les positions déplacées de ses extrémités. Avec l'acier réel, cela change les efforts de 0,2 % (0,09 kN sur 56 kN). Le premier ordre ignore cet effet : pour comparer, le module est multiplié par 10 000 dans OpenSees, ce qui ne change pas les efforts au premier ordre.
+
+**Ce qui n'est pas comparé** : la composante verticale et la torsion accidentelle n'ont été confrontées qu'à des calculs à la main ; les halls entiers sous séisme modal n'ont pas été calculés par un autre logiciel.
 
 **Sans référence publiée** : poinçonnement excentré, ancrage des barres de semelle, bracon excentré sur un boulon.
 

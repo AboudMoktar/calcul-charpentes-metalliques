@@ -2,23 +2,26 @@
 
 from __future__ import annotations
 
+import re
 from html import escape
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QInputDialog, QLineEdit, QMenu, QSpinBox, QSplitter, QTabWidget, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QInputDialog, QLineEdit, QMenu, QPlainTextEdit, QSpinBox, QSplitter, QTabWidget, QTextBrowser, QVBoxLayout, QWidget
 from pydantic import ValidationError
 
 from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ...rapports.donnees import nombre_fr
-from ...structure import climat, generateurs, selection, transformations
+from ...structure import climat, generateurs, parties, selection, transformations
 from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, generer, reglages
 from ...structure.modele import (APPUIS_USUELS, DDL, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
-                                 ChargeBarre, ChargePoint, Combinaison, DeplacementImpose, ModeleStructure, Point)
+                                 ChargeBarre, ChargePoint, Combinaison, DeplacementImpose, ModeleStructure, Phase, Point)
+from ...structure.phases import constats as constats_phases
 from ...structure.resultats import EFFORTS
 from ...structure.solveur import Instabilite
 from ...structure.verification import section_du_catalogue
-from ..composants import (Formulaire, Page, Tableau, bloc, bouton, confirmer, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, recherche, tenter)
+from ..composants import (Formulaire, Page, Tableau, bloc, bouton, confirmer, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, recherche, tenter,
+                          zone_texte)
 from ..couleurs import MODES, par_champ, par_contrainte, par_etat, par_taux
 from ..explorateur import Explorateur
 from ..style import COULEURS_STATUT
@@ -41,7 +44,7 @@ def _nb(w: QLineEdit, nom: str, defaut: float | None = 0.0) -> float | None:
 
 
 def _aide(w, texte: str):
-    if isinstance(w, QLineEdit):
+    if isinstance(w, QLineEdit | QPlainTextEdit):
         w.setPlaceholderText("Facultatif")
     w.setToolTip(texte)
     return w
@@ -119,13 +122,13 @@ class PageStructure(Page):
     def construire(self):
         gen, menu = bouton("Générer     "), QMenu(self)
         for nom, a in (("Portiques", self.gen_portiques), ("Poutre continue", self.gen_poutre), ("Ferme à treillis", self.gen_ferme),
-                       ("Répéter la sélection", self.repeter), ("Charge de surface sur la sélection", self.surface), ("Neige et vent", self.climat), ("Séisme", self.seisme)):
+                       ("Répéter la sélection", self.repeter), ("Charge de surface sur la sélection", self.surface), ("Neige et vent", self.climat), ("Séisme", self.seisme), ("Phases de montage", self.phases)):
             menu.addAction(nom).triggered.connect(lambda _=False, a=a: a())
         gen.setMenu(menu)
         mod, menu2 = bouton("Transformer     "), QMenu(self)
         for nom, a in (("Déplacer", self.tr_deplacer), ("Tourner", self.tr_tourner), ("Copie symétrique", self.tr_symetrie), ("Copie tournante", self.tr_copie), ("Aligner des points", self.tr_aligner), (None, None),
                        ("Diviser une barre", self.tr_diviser), ("Couper une barre en un point", self.tr_couper), ("Réunir les points voisins", self.tr_fusion), (None, None),
-                       ("Grouper", self.tr_grouper), ("Poser sur les barres porteuses", self.tr_poser)):
+                       ("Grouper", self.tr_grouper), ("Poser sur les barres porteuses", self.tr_poser), (None, None), ("Extraire la sélection dans un projet", self.extraire)):
             menu2.addAction(nom).triggered.connect(lambda _=False, a=a: a()) if nom else menu2.addSeparator()
         mod.setMenu(menu2)
         self.b_annuler = bouton("Annuler", self.annuler, aide="Ctrl+Z")
@@ -1276,6 +1279,7 @@ class PageStructure(Page):
     @tenter
     def seisme(self):
         from ...structure import seisme as si
+        from ...structure import seisme_modal
 
         if not self.m.barres or not self.m.appuis:
             raise DonneesInvalides("Créez d'abord la structure, ses appuis et ses charges permanentes.")
@@ -1286,25 +1290,120 @@ class PageStructure(Page):
 
         def ok():
             sp = si.Spectre(_nb(ag, "ag"), _nb(S, "S"), _nb(TB, "TB"), _nb(TC, "TC"), _nb(TD, "TD"), _nb(q, "q"), _nb(beta, "β"))
-            x = si.generer(self.m, *self.n.structure.catalogues(self.m), sp, org.text(), reg.isChecked())
+            if methode.currentData() == "modale":
+                v = _nb(avg, "avg")
+                vertical = si.Spectre(v, 1.0, 0.05, 0.15, 1.0, min(1.5, sp.q), sp.beta) if v else None  # EN 1998-1, 3.2.2.3 et tableau 3.4 ; q au plus 1,5 (3.2.2.5(6))
+                x = seisme_modal.generer(self.m, *self.n.structure.catalogues(self.m), sp, org.text(), vertical)
+            else:
+                x = si.generer(self.m, *self.n.structure.catalogues(self.m), sp, org.text(), reg.isChecked())
             self.changer(x.modele)
             self._notes_seisme = x.notes
 
-        f = self._former("Séisme, EN 1998-1, forces latérales", ok, action="Générer", largeur=640,
+        f = self._former("Séisme, EN 1998-1", ok, action="Générer", largeur=640,
                          intro="Structure en acier peu dissipative (DCL). ag se lit sur la carte sismique de votre pays, la classe de sol dans le rapport géotechnique ; rien n'est proposé. S, TB, TC et TD sont les valeurs recommandées, à confirmer avec l'annexe nationale.")
+        methode = f.ajouter("Méthode", _aide(liste([("Forces latérales (4.3.3.2), bâtiment régulier", "laterale"), ("Analyse modale (4.3.3.3), tout bâtiment", "modale")], "laterale"),
+                            "L'analyse modale combine tous les modes de vibration utiles. Elle crée plus de combinaisons."))
         ag = f.ajouter("ag = γI·agR (m/s²) *", QLineEdit())
         genre = f.ajouter("Type de spectre (3.2.2.2)", liste([("Type 1, magnitude au-delà de 5,5", 1), ("Type 2, magnitude jusqu'à 5,5", 2)], 1))
         sol = f.ajouter("Classe de sol (tableau 3.1)", liste(list("ABCDE"), "B"))
         S, TB, TC, TD = (f.ajouter(t, QLineEdit()) for t in ("S", "TB (s)", "TC (s)", "TD (s)"))
         q = f.ajouter("Coefficient de comportement q, de 1 à 2", QLineEdit("1,5"))
         beta = f.ajouter("Borne inférieure β", QLineEdit("0,2"))
+        avg = f.ajouter("Analyse modale : avg vertical (m/s²)", _aide(QLineEdit(), "Vide : composante verticale non prise en compte. À étudier au-delà de 2,5 m/s² pour les cas du 4.3.3.5.2(1) : grandes portées, consoles, poutres portant des poteaux."))
         org = f.ajouter("Origine de ag et du sol *", QLineEdit())
-        reg = f.ajouter("", QCheckBox("Bâtiment régulier en élévation (4.2.3.3), à justifier par vous"))
+        reg = f.ajouter("", QCheckBox("Forces latérales : bâtiment régulier en élévation (4.2.3.3), à justifier par vous"))
         for w in (genre, sol):
             w.currentIndexChanged.connect(lambda _: remplir())
         remplir()
         if f.exec():
             information(self, "\n\n".join([*self._notes_seisme, "Les combinaisons générées par le logiciel seront refaites à la prochaine analyse ; sinon, générez-les."]), "Séisme")
+
+    @tenter
+    def phases(self, choix=None):
+        """Une phase à la fois : on en choisit une, ou « Nouvelle phase », préremplie avec les barres sélectionnées et pas encore posées."""
+        if not self.m.barres:
+            raise DonneesInvalides("Créez d'abord la structure.")
+        posees = {b for p in self.m.phases for b in p.barres}
+        sel = [b.id for b in self.m.barres if b.id in self.vue.barres_sel and b.id not in posees]
+
+        def lire(w, connus, quoi):
+            noms = [x for x in re.split(r"[\s;,]+", w.toPlainText().strip()) if x]
+            groupes = {}
+            if quoi == "barre":
+                for b in self.m.barres:
+                    for g in {b.groupe, b.nature} - {""}:
+                        groupes.setdefault(g.replace(" ", "_").casefold(), []).append(b.id)
+            r = [y for x in noms for y in ([x] if x in connus else groupes.get(x.casefold()) or [x])]
+            if faux := [x for x in r if x not in connus]:
+                raise DonneesInvalides(f"Phase : {quoi} inconnu(e) : {', '.join(faux[:6])}.")
+            return list(dict.fromkeys(r))
+
+        def ok():
+            m = self.copie()
+            k = quelle.currentData()
+            if sup.isChecked():
+                if k is None:
+                    raise DonneesInvalides("Choisissez la phase à supprimer.")
+                del m.phases[k]
+            else:
+                barres, points = {b.id for b in m.barres}, {a.point for a in m.appuis}
+                x = Phase(id=nom.text().strip().replace(" ", "_"), nom=nom.text().strip(), barres=lire(zb, barres, "barre"), retirees=lire(zr, barres, "barre"), appuis=lire(za, points, "appui"),
+                          appuis_retires=lire(zo, points, "appui"), cas=[i for i, w in cas.items() if w.isChecked()])
+                if k is None:
+                    m.phases.append(x)
+                else:
+                    m.phases[k] = x
+                if faux := constats_phases(m):
+                    raise DonneesInvalides(faux[0])
+            self.changer(m)
+
+        def remplir():
+            k = quelle.currentData()
+            p = self.m.phases[k] if k is not None else Phase(id="x", nom=f"Phase {len(self.m.phases) + 1}", barres=sel, cas=[])
+            nom.setText(p.nom or p.id)
+            for w, v in ((zb, p.barres), (zr, p.retirees), (za, p.appuis), (zo, p.appuis_retires)):
+                w.setPlainText(", ".join(v))
+            for i, w in cas.items():
+                ailleurs = next((q.nom or q.id for n, q in enumerate(self.m.phases) if i in q.cas and n != k), "")
+                w.setChecked(i in p.cas)
+                w.setEnabled(not ailleurs)
+                w.setToolTip(f"Déjà appliqué : {ailleurs}" if ailleurs else "")
+
+        f = self._former("Phases de montage", ok, largeur=640, intro="Chaque phase pose des barres, qui portent leur poids dès ce moment, et applique des charges à ce qui est déjà en place. Les barres et les charges "
+                         "qui ne sont dans aucune phase arrivent à la fin. Les efforts s'ajoutent d'une phase à l'autre ; chaque état provisoire est vérifié. Calcul au premier ordre.")
+        quelle = f.ajouter("Phase", liste([("Nouvelle phase, à la suite", None), *((f"{n + 1}. {p.nom or p.id} ({len(p.barres)} barres)", n) for n, p in enumerate(self.m.phases))], choix))
+        nom = f.ajouter("Nom *", QLineEdit())
+        aide = "Noms séparés par des virgules. Un nom de groupe ou de nature désigne toutes ses barres : écrivez les espaces avec « _ »."
+        zb, zr = (f.ajouter(t, _aide(zone_texte(hauteur=54), aide)) for t in ("Barres posées", "Barres retirées (étais)"))
+        za, zo = (f.ajouter(t, _aide(zone_texte(hauteur=36), "Points d'appui, séparés par des virgules. Un appui qui n'est cité nulle part est là dès le début.")) for t in ("Appuis mis en place", "Appuis retirés"))
+        cas = {c.id: f.ajouter("Charges de cette phase" if n == 0 else "", QCheckBox(f"{c.id} {c.nom}".strip())) for n, c in enumerate(c for c in self.m.cas if c.categorie != "Séisme")}
+        sup = f.ajouter("", QCheckBox("Supprimer cette phase"))
+        quelle.currentIndexChanged.connect(lambda _: remplir())
+        remplir()
+        f.exec()
+
+    @tenter
+    def extraire(self):
+        ids = self._barres()
+        self.quitter()
+        self.n.structure.verifier_pret(self.pid)
+        fait: list[tuple[str, float]] = []
+        trop = len(self.m.combinaisons) > parties.MAX
+
+        def ok():
+            choix = [x for x in re.split(r"[\s;,]+", co.toPlainText().strip()) if x] if trop else None
+            if trop and not choix:
+                raise DonneesInvalides("Indiquez les combinaisons à reprendre.")
+            fait.append(self.n.structure.extraire_partie(self.pid, ids, ref.text().strip(), des.text().strip(), choix))
+
+        p = self.n.projets.obtenir(self.pid)
+        f = self._former("Extraire dans un nouveau projet", ok, action="Extraire", intro=f"{len(ids)} barre(s). Aux points où elles étaient reliées au reste, elles reçoivent les déplacements de la structure complète : "
+                         "elles retrouvent donc les mêmes efforts, ce qui est vérifié. Ces déplacements ne changent plus ensuite : après une modification importante, revenez à la structure complète.")
+        ref, des = f.ajouter("Référence *", QLineEdit(f"{p.reference}-P1")), f.ajouter("Désignation", QLineEdit(f"Partie de {p.reference}"))
+        if trop:
+            co = f.ajouter("Combinaisons *", _aide(zone_texte(hauteur=54), f"Ce projet en a {len(self.m.combinaisons)}. Indiquez celles qui vous intéressent, séparées par des virgules."))
+        if f.exec() and fait:
+            information(self, f"Projet {ref.text().strip()} créé. Écart avec la structure complète : {100 * fait[0][1]:.1e} %. Vous le trouverez dans l'écran Projets.", "Partie extraite")
 
     @tenter
     def options(self):

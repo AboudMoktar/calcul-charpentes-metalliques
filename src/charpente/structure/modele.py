@@ -349,6 +349,18 @@ class ReglagesEC3(_M):
     facteur_f: bool = False
 
 
+class Phase(_M):
+    """Une étape du montage. Ce qui n'est cité nulle part (barres, cas) est posé à la fin ; un appui non cité est là dès le début. Le poids d'une barre agit dès sa pose."""
+
+    id: str = Nom
+    nom: str = ""
+    barres: list[str] = Field(default_factory=list)  # posées
+    retirees: list[str] = Field(default_factory=list)  # étais, contreventements provisoires
+    appuis: list[str] = Field(default_factory=list)  # points dont l'appui est mis en place
+    appuis_retires: list[str] = Field(default_factory=list)
+    cas: list[str] = Field(default_factory=list)  # charges appliquées à cette étape
+
+
 class ModeleStructure(_M):
     format: int = FORMAT
     type_analyse: Literal["plan", "espace"] = "plan"  # plan : tout dans un plan vertical XZ
@@ -371,6 +383,8 @@ class ModeleStructure(_M):
     approche_sol: Literal["2", "3"] = "2"  # approche de calcul de l'EN 1997-1, à prendre dans l'annexe nationale
     annexe: Annexe = Field(default_factory=Annexe)  # paramètres nationaux retenus
     selection: dict | None = None  # d'où viennent les combinaisons, et empreinte du modèle qui les a produites (structure.selection)
+    seisme: dict | None = None  # méthode, répartitions modales et empreinte de la structure pour laquelle les cas sismiques ont été établis (structure.seisme, structure.seisme_modal)
+    phases: list[Phase] = Field(default_factory=list)  # phases de montage, dans l'ordre (structure.phases) ; vide : ouvrage calculé d'un seul tenant
     programme: dict | None = None  # données de conception dont ce modèle est issu (conception.programme)
     conception: dict | None = None  # compte rendu de cette conception : critères, étapes, hypothèses, empreinte du modèle proposé
 
@@ -418,11 +432,23 @@ class ModeleStructure(_M):
             if not b.get("cable"):
                 for k in ("cable", "tension_pose", "surlongueur"):
                     b.pop(k, None)
+        for k in ("seisme", "phases"):
+            if not d.get(k):
+                d.pop(k, None)
         return d
+
+    def empreinte_dynamique(self) -> str:
+        """Ce dont dépendent les modes de vibration : la structure et ses charges, cas sismiques exceptés."""
+        d = self._sans_neuf(self.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "options", "annexe"}))
+        d["options"] = {k: d["options"][k] for k in ("excentricites", "cisaillement")}
+        ids = {c["id"] for c in d["cas"] if c["categorie"] == "Séisme"}
+        for k, cle in (("cas", "id"), ("charges_points", "cas"), ("charges_barres", "cas")):
+            d[k] = [c for c in d[k] if c[cle] not in ids]
+        return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons", "seisme"})
         if self._sans_neuf(d)["options"].get("defaut_arc"):  # e0 vient de l'annexe nationale
             d["e0"] = [self.annexe.v(f"e0_{c}") for c in COURBES]
         if self.fondations:  # les combinaisons gardées dépendent des appuis à justifier
@@ -457,6 +483,7 @@ class ModeleStructure(_M):
         self.charges_points = [c for c in self.charges_points if c.point != i]
         self.deplacements_imposes = [c for c in self.deplacements_imposes if c.point != i]
         self.fondations = [f.model_copy(update={"points": [p for p in f.points if p != i]}) for f in self.fondations if f.points != [i]]
+        self._phases(lambda k, x: None if k in ("appuis", "appuis_retires") and x == i else x)
 
     def supprimer_barre(self, i: str) -> None:
         self.barres = [b for b in self.barres if b.id != i]
@@ -464,6 +491,7 @@ class ModeleStructure(_M):
         self.verifications = [v for v in self.verifications if v.barre != i]
         self.assemblages = [a for a in self.assemblages if i not in (a.barre, a.support)]
         self.bracons = [b for b in self.bracons if i not in (b.barre, b.panne)]
+        self._phases(lambda k, x: None if k in ("barres", "retirees") and x == i else x)
 
     def supprimer_cas(self, i: str) -> None:
         self.cas = [c for c in self.cas if c.id != i]
@@ -477,6 +505,15 @@ class ModeleStructure(_M):
             if f:
                 gardees.append(c.model_copy(update={"facteurs": f}))
         self.combinaisons = gardees
+        self._phases(lambda k, x: None if k == "cas" and x == i else x)
+        if self.seisme and any(i in v for v in self.seisme.get("vecteurs", [])):
+            self.seisme = None  # une répartition amputée d'un de ses modes n'a plus de sens
+
+    def _phases(self, change) -> None:
+        """Applique change(liste, nom) → nouveau nom, ou None pour le retirer, à tout ce que citent les phases."""
+        for f in self.phases:
+            for k in ("barres", "retirees", "appuis", "appuis_retires", "cas"):
+                setattr(f, k, [y for x in getattr(f, k) if (y := change(k, x)) is not None])
 
     def renommer(self, genre: str, ancien: str, neuf: str) -> None:
         listes = {"point": "points", "barre": "barres", "cas": "cas", "combinaison": "combinaisons"}
@@ -486,6 +523,10 @@ class ModeleStructure(_M):
         if any(o.id == neuf for o in objets):
             raise DonneesInvalides(f"« {neuf} » existe déjà.")
         _trouver(objets, ancien, genre.capitalize()).id = neuf
+        listes_phase = {"point": ("appuis", "appuis_retires"), "barre": ("barres", "retirees"), "cas": ("cas",)}.get(genre, ())
+        self._phases(lambda k, x: neuf if k in listes_phase and x == ancien else x)
+        if genre == "cas" and self.seisme and "vecteurs" in self.seisme:
+            self.seisme = {**self.seisme, "vecteurs": [{(neuf if k == ancien else k): v for k, v in w.items()} for w in self.seisme["vecteurs"]]}
         if genre == "point":
             for b in self.barres:
                 b.i, b.j = (neuf if b.i == ancien else b.i), (neuf if b.j == ancien else b.j)

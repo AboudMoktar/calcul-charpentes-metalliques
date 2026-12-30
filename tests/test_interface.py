@@ -623,14 +623,17 @@ def test_seisme_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
     fenetre.aller("Structure")
     page = fenetre.page("Structure")
 
-    def saisir(origine):
+    def saisir(origine, modale=False):
         def go():
             d = app.activeModalWidget()
             e = [d.form.itemAt(i, d.form.ItemRole.FieldRole).widget() for i in range(d.form.rowCount())]
-            assert [x.text() for x in e[3:7]] == ["1,2", "0,15", "0,5", "2"]  # tableau 3.2, sol B
-            e[0].setText("2")
-            e[9].setText(origine)
-            e[10].setChecked(True)
+            assert [x.text() for x in e[4:8]] == ["1,2", "0,15", "0,5", "2"]  # tableau 3.2, sol B
+            e[1].setText("2")
+            e[11].setText(origine)
+            e[12].setChecked(True)
+            if modale:
+                e[0].setCurrentIndex(1)
+                e[10].setText("1,8")
             d._valider()
             if d.isVisible():
                 messages.append(d.message.text())
@@ -644,6 +647,89 @@ def test_seisme_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
     saisir("Valeur d'essai")
     page.seisme()
     assert "effort à la base" in messages[0] and {"SX", "SY"} <= {c.id for c in page.m.cas}
+    # l'analyse modale remplace les forces latérales ; ses combinaisons se refont et se calculent
+    messages.clear()
+    saisir("Valeur d'essai", modale=True)
+    page.seisme()
+    assert "modes calculés" in messages.pop() and "SM1" in {c.id for c in page.m.cas} and not {"SX", "SY"} & {c.id for c in page.m.cas}
+
+    def coefficients():
+        d = app.activeModalWidget()
+        for w in d.findChildren(QtWidgets.QLineEdit):
+            if not w.text():
+                w.setText("Essai")
+        d._valider()
+
+    QTimer.singleShot(50, coefficients)
+    page.generer_en1990()
+    page.analyser()
+    attendre(app)
+    assert not messages and any(c.startswith("SIS") for c in noyau.structure.derniere(pid)[1].sources("ELU"))
+
+
+def test_phases_et_partie_a_l_ecran(app, fenetre, noyau, messages):
+    """Deux phases saisies, une refusée, une supprimée ; l'état provisoire se lit comme une combinaison ; une partie part dans un projet à elle."""
+    from PySide6.QtCore import QTimer
+    from test_phases import _continue, _etayee
+    from test_structure import MATERIAUX, SECTIONS
+
+    noyau.catalogues.enregistrer("profil", "S", SECTIONS["S"], "Essai", "Essai")
+    noyau.catalogues.enregistrer("materiau", "M", MATERIAUX["M"], "Essai")
+
+    def ouvrir(ref, m):
+        pid = noyau.projets.creer(reference=ref, designation=ref).id
+        noyau.structure.enregistrer(pid, m)
+        fenetre.ouvrir_projet(pid, aller=False)
+        fenetre.aller("Structure")
+        return pid, fenetre.page("Structure")
+
+    def saisir(champs, quelle=None):
+        def go():
+            d = app.activeModalWidget()
+            e = {}
+            for i in range(d.form.rowCount()):
+                w = d.form.itemAt(i, d.form.ItemRole.FieldRole).widget()
+                lab = d.form.itemAt(i, d.form.ItemRole.LabelRole)
+                e[(lab.widget().text() if lab and lab.widget() else "") or w.text()] = w
+            if quelle is not None:
+                e["Phase"].setCurrentIndex(quelle)
+            for k, v in champs.items():
+                w = next(x for n, x in e.items() if n.startswith(k))
+                w.setChecked(v) if isinstance(v, bool) else w.setPlainText(v) if isinstance(w, QtWidgets.QPlainTextEdit) else w.setText(v)
+            d._valider()
+            if d.isVisible():
+                messages.append(d.message.text())
+                d.reject()
+        QTimer.singleShot(50, go)
+
+    pid, page = ouvrir("PH", _etayee([]))
+    saisir({"Barres posées": "9"})
+    page.phases()
+    assert "inconnu" in messages.pop() and not page.m.phases
+    saisir({"Nom": "Coulage étayé", "Barres posées": "1", "Charges": True})
+    page.phases()
+    saisir({"Nom": "Décoffrage", "Appuis retirés": "M"})
+    page.phases()
+    saisir({"Nom": "Erreur", "Barres posées": "1"})
+    page.phases()
+    assert "figure déjà" in messages.pop() and [p.id for p in page.m.phases] == ["Coulage_étayé", "Décoffrage"] and page.m.phases[0].cas == ["G"]
+    page.analyser()
+    attendre(app)
+    r = noyau.structure.derniere(pid)[1]
+    assert not messages and r.enveloppe("1", ["G"])["My"][1].valeur == pytest.approx(45) and "Coulage_étayé" in r.sources("ELU")
+    saisir({"Supprimer": True}, quelle=2)
+    page.phases()
+    assert [p.id for p in page.m.phases] == ["Coulage_étayé"] and not messages
+
+    pid, page = ouvrir("EN", _continue([]))
+    page.analyser()
+    attendre(app)
+    page._barres = lambda: ["1"]
+    saisir({"Référence": "EN-P1"})
+    page.extraire()
+    assert "EN-P1 créé" in messages.pop() and not messages
+    neuf = next(p for p in noyau.projets.lister() if p.reference == "EN-P1")
+    assert [b.id for b in noyau.structure.charger(neuf.id).barres] == ["1"]
 
 
 # ------------------------------------------------------------------ 0.17.0

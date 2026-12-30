@@ -267,6 +267,8 @@ def empreinte(m: ModeleStructure, fondations: bool = True) -> str:
     d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "deplacements_imposes", "annexe"})
     if m.fondations and fondations:
         d["appuis_fondes"] = m.appuis_fondes
+    if m.seisme and "vecteurs" in m.seisme:
+        d["vecteurs"] = m.seisme["vecteurs"]
     d["options"] = m.options.model_dump(mode="json", include={"second_ordre", "excentricites", "cisaillement"} | ({"grands_deplacements"} if m.options.grands_deplacements else set()))
     return hashlib.sha256(json.dumps(ModeleStructure._sans_neuf(d), sort_keys=True).encode()).hexdigest()
 

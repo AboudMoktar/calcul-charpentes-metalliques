@@ -124,12 +124,15 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
 def _sismiques(m: ModeleStructure, G: list[str], exploitation: tuple[str, ...], psi: dict) -> list[Combinaison]:
     """G + Σψ2·Q ± E (EN 1990, (6.12b)), E = ±EX ± 0,3·EY et ±0,3·EX ± EY (EN 1998-1, 4.3.3.5.1). Neige : son ψ2, s'il n'est pas nul. Une seule position de pont. Imperfections dans le sens de E."""
     ids = {c.id for c in m.cas if c.categorie == SEISME}
-    if not {"SX", "SY"} <= ids:
+    vecteurs = [v for v in (m.seisme or {}).get("vecteurs", []) if set(v) <= ids]
+    if not vecteurs and not {"SX", "SY"} <= ids:
         return []
     aplomb, stab = {c.id for c in m.cas if c.categorie == APLOMB}, [c.id for c in m.cas if c.categorie == STABILISATION]
     neige = max(((c.id, psi[c.id][2]) for c in m.cas if c.nature == "Neige"), key=lambda x: x[1], default=None)
     base = {**dict.fromkeys(G, 1.0), **{q: psi[q][2] for q in exploitation if psi[q][2]}, **({neige[0]: neige[1]} if neige and neige[1] else {})}
     r = []
+    if vecteurs:
+        return _modales(m, vecteurs, base, aplomb, stab)
     for x, y in ((1, 0.3), (0.3, 1)):
         for sx in (1, -1):
             for sy in (1, -1):
@@ -142,6 +145,24 @@ def _sismiques(m: ModeleStructure, G: list[str], exploitation: tuple[str, ...], 
                 f |= dict.fromkeys(stab, float(sy))
                 r.append(Combinaison(id=f"SIS{len(r) + 1}", type="ELU", nom=f"Séisme {'+' if sx > 0 else '-'}{x:g} X {'+' if sy > 0 else '-'}{y:g} Y".replace(".", ","), facteurs={k: round(v, 6) for k, v in f.items()},
                                      origine="EN 1990:2002, (6.12b) ; EN 1998-1:2004, 4.3.3.5.1"))
+    return r
+
+
+def _modales(m: ModeleStructure, vecteurs: list[dict[str, float]], base: dict[str, float], aplomb: set[str], stab: list[str]) -> list[Combinaison]:
+    """G + Σψ2·Q ± chaque répartition de l'analyse modale (structure.seisme_modal). Imperfections dans le sens de la plus forte résultante horizontale."""
+    H: dict[str, list[float]] = {}
+    for c in m.charges_points:
+        h = H.setdefault(c.cas, [0.0, 0.0])
+        h[0], h[1] = h[0] + c.fx, h[1] + c.fy
+    r = []
+    for n, v in enumerate(vecteurs, 1):
+        h = [sum(k * H.get(q, (0.0, 0.0))[d] for q, k in v.items()) for d in (0, 1)]
+        axe = "X" if abs(h[0]) >= abs(h[1]) else "Y"
+        for s in (1, -1):
+            sens = float(s if h["XY".index(axe)] >= 0 else -s)
+            f = {**base, **{q: s * k for q, k in v.items()}, **{f"{q}_A{axe}": k * sens for q, k in base.items() if f"{q}_A{axe}" in aplomb}, **dict.fromkeys(stab, sens)}
+            r.append(Combinaison(id=f"SIS{len(r) + 1}", type="ELU", nom=f"Séisme modal, répartition {n}, sens {'+' if s > 0 else '-'}", facteurs={q: round(k, 6) for q, k in f.items()},
+                                 origine="EN 1990:2002, (6.12b) ; EN 1998-1:2004, 4.3.3.3 et 4.3.3.5"))
     return r
 
 

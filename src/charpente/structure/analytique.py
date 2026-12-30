@@ -281,6 +281,13 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
     if m.options.defaut_aplomb and not (m.options.second_ordre or m.options.grands_deplacements):
         avertir("Le défaut d'aplomb n'est appliqué que dans l'analyse au second ordre ou en grands déplacements.")
     _non_lineaire(m, bloquer)
+    if m.phases:
+        from .phases import constats
+
+        for t in constats(m):
+            bloquer(t)
+    for t in constats_sismiques(m):
+        avertir(t)
     if m.options.defaut_arc and not m.options.second_ordre:
         avertir("Le défaut en arc n'est introduit que dans l'analyse au second ordre.")
     for v in m.verifications:
@@ -320,6 +327,21 @@ def _raccords(m, barres, pts, avertir):
         for k, ecart in zip(proches, ecarts, strict=True):
             if TOLERANCE <= ecart < PRESQUE and noms[k] not in (b.i, b.j):
                 avertir(f"{noms[k]} passe à {ecart * 1000:.0f} mm de {b.id} sans y être relié.", ("point", noms[k]))
+
+
+SISMIQUE = "Séisme : la structure ou ses charges ont changé depuis que les forces sismiques ont été établies. Refaites « Générer > Séisme »."
+
+
+SANS_SISMIQUE = "Séisme : les forces sismiques n'entrent dans aucune combinaison, donc rien n'est vérifié au séisme. Générez les combinaisons EN 1990."
+
+
+def constats_sismiques(m: ModeleStructure) -> list[str]:
+    """Forces sismiques établies pour un autre état de la structure, ou absentes des combinaisons."""
+    cas = {c.id for c in m.cas if c.categorie == "Séisme"}
+    if not cas:
+        return []
+    perimee = m.seisme and m.seisme.get("empreinte") and m.seisme["empreinte"] != m.empreinte_dynamique()
+    return [*([SISMIQUE] if perimee else []), *([SANS_SISMIQUE] if m.combinaisons and not any(cas & set(c.facteurs) for c in m.combinaisons) else [])]
 
 
 def _non_lineaire(m: ModeleStructure, bloquer) -> None:

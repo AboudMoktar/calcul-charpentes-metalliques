@@ -124,6 +124,21 @@ class ServiceStructure:
             self._etat_connu = (cle, e)
         return self._etat_connu[1]
 
+    def extraire_partie(self, pid: str, barres: list[str], reference: str, designation: str = "", combinaisons: list[str] | None = None) -> tuple[str, float]:
+        """Nouveau projet avec ces seules barres, tenues comme dans la structure complète. Rend son identifiant et l'écart constaté avec elle ; rien n'est créé si les efforts ne se retrouvent pas."""
+        from . import parties
+
+        self.verifier_pret(pid)
+        m, r = self.charger(pid), self.derniere(pid)[1]
+        x = parties.extraire(m, r, barres, combinaisons)
+        e = parties.ecart(r, analyser(x, *self.catalogues(x)), [c.id for c in x.combinaisons])
+        if e > parties.TOLERANCE:
+            raise DonneesInvalides(f"La partie ne redonne pas les efforts de la structure complète (écart de {100 * e:.2g} %) : elle n'est pas créée. Vérifiez que la partie se tient sur ses points de coupure.".replace(".", ",", 1))
+        source = self.projets.obtenir(pid)
+        neuf = self.projets.creer(reference=reference, designation=designation or f"Partie de {source.reference}").id
+        self.enregistrer(neuf, x, f"Partie extraite de {source.reference} : {len(x.barres)} barres")
+        return neuf, e
+
     # -- lien avec les éléments du projet
 
     def synchroniser_elements(self, pid: str) -> dict[str, list[str]]:

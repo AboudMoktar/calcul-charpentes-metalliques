@@ -454,6 +454,43 @@ def _grands(taches: list, a, souples: set[str], cables: dict[str, float], phi: f
     return r
 
 
+def _poser_phases(m: ModeleStructure, r: ResultatAnalyse, montage, combis: dict) -> None:
+    """Chaque combinaison, puis chaque état provisoire du montage, devient un cas à part, comme au second ordre."""
+    from . import nonlineaire as nl
+    from . import phases as ph
+
+    tables = {k: [] for k in ("deplacements", "reactions", "extremites", "q")}
+    noms = []
+
+    def poser(i, f, U, R, ext, q):
+        noms.append(f"={i}")
+        for k, t in zip(tables, (U, R, ext, q), strict=True):
+            tables[k].append(np.tensordot(f, t, 1))
+
+    for i in combis:
+        poser(i, r.facteurs(i), r.deplacements, r.reactions, r.extremites, r.q)
+    etats = {}
+    for e in montage.etapes[:-1]:
+        c = ph.coefficients(m, e)
+        f = np.array([c.get(x, 0.0) for x in r.cas])
+        poser(e.phase.id, f, e.U, e.R, e.ext, e.q)
+        etats[e.phase.id] = {"type": "ELU", "facteurs": c, "nom": f"Montage, {e.phase.nom or e.phase.id}", "origine": "État provisoire du montage ; EN 1990:2002, 6.4.3.2, coefficients défavorables"}
+        if m.options.charge_critique:
+            x = np.tensordot(f, e.ext, 1)[np.isin(np.array(r.barres), list(e.a.troncons))]
+            lam, forme = nl.ChargeCritique(e.a)((x[:, 6] - x[:, 0]) / 2)
+            r.complements.setdefault("alpha_cr", {})[e.phase.id] = float(lam[0]) if np.isfinite(lam[0]) else None
+            r.formes[f"Flambement {e.phase.id}"] = forme[0]
+    for k, t in tables.items():
+        setattr(r, k, np.concatenate([getattr(r, k), np.array(t)]) if t else getattr(r, k))
+    r.cas = [*r.cas, *noms]
+    combis.update(etats)
+    r.combinaisons = {i: {**d, "facteurs": {f"={i}": 1.0}, "facteurs_origine": d["facteurs"]} for i, d in combis.items()}
+    r.complements["phases"] = [{"id": e.phase.id, "nom": e.phase.nom, "barres": len(e.a.troncons), "posees": len(e.phase.barres), "retirees": len(e.phase.retirees)} for e in montage.etapes]
+    r.hypotheses.append("Calcul par phases de montage : " + " ; ".join(f"{e.phase.nom or e.phase.id}, {len(e.a.troncons)} barres" for e in montage.etapes)
+                        + ". Efforts cumulés, une barre posée est sans effort à sa pose, son poids agit dès cette phase. États provisoires vérifiés sous les seules charges déjà en place")
+    r.non_traite = [*r.non_traite, "charges propres à l'exécution (EN 1991-1-6), sauf cas ajoutés par l'utilisateur", "longueurs de flambement propres aux états provisoires"]
+
+
 def _sommet(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     """Maximum en valeur absolue, affiné par la parabole passant par trois stations voisines."""
     i = int(np.argmax(np.abs(y)))
@@ -498,7 +535,8 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
     """
     from . import grands_deplacements as gd
     from . import nonlineaire as nl
-    from .analytique import construire
+    from . import phases as ph
+    from .analytique import construire, constats_sismiques
     from .imperfections import Introduction
 
     o = m.options
@@ -507,7 +545,12 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
     grands, second = o.grands_deplacements, o.second_ordre and not o.grands_deplacements
     separe = grands or second or bool(souples)
     a: Analytique = construire(m, sections, materiaux, gd.DIVISIONS if grands else nl.DIVISIONS if o.second_ordre or o.charge_critique or o.modes else 1)
-    s: Solution = resoudre(a)
+    montage = ph.calculer(m, a) if m.phases else None
+    if montage:
+        fin = montage.etapes[-1]
+        s = Solution(fin.U, fin.R, fin.ext, montage.rcond, montage.residu, montage.equilibre, montage.avertissements)
+    else:
+        s = resoudre(a)
     hyp = [*HYPOTHESES, "Structure plane : aucun mouvement hors du plan XZ" if m.type_analyse == "plan" else "Structure dans l'espace"]
     if a.excentre is not None and a.excentre.any():
         hyp.append("Barres décalées reliées à leurs points par des bras rigides")
@@ -528,7 +571,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
     combis = {c.id: {"type": c.type, "facteurs": c.facteurs, "nom": c.nom, "origine": c.origine} for c in m.combinaisons}
     r = ResultatAnalyse(
         cas=a.cas, combinaisons=combis, points=a.points, barres=a.barre_du_troncon, noeuds=a.noeuds, connexion=a.connexion, debut=a.debut, longueur=a.longueur,
-        excentre=a.excentre, rotation=a.rotation, proprietes=a.proprietes, q=a.q, deplacements=s.deplacements, reactions=s.reactions, extremites=s.extremites,
+        excentre=a.excentre, rotation=a.rotation, proprietes=a.proprietes, q=fin.q if montage else a.q, deplacements=s.deplacements, reactions=s.reactions, extremites=s.extremites,
         qualite={"rcond": s.rcond, "residu": s.residu, "equilibre": s.equilibre, "noeuds": len(a.noeuds), "troncons": len(a.longueur)},
         avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
@@ -589,12 +632,15 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         if souples:
             r.hypotheses.append("Barres en traction seule : " + ", ".join(sorted(souples)[:30]) + ("…" if len(souples) > 30 else ""))
             r.non_traite = [x for x in r.non_traite if x != "barres travaillant en traction seule"]
+    if montage:
+        _poser_phases(m, r, montage, combis)
     if o.charge_critique:
-        critique = nl.ChargeCritique(a, souples)
+        critique = nl.ChargeCritique(fin.a if montage else a, souples)
+        en_place = np.isin(np.array(a.barre_du_troncon), list(fin.a.troncons)) if montage else slice(None)
         for rang, i in enumerate(facteurs):
             if progres:
                 progres(total - len(facteurs) + rang, total)
-            e = np.tensordot(r.facteurs(i), r.extremites, 1)
+            e = np.tensordot(r.facteurs(i), r.extremites, 1)[en_place]
             lam, forme = critique((e[:, 6] - e[:, 0]) / 2)
             r.complements.setdefault("alpha_cr", {})[i] = float(lam[0]) if np.isfinite(lam[0]) else None
             r.formes[f"Flambement {i}"] = forme[0]
@@ -608,6 +654,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         r.complements["modes"] = [{"frequence": float(f), "masses": [float(x) for x in p]} for f, p in zip(freq, part, strict=True) if np.isfinite(f)]
         for k in range(len(r.complements["modes"])):
             r.formes[f"Mode {k + 1}"] = formes[k]
+    r.avertissements += constats_sismiques(m)
     if not grands:  # l'hypothèse des petits déplacements n'est plus faite
         r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
     return r

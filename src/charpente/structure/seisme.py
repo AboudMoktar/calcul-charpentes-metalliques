@@ -59,12 +59,27 @@ class Spectre:
         return max(x, self.beta * self.ag)
 
 
-def cqc(v: np.ndarray, periodes: np.ndarray, xi: float = 0.05) -> float:
-    """Combinaison quadratique complète (4.3.3.3.2(3)), coefficients de Der Kiureghian."""
+def correlation(periodes: np.ndarray, xi: float = 0.05) -> np.ndarray:
+    """Coefficients de corrélation des modes, Der Kiureghian."""
     r = periodes[:, None] / periodes[None, :]
     r = np.minimum(r, 1 / r)
-    rho = 8 * xi**2 * (1 + r) * r**1.5 / ((1 - r**2) ** 2 + 4 * xi**2 * r * (1 + r) ** 2)
-    return float(math.sqrt(max(0.0, v @ rho @ v)))
+    return 8 * xi**2 * (1 + r) * r**1.5 / ((1 - r**2) ** 2 + 4 * xi**2 * r * (1 + r) ** 2)
+
+
+def cqc(v: np.ndarray, periodes: np.ndarray, xi: float = 0.05) -> float:
+    """Combinaison quadratique complète (4.3.3.3.2(3))."""
+    return float(math.sqrt(max(0.0, v @ correlation(periodes, xi) @ v)))
+
+
+def retirer(m0: ModeleStructure) -> ModeleStructure:
+    """Copie du modèle sans aucun cas sismique, quelle que soit la méthode qui l'a créé."""
+    m = m0.model_copy(deep=True)
+    ids = {c.id for c in m.cas if c.categorie == SEISME} | set(CAS)
+    m.cas = [c for c in m.cas if c.categorie != SEISME]
+    m.charges_points = [c for c in m.charges_points if c.cas not in ids]
+    m.combinaisons = [c for c in m.combinaisons if not set(c.facteurs) & ids]
+    m.seisme = None
+    return m
 
 
 def forces_laterales(Fb: float, masses: np.ndarray, s: np.ndarray) -> np.ndarray:
@@ -102,11 +117,8 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
     if not origine.strip():
         raise DonneesInvalides("Indiquez l'origine de ag et de la classe de sol : carte, annexe nationale, étude.")
     if not regulier:
-        raise DonneesInvalides("La méthode des forces latérales demande un bâtiment régulier en élévation (4.3.3.2.1). Une structure irrégulière relève d'une analyse que ce logiciel ne fait pas.")
-    m = m0.model_copy(deep=True)
-    m.cas = [c for c in m.cas if c.categorie != SEISME]
-    m.charges_points = [c for c in m.charges_points if c.cas not in CAS]
-    m.combinaisons = [c for c in m.combinaisons if not set(c.facteurs) & set(CAS)]
+        raise DonneesInvalides("La méthode des forces latérales demande un bâtiment régulier en élévation (4.3.3.2.1). Une structure irrégulière relève de l'analyse modale : choisissez cette méthode.")
+    m = retirer(m0)
     a = construire(m, profils, materiaux, 1)
     tendues = {b.id for b in m.barres if b.traction_seule}
     demi = np.array([x in tendues for x in a.barre_du_troncon], bool)
@@ -133,7 +145,7 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
         k = int(part[:, d].argmax())
         T1, dominant = float(T[k]), float(part[k, d])
         if T1 > min(4 * sp.TC, 2.0):
-            raise DonneesInvalides(f"Séisme selon {axe} : période fondamentale de {v(T1)} s, au-delà de {v(min(4 * sp.TC, 2.0))} s. La méthode des forces latérales ne s'applique plus (4.3.3.2.1).")
+            raise DonneesInvalides(f"Séisme selon {axe} : période fondamentale de {v(T1)} s, au-delà de {v(min(4 * sp.TC, 2.0))} s. La méthode des forces latérales ne s'applique plus (4.3.3.2.1) : choisissez l'analyse modale.")
         Fs = sp.Sd(T1) * x.masse  # λ = 1,0, valeur la plus forte
         modal = cqc(np.array([sp.Sd(t) for t in T]) * part[:, d] * x.masse, T)
         F = max(Fs, modal)
@@ -160,4 +172,5 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
     x.notes.append("Limites : structure peu dissipative (DCL), composante verticale et zones dissipatives non traitées. Les déplacements réels valent q fois ceux de l'analyse (4.4.2.2 et 4.4.3 à contrôler).")
     if tendues:
         x.notes.append("Barres en traction seule : période calculée avec une diagonale active sur deux.")
+    m.seisme = {"methode": "laterale", "empreinte": m.empreinte_dynamique()}
     return x

@@ -8,6 +8,7 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
+| 0.19.0, **candidate, non fusionnée, non publiée** (branche `v5/moteur-seisme-phases-parties`). La 0.17.1 reste la version de référence | @SHA | @WIN | @LIN | @WR | @PY | @INST |
 | 0.18.0, **candidate, non fusionnée, non publiée** (branche `v5/moteur-grands-deplacements`). La 0.17.1 reste la version de référence | `914a3407111df439f55ac9dd2c69560c3bbc753d` | n° 52796622702 : Windows Server 2025 et Windows 11 (ARM) réussis | 938 réussis, 4 non exécutés | 910 réussis, 32 non exécutés | 73 réussis | `651f88bf1598803ddb00a3c19dc6136d08c2aa087340051c69a2b0b3f6a5dd26` |
 | 0.17.2, **candidate, non fusionnée, non publiée** (branche `v5/corrections-0.17.2`). La 0.17.1 reste la version de référence | `a3a0f227771bac21efed75597c6fd6651d77eb24` | n° 52345060844 : Windows Server 2025 et Windows 11 (ARM) réussis | 900 réussis, 4 non exécutés | 872 réussis, 32 non exécutés | 73 réussis | `9541a4fdb15d111cc3b3b9bc8d5081249d629803a05fd63668f49a1976882a61` |
 | 0.17.1, **candidate, non fusionnée, non publiée** (branche `v5/corrections-normatives-d64-d56-d23`) | `06d4e58f70f82ed7330eed407e915ec57c28188a` | n° 52261156664 : Windows Server 2025 et Windows 11 (ARM) réussis | 881 réussis, 4 non exécutés | 853 réussis, 32 non exécutés | 73 réussis | `b1f3be8b25255551d33c9e959d2a0dfeaccaca5d5272fde2bd6edc1bc30c04b6` |
@@ -31,6 +32,16 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
 ## Étapes
+
+### Étape 11 : séisme modal, phases de montage, parties de structure, version 0.19.0 candidate (30/12/2026)
+
+- **Demande** : les trois calculs qui manquaient par rapport à Hercule. Branche `v5/moteur-seisme-phases-parties`, partie de la 0.18.0. `main` et la 0.17.1 ne changent pas.
+- **Ajouté** : analyse sismique modale spectrale, calcul par phases de montage, extraction d'une partie dans un projet. [Contrôles et limites](VALIDATION_SOLVEUR.md#analyse-modale-phases-et-parties).
+- **Défaut trouvé par la comparaison et corrigé** : les modes portant moins de 1 % de la masse rejoignaient le cas résiduel. Dans l'ossature en L, l'effort à la base manquait de 0,2 % et un effort était surestimé de 10 %. Le seuil est maintenant de 0,1 %.
+- **Oubli ancien corrigé** : des forces sismiques qui n'entrent dans aucune combinaison sont maintenant signalées. Avant, rien ne disait que le séisme n'était pas vérifié. Les forces latérales sont aussi concernées.
+- **Essai antérieur modifié** : `test_seisme_a_l_ecran`. Le formulaire a deux champs de plus, les rangs lus par l'essai suivent. Ses exigences sont les mêmes, d'autres s'y ajoutent.
+- **Sans phase ni séisme, rien ne change** : même solveur, mêmes empreintes des anciens projets.
+- **Reste, par rapport à Hercule** : plaques liées aux barres. Autres limites : [état des fonctionnalités](ETAT.md#limites-dans-les-fonctions-disponibles).
 
 ### Étape 10 : câbles et grands déplacements, version 0.18.0 candidate (30/12/2026)
 

@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.18.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.19.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -131,6 +131,20 @@ Pour un bâtiment fermé, à deux versants symétriques ou en terrasse, faîtage
 
 **Générer > Séisme** : donnez **ag** (coefficient d'importance compris), la classe de sol et leur origine. Le logiciel calcule les périodes, l'effort à la base et pose les cas SX et SY ; les huit combinaisons sismiques suivent à la prochaine
 analyse, et barres, assemblages et fondations sont vérifiés avec elles. Domaine : acier peu dissipatif, q de 1 à 2, bâtiment régulier. Les charges permanentes et d'exploitation doivent être saisies avant.
+
+**Méthode « Analyse modale »** : pour tout bâtiment, régulier ou non. Le logiciel combine tous les modes de vibration utiles, la torsion accidentelle de 5 % et, si vous donnez **avg**, la composante verticale. Il crée 100 à 400 combinaisons « SIS » : comptez une minute pour un hall de 240 barres.
+Si vous changez ensuite la structure ou ses charges, le logiciel demande de refaire **Générer > Séisme**. Pour un bâtiment irrégulier en élévation, la norme réduit q de 20 % : c'est à vous de le faire.
+
+### Phases de montage
+
+**Générer > Phases de montage**, une phase à la fois. Choisissez les barres que la phase pose (la sélection en cours est reprise ; un nom de groupe convient aussi), les étais ou appuis provisoires qu'elle retire, et les charges qu'elle applique.
+Ce qui n'est cité nulle part arrive à la fin. Après l'analyse, chaque état provisoire s'affiche comme une combinaison et toutes les barres y sont vérifiées.
+À savoir : calcul au premier ordre ; le vent ou les engins pendant le chantier sont à ajouter dans des cas à vous ; **les longueurs de flambement restent celles de l'ouvrage terminé**. Si une barre est moins bien tenue pendant le montage, vérifiez-la à part.
+
+### Travailler sur une partie de la structure
+
+Analysez d'abord la structure complète, sélectionnez des barres, puis **Transformer > Extraire la sélection dans un projet**. Le nouveau projet ne contient que ces barres, avec leurs charges, et retrouve les mêmes efforts ; l'écart mesuré s'affiche.
+Les bords de la partie gardent les déplacements de la structure complète. Après une modification importante de la partie, revenez à la structure complète.
 
 Si la structure peut bouger librement, l'analyse est refusée et le message nomme les points concernés. Dès que le modèle ou le catalogue change, l'analyse devient périmée et n'est plus imprimée.
 
