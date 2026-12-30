@@ -50,7 +50,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Annexes nationales | [P] coefficients réglables et tracés ; aucune annexe n'est fournie | A |
 | EN 1998-1, forces latérales | [P] acier peu dissipatif (DCL, q de 1 à 2), bâtiments réguliers ; effort à la base contrôlé par la réponse modale (CQC) ; combinaisons (6.12b) | B, C (exemple du JRC) |
 | **EN 1998-1, analyse modale spectrale** | [P] acier peu dissipatif (DCL), bâtiments irréguliers compris ; CQC, masse résiduelle, torsion accidentelle de 5 %, composante verticale sur demande. Les efforts restent simultanés : chaque répartition de forces est un équilibre. [Contrôles](VALIDATION_SOLVEUR.md#analyse-modale-phases-et-parties) | B, **C (OpenSees)** |
-| **Calcul par phases de montage** | [P] **premier ordre** : barres et appuis posés ou retirés, charges à leur date, états provisoires vérifiés. Longueurs de flambement de l'ouvrage terminé ; charges d'exécution à saisir par vous | B, **C (OpenSees)** |
+| **Calcul par phases de montage** | [P] **premier ordre** : barres et appuis posés ou retirés, charges à leur date, tirants détendus ou retendus à chaque étape, états provisoires vérifiés. Longueurs de flambement de l'ouvrage terminé ; charges d'exécution à saisir par vous | B, **C (OpenSees)** |
 | **Calcul par parties** | [P] extraction de barres dans un projet à part, bords tenus aux déplacements de la structure complète, écart vérifié. Pas de retour automatique vers la structure complète | A, B |
 | Incendie, fatigue, zones dissipatives sismiques, AISC, ASCE, CSA, AS, IS, CM66, NV65 | [N] | |
 
@@ -112,7 +112,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Neige | Accumulation contre un obstacle, neige exceptionnelle |
 | Annexes nationales | Aucune n'est fournie |
 | Séisme | Zones dissipatives (q > 2), réduction de q des bâtiments irréguliers, contrôle des déplacements entre étages, effets P-Δ sismiques (4.4.2.2(2)), interaction sol-structure. Forces latérales : composante verticale, bâtiments irréguliers |
-| Phases de montage | Second ordre, câbles et barres en traction seule pendant le montage ; reprise de la géométrie ; vérins ; longueurs de flambement et actions propres aux états provisoires (EN 1991-1-6) |
+| Phases de montage | Second ordre et câbles pendant le montage ; reprise de la géométrie ; vérins ; longueurs de flambement et actions propres aux états provisoires (EN 1991-1-6) |
 | Barres | Défaut de rectitude dans l'analyse : couvert par les courbes de flambement (6.3), **sauf si 5.3.2(6) l'exige : barre « Incomplet »**, fatigue, incendie, rupture fragile, charges concentrées sur l'âme, sections variables |
 | Assemblages | Âme de profilé tirée par un plat : règle calée sur des éléments finis, sans essai de laboratoire ; cordons des raidisseurs ; continuité de membrure par soudure bout à bout, à faire à pleine pénétration (4.7.1). Tubes à recouvrement, gousset fendu dans un tube, boulons précontraints, gousset comprimé, encastrement sur l'âme d'un poteau, soulèvement d'une platine à tiges intérieures |
 | Ancrages | Armatures d'ancrage, tiges collées, chevilles, séisme |

@@ -533,6 +533,30 @@ class Formulaire(QDialog):
         self.form.addRow(nom, w)
         return w
 
+    def showEvent(self, e):
+        """Un formulaire plus haut que l'écran défile : ses boutons restent toujours visibles."""
+        place, v = self.screen().availableGeometry().height() - 60, self.layout()
+        self.ensurePolished()
+        v.activate()
+        largeur = max(self.width(), self.sizeHint().width())
+        haut = max(self.sizeHint().height(), v.totalHeightForWidth(largeur))  # le texte d'introduction se replie : la hauteur dépend de la largeur
+        if self.form.parent() is v and haut > place:
+            rang = v.indexOf(self.form)
+            v.takeAt(rang)
+            self.form.setParent(None)
+            corps, zone = QWidget(), QScrollArea()
+            corps.setLayout(self.form)
+            self.form.setContentsMargins(0, 0, 8, 0)
+            zone.setWidgetResizable(True)
+            zone.setFrameShape(QFrame.Shape.NoFrame)
+            zone.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            zone.setWidget(corps)
+            v.insertWidget(rang, zone, 1)
+            v.activate()
+            largeur, haut = max(largeur, corps.sizeHint().width() + 70), place
+        self.resize(largeur, haut)
+        super().showEvent(e)
+
     def _valider(self):
         try:
             self._enregistrer()

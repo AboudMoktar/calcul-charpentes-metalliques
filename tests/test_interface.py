@@ -695,6 +695,10 @@ def test_phases_et_partie_a_l_ecran(app, fenetre, noyau, messages):
                 e["Phase"].setCurrentIndex(quelle)
             for k, v in champs.items():
                 w = next(x for n, x in e.items() if n.startswith(k))
+                if isinstance(v, list):
+                    for n in range(w.count()):
+                        w.item(n).setCheckState(Qt.CheckState.Checked if w.item(n).text().split()[0] in v else Qt.CheckState.Unchecked)
+                    continue
                 w.setChecked(v) if isinstance(v, bool) else w.setPlainText(v) if isinstance(w, QtWidgets.QPlainTextEdit) else w.setText(v)
             d._valider()
             if d.isVisible():
@@ -706,7 +710,7 @@ def test_phases_et_partie_a_l_ecran(app, fenetre, noyau, messages):
     saisir({"Barres posées": "9"})
     page.phases()
     assert "inconnu" in messages.pop() and not page.m.phases
-    saisir({"Nom": "Coulage étayé", "Barres posées": "1", "Charges": True})
+    saisir({"Nom": "Coulage étayé", "Barres posées": "1", "Charges": ["G"]})
     page.phases()
     saisir({"Nom": "Décoffrage", "Appuis retirés": "M"})
     page.phases()
@@ -1027,3 +1031,25 @@ def test_ecran_plans_annonce_la_lecture_directe_du_dwg(app, fenetre):
     fenetre.aller("Plans")
     t = fenetre.page("Plans").notes.text()
     assert ".dwg" in FORMATS and "DWG est lu directement" in t and "ODA" not in t
+
+
+def test_formulaire_plus_haut_que_l_ecran(app, grand_projet):
+    """Un hall a des dizaines de cas : le formulaire défile, ses boutons restent dans l'écran, sa saisie est lue."""
+    from PySide6.QtCore import QTimer
+
+    s = grand_projet[1]
+    vu = {}
+
+    def go():
+        d = app.activeModalWidget()
+        vu["haut"], vu["zone"] = d.height(), len(d.findChildren(QtWidgets.QScrollArea))
+        vu["bouton"] = d.ok.mapTo(d, d.ok.rect().bottomLeft()).y()
+        champs = [w for w in d.findChildren(QtWidgets.QLineEdit) if w.isEnabled()]
+        champs[-1].setText("0,25")
+        d._valider()
+        d.reject()
+
+    QTimer.singleShot(100, go)
+    s.options()
+    ecran = app.primaryScreen().availableGeometry().height()
+    assert vu["zone"] and vu["bouton"] < vu["haut"] <= ecran and 0.25 in s.m.options.masses.values()

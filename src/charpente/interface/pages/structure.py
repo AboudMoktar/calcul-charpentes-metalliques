@@ -7,7 +7,7 @@ from html import escape
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QInputDialog, QLineEdit, QMenu, QPlainTextEdit, QSpinBox, QSplitter, QTabWidget, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QSpinBox, QSplitter, QTabWidget, QTextBrowser, QVBoxLayout, QWidget
 from pydantic import ValidationError
 
 from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
@@ -1309,9 +1309,12 @@ class PageStructure(Page):
         S, TB, TC, TD = (f.ajouter(t, QLineEdit()) for t in ("S", "TB (s)", "TC (s)", "TD (s)"))
         q = f.ajouter("Coefficient de comportement q, de 1 à 2", QLineEdit("1,5"))
         beta = f.ajouter("Borne inférieure β", QLineEdit("0,2"))
-        avg = f.ajouter("Analyse modale : avg vertical (m/s²)", _aide(QLineEdit(), "Vide : composante verticale non prise en compte. À étudier au-delà de 2,5 m/s² pour les cas du 4.3.3.5.2(1) : grandes portées, consoles, poutres portant des poteaux."))
+        avg = f.ajouter("avg vertical (m/s²), modale", _aide(QLineEdit(), "Vide : composante verticale non prise en compte. À étudier au-delà de 2,5 m/s² pour les cas du 4.3.3.5.2(1) : grandes portées, consoles, poutres portant des poteaux."))
         org = f.ajouter("Origine de ag et du sol *", QLineEdit())
-        reg = f.ajouter("", QCheckBox("Forces latérales : bâtiment régulier en élévation (4.2.3.3), à justifier par vous"))
+        reg = f.ajouter("", QCheckBox("Bâtiment régulier en élévation (4.2.3.3)"))
+        reg.setToolTip("Demandé par les forces latérales. À justifier par vous.")
+        methode.currentIndexChanged.connect(lambda _: (avg.setEnabled(methode.currentData() == "modale"), reg.setEnabled(methode.currentData() != "modale")))
+        avg.setEnabled(False)
         for w in (genre, sol):
             w.currentIndexChanged.connect(lambda _: remplir())
         remplir()
@@ -1348,7 +1351,7 @@ class PageStructure(Page):
             else:
                 barres, points = {b.id for b in m.barres}, {a.point for a in m.appuis}
                 x = Phase(id=nom.text().strip().replace(" ", "_"), nom=nom.text().strip(), barres=lire(zb, barres, "barre"), retirees=lire(zr, barres, "barre"), appuis=lire(za, points, "appui"),
-                          appuis_retires=lire(zo, points, "appui"), cas=[i for i, w in cas.items() if w.isChecked()])
+                          appuis_retires=lire(zo, points, "appui"), cas=[i for i, w in cas.items() if w.checkState() == Qt.CheckState.Checked])
                 if k is None:
                     m.phases.append(x)
                 else:
@@ -1365,8 +1368,8 @@ class PageStructure(Page):
                 w.setPlainText(", ".join(v))
             for i, w in cas.items():
                 ailleurs = next((q.nom or q.id for n, q in enumerate(self.m.phases) if i in q.cas and n != k), "")
-                w.setChecked(i in p.cas)
-                w.setEnabled(not ailleurs)
+                w.setCheckState(Qt.CheckState.Checked if i in p.cas else Qt.CheckState.Unchecked)
+                w.setFlags(Qt.ItemFlag.ItemIsUserCheckable | (Qt.ItemFlag.NoItemFlags if ailleurs else Qt.ItemFlag.ItemIsEnabled))
                 w.setToolTip(f"Déjà appliqué : {ailleurs}" if ailleurs else "")
 
         f = self._former("Phases de montage", ok, largeur=640, intro="Chaque phase pose des barres, qui portent leur poids dès ce moment, et applique des charges à ce qui est déjà en place. Les barres et les charges "
@@ -1376,7 +1379,9 @@ class PageStructure(Page):
         aide = "Noms séparés par des virgules. Un nom de groupe ou de nature désigne toutes ses barres : écrivez les espaces avec « _ »."
         zb, zr = (f.ajouter(t, _aide(zone_texte(hauteur=54), aide)) for t in ("Barres posées", "Barres retirées (étais)"))
         za, zo = (f.ajouter(t, _aide(zone_texte(hauteur=36), "Points d'appui, séparés par des virgules. Un appui qui n'est cité nulle part est là dès le début.")) for t in ("Appuis mis en place", "Appuis retirés"))
-        cas = {c.id: f.ajouter("Charges de cette phase" if n == 0 else "", QCheckBox(f"{c.id} {c.nom}".strip())) for n, c in enumerate(c for c in self.m.cas if c.categorie != "Séisme")}
+        lc = f.ajouter("Charges de cette phase", _aide(QListWidget(), "Une charge n'agit que sur ce qui est déjà en place. Les charges non cochées arrivent avec l'ouvrage terminé."))
+        lc.setFixedHeight(130)
+        cas = {c.id: QListWidgetItem(f"{c.id} {c.nom}".strip(), lc) for c in self.m.cas if c.categorie != "Séisme"}
         sup = f.ajouter("", QCheckBox("Supprimer cette phase"))
         quelle.currentIndexChanged.connect(lambda _: remplir())
         remplir()
@@ -1456,7 +1461,7 @@ class PageStructure(Page):
         mo = f.ajouter("Modes propres", QSpinBox())
         mo.setRange(0, 50)
         mo.setValue(o.modes)
-        ma = {c.id: f.ajouter(f"Part de {c.id} prise comme masse", QLineEdit(ecrire_nombre(o.masses.get(c.id)))) for c in self.m.cas}
+        ma = {c.id: f.ajouter(f"Part de {c.id} prise comme masse", QLineEdit(ecrire_nombre(o.masses.get(c.id)))) for c in self.m.cas if c.categorie != "Séisme"}
         f.exec()
 
     @tenter

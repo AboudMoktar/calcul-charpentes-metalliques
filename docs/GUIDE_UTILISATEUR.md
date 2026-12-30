@@ -139,6 +139,7 @@ Si vous changez ensuite la structure ou ses charges, le logiciel demande de refa
 
 **Générer > Phases de montage**, une phase à la fois. Choisissez les barres que la phase pose (la sélection en cours est reprise ; un nom de groupe convient aussi), les étais ou appuis provisoires qu'elle retire, et les charges qu'elle applique.
 Ce qui n'est cité nulle part arrive à la fin. Après l'analyse, chaque état provisoire s'affiche comme une combinaison et toutes les barres y sont vérifiées.
+Comptez une minute pour un hall de 240 barres et 320 combinaisons.
 À savoir : calcul au premier ordre ; le vent ou les engins pendant le chantier sont à ajouter dans des cas à vous ; **les longueurs de flambement restent celles de l'ouvrage terminé**. Si une barre est moins bien tenue pendant le montage, vérifiez-la à part.
 
 ### Travailler sur une partie de la structure

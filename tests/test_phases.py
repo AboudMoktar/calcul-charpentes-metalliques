@@ -201,11 +201,15 @@ def test_partie_en_projet_separe(noyau):
     assert e < 1e-9 and [b.id for b in x.barres] == ["1"] and {c.id for c in x.cas} == {"G", "Q", "BORD_E", "BORD_S"} and noyau.projets.obtenir(neuf).reference == "ENT-P1"
 
 
-def test_ossature_montee_par_phases_contre_opensees():
-    """Deux niveaux, un étai incliné et un appui provisoire retirés, exploitation à la fin : tous les efforts d'extrémité et toutes les réactions, à chaque étape."""
+@pytest.mark.parametrize("croix", [False, True])
+def test_ossature_montee_par_phases_contre_opensees(croix):
+    """Deux niveaux, un étai incliné et un appui provisoire retirés, exploitation à la fin : tous les efforts d'extrémité et toutes les réactions, à chaque étape.
+
+    Avec `croix` : des tirants qui ne travaillent qu'en traction, posés avec chaque niveau, sous des poussées qui changent de sens."""
     ref = json.loads((Path(__file__).parent / "reference_opensees_phases.json").read_text("utf-8"))
+    ref = ref["croix"] if croix else ref
     sect = {n: SECTIONS["S"] | {"A": {"valeur": a, "unite": "cm2"}, "It": {"valeur": t, "unite": "cm4"}, "Iy": {"valeur": iy, "unite": "cm4"}, "Iz": {"valeur": iz, "unite": "cm4"}}
-            for n, a, t, iy, iz in (("H", 53.8, 20.98, 3692, 1336), ("I", 53.8, 20.12, 8356, 603.8), ("U", 15, 100, 60, 60))}
+            for n, a, t, iy, iz in (("H", 53.8, 20.98, 3692, 1336), ("I", 53.8, 20.12, 8356, 603.8), ("U", 15, 100, 60, 60), ("X", 3, 1, 1, 1))}
     m = ModeleStructure(type_analyse="espace")
     xy = {"A": (0, 0), "B": (7, 0), "C": (0, 5), "D": (7, 5)}
     m.points = [Point(id=f"{p}{k}", x=x, y=y, z=z) for p, (x, y) in xy.items() for k, z in enumerate((0, 4, 7))] + [Point(id="M", x=3, y=0, z=4), Point(id="PIED", x=4, y=0, z=0), Point(id="N", x=3.5, y=5, z=4)]
@@ -213,24 +217,77 @@ def test_ossature_montee_par_phases_contre_opensees():
     un = [(f"P{p}1", f"{p}0", f"{p}1", "H") for p in xy] + [("AM", "A1", "M", "I"), ("MB", "M", "B1", "I"), ("CN", "C1", "N", "I"), ("ND", "N", "D1", "I"), ("AC1", "A1", "C1", "I"), ("BD1", "B1", "D1", "I"), ("ETAI", "PIED", "M", "U")]
     deux = [(f"P{p}2", f"{p}1", f"{p}2", "H") for p in xy] + [("AB2", "A2", "B2", "I"), ("CD2", "C2", "D2", "I"), ("AC2", "A2", "C2", "I"), ("BD2", "B2", "D2", "I")]
     m.barres = [Barre(id=n, i=i, j=j, profil=s, materiau="M", angle=90 if s == "H" else 0) for n, i, j, s in un + deux]
+    x1, x2 = ([("X1", "A0", "B1"), ("X2", "B0", "A1"), ("Y1", "A0", "C1"), ("Y2", "C0", "A1")], [("X3", "A1", "B2"), ("X4", "B1", "A2")]) if croix else ([], [])
+    m.barres += [Barre(id=n, i=i, j=j, profil="X", materiau="M", relache_i=["My", "Mz"], relache_j=["My", "Mz"], traction_seule=True) for n, i, j in x1 + x2]
     m.cas = [CasCharge(id="G1"), CasCharge(id="G2"), CasCharge(id="Q", nature="Exploitation")]
     for c, d in (("G1", {"AM": -12, "MB": -12, "CN": -9, "ND": -9, "AC1": -4}), ("G2", {"AB2": -8, "CD2": -15, "BD2": -3}), ("Q", {"AM": -5, "MB": -5, "AB2": -7})):
         m.charges_barres += [ChargeBarre(cas=c, barre=b, q1=q) for b, q in d.items()]
     m.charges_points = [ChargePoint(cas="G2", point="A2", fx=6, fy=-2), ChargePoint(cas="G2", point="D1", fy=3, fz=-10)]
+    if croix:
+        m.charges_points = [ChargePoint(cas="G1", point="A1", fx=25, fy=8), ChargePoint(cas="G2", point="A2", fx=-40, fy=-20), ChargePoint(cas="G2", point="D1", fy=3, fz=-10), ChargePoint(cas="Q", point="B2", fx=70, fy=6)]
     m.combinaisons = [Combinaison(id="E", facteurs={"G1": 1, "G2": 1, "Q": 1}, origine="essai")]
     m.options.cisaillement = False
-    m.phases = [Phase(id="F1", barres=[x[0] for x in un], cas=["G1"]), Phase(id="F2", barres=[x[0] for x in deux], cas=["G2"]), Phase(id="F3", retirees=["ETAI"], appuis_retires=["N"])]
+    m.phases = [Phase(id="F1", barres=[x[0] for x in un + x1], cas=["G1"]), Phase(id="F2", barres=[x[0] for x in deux + x2], cas=["G2"]), Phase(id="F3", retirees=["ETAI"], appuis_retires=["N"])]
     mat = {"M": MATERIAUX["M"] | {"E": {"valeur": 210000, "unite": "MPa"}, "G": {"valeur": 80769.23077, "unite": "MPa"}}}
     r = analyser(m, sect, mat)
-    n = 0
+    n, etats, tol = 0, [], 2e-3 if croix else 2e-4
     for source, cle, f in (("F1", "1", 1.35), ("F2", "2", 1.35), ("F3", "3", 1.35), ("E", "fin", 1.0)):
         ext = r._combiner(source)[1] / f
         for b, attendu in ref[cle]["efforts"].items():
             t = r._t[b]
             v = np.concatenate([ext[t[0], :6], ext[t[-1], 6:]])
-            assert v == pytest.approx(np.array(attendu), abs=2e-4), (source, b)
+            assert v == pytest.approx(np.array(attendu), abs=tol), (source, b)
             n += 12
         R = r.reactions_noeuds(source) / f
         for p, attendu in ref[cle]["réactions"].items():
-            assert R[r.points.index(p)] == pytest.approx(np.array(attendu), abs=2e-4), (source, p)
+            assert R[r.points.index(p)] == pytest.approx(np.array(attendu), abs=tol), (source, p)
+        mous = r.complements.get("detendues", {}).get(source, [])
+        for b, attendu in ref[cle]["tirants"].items():
+            assert ext[r._t[b][0], 6] == pytest.approx(attendu, abs=tol) and (b in mous) == (attendu < 1e-3), (source, b)
+        etats.append(tuple(mous))
+    assert len(set(etats)) == (3 if croix else 1)  # les tirants qui travaillent changent en cours de montage
     assert n == 12 * (11 + 19 + 18 + 18)
+
+
+def test_traction_seule_sans_barre_detendue_egale_la_superposition():
+    """Les deux écritures du montage, par accroissements et en déplacements totaux, sont indépendantes : elles doivent se rejoindre quand rien ne se détend. Appui élastique et tassement compris."""
+    from charpente.structure import phases as ph
+    from charpente.structure.analytique import construire
+
+    m = _etayee([Phase(id="P1", barres=["1"], cas=["G"]), Phase(id="P2", appuis_retires=["M"], appuis=["C"])])
+    m.points.append(Point(id="Z", x=1.5 * L, y=0, z=0))
+    m.barres.append(Barre(id="2", i="C", j="Z", profil="S", materiau="M"))
+    m.appuis.append(Appui(point="Z", bloques=["dx"], ressorts={"dz": 900.0}))
+    m.phases[0].appuis = []
+    m.phases[1].appuis = []
+    m.phases[1].barres = ["2"]
+    m.phases.append(Phase(id="P3", appuis=["Z"], cas=["Q"]))
+    a = construire(m, SECTIONS, MATERIAUX, 1)
+    r = ph.calculer(m, a)
+    c = np.array([1.35, 1.5])
+    for e, x in zip(r.etapes, ph.suivre(r.etapes, c, set()), strict=True):
+        assert np.tensordot(c, e.U, 1) == pytest.approx(x.deplacements, abs=1e-12) and np.tensordot(c, e.ext, 1) == pytest.approx(x.extremites, abs=1e-8) and np.tensordot(c, e.R, 1) == pytest.approx(x.reactions, abs=1e-8)
+
+
+def test_hall_monte_travee_par_travee():
+    """Un hall fait par le logiciel, croix en traction seule comprises : les états provisoires et finaux s'équilibrent, la première travée seule est plus légère, et l'essai se répartit sur plusieurs cœurs à l'identique."""
+    m, P, M = _hangar()
+    m.combinaisons = [c for c in m.combinaisons if c.type == "ELU"][::40][:5]
+    ys = sorted({round(m.point(a.point).y, 3) for a in m.appuis})
+    m.phases = [Phase(id="T1", barres=[b.id for b in m.barres if all(m.point(p).y <= ys[1] + 1e-3 for p in (b.i, b.j))], cas=["G"])]
+    r = analyser(m, P, M)
+    assert any(b.traction_seule for b in m.barres) and r.complements["detendues"]
+    sans = m.model_copy(deep=True)
+    sans.phases = []
+    s = analyser(sans, P, M)
+    assert r.qualite["equilibre"] <= 1.001 * s.qualite["equilibre"]
+    c = m.combinaisons[0].id
+    Z = [x.reactions_noeuds(k)[:, 2].sum() for x, k in ((r, c), (s, c), (r, "T1"))]
+    assert Z[0] == pytest.approx(Z[1], rel=1e-6) and 0 < Z[2]
+    from charpente.structure import resultats as rs
+
+    avant, rs.SEUIL_PARALLELE = rs.SEUIL_PARALLELE, 0
+    try:
+        assert np.array_equal(analyser(m, P, M).extremites, r.extremites)
+    finally:
+        rs.SEUIL_PARALLELE = avant

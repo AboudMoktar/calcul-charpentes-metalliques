@@ -5,8 +5,9 @@
 - Une barre retirée rend à la structure les efforts qu'elle portait : ils sont appliqués aux nœuds, changés de sens, et se reportent sur ce qui reste. Son poids s'en va avec elle.
 - Un appui posé ne reprend que ce qui vient après lui ; un appui retiré rend sa réaction de la même façon.
 
-Tout est linéaire à phases données : chaque cas de charge garde ses propres résultats, et les combinaisons les superposent comme à l'ordinaire.
-Non traité : effets du second ordre, barres en traction seule et câbles pendant le montage ; reprise de la géométrie entre deux phases ; réglage par vérins ; actions propres à l'exécution (EN 1991-1-6), que
+Tout est linéaire à phases données : chaque cas de charge garde ses propres résultats, et les combinaisons les superposent comme à l'ordinaire. Avec des barres en traction seule, on ne peut plus
+superposer : `suivre` reprend toute l'histoire du montage pour chaque combinaison. Il l'écrit autrement, en déplacements totaux, chaque barre gardant la position de ses nœuds au moment de sa pose.
+Non traité : effets du second ordre et câbles pendant le montage ; reprise de la géométrie entre deux phases ; réglage par vérins ; actions propres à l'exécution (EN 1991-1-6), que
 l'utilisateur ajoute dans des cas à lui.
 """
 
@@ -17,10 +18,12 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides
+from . import nonlineaire as nl
 from . import solveur as sv
 from .analytique import Analytique
 from .combinaisons import reglages
 from .modele import ModeleStructure, Phase
+from .nonlineaire import Etat
 
 FINALE = "Ouvrage terminé"
 
@@ -36,6 +39,9 @@ class Etape:
     q: np.ndarray
     a: Analytique  # structure en place
     charges: list[bool]  # cas déjà appliqués, au moins en partie
+    troncons: np.ndarray  # rang des tronçons en place
+    posees: np.ndarray  # tronçons posés à cette phase
+    appuis: np.ndarray  # nœuds dont l'appui est mis en place à cette phase
 
 
 @dataclass
@@ -54,8 +60,8 @@ def constats(m: ModeleStructure) -> list[str]:
     r, o = [], m.options
     if o.second_ordre or o.grands_deplacements:
         r.append("Calcul par phases : il se fait au premier ordre. Décochez le second ordre et les grands déplacements.")
-    if any(b.traction_seule or b.cable for b in m.barres):
-        r.append("Calcul par phases : les barres en traction seule et les câbles ne sont pas traités. Décochez cette option sur les barres concernées, ou supprimez les phases.")
+    if any(b.cable for b in m.barres):
+        r.append("Calcul par phases : les câbles ne sont pas traités. Supprimez les phases.")
     if o.modes:
         r.append("Calcul par phases : les modes propres se calculent sur l'ouvrage terminé. Retirez d'abord les phases, ou mettez le nombre de modes à zéro.")
     ids = [f.id for f in m.phases]
@@ -169,12 +175,79 @@ def calculer(m: ModeleStructure, a: Analytique) -> Resultat:
         avert += [f"{ici} : {x}" for x in s.avertissements if not x[0].isdigit()]
         fait = [y or bool(x <= p) or m.cas[c].poids_propre for c, (y, x) in enumerate(zip(fait, quand, strict=True))]
         cumul = replace(b, f_noeuds=f.copy(), q=q[:, ts].copy(), thermique=np.where(quand[:, None] <= p, a.thermique, 0.0)[:, ts])
-        sorties.append(Etape(phase, U.copy(), R.copy(), ext.copy(), q.copy(), cumul, list(fait)))
+        sorties.append(Etape(phase, U.copy(), R.copy(), ext.copy(), q.copy(), cumul, list(fait), ts, np.nonzero(pose == p)[0], np.nonzero(ap_pose == p)[0]))
     # contrôle d'ensemble, à chaque étape : les réactions cumulées équilibrent toutes les charges présentes, forces et moments
     eq = max(sv._equilibre(x.a, np.where(x.a.bloque[None] | ((x.a.ressorts > 0)[None] if x.a.ressorts is not None else False), x.R, 0.0)) for x in sorties)
     if eq > sv.EQUILIBRE_MAX:
         raise sv.Instabilite("Calcul par phases : l'équilibre n'est pas vérifié avec une précision suffisante, aucun résultat n'est rendu.", nature=sv.Diagnostic.NUMERIQUE)
     return Resultat(sorties, rcond, residu, eq, avert)
+
+
+def suivre(etapes: list[Etape], facteurs: np.ndarray, traction: set[str], nom: str = "") -> list[Etat]:
+    """États successifs du montage sous une combinaison, barres en traction seule détendues ou tendues à chaque phase.
+
+    Une barre détendue n'a plus d'effort normal ; c'est la distance entre ses nœuds, comparée à celle de sa pose, qui la retend. Elle garde sa flexion et son poids."""
+    a = etapes[-1]
+    n, nt = a.U.shape[1], a.ext.shape[1]
+    U, U0, S0 = np.zeros((n, 6)), np.zeros((nt, 12)), np.zeros((n, 6))  # déplacements ; ceux des bouts de chaque barre à sa pose ; ceux de chaque appui à la sienne
+    molles: set[str] = set()
+    sorties = []
+    for e in etapes:
+        ici = f"{nom}, phase {e.phase.id}" if e.phase.id not in ("FIN", nom) else nom
+        b = nl._restreindre(e.a, facteurs)
+        t = e.troncons
+        ddl = np.concatenate([6 * b.connexion[:, :1] + np.arange(6), 6 * b.connexion[:, 1:] + np.arange(6)], axis=1)
+        plein = np.zeros((nt, 12), int)
+        plein[t] = ddl
+        U0[e.posees] = U.ravel()[plein[e.posees]]
+        S0[e.appuis] = U[e.appuis]
+        T, bouts = sv.transformation(b), None
+        ul0 = np.einsum("tij,tj->ti", T, U0[t])
+        imposes = (U + (b.imposes[0] if b.imposes is not None else 0.0))[None]  # un mouvement bloqué ne change que par un tassement
+        souples = {x: np.array(ts) for x, ts in b.troncons.items() if x in traction}
+        for tour in range(1, nl.ITERATIONS + 1):
+            mou = np.array([x in molles for x in b.barre_du_troncon])
+            prop = b.proprietes.copy()
+            prop[mou, 0] *= nl.DETENDUE
+            x = replace(b, proprietes=prop, thermique=np.where(mou, 0.0, b.thermique), imposes=imposes)
+            k = sv._rigidites(x)
+            sv._condenser(x, k, np.zeros((1, len(t), 12)))
+            g0 = np.einsum("tij,tj->ti", k, ul0)  # une barre posée sur des nœuds déjà déplacés est sans effort dans cette position
+            f = x.f_noeuds.copy()
+            np.add.at(f[0].reshape(-1), ddl.ravel(), np.einsum("tji,tj->ti", T, g0).ravel())
+            if x.ressorts is not None:
+                f[0] += x.ressorts * S0
+            try:
+                s = sv.resoudre(replace(x, f_noeuds=f), 1e-17 if mou.any() else None)
+            except sv.Instabilite as err:
+                raise sv.Instabilite(f"{ici} : {err}", err.noeuds, err.nature) from None
+            bouts = s.extremites[0] - g0
+            d = np.einsum("tij,tj->ti", T, s.deplacements[0].ravel()[ddl]) - ul0
+            allonge = d[:, 6] - d[:, 0] - b.thermique[0] * b.longueur / b.proprietes[:, 0]
+            ref = 1e-7 * max(float(np.abs((bouts[:, 6] - bouts[:, 0])[~mou]).max(initial=0)) / 2, 1e-6)
+            ecarts = []
+            for i, ts in souples.items():
+                essai = float(allonge[ts].sum() / b.longueur[ts].sum() * b.proprietes[ts[0], 0])
+                if (essai <= ref if i in molles else essai >= -ref) is False:
+                    ecarts.append((abs(essai), i))
+            if not ecarts:
+                break
+            for _, i in ecarts if tour <= 8 else [max(ecarts)]:  # si les états oscillent, une seule barre change à la fois
+                molles ^= {i}
+        else:
+            raise DonneesInvalides(f"{ici} : aucune répartition stable des barres tendues et détendues n'a été trouvée (barres en traction seule).")
+        U = s.deplacements[0]
+        R = s.reactions[0] + (b.ressorts * S0 if b.ressorts is not None else 0.0)
+        ext, q = np.zeros((nt, 12)), np.zeros((nt, 3, 2))
+        ext[t], q[t] = bouts, b.q[0]
+        en_place = np.zeros(n, bool)
+        en_place[b.connexion.ravel()] = True
+        R = np.where(en_place[:, None], R, 0.0)
+        eq = sv._equilibre(b, np.where(b.bloque | ((b.ressorts > 0) if b.ressorts is not None else False), R, 0.0)[None])
+        if eq > sv.EQUILIBRE_MAX:
+            raise sv.Instabilite(f"{ici} : l'équilibre n'est pas vérifié avec une précision suffisante, aucun résultat n'est rendu.", nature=sv.Diagnostic.NUMERIQUE)
+        sorties.append(nl.Etat(U, R, ext, q, tour, sorted(molles & set(b.troncons)), s.rcond, eq, s.avertissements))
+    return sorties
 
 
 def coefficients(m: ModeleStructure, e: Etape) -> dict[str, float]:

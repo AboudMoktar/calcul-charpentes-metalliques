@@ -181,6 +181,8 @@ Depuis la 0.19.0. Structures décrites deux fois : dans l'essai, et dans un prog
 | Poutre posée travée par travée ; poutre étayée puis désétayée | Formules exactes | 1e-6 |
 | Étai retiré d'un portique | Superposition de deux analyses ordinaires | 1e-8 kN |
 | Ossature spatiale, quatre étapes, un étai et un appui retirés : 792 efforts et les réactions | **OpenSees**, barres ajoutées sans contrainte | 2e-4 kN |
+| La même avec six tirants en traction seule, poussées qui changent de sens | **OpenSees** ; mêmes tirants détendus à chaque étape | 2e-3 kN |
+| Montage calculé par accroissements, puis en déplacements totaux | Les deux écritures du logiciel, sans tirant détendu, appui élastique compris | 1e-8 kN |
 | Portique sorti du hall EXEMPLE-1 | La structure complète, au premier ordre, au second et en grands déplacements | 1e-6 ; 1e-4 ; 1e-4 |
 
 **Un écart expliqué.** OpenSees trace une barre nouvelle entre les positions déplacées de ses extrémités. Avec l'acier réel, cela change les efforts de 0,2 % (0,09 kN sur 56 kN). Le premier ordre ignore cet effet : pour comparer, le module est multiplié par 10 000 dans OpenSees, ce qui ne change pas les efforts au premier ordre.

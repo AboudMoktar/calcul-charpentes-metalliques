@@ -199,7 +199,7 @@ def reactions(a: Analytique, R: np.ndarray, U: np.ndarray, libre: np.ndarray) ->
         R[..., k > 0] = -k[k > 0] * U[..., k > 0]
 
 
-def resoudre(a: Analytique) -> Solution:
+def resoudre(a: Analytique, seuil: float | None = None) -> Solution:
     n, nt, nc = len(a.noeuds), len(a.longueur), len(a.cas)
     avert: list[str] = []
     k, fe = _rigidites(a), _encastrement(a)
@@ -218,7 +218,7 @@ def resoudre(a: Analytique) -> Solution:
     rcond = 1.0
     if libre.any():
         Kff = (K + fixes)[libre][:, libre].tocsc()
-        U[:, libre], rcond = _factoriser(a, Kff, Fl[:, libre].T, libre)
+        U[:, libre], rcond = _factoriser(a, Kff, Fl[:, libre].T, libre, RCOND_SINGULIER if seuil is None else seuil)
         if rcond < RCOND_FRAGILE:
             avert.append("Matrice de rigidité mal conditionnée : contrôlez les barres très raides ou très souples et les longueurs très courtes.")
     # -- contrôles : le résultat n'est rendu que s'il satisfait l'équilibre

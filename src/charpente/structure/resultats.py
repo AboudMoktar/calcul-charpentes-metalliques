@@ -454,7 +454,23 @@ def _grands(taches: list, a, souples: set[str], cables: dict[str, float], phi: f
     return r
 
 
-def _poser_phases(m: ModeleStructure, r: ResultatAnalyse, montage, combis: dict) -> None:
+def _montages(taches: list, etapes: list, souples: set[str], avance=None) -> list:
+    """Dernier état du montage de chaque (nom, coefficients, nombre de phases), barres en traction seule comprises, ou (type d'erreur, texte, compléments) pour le premier impossible."""
+    from . import phases as ph
+
+    r: list = []
+    for i, f, k in taches:
+        try:
+            r.append(ph.suivre(etapes[:k], f, souples, i)[-1])
+        except DonneesInvalides as e:
+            r.append((type(e), str(e), [e.noeuds, e.nature] if hasattr(e, "noeuds") else []))
+            return r + r[-1:] * (len(taches) - len(r))
+        if avance:
+            avance(len(r))
+    return r
+
+
+def _poser_phases(m: ModeleStructure, r: ResultatAnalyse, montage, combis: dict, souples: set[str], avance=None) -> None:
     """Chaque combinaison, puis chaque état provisoire du montage, devient un cas à part, comme au second ordre."""
     from . import nonlineaire as nl
     from . import phases as ph
@@ -467,17 +483,32 @@ def _poser_phases(m: ModeleStructure, r: ResultatAnalyse, montage, combis: dict)
         for k, t in zip(tables, (U, R, ext, q), strict=True):
             tables[k].append(np.tensordot(f, t, 1))
 
-    for i in combis:
-        poser(i, r.facteurs(i), r.deplacements, r.reactions, r.extremites, r.q)
+    provisoires = [(e, ph.coefficients(m, e)) for e in montage.etapes[:-1]]
+    f_provisoires = [np.array([c.get(x, 0.0) for x in r.cas]) for _, c in provisoires]
+    if souples:  # la superposition ne vaut plus : toute l'histoire du montage est reprise pour chaque combinaison
+        taches = [*((i, r.facteurs(i), len(montage.etapes)) for i in combis), *((e.phase.id, f, k) for k, ((e, _), f) in enumerate(zip(provisoires, f_provisoires, strict=True), 1))]
+        travail = sum(k for *_, k in taches) * len(r.longueur)
+        faits = repartir(_montages, taches, montage.etapes, souples, avance=avance) if travail > SEUIL_PARALLELE / 4 else None
+        for (i, _, _), e in zip(taches, faits or _montages(taches, montage.etapes, souples, avance), strict=True):
+            if isinstance(e, tuple):
+                raise e[0](e[1], *e[2])
+            noms.append(f"={i}")
+            for k in tables:
+                tables[k].append(getattr(e, k))
+            if e.inactives:
+                r.complements.setdefault("detendues", {})[i] = e.inactives
+            r.qualite["equilibre"] = max(r.qualite["equilibre"], e.equilibre)
+    else:
+        for i in combis:
+            poser(i, r.facteurs(i), r.deplacements, r.reactions, r.extremites, r.q)
+        for (e, _), f in zip(provisoires, f_provisoires, strict=True):
+            poser(e.phase.id, f, e.U, e.R, e.ext, e.q)
     etats = {}
-    for e in montage.etapes[:-1]:
-        c = ph.coefficients(m, e)
-        f = np.array([c.get(x, 0.0) for x in r.cas])
-        poser(e.phase.id, f, e.U, e.R, e.ext, e.q)
+    for rang, (e, c) in enumerate(provisoires, len(combis)):
         etats[e.phase.id] = {"type": "ELU", "facteurs": c, "nom": f"Montage, {e.phase.nom or e.phase.id}", "origine": "État provisoire du montage ; EN 1990:2002, 6.4.3.2, coefficients défavorables"}
         if m.options.charge_critique:
-            x = np.tensordot(f, e.ext, 1)[np.isin(np.array(r.barres), list(e.a.troncons))]
-            lam, forme = nl.ChargeCritique(e.a)((x[:, 6] - x[:, 0]) / 2)
+            x = tables["extremites"][rang][e.troncons]
+            lam, forme = nl.ChargeCritique(e.a, souples)((x[:, 6] - x[:, 0]) / 2)
             r.complements.setdefault("alpha_cr", {})[e.phase.id] = float(lam[0]) if np.isfinite(lam[0]) else None
             r.formes[f"Flambement {e.phase.id}"] = forme[0]
     for k, t in tables.items():
@@ -485,6 +516,9 @@ def _poser_phases(m: ModeleStructure, r: ResultatAnalyse, montage, combis: dict)
     r.cas = [*r.cas, *noms]
     combis.update(etats)
     r.combinaisons = {i: {**d, "facteurs": {f"={i}": 1.0}, "facteurs_origine": d["facteurs"]} for i, d in combis.items()}
+    if souples:
+        r.hypotheses.append("Barres en traction seule, montage repris pour chaque combinaison : " + ", ".join(sorted(souples)[:30]) + ("…" if len(souples) > 30 else ""))
+        r.non_traite = [x for x in r.non_traite if x != "barres travaillant en traction seule"]
     r.complements["phases"] = [{"id": e.phase.id, "nom": e.phase.nom, "barres": len(e.a.troncons), "posees": len(e.phase.barres), "retirees": len(e.phase.retirees)} for e in montage.etapes]
     r.hypotheses.append("Calcul par phases de montage : " + " ; ".join(f"{e.phase.nom or e.phase.id}, {len(e.a.troncons)} barres" for e in montage.etapes)
                         + ". Efforts cumulés, une barre posée est sans effort à sa pose, son poids agit dès cette phase. États provisoires vérifiés sous les seules charges déjà en place")
@@ -575,8 +609,8 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         qualite={"rcond": s.rcond, "residu": s.residu, "equilibre": s.equilibre, "noeuds": len(a.noeuds), "troncons": len(a.longueur)},
         avertissements=s.avertissements, hypotheses=hyp, non_traite=non_traite)
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
-    total = len(facteurs) * (int(second or grands) + int(o.charge_critique))  # étapes longues : une par combinaison et par calcul
-    if separe:
+    total = len(facteurs) * (int(second or grands) + int(o.charge_critique)) + (len(facteurs) + len(m.phases) if montage and souples else 0)  # étapes longues : une par combinaison et par calcul
+    if separe and not montage:
         etats = {} if second or grands else nl.premier_ordre(a, facteurs, souples)
         if grands:
             taches = list(facteurs.items())
@@ -633,7 +667,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
             r.hypotheses.append("Barres en traction seule : " + ", ".join(sorted(souples)[:30]) + ("…" if len(souples) > 30 else ""))
             r.non_traite = [x for x in r.non_traite if x != "barres travaillant en traction seule"]
     if montage:
-        _poser_phases(m, r, montage, combis)
+        _poser_phases(m, r, montage, combis, souples, (lambda k: progres(k, total)) if progres and souples else None)
     if o.charge_critique:
         critique = nl.ChargeCritique(fin.a if montage else a, souples)
         en_place = np.isin(np.array(a.barre_du_troncon), list(fin.a.troncons)) if montage else slice(None)
