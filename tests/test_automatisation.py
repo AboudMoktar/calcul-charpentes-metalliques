@@ -10,7 +10,7 @@ from test_surfaces import _batiment
 from charpente.domaine.erreurs import DonneesInvalides
 from charpente.donnees.catalogues import ApercuImport
 from charpente.sections import bibliotheque as bib
-from charpente.structure.modele import ModeleStructure, ParametresBarre
+from charpente.structure.modele import CasCharge, ChargePoint, ModeleStructure, ParametresBarre
 
 
 @pytest.fixture
@@ -214,3 +214,20 @@ def test_passages_ineffacables(pret):
     with pytest.raises(DatabaseError), n.sessions.begin() as s:
         s.execute(update(EtapeFaite).values(statut="vise"))
     n.projets.corbeille(pid) if hasattr(n.projets, "corbeille") else None
+
+
+def test_damiers_signales_et_annexe_lue_par_l_equilibre(pret):
+    """Deux cas d'exploitation pris ensemble : l'étape le dit. Un coefficient EQU changé dans l'annexe refait la descente de charges, pas l'analyse."""
+    n, creer = pret
+    m = _petit()
+    m.cas.append(CasCharge(id="Q2", nature="Exploitation", categorie="B : bureaux", origine="essai"))
+    m.charges_points.append(ChargePoint(cas="Q2", point="A2", fz=-1))
+    pid = creer(m)
+    n.automatisation.executer(pid, "descente")
+    e = {x.etape.code: x for x in n.automatisation.etat(pid)}
+    assert "damier" in e["combinaisons"].details[0] and e["analyse"].statut == e["descente"].statut == "À jour"
+    m = n.structure.charger(pid)
+    m.annexe.valeurs["gamma_g_inf_equ"] = 0.95
+    n.structure.enregistrer(pid, m)
+    e = {x.etape.code: x.statut for x in n.automatisation.etat(pid)}
+    assert e["descente"] != "À jour"

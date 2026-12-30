@@ -130,7 +130,8 @@ class ServiceAutomatisation:
         cat = _h(st.catalogues(m))
         analyse = st._empreinte(m)
         hyp = _h(m.model_dump(mode="json", include={"gravite", "cas", "charges_points", "charges_barres", "charges_panneaux", "deplacements_imposes", "surfaces", "options", "reglages", "sols", "approche_sol", "annexe", "seisme", "phases"}))
-        k = {"controle": _h(m.empreinte_analyse(), cat), "hypotheses": hyp, "combinaisons": _h(selection.empreinte(m), [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": analyse,
+        k = {"controle": _h(m.empreinte_analyse(), cat), "hypotheses": hyp, "combinaisons": _h(selection.empreinte(m), [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, m.appuis_fondes),  # l'équilibre EQU lit l'annexe
+            
              **{x: st.cle(m, x) for x in ("barres", "assemblages", "fondations")}}
         k["proposition"] = k["barres"]
         k["plans"] = _h(st.cle(m, "documents"), k["assemblages"] if m.assemblages else "")  # l'état de chaque assemblage est écrit sur son plan
@@ -265,14 +266,21 @@ class ServiceAutomatisation:
         m = self.structure.charger(pid)
         if m.selection:
             if not selection.perimee(m):
-                return Sortie(f"{len(m.combinaisons)} combinaisons, à jour.")
+                return Sortie(f"{len(m.combinaisons)} combinaisons, à jour.", details=self._damiers(m))
             t = selection.regenerer(m, *self.structure.catalogues(m))
         else:
             m.combinaisons = generer(m, r := reglages(m))
             selection.tracer(m, "complete", len(m.combinaisons), reglages=r)
             t = f"{len(m.combinaisons)} combinaisons générées. {r.origine}"
         self.structure.enregistrer(pid, m, "Combinaisons générées par l'enchaînement automatique")
-        return Sortie(t + ".")
+        return Sortie(t + ".", details=self._damiers(m))
+
+    @staticmethod
+    def _damiers(m: ModeleStructure) -> list[str]:
+        q = [c.id for c in m.cas if c.nature == "Exploitation"]
+        if len(q) < 2 or (m.selection.get("reglages") or {}).get("damiers"):
+            return []
+        return [f"Exploitation : les cas {', '.join(q[:6])}{'…' if len(q) > 6 else ''} sont toujours pris ensemble. Pour une poutre continue ou des niveaux chargés séparément, régénérez avec l'option « en damier » (écran Structure, Combinaisons)."]
 
     def _analyse(self, pid, avance) -> Sortie:
         r = self.structure.analyser(pid, avance)

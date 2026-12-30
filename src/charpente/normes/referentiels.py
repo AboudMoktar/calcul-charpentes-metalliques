@@ -66,6 +66,8 @@ PARAMETRES = {
     "gamma_g_sup": Parametre("γG, action permanente défavorable", 1.35, "EN 1990, tableau A1.2(B)", 1.0, 2.0),
     "gamma_g_inf": Parametre("γG, action permanente favorable", 1.0, "EN 1990, tableau A1.2(B)", 0.5, 1.0),
     "gamma_q": Parametre("γQ, actions variables", 1.5, "EN 1990, tableau A1.2(B)", 1.0, 2.0),
+    "gamma_g_sup_equ": Parametre("γG, équilibre EQU, part qui renverse", 1.10, "EN 1990, tableau A1.2(A)", 1.0, 1.5),
+    "gamma_g_inf_equ": Parametre("γG, équilibre EQU, part qui retient", 0.90, "EN 1990, tableau A1.2(A)", 0.5, 1.0),
     "gamma_pont": Parametre("γQ, ponts roulants", 1.35, "EN 1991-3, tableau A.1", 1.0, 2.0),
     "gamma_m0": Parametre("γM0, section", 1.0, "EN 1993-1-1, 6.1(1)", 1.0, 1.5),
     "gamma_m1": Parametre("γM1, stabilité", 1.0, "EN 1993-1-1, 6.1(1)", 1.0, 1.5),

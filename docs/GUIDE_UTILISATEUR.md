@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.21.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.22.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -62,7 +62,9 @@ Les plans et la note sont rangés dans le dossier du projet ; un clic les ouvre.
 
 Le logiciel reporte les charges sur les barres à chaque analyse. Une barre ajoutée au plancher doit être ajoutée à la surface : **Modifier**. Ne saisissez pas en plus la même charge sur les barres : elle serait comptée deux fois.
 
-**Descente de charges**, après l'analyse : charges appliquées contre réactions pour chaque cas, effort dans chaque poteau, réaction de chaque appui. **Exporter en Excel** garde les quatre tableaux.
+**Descente de charges**, après l'analyse : charges appliquées contre réactions pour chaque cas, effort dans chaque poteau, réaction de chaque appui. **Exporter en Excel** garde les tableaux.
+
+**Équilibre EQU** : la structure tient-elle par son seul poids, posée sur ses appuis ? Pour chaque côté du contour des appuis, le moment qui retient est comparé à celui qui renverse. « Ancrages nécessaires » est courant pour un bâtiment léger au vent : cela veut dire que tiges et massifs sont indispensables, et doivent être vérifiés.
 
 ## Conception automatique
 
@@ -115,6 +117,8 @@ Coordonnées en m, Z vers le haut, forces en kN, moments en kN.m.
 4. **Charger** les barres ou les points choisis. Vers le bas : valeur négative.
 5. **Générer > Neige et vent** : voir plus bas.
 6. Onglet **Combinaisons** : **Générer EN 1990**. Les coefficients proposés sont ceux recommandés par la norme ; votre annexe nationale peut en fixer d'autres.
+   - **Choc, engin, explosion** : créez un cas de nature « Accidentelle ». Il est combiné seul avec le poids et les autres actions réduites (6.11b). La valeur du choc est à saisir par vous.
+   - **En damier** : avec plusieurs cas d'exploitation, un par travée ou par niveau, chacun peut être présent ou absent. Sans l'option, ils sont toujours pris ensemble, ce qui peut être moins sévère.
 7. **Options** : second ordre, **grands déplacements et câbles**, défaut d'aplomb, charge critique, modes propres, déformation d'effort tranchant.
    - **Câble** : dans la fiche de la barre, cochez « Câble », puis donnez sa tension de pose (kN) ou sa surlongueur (%). L'effort est calculé, la résistance du câble et de ses ancrages ne l'est pas : la barre reste « Incomplet ».
    - **Grands déplacements** : pour une structure très souple ou haubanée, ou pour voir l'effet de la torsion des lisses. Comptez 2 à 10 secondes par combinaison pour un petit hall : ne gardez que les combinaisons utiles. Si la structure ne tient pas, le logiciel dit à quelle part de la charge.

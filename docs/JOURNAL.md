@@ -8,6 +8,7 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
+| 0.22.0, **candidate, non fusionnée, non publiée** (branche `v6/combinaisons-equilibre`). La 0.17.1 reste la version de référence | @SHA22 | @WIN22 | @LIN22 | @WR22 | @PY22 | @INST22 |
 | 0.21.0, **candidate, non fusionnée, non publiée** (branche `v6/plateforme-automatisation`). La 0.17.1 reste la version de référence | @SHA21 | @WIN21 | @LIN21 | @WR21 | @PY21 | @INST21 |
 | 0.20.0, **candidate, non fusionnée, non publiée** (branche `v5/moteur-plaques-barres`). La 0.17.1 reste la version de référence | @SHA | @WIN | @LIN | @WR | @PY | @INST |
 | 0.19.0, **candidate, non fusionnée, non publiée** (branche `v5/moteur-seisme-phases-parties`). La 0.17.1 reste la version de référence | `7320ba5f56de83a7549c8990ddd099279600bd2b` | n° 52825998179 : Windows Server 2025 et Windows 11 (ARM) réussis | 972 réussis, 4 non exécutés | 944 réussis, 32 non exécutés | 73 réussis | `acf28d9d74cbb7b3d5c333505fb16d0204a7682d01cd8c27b4e41f781f3716b3` |
@@ -34,6 +35,13 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
 ## Étapes
+
+### Étape 14 : situations accidentelles, damiers, équilibre EQU, version 0.22.0 candidate (31/12/2026)
+
+- **Demande** : priorité 4 de la mission. Branche `v6/combinaisons-equilibre`, partie de la 0.21.0.
+- **Constat** : un cas « Accidentelle » saisi par l'utilisateur n'entrait dans aucune combinaison ; un avertissement le disait, rien ne le combinait. Plusieurs cas d'exploitation étaient toujours pris ensemble, sans le dire.
+- **Ajouté** : combinaisons (6.11b), option « en damier », contrôle de l'équilibre d'ensemble dans la descente de charges. Coefficients du tableau A1.2(A) réglables avec l'annexe nationale.
+- **Projets existants** : leurs combinaisons ne changent qu'à la prochaine génération.
 
 ### Étape 13 : surfaces de charge, descente de charges, enchaînement automatique, version 0.21.0 candidate (30 et 31/12/2026)
 

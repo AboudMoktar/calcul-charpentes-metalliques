@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.21.0
+# État des fonctionnalités — version 0.22.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -39,7 +39,9 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 |---|---|---|
 | **Surfaces de charge** (planchers, toitures, façades) | [P] surfaces planes bordées et portées par des barres ; report dans une direction (force et moment exacts) ou deux (**bissectrices : règle d'usage, non un calcul de dalle**) ; trémies, charge projetée, pression normale. Refaites à chaque analyse d'après la géométrie. Origine demandée pour chaque charge. [Contrôles](VALIDATION_SOLVEUR.md#surfaces-de-charge-et-descente-de-charges) | A, B |
 | **Descente de charges** : charges appliquées contre réactions, cas par cas ; poteaux et appuis | [I] charges recalculées depuis les données, réactions prises dans l'analyse | A, B |
-| EN 1990, combinaisons (6.10) et ELS | [I] | B |
+| EN 1990, combinaisons (6.10) et ELS | [I] ; **exploitation en damier sur option** | B |
+| **Situations accidentelles (6.11b)** | [P] une action accidentelle à la fois, action dominante à ψ1. **Valeur du choc saisie par vous** ; ni feu, ni situation après accident (perte d'un poteau) ; coefficients γM durables gardés, côté sûr | B |
+| **Équilibre statique EQU** (6.7) | [P] corps rigide posé sur ses appuis, arête par arête, part favorable et défavorable de chaque charge séparées. Ancrages, massifs et encastrements non comptés ; combiné EQU et résistance non fait. [Contrôles](VALIDATION_SOLVEUR.md#surfaces-de-charge-et-descente-de-charges) | B |
 | EN 1991-1-3 neige, EN 1991-1-4 vent | [P] bâtiments fermés courants ; voir les limites plus bas | B, C |
 | EN 1993-1-1, barres | [P] sections courantes | B, C (JRC, SOFiSTiK, ECCS) |
 | **Cornière comprimée attachée par une aile (BB.1.2)** | [P] **deux boulons au moins à chaque bout, entre deux membrures, maintien des bouts déclaré et justifié** ; sinon « Incomplet », sans taux | B |
@@ -117,8 +119,8 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Vent | Débords, acrotères, effets dynamiques (hauteur de plus de 15 m), petits éléments (cpe,1). Écran « Structure » : pignons et un versant non posés, passez par « Conception » |
 | Neige | Accumulation contre un obstacle, neige exceptionnelle |
 | Annexes nationales | Aucune n'est fournie |
-| Surfaces de charge | Réduction des charges d'exploitation selon l'aire ou le nombre d'étages (6.3.1.2) ; charges concentrées de plancher ; continuité du bac ou de la dalle sur plusieurs portées ; **damiers de charge : le générateur de combinaisons prend tous les cas d'exploitation ensemble ou aucun**, les combinaisons en damier sont à saisir ; surfaces courbes ; neige et vent non posés sur les surfaces par le logiciel |
-| Combinaisons | Équilibre statique EQU et géotechnique GEO hors fondations, situations accidentelles, engins et ponts roulants en groupes de charges |
+| Surfaces de charge | Réduction des charges d'exploitation selon l'aire ou le nombre d'étages (6.3.1.2) ; charges concentrées de plancher ; continuité du bac ou de la dalle sur plusieurs portées ; damiers de charge : un cas par travée, à créer par vous, puis l'option « en damier » ; surfaces courbes ; neige et vent non posés sur les surfaces par le logiciel |
+| Combinaisons | (6.10a) et (6.10b) ; géotechnique GEO hors fondations ; situations après accident ; groupes de charges des ponts roulants |
 | Séisme | Zones dissipatives (q > 2), réduction de q des bâtiments irréguliers, contrôle des déplacements entre étages, effets P-Δ sismiques (4.4.2.2(2)), interaction sol-structure. Forces latérales : composante verticale, bâtiments irréguliers |
 | Panneaux | Second ordre, αcr, grands déplacements, phases, extraction d'une partie ; voilement, résistance post-critique, attaches ; ouvertures, triangles, épaisseur variable, tôles nervurées ; température ; plans, maquette et export IFC. Contraintes lues au centre des mailles : le pic à un angle ou sous une charge ponctuelle dépend du maillage |
 | Phases de montage | Second ordre et câbles pendant le montage ; reprise de la géométrie ; vérins ; longueurs de flambement et actions propres aux états provisoires (EN 1991-1-6) |

@@ -1,4 +1,4 @@
-"""Combinaisons d'actions selon l'EN 1990:2002, expression (6.10) et états limites de service.
+"""Combinaisons d'actions selon l'EN 1990:2002 : expression (6.10), états limites de service, situations accidentelles (6.11b) et sismiques (6.12b).
 
 Les coefficients proposés sont les valeurs RECOMMANDÉES de la norme, avec leur tableau. L'annexe nationale peut les changer : l'utilisateur les confirme
 ou les remplace avant de générer, et l'origine est inscrite dans chaque combinaison.
@@ -37,6 +37,8 @@ class Reglages:
     els_caracteristique: bool = True
     els_frequente: bool = False
     els_quasi_permanente: bool = False
+    accidentelles: bool = True  # (6.11b), une action accidentelle à la fois
+    damiers: bool = False  # chaque cas d'exploitation présent ou absent, et non tous ensemble
     origine: str = ORIGINE
 
 
@@ -55,7 +57,7 @@ def categorie_probable(c: CasCharge) -> str:
 
 
 def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE) -> list[Combinaison]:
-    """Neiges, vents et températures : un seul cas de chaque nature à la fois. Charges d'exploitation : ensemble ou absentes.
+    """Neiges, vents et températures : un seul cas de chaque nature à la fois. Charges d'exploitation : ensemble ou absentes, ou en damier.
 
     Ponts roulants : une position à la fois. Entretien des toitures : jamais avec la neige ou le vent."""
     r = r or reglages(m)
@@ -74,7 +76,12 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
     climat = {c.id for c in var if c.nature in ("Neige", "Vent")}
     gq = {c.id: r.gamma_pont if categorie_probable(c) == PONT else r.gamma_q for c in var}
     if exploitation:
-        groupes.append([(), exploitation])
+        if r.damiers:
+            if 2 ** len(exploitation) > limite:
+                raise DonneesInvalides(f"{len(exploitation)} cas d'exploitation en damier : trop de combinaisons. Regroupez des cas.")
+            groupes.append([c for n in range(len(exploitation) + 1) for c in itertools.combinations(exploitation, n)])
+        else:
+            groupes.append([(), exploitation])
     if toits:
         groupes.append([(), toits])
     if ponts:  # une seule position du pont à la fois
@@ -84,15 +91,17 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
         if cas:
             groupes.append([(), *cas])
     sorties: dict[tuple, Combinaison] = {}
-    rang = {"ELU": 0, "ELS": 0}
+    rang = {"ELU": 0, "ELS": 0, "ACC": 0}
+    accidents = [c.id for c in m.cas if c.nature == "Accidentelle" and c.categorie != SEISME] if r.accidentelles else []
 
-    def ajouter(type_, facteurs, nom, article):
+    def ajouter(type_, facteurs, nom, article, prefixe=""):
+        p = prefixe or type_
         f = {k: round(v, 6) for k, v in facteurs.items() if v}
-        cle = (type_, tuple(sorted(f.items())))
+        cle = (p, tuple(sorted(f.items())))
         if not f or cle in sorties:
             return
-        rang[type_] += 1
-        sorties[cle] = Combinaison(id=f"{type_}{rang[type_]}", nom=nom, type=type_, facteurs=f, origine=f"{r.origine} — {article}")
+        rang[p] += 1
+        sorties[cle] = Combinaison(id=f"{p}{rang[p]}", nom=nom, type=type_, facteurs=f, origine=f"{r.origine} — {article}")
         if len(sorties) > limite:
             raise DonneesInvalides(f"Plus de {limite} combinaisons : regroupez des cas de charge.")
 
@@ -109,6 +118,13 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
                         for q in g:
                             f[q] = gq[q] * (1.0 if g == tete else psi[q][0])
                     ajouter("ELU", f, nom_g + (f", {' + '.join(tete)} dominant" if tete else ""), "STR/GEO, (6.10)")
+        for a in accidents:  # dominante à ψ1, la plus forte des deux valeurs permises (tableau A1.3) ; le choix de ψ2 revient à l'annexe nationale
+            for tete in meneurs:
+                f = {**dict.fromkeys(G, 1.0), a: 1.0}
+                for g in actifs:
+                    for q in g:
+                        f[q] = psi[q][1 if g == tete else 2]
+                ajouter("ELU", f, f"Accident {a}" + (f", {' + '.join(tete)} dominant" if tete else ""), "(6.11b)", "ACC")
         for tete in meneurs:
             for oui, titre, article, a, b in ((r.els_caracteristique, "caractéristique", "(6.14b)", None, 0), (r.els_frequente, "fréquente", "(6.15b)", 1, 2),
                                               (r.els_quasi_permanente, "quasi permanente", "(6.16b)", 2, 2)):

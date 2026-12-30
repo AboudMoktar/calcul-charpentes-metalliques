@@ -1180,7 +1180,7 @@ def test_chargements_puis_automatisation_a_l_ecran(app, fenetre, noyau, messages
     assert a.etats["hypotheses"].statut == "Visé" and not messages
     fenetre.aller("Chargements")
     p.descendre()
-    assert p.onglets.currentIndex() == 1 and [p.td.tabText(i) for i in range(p.td.count())] == ["Équilibre par cas", "Surfaces", "Poteaux", "Appuis"] and not messages
+    assert p.onglets.currentIndex() == 1 and [p.td.tabText(i) for i in range(p.td.count())] == ["Équilibre par cas", "Surfaces", "Poteaux", "Appuis", "Équilibre EQU"] and not messages
     p.t.selectionner("S2")
     p._montrer("S2")
     p.supprimer()

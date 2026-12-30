@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .equilibre import Equilibre
 from .modele import ModeleStructure
 from .resultats import ResultatAnalyse
 
@@ -58,6 +59,7 @@ class Descente:
     appuis: dict[str, dict[str, np.ndarray]]  # appui → cas → (6,)
     extremes: dict[str, dict[str, tuple[float, str, float, str]]]  # appui → type → (Rz min, combinaison, Rz max, combinaison)
     avis: list[str]
+    equilibre: Equilibre
 
 
 def _poids(m: ModeleStructure, r: ResultatAnalyse) -> float:
@@ -81,6 +83,7 @@ def _barre(m: ModeleStructure, c, geo) -> np.ndarray:
 
 def etablir(m: ModeleStructure, r: ResultatAnalyse, materiaux: dict[str, dict]) -> Descente:
     from .analytique import axes_locaux, lire_matiere
+    from .equilibre import controler
     from .panneaux import axes
     from .surfaces import derivees, reports
 
@@ -149,7 +152,14 @@ def etablir(m: ModeleStructure, r: ResultatAnalyse, materiaux: dict[str, dict]) 
         avis.append("Des panneaux ont des côtés tenus : leur part des réactions est dans les totaux, pas dans le tableau des appuis.")
     if m.phases:
         avis.append("Calcul par phases : les totaux par cas valent pour l'ouvrage terminé, une fois les étais retirés.")
-    return Descente(lignes, surfaces, poteaux, appuis, extremes, avis)
+    eq = controler(m, dict(zip(r.barres, (np.nan_to_num(r.proprietes[:, 5]) * m.gravite / 1000).tolist(), strict=True)), {p.id: p.epaisseur / 1000 * lire_matiere(p.materiau, materiaux[p.materiau]).rho / 1000 * m.gravite for p in m.panneaux})
+    if eq.pire and eq.pire.taux > 1 and not {p for x in eq.aretes for p in (x.de, x.a)} <= set(m.appuis_fondes):  # des fondations définies ont leur propre vérification au renversement
+        x = eq.pire
+        manque = f"{x.renversant - x.stabilisant:.1f}".replace(".", ",")
+        avis.append(f"Équilibre d'ensemble (EQU) : le poids seul ne retient pas la structure autour de {x.de}{f'–{x.a}' if x.a != x.de else ''}. Il manque {manque} kN.m : ancrages et massifs indispensables, à vérifier.")
+    elif eq.motif:
+        avis.append(f"Équilibre d'ensemble (EQU) : {eq.motif}")
+    return Descente(lignes, surfaces, poteaux, appuis, extremes, avis, eq)
 
 
 def tableaux(d: Descente) -> dict[str, tuple[list[str], list[list]]]:
@@ -164,5 +174,7 @@ def tableaux(d: Descente) -> dict[str, tuple[list[str], list[list]]]:
                      [[p.barre, z(p.haut), z(p.bas), *(z(p.N[c]) for c in cas), z(p.elu[0]), p.elu[1], z(p.els[0]), p.els[1]] for p in d.poteaux]),
          "Appuis": (["Appui", *(f"{c}, Rz (kN)" for c in cas), "ELU min", "Sous (min)", "ELU max", "Sous (max)", "ELS max", "Sous (ELS)"],
                     [[a, *(z(x[c][2]) for c in cas), *((z(e["ELU"][0]), e["ELU"][1], z(e["ELU"][2]), e["ELU"][3]) if "ELU" in (e := d.extremes[a]) else (None, "", None, "")), *((z(e["ELS"][2]), e["ELS"][3]) if "ELS" in e else (None, ""))]
-                     for a, x in d.appuis.items()])}
+                     for a, x in d.appuis.items()]),
+         "Équilibre EQU": (["Bascule autour de", "Moment qui retient (kN.m)", "Moment qui renverse (kN.m)", "Rapport", "Par le poids seul", "Actions"],
+                           [[x.de + (f" – {x.a}" if x.a != x.de else ""), z(x.stabilisant), z(x.renversant), z(x.taux) if math.isfinite(x.taux) else None, "Tient" if x.taux <= 1 else "Ancrages nécessaires", x.detail] for x in d.equilibre.aretes])}
     return {k: v for k, v in t.items() if v[1]}

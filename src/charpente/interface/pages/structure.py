@@ -1579,7 +1579,7 @@ class PageStructure(Page):
 
         def ok():
             r = Reglages(_nb(gs, "γG,sup"), _nb(gi, "γG,inf"), _nb(gq, "γQ"), psi={k: tuple(_nb(w, k) for w in ws) for k, ws in ps.items()} | {k: v for k, v in PSI.items() if k not in ps},
-                         elu=elu.isChecked(), els_caracteristique=car.isChecked(), els_frequente=fr.isChecked(), els_quasi_permanente=qp.isChecked(), origine=origine.text().strip(), gamma_pont=r0.gamma_pont)
+                         elu=elu.isChecked(), els_caracteristique=car.isChecked(), els_frequente=fr.isChecked(), els_quasi_permanente=qp.isChecked(), accidentelles=acc.isChecked(), damiers=dam.isChecked(), origine=origine.text().strip(), gamma_pont=r0.gamma_pont)
             if not r.origine:
                 raise DonneesInvalides("L'origine des coefficients est obligatoire.")
             m = self.copie()
@@ -1605,6 +1605,13 @@ class PageStructure(Page):
         fr, qp = f.ajouter("", QCheckBox("ELS fréquentes")), f.ajouter("", QCheckBox("ELS quasi permanentes"))
         elu.setChecked(True)
         car.setChecked(True)
+        acc, dam = QCheckBox("Situations accidentelles (6.11b)"), QCheckBox("Exploitation en damier : chaque cas présent ou absent")
+        acc.setChecked(True)
+        dam.setToolTip("Sans cette option, tous les cas d'exploitation sont pris ensemble. En damier, chaque travée ou niveau chargé par son propre cas peut l'être seul : c'est souvent plus sévère pour une poutre continue.")
+        if any(c.nature == "Accidentelle" and c.categorie != "Séisme" for c in self.m.cas):
+            f.ajouter("", acc)
+        if sum(c.nature == "Exploitation" for c in self.m.cas) > 1:
+            f.ajouter("", dam)
         remp = f.ajouter("", QCheckBox("Remplacer les combinaisons existantes"))
         remp.setChecked(not self.m.combinaisons)
         origine = f.ajouter("Origine *", QLineEdit(r0.origine))
