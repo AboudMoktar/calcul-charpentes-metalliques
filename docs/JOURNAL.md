@@ -8,8 +8,8 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
-| 0.24.0, **candidate, non fusionnée, non publiée** (branche `v6/batiments-etages`). La 0.17.1 reste la version de référence | @SHA24 | @WIN24 | @LIN24 | @WR24 | @PY24 | @INST24 |
-| 0.23.0, **candidate, non fusionnée, non publiée** (branche `v6/fiabilite-chargements`). La 0.17.1 reste la version de référence | @SHA23 | @WIN23 | @LIN23 | @WR23 | @PY23 | @INST23 |
+| 0.24.0, **candidate, non fusionnée, non publiée** (branche `v6/batiments-etages`). La 0.17.1 reste la version de référence | `c77713847a009391d877cff843ce951c7fe88fe3` | n° 52998152786 : Windows Server 2025 et Windows 11 (ARM) réussis | 1119 réussis, 4 non exécutés | 1091 réussis, 32 non exécutés | 73 réussis | `2f6551b8b0828a58e56fda1706a3986bfd805b6eac42b12e844a5609ba4f8bb0` (142 Mo) |
+| 0.23.0, **candidate, non fusionnée, non publiée** (branche `v6/fiabilite-chargements`). La 0.17.1 reste la version de référence | `9b38ffdbac9cfbab0399b5b5ac8b822da2bb8852` | n° 52998149430 : Windows Server 2025 et Windows 11 (ARM) réussis | 1085 réussis, 1 échec, 4 non exécutés au passage complet du commit `7cacea3` ; l'essai en échec, complété, réussit seul (voir l'étape 15) ; pas de second passage complet | 1058 réussis, 32 non exécutés | 73 réussis | `9a3a20987132b051a2d31047038935df55f721311617183a3be3ea785000432a` (142 Mo) |
 | 0.22.0, **candidate, non fusionnée, non publiée** (branche `v6/combinaisons-equilibre`). La 0.17.1 reste la version de référence | `be7388679dfcce8f018fbac7268e8405ef086974` | n° 52864338545 : Windows Server 2025 et Windows 11 (ARM) réussis | 1042 réussis, 4 non exécutés | 1014 réussis, 32 non exécutés | 73 réussis | `0a7b8b3cd8242f68bc03b91a62a23ba700c5a5c9aafc1efaae4fe09f466752ad` |
 | 0.21.0, **candidate, non fusionnée, non publiée** (branche `v6/plateforme-automatisation`). La 0.17.1 reste la version de référence | `15b3a622700d4daf54f0af066b3dbd023aca0458` | n° 52856990425 : Windows Server 2025 et Windows 11 (ARM) réussis | 1033 réussis, 4 non exécutés | 1005 réussis, 32 non exécutés | 73 réussis | `d864e8cc5095b187547508097aeb3123041c57076f9cfccd08d744d45664417d` |
 | 0.20.0, **candidate, non fusionnée, non publiée** (branche `v5/moteur-plaques-barres`). La 0.17.1 reste la version de référence | `163381c76fdb9300ddede7401a3fefe00558c1ea` | n° 52844712676 : Windows Server 2025 et Windows 11 (ARM) réussis | 1000 réussis, 4 non exécutés | 972 réussis, 32 non exécutés | 73 réussis | `ab9176f85e9441b3c4329b5805fb15a88e7d4acc0d5b41b567e4c27a9d2f07a3` |
@@ -60,6 +60,7 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 - **Trouvé par les essais** : la première écriture des travées alternées oubliait les réactions minimales (soulèvement) ; la comparaison à toutes les dispositions l'a montré, elles ont été ajoutées.
 - **Comparaisons nouvelles** : exemple de Bruxelles 2008 (six réactions), Dlubal 001910 pour l'approche 1, équation des trois moments. [Détail](COMBINAISONS.md).
 - **Anciens projets** : combinaisons identiques sur les 25 modèles de démonstration. **Base au schéma 8.**
+- **Échec au premier passage complet**, Linux et Windows : l'essai d'empreinte des anciens projets ne connaissait pas les champs nouveaux. Contrôle fait avec la 0.22.0 elle-même : 26 empreintes sur 26 identiques, le logiciel était juste. L'essai nomme maintenant ces champs et fige la valeur calculée par la 0.22.0.
 
 ### Étape 14 : situations accidentelles, damiers, équilibre EQU, version 0.22.0 candidate (31/12/2026)
 
