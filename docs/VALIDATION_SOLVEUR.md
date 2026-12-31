@@ -226,6 +226,10 @@ Depuis la 0.21.0 (`structure/surfaces.py`, `descente.py`).
 | Équilibre EQU : poutre en porte-à-faux, boîte sous vent et neige, plancher débordant | Calcul à la main | 1e-6 |
 | Parts qui retiennent et qui renversent, 20 charges quelconques | Somme indépendante sur 20 000 points par charge | 1e-5 |
 
+| Glissement et poids des massifs | Calcul à la main | 1e-6 |
+
+**Doubles comptages.** 21 essais : ce qui en est un, et ce qui n'en est pas un (autre désignation, autre nature, neiges exclusives, sens contraire, panne faîtière chargée par ses deux versants). Ce sont des indices, non une preuve.
+
 **À savoir.** « Deux directions » donne chaque point à la barre la plus proche. C'est l'usage pour une dalle appuyée sur ses quatre côtés, non un calcul de dalle : le moment d'ensemble n'est exact que pour un contour symétrique. Aucun autre logiciel n'a servi de comparaison pour ces reports.
 
 ## 5. Neige et vent, EN 1991-1-3 et 1-4

@@ -52,8 +52,8 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 |---|---|---|
 | 1 Modèle central | Un seul modèle ; étapes et documents périmés signalés, recalcul sélectif, passages inscrits | Comparaison visuelle de deux révisions, travail à plusieurs |
 | 2 Modélisation 3D | Barres, câbles, panneaux, halls générés | Bâtiments à étages, passerelles, racks, escaliers, tours par générateur |
-| 3 Chargements | Surfaces, trémies, origine de chaque charge, équilibre par cas, poteaux, appuis | Bibliothèque de couches ; réduction de l'exploitation ; engins, cuves, tuyauteries, température d'ensemble, accident |
-| 4 Combinaisons | EN 1990 (6.10), ELS, sismiques ; accidentelles, damiers et équilibre EQU depuis la 0.22.0 | GEO dans l'analyse, 6.10a et b, groupes de charges des ponts |
+| 3 Chargements | Surfaces, trémies, zones, origine et trajet de chaque charge, doubles comptages, équilibre par cas, poteaux, appuis | Bibliothèque de couches ; réduction de l'exploitation ; engins, cuves, tuyauteries, température d'ensemble |
+| 4 Combinaisons | (6.10), (6.10a/b), jeu C, ELS, accident, séisme, EQU ; groupes de charges, travées alternées, composition expliquée | Permanentes d'origines distinctes, groupes des ponts roulants |
 | 5 Analyse | Voir [l'état](ETAT.md) | Gauchissement, plasticité, analyse temporelle |
 | 6 Dimensionnement | Proposition de profilés, à accepter | Critères de flèche et de coût dans l'enchaînement ; profils à froid |
 | 7 Assemblages | Proposés un par un, ou par la conception des halls | Création automatique pour toute structure ; D23 : validation indépendante |

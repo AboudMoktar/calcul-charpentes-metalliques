@@ -1269,6 +1269,9 @@ class PageStructure(Page):
         t.remplir((x.cas, [x.cas, x.nom, x.role.capitalize(), nombre_fr(x.coefficient) if x.role != "absente" else "—", x.decomposition, x.raison]) for x in termes)
         t.setMinimumHeight(min(520, 80 + 30 * len(termes)))
         f.form.addRow(t)
+        detail = libelle("", "info")
+        f.form.addRow(detail)
+        t.choisi.connect(lambda k: detail.setText(next((f"{x.cas} : {x.raison}" for x in termes if x.cas == k), "")))
         f.exec()
 
     @tenter

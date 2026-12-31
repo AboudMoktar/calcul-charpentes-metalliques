@@ -330,4 +330,4 @@ def test_domaines_non_realises_refusent_de_calculer():
             assert d.calcul is None
             with pytest.raises(DonneesInvalides, match="aucun calcul"):
                 rf.calculer(d.cle)
-    assert {"cm66", "nv65", "fatigue", "incendie", "seisme", "ancrages"} <= {d.cle for d in rf.DOMAINES.values() if d.statut == rf.NON_REALISE}
+    assert {"cm66", "nv65", "fatigue", "incendie"} == {d.cle for d in rf.DOMAINES.values() if d.statut == rf.NON_REALISE}  # séisme et ancrages sont programmés, leur statut ne le disait pas

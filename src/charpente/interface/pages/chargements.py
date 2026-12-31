@@ -84,6 +84,8 @@ class PageChargements(Page):
         self.tdb = Tableau(["Certitude", "Première charge", "Seconde charge", "Éléments", "Valeurs", "Pourquoi", "Votre réponse"], etirer=5)
         self.tdb.choisi.connect(self._voir_doublon)
         v.addWidget(self.tdb, 1)
+        self.ndb = libelle("", "info")
+        v.addWidget(self.ndb)
         v.addLayout(ligne(bouton("Ce sont deux charges distinctes", self.distinctes), bouton("Retirer ma réponse", self.oublier), bouton("Retirer la charge directe", self.retirer_directe, "danger")))
         self.onglets.addTab(x, "Doubles comptages")
         self.doubles: dict[str, doublons.Doublon] = {}
@@ -109,7 +111,10 @@ class PageChargements(Page):
             garde = self.tdb.cle()
             self.doubles = {d.cle: d for d in doublons.chercher(self.m, *self.n.structure.catalogues(self.m))}
             self.tdb.remplir((k, [d.niveau.capitalize() if d.ouvert else "Répondu", d.a, d.b, ", ".join(d.elements[:8]) + ("…" if len(d.elements) > 8 else ""), d.valeurs, d.risque, d.declare]) for k, d in self.doubles.items())
-            self.tdb.selectionner(garde if garde in self.doubles else next(iter(self.doubles), None))
+            choix = garde if garde in self.doubles else next(iter(self.doubles), None)
+            if choix:
+                self.tdb.selectionner(choix)
+            self._voir_doublon(choix)
         elif titre.startswith("Groupes"):
             noms = [("g", g.nom) for g in self.m.groupes_charges]
             lignes = explication.compatibilites(self.m)
@@ -120,7 +125,9 @@ class PageChargements(Page):
             self.tr.remplir((k, [x.cas, x.producteur, x.designation or "Sans désignation", x.ou, x.valeur, round(x.total, 2) if x.total is not None else None, x.origine or "Non renseignée", ", ".join(x.vers[:12]) + ("…" if len(x.vers) > 12 else "")]) for k, x in enumerate(doublons.registre(self.m)))
 
     def _voir_doublon(self, cle):
-        if d := self.doubles.get(cle):
+        d = self.doubles.get(cle)
+        self.ndb.setText("Aucun double comptage trouvé. La recherche ne voit que des ressemblances : deux charges de désignations différentes ne sont jamais rapprochées." if not self.doubles else d.texte + (f" Votre réponse : {d.declare}" if d.declare else "") if d else "")
+        if d:
             ids = {b.id for b in self.m.barres}
             self.vue.choisir([x for x in d.elements if x in ids])
 

@@ -33,7 +33,9 @@ Le modèle de structure est la seule donnée saisie. Tout le reste en découle e
 - **Charges de surface.** Jamais enregistrées sur les barres : reportées à chaque lecture (`charges_effectives`). Déplacer une solive suffit.
 - **Passages.** Table `etapes_faites`, protégée par des déclencheurs : ni modification, ni suppression à la main. Elle garde la date, l'auteur, la version, la durée et le résultat.
 - **Trois niveaux.** A, fait sans demander. B, proposé : le modèle ne change que si vous acceptez. C, visa d'une personne nommée.
-- **Base au schéma 7.** Une version antérieure à la 0.21.0 ne peut plus l'ouvrir. Une sauvegarde est faite avant la mise à niveau.
+- **Doubles comptages** (`structure.doublons`) : chaque charge porte sa désignation, son document et ce qui l'a créée. Ces étiquettes n'entrent dans aucune empreinte de calcul : nommer une charge ne périme rien. Une réponse de l'utilisateur est liée au contenu des deux charges.
+- **Combinaisons** (`structure.combinaisons`, `zones`, `explication`) : les groupes disent quels cas vont ensemble ; l'explication refait chaque coefficient et signale ce qu'elle ne retrouve pas.
+- **Base au schéma 8.** Une version antérieure à la 0.23.0 ne peut plus l'ouvrir. Une sauvegarde est faite avant la mise à niveau.
 
 ## Langage : Python et Qt 6, C++ là où une mesure le justifie
 

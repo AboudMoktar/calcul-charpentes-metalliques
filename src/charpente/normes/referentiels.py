@@ -39,8 +39,8 @@ DOMAINES = {d.cle: d for d in (
     Domaine("nv65", "Règles NV65", "Neige et vent", "Règles NV65", NON_REALISE, "Aucune règle programmée. Leur texte est nécessaire pour les écrire."),
     Domaine("fatigue", "Eurocodes", "Fatigue", "EN 1993-1-9", NON_REALISE, "Emplacement prévu. Nécessaire pour les poutres de roulement."),
     Domaine("incendie", "Eurocodes", "Résistance au feu", "EN 1993-1-2", NON_REALISE, "Emplacement prévu."),
-    Domaine("seisme", "Eurocodes", "Séisme", "EN 1998-1", NON_REALISE, "Emplacement prévu. Les modes propres sont calculés, sans spectre ni règles de dimensionnement."),
-    Domaine("ancrages", "Eurocodes", "Ancrages dans le béton", "EN 1992-4", NON_REALISE, "Emplacement prévu. La résistance des tiges est vérifiée, pas leur scellement."),
+    Domaine("seisme", "Eurocodes", "Séisme", "EN 1998-1:2004", REALISE, "Structures peu dissipatives (DCL) : forces latérales et analyse modale spectrale. Ni ductilité, ni règles de détail des classes DCM et DCH."),
+    Domaine("ancrages", "Eurocodes", "Ancrages dans le béton", "EN 1992-4:2018", REALISE, "Tiges à tête, sans armature d'ancrage. Tiges scellées ou chevilles non traitées."),
 )}
 
 

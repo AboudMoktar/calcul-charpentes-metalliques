@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.22.0
+# État des fonctionnalités — version 0.23.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -39,9 +39,12 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 |---|---|---|
 | **Surfaces de charge** (planchers, toitures, façades) | [P] surfaces planes bordées et portées par des barres ; report dans une direction (force et moment exacts) ou deux (**bissectrices : règle d'usage, non un calcul de dalle**) ; trémies, charge projetée, pression normale. Refaites à chaque analyse d'après la géométrie. Origine demandée pour chaque charge. [Contrôles](VALIDATION_SOLVEUR.md#surfaces-de-charge-et-descente-de-charges) | A, B |
 | **Descente de charges** : charges appliquées contre réactions, cas par cas ; poteaux et appuis | [I] charges recalculées depuis les données, réactions prises dans l'analyse | A, B |
-| EN 1990, combinaisons (6.10) et ELS | [I] ; **exploitation en damier sur option** | B |
+| EN 1990, combinaisons : (6.10), ou (6.10a) et (6.10b), ELS, jeu C pour le sol | [I] [détail et limites](COMBINAISONS.md) | B, exemple publié |
+| **Groupes de charges** : ensemble, un seul, indépendants, travées alternées, cas liés, incompatibles | [I] règles choisies par vous ; composition de chaque combinaison expliquée | B, contre toutes les dispositions |
+| **Doubles comptages** : surface et barre, deux surfaces, panneau, poids propre, réaction reportée à la main | [P] indices pesés en trois niveaux, jamais une preuve. **Deux désignations différentes ne sont jamais rapprochées ; une valeur recalculée à plus de 1 % près et sans désignation n'est que « possible »** | A |
+| **Origine et trajet des charges** | [I] pour les charges créées depuis la 0.23.0 ; celles des anciens projets sont « non connues » | A |
 | **Situations accidentelles (6.11b)** | [P] une action accidentelle à la fois, action dominante à ψ1. **Valeur du choc saisie par vous** ; ni feu, ni situation après accident (perte d'un poteau) ; coefficients γM durables gardés, côté sûr | B |
-| **Équilibre statique EQU** (6.7) | [P] corps rigide posé sur ses appuis, arête par arête, part favorable et défavorable de chaque charge séparées. Ancrages, massifs et encastrements non comptés ; combiné EQU et résistance non fait. [Contrôles](VALIDATION_SOLVEUR.md#surfaces-de-charge-et-descente-de-charges) | B |
+| **Équilibre statique EQU** (6.7) | [P] corps rigide posé sur ses appuis, arête par arête, part favorable et défavorable de chaque charge séparées. Ancrages et encastrements non comptés ; massifs définis donnés à part ; glissement d'ensemble donné comme une demande, sans résistance supposée. **Ne vérifie ni le sol, ni l'interaction avec lui** ; combiné EQU et résistance non fait. [Contrôles](VALIDATION_SOLVEUR.md#surfaces-de-charge-et-descente-de-charges) | B |
 | EN 1991-1-3 neige, EN 1991-1-4 vent | [P] bâtiments fermés courants ; voir les limites plus bas | B, C |
 | EN 1993-1-1, barres | [P] sections courantes | B, C (JRC, SOFiSTiK, ECCS) |
 | **Cornière comprimée attachée par une aile (BB.1.2)** | [P] **deux boulons au moins à chaque bout, entre deux membrures, maintien des bouts déclaré et justifié** ; sinon « Incomplet », sans taux | B |
@@ -119,15 +122,15 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Vent | Débords, acrotères, effets dynamiques (hauteur de plus de 15 m), petits éléments (cpe,1). Écran « Structure » : pignons et un versant non posés, passez par « Conception » |
 | Neige | Accumulation contre un obstacle, neige exceptionnelle |
 | Annexes nationales | Aucune n'est fournie |
-| Surfaces de charge | Réduction des charges d'exploitation selon l'aire ou le nombre d'étages (6.3.1.2) ; charges concentrées de plancher ; continuité du bac ou de la dalle sur plusieurs portées ; damiers de charge : un cas par travée, à créer par vous, puis l'option « en damier » ; surfaces courbes ; neige et vent non posés sur les surfaces par le logiciel |
-| Combinaisons | (6.10a) et (6.10b) ; géotechnique GEO hors fondations ; situations après accident ; groupes de charges des ponts roulants |
+| Surfaces de charge | Réduction des charges d'exploitation selon l'aire ou le nombre d'étages (6.3.1.2) ; charges concentrées de plancher ; continuité du bac ou de la dalle sur plusieurs portées ; **« tous les cas ensemble » reste la règle sans groupe** ; surfaces courbes ; neige et vent non posés sur les surfaces par le logiciel |
+| Combinaisons | Permanentes d'origines distinctes, réductions αA et αn, groupes de charges des ponts roulants, situation après accident. [Liste complète](COMBINAISONS.md#non-fait) |
 | Séisme | Zones dissipatives (q > 2), réduction de q des bâtiments irréguliers, contrôle des déplacements entre étages, effets P-Δ sismiques (4.4.2.2(2)), interaction sol-structure. Forces latérales : composante verticale, bâtiments irréguliers |
 | Panneaux | Second ordre, αcr, grands déplacements, phases, extraction d'une partie ; voilement, résistance post-critique, attaches ; ouvertures, triangles, épaisseur variable, tôles nervurées ; température ; plans, maquette et export IFC. Contraintes lues au centre des mailles : le pic à un angle ou sous une charge ponctuelle dépend du maillage |
 | Phases de montage | Second ordre et câbles pendant le montage ; reprise de la géométrie ; vérins ; longueurs de flambement et actions propres aux états provisoires (EN 1991-1-6) |
 | Barres | Défaut de rectitude dans l'analyse : couvert par les courbes de flambement (6.3), **sauf si 5.3.2(6) l'exige : barre « Incomplet »**, fatigue, incendie, rupture fragile, charges concentrées sur l'âme, sections variables |
 | Assemblages | Âme de profilé tirée par un plat : règle calée sur des éléments finis, sans essai de laboratoire ; cordons des raidisseurs ; continuité de membrure par soudure bout à bout, à faire à pleine pénétration (4.7.1). Tubes à recouvrement, gousset fendu dans un tube, boulons précontraints, gousset comprimé, encastrement sur l'âme d'un poteau, soulèvement d'une platine à tiges intérieures |
 | Ancrages | Armatures d'ancrage, tiges collées, chevilles, séisme |
-| Fondations | Sols stratifiés, pentes, butée, consolidation, tassements différentiels, approche 1, séisme, recouvrement des tiges avec les barres du fût, étriers de poinçonnement |
+| Fondations | Sols stratifiés, pentes, butée, consolidation, tassements différentiels, séisme, recouvrement des tiges avec les barres du fût, étriers de poinçonnement |
 | Reprise de plans | Un texte reconnu est une lecture à vérifier, jamais une cote. Dans un DWG : solides 3D, tableaux, repères multiples et objets métier non repris, et signalés |
 | Maquette | Grugeages et coupes en gueule de loup |
 | Conception automatique | **Les plans de fabrication restent à relire avant tout usage.** Ni interférence ni défaut de montage dans les trois exemples ; une autre géométrie peut en produire : ils sont comptés et annoncés, et l'état devient « Incomplet » |

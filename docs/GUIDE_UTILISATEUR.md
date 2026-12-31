@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.22.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.23.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -60,7 +60,23 @@ Les plans et la note sont rangés dans le dossier du projet ; un clic les ouvre.
 3. Ajoutez ses charges en kN/m², couche par couche, avec leur origine. Vers le bas : valeur négative.
 4. **Trémie** : choisissez au moins trois points de la maille à vider. Le même bouton la remplit.
 
-Le logiciel reporte les charges sur les barres à chaque analyse. Une barre ajoutée au plancher doit être ajoutée à la surface : **Modifier**. Ne saisissez pas en plus la même charge sur les barres : elle serait comptée deux fois.
+Le logiciel reporte les charges sur les barres à chaque analyse. Une barre ajoutée au plancher doit être ajoutée à la surface : **Modifier**. Ne saisissez pas en plus la même charge sur les barres.
+
+**Par travées** : une charge d'exploitation peut n'occuper qu'une partie du plancher. Ce bouton la partage en un cas par travée, que les combinaisons chargent tour à tour.
+
+**Doubles comptages** : le logiciel cherche les charges qui semblent entrées deux fois.
+
+| Certitude | Effet |
+|---|---|
+| Certain | L'analyse est refusée |
+| Probable | L'enchaînement automatique s'arrête et attend votre réponse |
+| Possible | Simple avertissement |
+
+Vous pouvez retirer la charge directe, lui donner une **désignation** (cloison, équipement…), ou dire pourquoi les deux sont distinctes. Votre réponse tombe si l'une des deux charges change. Le logiciel ne supprime jamais une charge de lui-même.
+
+**Groupes de charges** : quels cas peuvent agir ensemble. Un cas entre dans un groupe par sa fiche, ou par celle du groupe.
+
+**Origine des charges** : toutes les charges, ce qui les a créées, leur document, et les barres qui les reçoivent.
 
 **Descente de charges**, après l'analyse : charges appliquées contre réactions pour chaque cas, effort dans chaque poteau, réaction de chaque appui. **Exporter en Excel** garde les tableaux.
 
@@ -118,7 +134,8 @@ Coordonnées en m, Z vers le haut, forces en kN, moments en kN.m.
 5. **Générer > Neige et vent** : voir plus bas.
 6. Onglet **Combinaisons** : **Générer EN 1990**. Les coefficients proposés sont ceux recommandés par la norme ; votre annexe nationale peut en fixer d'autres.
    - **Choc, engin, explosion** : créez un cas de nature « Accidentelle ». Il est combiné seul avec le poids et les autres actions réduites (6.11b). La valeur du choc est à saisir par vous.
-   - **En damier** : avec plusieurs cas d'exploitation, un par travée ou par niveau, chacun peut être présent ou absent. Sans l'option, ils sont toujours pris ensemble, ce qui peut être moins sévère.
+   - **En damier** : avec plusieurs cas d'exploitation, un par travée ou par niveau, chacun peut être présent ou absent. Sans l'option, ils sont toujours pris ensemble, ce qui peut être moins sévère. Les groupes de charges de l'écran Chargements sont plus précis.
+   - **Composition** : choisissez une combinaison pour lire d'où vient chaque coefficient, et pourquoi telle charge n'y est pas.
 7. **Options** : second ordre, **grands déplacements et câbles**, défaut d'aplomb, charge critique, modes propres, déformation d'effort tranchant.
    - **Câble** : dans la fiche de la barre, cochez « Câble », puis donnez sa tension de pose (kN) ou sa surlongueur (%). L'effort est calculé, la résistance du câble et de ses ancrages ne l'est pas : la barre reste « Incomplet ».
    - **Grands déplacements** : pour une structure très souple ou haubanée, ou pour voir l'effet de la torsion des lisses. Comptez 2 à 10 secondes par combinaison pour un petit hall : ne gardez que les combinaisons utiles. Si la structure ne tient pas, le logiciel dit à quelle part de la charge.
