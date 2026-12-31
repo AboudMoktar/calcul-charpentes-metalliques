@@ -266,3 +266,22 @@ def test_grandes_ossatures_a_croix_de_tirants(nx, ny, nz, tours):
     grand = max(abs(e.extremites[:, 6]))
     assert e.iterations <= tours and e.equilibre < 1e-9
     assert all(abs(N[b]) < 1e-5 * grand for b in e.inactives) and all(N[b] > -1e-5 * grand for b in s)
+
+
+def test_analyse_trop_grande_refusee_avant_de_commencer(monkeypatch):
+    """5 106 barres et 330 combinaisons au second ordre arrêtaient un poste de 8 Go au bout de huit minutes : le refus vient maintenant avant le calcul, et dit quoi faire."""
+    from types import SimpleNamespace
+
+    from charpente.structure import resultats
+
+    a = SimpleNamespace(noeuds=np.zeros((17000, 3)), longueur=np.zeros(20500))
+    monkeypatch.setattr(resultats, "memoire_disponible", lambda: 7300.0)
+    with pytest.raises(DonneesInvalides, match="Analyse non lancée : ses résultats occuperaient environ 1,1 Go"):
+        resultats._capacite(a, 480)
+    monkeypatch.setattr(resultats, "memoire_disponible", lambda: 2000.0)
+    with pytest.raises(DonneesInvalides, match="partagez la structure"):
+        resultats._capacite(a, 200)
+    monkeypatch.setattr(resultats, "memoire_disponible", lambda: None)
+    resultats._capacite(a, 200)  # mémoire inconnue : on ne refuse pas sans raison
+    monkeypatch.setattr(resultats, "memoire_disponible", lambda: 1.0)
+    resultats._capacite(a, 40)

@@ -17,7 +17,7 @@ import numpy as np
 from ..domaine.erreurs import DonneesInvalides
 from .analytique import Analytique
 from .modele import ModeleStructure
-from ..parallele import repartir
+from ..parallele import memoire_disponible, repartir
 from .solveur import HYPOTHESES, NOM, NON_TRAITE, VERSION, Solution, resoudre
 
 EFFORTS = ("N", "Vy", "Vz", "Mt", "My", "Mz")
@@ -446,6 +446,27 @@ def _memoire_second(ddl: int) -> float:
     return 550.0 * (ddl / 1.02e5) ** 1.35
 
 
+BLOC_MAX = 1e9  # octets : plus grande valeur que SQLite enregistre
+MEMOIRE = 3.5  # mémoire demandée au plus fort, rapportée à la taille des résultats : tableaux, processus de calcul, copie enregistrée
+
+
+def _capacite(a, combinaisons: int) -> None:
+    """Refuse avant de commencer un calcul dont les résultats ne tiendraient ni en mémoire, ni dans la base : sans ce contrôle, le poste s'arrête après de longues minutes.
+
+    Mesuré avec 5 106 barres et 40 combinaisons calculées à part : 275 Mo de tableaux, 133 Mo une fois compressés et écrits, 1 240 Mo au plus fort."""
+    octets = 8.0 * combinaisons * (12 * len(a.noeuds) + 18 * len(a.longueur))
+    if octets < 2e8:
+        return
+    libre, go = memoire_disponible(), lambda x: f"{x:.1f}".replace(".", ",")
+    if octets * 0.48 > BLOC_MAX:
+        cause = f"ses résultats occuperaient environ {go(octets * 0.48 / 1e9)} Go, plus que la base ne peut enregistrer"
+    elif libre is not None and MEMOIRE * octets / 2**20 > libre:
+        cause = f"elle demande environ {go(MEMOIRE * octets / 2**30)} Go de mémoire, et {go(libre / 1024)} Go sont libres"
+    else:
+        return
+    raise DonneesInvalides(f"Analyse non lancée : {cause}. Chacune des {combinaisons} combinaisons est calculée et gardée à part, à cause du second ordre, des grands déplacements ou des barres en traction seule. Réduisez le nombre de combinaisons, ou partagez la structure.")
+
+
 def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str, arcs=None, avance=None) -> list:
     """(état du second ordre, états avec défauts en arc, défauts introduits) de chaque combinaison, ou (type d'erreur, texte, nœuds) pour la première combinaison impossible : les erreurs passent ainsi d'un processus à l'autre."""
     from . import nonlineaire as nl
@@ -646,6 +667,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
     total = len(facteurs) * (int(second or grands) + int(o.charge_critique)) + (len(facteurs) + len(m.phases) if montage and souples else 0)  # étapes longues : une par combinaison et par calcul
     if separe and not montage:
+        _capacite(a, len(facteurs))
         etats = {} if second or grands else nl.premier_ordre(a, facteurs, souples)
         if grands:
             taches = list(facteurs.items())
@@ -672,8 +694,14 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
                 for nom, z in e[1].items():
                     etats[f"{i}, {nom}"] = z
                     combis[f"{i}, {nom}"] = {**combis[i], "nom": f"{combis[i]['nom'] or i}, {nom}", "base": i}
-        for nom, attr in (("deplacements", "deplacements"), ("reactions", "reactions"), ("extremites", "extremites"), ("q", "q")):
-            setattr(r, nom, np.concatenate([getattr(r, nom), np.array([getattr(e, attr) for e in etats.values()])]))
+        for nom in ("deplacements", "reactions", "extremites", "q"):  # chaque état est rendu dès qu'il est copié : la mémoire ne sert qu'une fois
+            t = getattr(r, nom)
+            tout = np.empty((len(t) + len(etats), *t.shape[1:]))
+            tout[:len(t)] = t
+            for k, e in enumerate(etats.values(), len(t)):
+                tout[k] = getattr(e, nom)
+                setattr(e, nom, None)
+            setattr(r, nom, tout)
         r.cas = [*r.cas, *(f"={i}" for i in etats)]
         r.combinaisons = {i: {**d, "facteurs": {f"={i}": 1.0}, "facteurs_origine": d["facteurs"]} for i, d in combis.items()}
         r.qualite["equilibre"] = max(r.qualite["equilibre"], *(e.equilibre for e in etats.values()))

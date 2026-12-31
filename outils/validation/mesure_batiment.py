@@ -28,6 +28,8 @@ GRAND = {"systeme": "portiques", "plancher": "aucun", "poteau": "HEM300", "poutr
 def cotes(cible: int) -> tuple[int, int, int]:
     """Travées X, travées Y et niveaux dont le bâtiment approche `cible` barres : environ 9 barres par travée et par niveau."""
     nz = 3 if cible < 1500 else 6 if cible < 7500 else 8
+    if nz == 3:
+        return 8, 5, 3
     t = cible / nz / 4.3
     ny = max(2, round(math.sqrt(t / 1.6)))
     return max(2, round(t / ny)), ny, nz
