@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from ..domaine.erreurs import DonneesInvalides
-from .modele import APPUIS_USUELS, LIAISONS_USUELLES, Appui, Barre, ModeleStructure, Point
+from .modele import APPUIS_USUELS, BANDES, LIAISONS_USUELLES, Appui, Barre, ModeleStructure, Point
 from .transformations import copier_panneaux, copier_surfaces
 
 ARTICULEE = LIAISONS_USUELLES["Articulée"]
@@ -224,5 +224,5 @@ def charge_surfacique(m: ModeleStructure, ids: list[str], q: float, cas: str, di
     n = m.model_copy(deep=True)
     for r, k in enumerate(ordre):
         largeur = (ecarts[r - 1] / 2 if r else 0) + (ecarts[r] / 2 if r < len(ecarts) else 0)
-        n.charges_barres += [ChargeBarre(cas=cas, barre=bs[i].id, q1=round(float(q * largeur), 9), direction=direction, repere=repere) for i in lignes[k]]
+        n.charges_barres += [ChargeBarre(source=BANDES, cas=cas, barre=bs[i].id, q1=round(float(q * largeur), 9), direction=direction, repere=repere) for i in lignes[k]]
     return n

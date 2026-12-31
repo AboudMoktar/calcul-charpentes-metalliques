@@ -25,7 +25,7 @@ from sqlalchemy.orm import sessionmaker
 from .. import __version__
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente, Interrompu
 from ..donnees.base import EtapeFaite, Journal
-from ..structure import selection
+from ..structure import doublons, selection
 from ..structure.combinaisons import categorie_probable, generer, reglages
 from ..structure.modele import ModeleStructure
 
@@ -103,6 +103,7 @@ def _h(*x) -> str:
 class ServiceAutomatisation:
     def __init__(self, sessions: sessionmaker, projets, structure, rapports, catalogues, auteur=lambda: ""):
         self._s, self.projets, self.structure, self.rapports, self.catalogues, self._auteur = sessions, projets, structure, rapports, catalogues, auteur
+        self._vus: tuple[str, list[str]] = ("", [])
 
     # ------------------------------------------------------------------ mémoire
 
@@ -129,9 +130,8 @@ class ServiceAutomatisation:
         st = self.structure
         cat = _h(st.catalogues(m))
         analyse = st._empreinte(m)
-        hyp = _h(m.model_dump(mode="json", include={"gravite", "cas", "charges_points", "charges_barres", "charges_panneaux", "deplacements_imposes", "surfaces", "options", "reglages", "sols", "approche_sol", "annexe", "seisme", "phases"}))
-        k = {"controle": _h(m.empreinte_analyse(), cat), "hypotheses": hyp, "combinaisons": _h(selection.empreinte(m), [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, m.appuis_fondes),  # l'équilibre EQU lit l'annexe
-            
+        hyp = _h(m.model_dump(mode="json", include={"gravite", "cas", "charges_points", "charges_barres", "charges_panneaux", "deplacements_imposes", "surfaces", "options", "reglages", "sols", "approche_sol", "annexe", "seisme", "phases", "groupes_charges", "incompatibles", "independances"}))
+        k = {"controle": _h(m.empreinte_analyse(), cat, hyp), "hypotheses": hyp, "combinaisons": _h(selection.empreinte(m), [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, m.appuis_fondes),  # l'équilibre EQU lit l'annexe
              **{x: st.cle(m, x) for x in ("barres", "assemblages", "fondations")}}
         k["proposition"] = k["barres"]
         k["plans"] = _h(st.cle(m, "documents"), k["assemblages"] if m.assemblages else "")  # l'état de chaque assemblage est écrit sur son plan
@@ -151,6 +151,8 @@ class ServiceAutomatisation:
             x = Etat(e, A_FAIRE)
             d = vus.get(e.code)
             objet, x.manques = self._objet(e.code, m, vus)
+            if e.code == "controle" and not objet and not x.manques:
+                x.manques = self._doubles(m, cles["controle"])
             attend = [PAR_CODE[c].nom for c in e.apres if etats[c].statut not in FINIS]
             if d is not None:
                 x.date, x.duree, x.auteur = d.date, d.duree, d.auteur
@@ -196,6 +198,12 @@ class ServiceAutomatisation:
         if code == "hypotheses":
             return "", self._manques(m)
         return "", []
+
+    def _doubles(self, m: ModeleStructure, cle: str) -> list[str]:
+        """Doubles comptages probables sans réponse. Ils ne sont pas prouvés : seul l'utilisateur sait si les deux charges sont distinctes."""
+        if self._vus[0] != cle:
+            self._vus = (cle, [f"{d.texte} Répondez dans l'écran Chargements, onglet Doubles comptages." for d in doublons.chercher(m, *self.structure.catalogues(m)) if d.ouvert and d.niveau == doublons.PROBABLE][:20])
+        return self._vus[1]
 
     @staticmethod
     def _manques(m: ModeleStructure) -> list[str]:

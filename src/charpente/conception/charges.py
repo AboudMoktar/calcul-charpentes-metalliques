@@ -45,7 +45,7 @@ class _Charges:
         if (b if b is not None else L) - a < 1e-6:
             return
         q2 = None if q2 is None or abs(q2 - q1) < 1e-9 else round(q2, 6)
-        self.charges.append(ChargeBarre(cas=cas, barre=barre, direction=d, q1=round(q1, 6), q2=q2, a=round(a, 6), b=None if b is None or b > L - 1e-6 else round(b, 6)))
+        self.charges.append(ChargeBarre(source="Conception", cas=cas, barre=barre, direction=d, q1=round(q1, 6), q2=q2, a=round(a, 6), b=None if b is None or b > L - 1e-6 else round(b, 6)))
 
     def _le_long(self, cas, barre, axe, morceaux, vecteur):
         """morceaux : (t0, t1, q(t0), q(t1)), charges par mètre de la coordonnée globale `axe`."""
@@ -354,9 +354,9 @@ def ponts(c: _Charges) -> None:
                             tr = min(int(y // e) + 1, n)
                             b = c.o.roulement[(k, s, tr)]
                             a = round(min(max(y - Y[tr - 1], 0.0), e), 6)
-                            c.charges.append(ChargeBarre(cas=i, barre=b, genre="ponctuelle", direction="z", q1=-(q.galet_max if s == cote else q.galet_min), a=a))
+                            c.charges.append(ChargeBarre(source="Conception", cas=i, barre=b, genre="ponctuelle", direction="z", q1=-(q.galet_max if s == cote else q.galet_min), a=a))
                             if h:
-                                c.charges.append(ChargeBarre(cas=i, barre=b, genre="ponctuelle", direction="x", q1=h * q.transversal, a=a))
+                                c.charges.append(ChargeBarre(source="Conception", cas=i, barre=b, genre="ponctuelle", direction="x", q1=h * q.transversal, a=a))
                         if q.longitudinal:
                             tr = min(int(max(y0, 0) // e) + 1, n)
                             c.repartie(i, c.o.roulement[(k, s, tr)], "y", q.longitudinal / e)

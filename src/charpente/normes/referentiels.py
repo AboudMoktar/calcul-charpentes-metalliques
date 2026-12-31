@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -29,7 +30,7 @@ class Domaine:
 
 
 DOMAINES = {d.cle: d for d in (
-    Domaine("en1990", "Eurocodes", "Bases de calcul, combinaisons", "EN 1990:2002", REALISE, "Combinaisons (6.10), (6.14b) à (6.16b). Situations accidentelles et sismiques non générées."),
+    Domaine("en1990", "Eurocodes", "Bases de calcul, combinaisons", "EN 1990:2002", REALISE, "Combinaisons (6.10) ou (6.10a) et (6.10b), (6.11b), (6.12b), (6.14b) à (6.16b), jeu C pour le sol. Édition de 2002 avec son amendement A1 : la nouvelle génération (EN 1990:2023) n'est pas programmée."),
     Domaine("en1991-1-3", "Eurocodes", "Neige", "EN 1991-1-3:2003", REALISE, "Toitures à un ou deux versants et noues. Accumulations contre obstacles, neige exceptionnelle et débords non traités."),
     Domaine("en1991-1-4", "Eurocodes", "Vent", "EN 1991-1-4:2005", REALISE, "Bâtiments fermés ou à face dominante, un ou deux versants, terrasse. Effets dynamiques (cscd) et effets de site non traités."),
     Domaine("en1993-1-1", "Eurocodes", "Barres en acier", "EN 1993-1-1:2005", REALISE, "Sections de classe 1 à 4, la classe 4 en compression seule."),
@@ -66,6 +67,9 @@ PARAMETRES = {
     "gamma_g_sup": Parametre("γG, action permanente défavorable", 1.35, "EN 1990, tableau A1.2(B)", 1.0, 2.0),
     "gamma_g_inf": Parametre("γG, action permanente favorable", 1.0, "EN 1990, tableau A1.2(B)", 0.5, 1.0),
     "gamma_q": Parametre("γQ, actions variables", 1.5, "EN 1990, tableau A1.2(B)", 1.0, 2.0),
+    "xi": Parametre("ξ, réduction de γG dans (6.10b)", 0.85, "EN 1990, tableau A1.2(B), note 2", 0.75, 1.0),
+    "gamma_g_geo": Parametre("γG, jeu C (sol, approche 1)", 1.0, "EN 1990, tableau A1.2(C)", 1.0, 1.35),
+    "gamma_q_geo": Parametre("γQ, jeu C (sol, approche 1)", 1.3, "EN 1990, tableau A1.2(C)", 1.0, 1.5),
     "gamma_g_sup_equ": Parametre("γG, équilibre EQU, part qui renverse", 1.10, "EN 1990, tableau A1.2(A)", 1.0, 1.5),
     "gamma_g_inf_equ": Parametre("γG, équilibre EQU, part qui retient", 0.90, "EN 1990, tableau A1.2(A)", 0.5, 1.0),
     "gamma_pont": Parametre("γQ, ponts roulants", 1.35, "EN 1991-3, tableau A.1", 1.0, 2.0),
@@ -94,6 +98,8 @@ class Annexe(BaseModel):
     le: str = ""
     valeurs: dict[str, float] = Field(default_factory=dict)
     psi: dict[str, tuple[float, float, float]] = Field(default_factory=dict)
+    expression: Literal["6.10", "6.10ab", "6.10a permanentes seules"] = "6.10"  # choix national, tableau A1.2(B), note 1
+    accident: Literal["psi1", "psi2"] = "psi1"  # action variable dominante en situation accidentelle : ψ1 ou ψ2, choix national (tableau A1.3)
 
     @model_validator(mode="after")
     def _bornes(self):

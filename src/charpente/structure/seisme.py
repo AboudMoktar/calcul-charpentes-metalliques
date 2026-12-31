@@ -171,7 +171,7 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
         m.cas.append(CasCharge(id=cas, nom=f"Séisme selon {axe}", nature="Accidentelle", categorie=SEISME, origine=f"{NORME}, 4.3.3.2. {origine.strip()}"))
         for i in np.nonzero(Fi * delta > 1e-4)[0]:
             p = noms.get(int(i)) or m.points[int(np.linalg.norm(pts - a.noeuds[i], axis=1).argmin())].id
-            m.charges_points.append(ChargePoint(cas=cas, point=p, **{f"f{axe.lower()}": round(float(Fi[i] * delta[i]), 5)}))
+            m.charges_points.append(ChargePoint(source="Séisme", cas=cas, point=p, **{f"f{axe.lower()}": round(float(Fi[i] * delta[i]), 5)}))
         x.T1[axe], x.Fb[axe], x.Fb_modal[axe] = T1, F, modal
         x.notes.append(f"Selon {axe} : T1 = {v(T1, 3)} s, Sd(T1) = {v(sp.Sd(T1))} m/s², effort à la base {v(Fs, 1)} kN par les forces latérales (λ = 1,0), {v(modal, 1)} kN par la réponse modale (CQC, {100 * float(part[:, d].sum()):.0f} % de la masse) ; retenu : {v(F, 1)} kN. "
                        + forme.capitalize() + f". Torsion accidentelle : δ jusqu'à {v(float(delta.max()))}.")

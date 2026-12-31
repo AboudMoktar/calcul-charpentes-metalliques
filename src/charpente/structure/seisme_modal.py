@@ -224,7 +224,7 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
         m.cas.append(CasCharge(id=nom, nom=titre, nature="Accidentelle", categorie=SEISME, origine=f"{NORME}, 4.3.3.3. {origine.strip()}"))
         for i in np.nonzero(np.abs(F).max(1) > 1e-7 * fort)[0]:
             fx, fy, fz = (float(f"{v:.9g}") for v in F[i])
-            m.charges_points.append(ChargePoint(cas=nom, point=au_point[int(i)], fx=fx, fy=fy, fz=fz))
+            m.charges_points.append(ChargePoint(source="Séisme", cas=nom, point=au_point[int(i)], fx=fx, fy=fy, fz=fz))
     b = demi(construire(m, profils, materiaux, 1))
     rang = [k for k, c in enumerate(m.cas) if c.id in set(noms)]
     e, est_barre = _effets(m, b, sv.resoudre(b), rang, profils, materiaux)

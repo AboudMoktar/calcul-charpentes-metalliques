@@ -22,6 +22,7 @@ import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides
 from .analytique import construire
+from ..normes.referentiels import Annexe
 from .combinaisons import APLOMB, Reglages, defaut_aplomb, generer
 from .modele import CasCharge, ChargePoint, Combinaison, ModeleStructure
 from .resultats import ResultatAnalyse, analyser
@@ -255,7 +256,7 @@ def poser_aplomb(m: ModeleStructure, P: dict, M: dict, tetes: list[tuple[str, st
             for pied, tete in tetes:
                 v = max(0.0, float(R[k, a.noeud_du_point[pied], 2]))
                 if v:
-                    m.charges_points.append(ChargePoint(cas=f"{c.id}_A{axe}", point=tete, **{f"f{axe.lower()}": round(phi[axe][0] * v, 6)}))
+                    m.charges_points.append(ChargePoint(source="Défaut d'aplomb", cas=f"{c.id}_A{axe}", point=tete, **{f"f{axe.lower()}": round(phi[axe][0] * v, 6)}))
     return " ; ".join(f"selon {x} : φ = 1/{1 / phi[x][0]:.0f}" for x in "XY")
 
 
@@ -264,13 +265,15 @@ def poser_aplomb(m: ModeleStructure, P: dict, M: dict, tetes: list[tuple[str, st
 
 def empreinte(m: ModeleStructure, fondations: bool = True) -> str:
     """Tout ce dont dépendent les combinaisons et leur choix : géométrie, profilés, liaisons, appuis, cas, charges, options et annexe. Pas les combinaisons elles-mêmes."""
-    d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "panneaux", "charges_panneaux", "surfaces", "deplacements_imposes", "annexe"})
+    d = m.model_dump(mode="json", include={"type_analyse", "gravite", "points", "barres", "appuis", "cas", "charges_points", "charges_barres", "panneaux", "charges_panneaux", "surfaces", "deplacements_imposes", "annexe", "groupes_charges", "incompatibles"})
     if m.fondations and fondations:
         d["appuis_fondes"] = m.appuis_fondes
     if m.seisme and "vecteurs" in m.seisme:
         d["vecteurs"] = m.seisme["vecteurs"]
     d["options"] = m.options.model_dump(mode="json", include={"second_ordre", "excentricites", "cisaillement"} | ({"grands_deplacements"} if m.options.grands_deplacements else set()))
-    return hashlib.sha256(json.dumps(ModeleStructure._sans_neuf(d), sort_keys=True).encode()).hexdigest()
+    if m.approche_sol == "1":  # demande le jeu C
+        d["approche_sol"] = "1"
+    return hashlib.sha256(json.dumps(ModeleStructure._sans_etiquettes(ModeleStructure._sans_neuf(d)), sort_keys=True).encode()).hexdigest()
 
 
 def tracer(m: ModeleStructure, genre: str, etudiees: int, aplomb: dict | None = None, reglages: Reglages | None = None) -> None:
@@ -297,7 +300,7 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
         tetes = [tuple(t) for t in a["tetes"] if set(t) <= pts]
         poser_aplomb(m, P, M, tetes, a["hauteur"], a["files"], a["portiques"])
     choix = None  # coefficients saisis à la génération, tant que l'annexe nationale n'a pas changé depuis ; sinon, ceux de l'annexe
-    if s.get("reglages") and s.get("annexe") == m.annexe.model_dump(mode="json"):
+    if s.get("reglages") and s.get("annexe") is not None and Annexe.model_validate(s["annexe"]) == m.annexe:
         choix = Reglages(**{**s["reglages"], "psi": {k: tuple(v) for k, v in s["reglages"]["psi"].items()}})
     from .stabilisation import Stabilisation, _bras
     from .verification import section_du_catalogue

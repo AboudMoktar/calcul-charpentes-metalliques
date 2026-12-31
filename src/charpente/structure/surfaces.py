@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides
-from .modele import ChargeBarre, ModeleStructure, Surface
+from .modele import ChargeBarre, ChargeSurface, ModeleStructure, Surface
 
 TOL = 1e-3  # m
 # EN 1991-1-1:2002, tableaux 6.2, 6.4 et 6.10 : plage laissée au choix de l'annexe nationale pour qk (kN/m²)
@@ -225,9 +225,19 @@ def _bissectrices(s: Surface, k: Maille) -> list[Report]:
     return r
 
 
-def reports(m: ModeleStructure, s: Surface) -> tuple[list[Report], float, np.ndarray]:
-    """(largeurs portées par les barres, aire chargée en m², normale)."""
-    ks = [k for k in mailles(m, s) if not k.ouverte]
+def zone_chargee(ks: list[Maille], c: ChargeSurface | None) -> list[Maille]:
+    """Mailles qui reçoivent cette charge : toutes, trémies exceptées, ou celles de sa zone."""
+    if c is None or not c.zone:
+        return [k for k in ks if not k.ouverte]
+    zone = [frozenset(z) for z in c.zone]
+    if perdues := [z for z in zone if not any(z <= set(k.points) for k in ks)]:
+        raise DonneesInvalides(f"Charge « {c.libelle or c.cas} » : la maille {', '.join(sorted(perdues[0]))} de sa zone n'existe plus. Refaites la zone.")
+    return [k for k in ks if not k.ouverte and any(z <= set(k.points) for z in zone)]
+
+
+def reports(m: ModeleStructure, s: Surface, c: ChargeSurface | None = None) -> tuple[list[Report], float, np.ndarray]:
+    """(largeurs portées par les barres, aire chargée en m², normale), pour toute la surface ou pour la zone d'une charge."""
+    ks = zone_chargee(mailles(m, s), c)
     r = [x for k in ks for x in (_bandes(m, s, k) if s.report == "une" else _bissectrices(s, k))]
     return _reunir(r), sum(k.aire for k in ks), ks[0].axes[2] if ks else np.array([0.0, 0.0, 1.0])
 
@@ -265,19 +275,21 @@ def charges(m: ModeleStructure, s: Surface) -> list[ChargeBarre]:
     """Charges linéaires des barres sous une surface."""
     if not s.charges:
         return []
-    rs, _, n = reports(m, s)
+    toute = reports(m, s)
     sortie = []
     for c in s.charges:
+        rs, _, n = reports(m, s, c) if c.zone else toute
         v = n if c.direction == "n" else np.eye(3)["xyz".index(c.direction)]
         if c.projete:
             v = v * abs(float(v @ n))
+        de = {"cas": c.cas, "libelle": c.libelle, "source": f"Surface {s.id}"}
         for axe, x in zip("xyz", v, strict=True):
             if abs(x * c.q) > 1e-12:
                 for r in rs:
                     if r.b - r.a <= 2.5 * TOL:  # morceau trop court pour une charge répartie : sa résultante
-                        sortie.append(ChargeBarre(cas=c.cas, barre=r.barre, direction=axe, genre="ponctuelle", q1=float(c.q * x * (r.l1 + r.l2) / 2 * (r.b - r.a)), a=(r.a + r.b) / 2))
+                        sortie.append(ChargeBarre(**de, barre=r.barre, direction=axe, genre="ponctuelle", q1=float(c.q * x * (r.l1 + r.l2) / 2 * (r.b - r.a)), a=(r.a + r.b) / 2))
                     else:
-                        sortie.append(ChargeBarre(cas=c.cas, barre=r.barre, direction=axe, q1=round(float(c.q * x * r.l1), 9), q2=None if abs(r.l1 - r.l2) < 1e-9 else round(float(c.q * x * r.l2), 9), a=r.a, b=r.b))
+                        sortie.append(ChargeBarre(**de, barre=r.barre, direction=axe, q1=round(float(c.q * x * r.l1), 9), q2=None if abs(r.l1 - r.l2) < 1e-9 else round(float(c.q * x * r.l2), 9), a=r.a, b=r.b))
     return sortie
 
 
@@ -297,6 +309,9 @@ def defauts(m: ModeleStructure) -> tuple[list[str], list[str]]:
         pb += [f"Surface {s.id} : le cas {c.cas} n'existe pas." for c in s.charges if c.cas not in cas]
         try:
             rs, _, _ = reports(m, s)
+            for c in s.charges:
+                if c.zone:
+                    reports(m, s, c)
         except DonneesInvalides as e:
             pb.append(str(e))
             continue

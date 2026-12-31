@@ -289,6 +289,11 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
             elif x.repere == "projete" and math.dist(pts[b.i].xyz, pts[b.j].xyz) - abs(
                     pts[b.j].xyz["xyz".index(x.direction)] - pts[b.i].xyz["xyz".index(x.direction)]) < TOLERANCE:
                 avertir(f"{x.barre} est parallèle à sa charge projetée : cette charge est nulle.", o)
+    from .doublons import CERTAIN, chercher
+
+    for d in chercher(m, sections, materiaux):
+        if d.ouvert:
+            (bloquer if d.niveau == CERTAIN else avertir)(d.texte, ("barre", d.elements[0]) if d.elements[0] in noms_b else None)
     if not m.cas:
         bloquer("Aucun cas de charge.")
     for i in sorted(cas & {x.id for x in m.combinaisons}):

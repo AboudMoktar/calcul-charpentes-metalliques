@@ -178,7 +178,7 @@ class _Pose:
                 continue
             for d, v in zip("xyz", vecteur, strict=True):
                 if abs(v * q) > 1e-9:
-                    self.charges.append(ChargeBarre(cas=cas, barre=barre, direction=d, q1=round(v * q, 6), a=round(max(a, 0), 6), b=None if z > L - 1e-6 else round(z, 6)))
+                    self.charges.append(ChargeBarre(source="Climat", cas=cas, barre=barre, direction=d, q1=round(v * q, 6), a=round(max(a, 0), 6), b=None if z > L - 1e-6 else round(z, 6)))
 
     def toiture(self, cas, rects):
         """rects : (pression nette, x0, x1, y0, y1). La pression agit perpendiculairement au versant."""
@@ -214,7 +214,7 @@ class _Pose:
                 for b, x in B.pannes:
                     e = min(self.bande_x[x][1], a1) - max(self.bande_x[x][0], a0)
                     if e > 1e-6:
-                        self.charges.append(ChargeBarre(cas=cas, barre=b, direction="z", q1=round(-s * e, 6)))
+                        self.charges.append(ChargeBarre(source="Climat", cas=cas, barre=b, direction="z", q1=round(-s * e, 6)))
             else:
                 for b, y in B.arbaletriers:
                     i, j = (self.P[k] for k in (self.m.barre(b).i, self.m.barre(b).j))
@@ -223,7 +223,7 @@ class _Pose:
                     if x[1] - x[0] > 1e-6:
                         L, w = math.dist(i, j), B.portiques[y][1] - B.portiques[y][0]
                         a, z = sorted(((x[0] - i[0]) / (j[0] - i[0]) * L, (x[1] - i[0]) / (j[0] - i[0]) * L))
-                        self.charges.append(ChargeBarre(cas=cas, barre=b, direction="z", repere="projete", q1=round(-s * w, 6), a=round(max(a, 0), 6), b=None if z > L - 1e-6 else round(z, 6)))
+                        self.charges.append(ChargeBarre(source="Climat", cas=cas, barre=b, direction="z", repere="projete", q1=round(-s * w, 6), a=round(max(a, 0), 6), b=None if z > L - 1e-6 else round(z, 6)))
 
 
 def generer(m: ModeleStructure, r: Reglages, remplacer: bool = True) -> ResultatClimat:

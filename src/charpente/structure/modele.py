@@ -20,7 +20,7 @@ DDL = ("dx", "dy", "dz", "rx", "ry", "rz")
 COURBES = ("a0", "a", "b", "c", "d")  # courbes de flambement, tableau 6.1 de l'EN 1993-1-1
 RELACHEMENTS = ("N", "Vy", "Vz", "Mt", "My", "Mz")
 NATURES_CAS = ("Permanente", "Exploitation", "Neige", "Vent", "Thermique", "Accidentelle", "Autre")
-TYPES_COMBINAISON = ("ELU", "ELS", "Autre")
+TYPES_COMBINAISON = ("ELU", "ELS", "GEO", "Autre")  # GEO : jeu C, pour le sol seulement (approche 1 de l'EN 1997-1)
 UNITES = {"longueur": "m", "force": "kN", "moment": "kN.m", "repartie": "kN/m", "angle": "°"}
 
 
@@ -133,6 +133,29 @@ class CasCharge(_M):
     poids_propre: bool = False
     origine: str = ""
     categorie: str = ""  # catégorie EN 1990, tableau A1.1, pour la génération des combinaisons
+    groupe: str = ""  # groupe de charges (GroupeCharges) ; vide : groupe habituel de sa nature
+    avec: str = ""  # cas sans lequel celui-ci n'existe pas : freinage d'un pont, poussée d'un liquide
+
+
+class GroupeCharges(_M):
+    """Cas variables liés entre eux. Dit lesquels peuvent agir ensemble (structure.combinaisons)."""
+
+    nom: str = Field(min_length=1, max_length=40)
+    mode: Literal["ensemble", "independants", "alternes", "un_seul"] = "ensemble"
+    distincte: bool = False  # action à part, dominante à son tour ; sinon toute l'exploitation des planchers est une seule action (EN 1991-1-1, 3.3.1(2)P)
+
+
+class Independance(_M):
+    """Deux charges signalées comme un double comptage possible, que l'utilisateur déclare distinctes. Tombe dès que l'une des deux change (structure.doublons)."""
+
+    cle: str
+    motif: str = Field(min_length=3)
+    auteur: str = ""
+    date: str = ""
+
+
+SAISIE, BANDES = "Saisie", "Charge au m² sur barres parallèles"  # charges demandées une à une par l'utilisateur ; source vide : charge d'une version antérieure à la 0.23.0
+A_LA_MAIN = ("", SAISIE, BANDES)
 
 
 class ChargePoint(_M):
@@ -144,6 +167,9 @@ class ChargePoint(_M):
     mx: float = 0.0
     my: float = 0.0
     mz: float = 0.0
+    libelle: str = ""  # ce que la charge représente : isolation, équipement, exploitation…
+    origine: str = ""  # document ou calcul dont elle vient
+    source: str = ""  # ce qui l'a créée : saisie, ou module du logiciel
 
     @property
     def vecteur(self):
@@ -184,6 +210,9 @@ class ChargeBarre(_M):
     q2: float | None = None
     a: float = Field(0.0, ge=0)
     b: float | None = None
+    libelle: str = ""
+    origine: str = ""
+    source: str = ""
 
     @model_validator(mode="after")
     def _coherence(self):
@@ -197,7 +226,7 @@ class ChargeBarre(_M):
 class Combinaison(_M):
     id: str = Nom
     nom: str = ""
-    type: Literal["ELU", "ELS", "Autre"] = "ELU"
+    type: Literal["ELU", "ELS", "GEO", "Autre"] = "ELU"
     facteurs: dict[str, float]
     origine: str = Field(min_length=1, description="Article de norme, note de calcul… Le logiciel ne propose aucun coefficient.")
 
@@ -388,6 +417,9 @@ class ChargePanneau(_M):
     direction: Literal["x", "y", "z", "n"] = "z"  # n : normale au panneau, vers sa face supérieure
     q: float
     projete: bool = False  # rapportée à la surface vue dans la direction de la charge, comme la neige
+    libelle: str = ""
+    origine: str = ""
+    source: str = ""
 
 
 class ChargeSurface(_M):
@@ -399,6 +431,8 @@ class ChargeSurface(_M):
     projete: bool = False  # rapportée à la surface vue dans la direction de la charge, comme la neige
     libelle: str = ""  # bac acier, étanchéité, exploitation…
     origine: str = ""
+    source: str = ""
+    zone: list[list[str]] = Field(default_factory=list)  # mailles chargées, trois points au moins de chacune ; vide : toute la surface
 
 
 class Surface(_M):
@@ -428,6 +462,9 @@ class ModeleStructure(_M):
     panneaux: list[Panneau] = Field(default_factory=list)
     charges_panneaux: list[ChargePanneau] = Field(default_factory=list)
     surfaces: list[Surface] = Field(default_factory=list)
+    groupes_charges: list[GroupeCharges] = Field(default_factory=list)
+    incompatibles: list[list[str]] = Field(default_factory=list)  # paires de groupes ou de cas qui n'agissent jamais ensemble
+    independances: list[Independance] = Field(default_factory=list)
     combinaisons: list[Combinaison] = Field(default_factory=list)
     options: OptionsAnalyse = Field(default_factory=OptionsAnalyse)
     reglages: ReglagesEC3 = Field(default_factory=ReglagesEC3)
@@ -436,7 +473,7 @@ class ModeleStructure(_M):
     bracons: list[Bracon] = Field(default_factory=list)
     sols: list[Sol] = Field(default_factory=list)
     fondations: list[Fondation] = Field(default_factory=list)
-    approche_sol: Literal["2", "3"] = "2"  # approche de calcul de l'EN 1997-1, à prendre dans l'annexe nationale
+    approche_sol: Literal["1", "2", "3"] = "2"  # approche de calcul de l'EN 1997-1, à prendre dans l'annexe nationale
     annexe: Annexe = Field(default_factory=Annexe)  # paramètres nationaux retenus
     selection: dict | None = None  # d'où viennent les combinaisons, et empreinte du modèle qui les a produites (structure.selection)
     seisme: dict | None = None  # méthode, répartitions modales et empreinte de la structure pour laquelle les cas sismiques ont été établis (structure.seisme, structure.seisme_modal)
@@ -488,9 +525,39 @@ class ModeleStructure(_M):
             if not b.get("cable"):
                 for k in ("cable", "tension_pose", "surlongueur"):
                     b.pop(k, None)
-        for k in ("seisme", "phases", "panneaux", "charges_panneaux", "surfaces"):
+        for k in ("seisme", "phases", "panneaux", "charges_panneaux", "surfaces", "groupes_charges", "incompatibles", "independances"):
             if not d.get(k):
                 d.pop(k, None)
+        for c in d.get("cas", ()):
+            for k in ("groupe", "avec"):
+                if not c.get(k):
+                    c.pop(k, None)
+        for k in ("charges_points", "charges_barres", "charges_panneaux"):
+            for c in d.get(k, ()):
+                for x in ("libelle", "origine", "source"):
+                    if not c.get(x):
+                        c.pop(x, None)
+        for f in d.get("surfaces", ()):
+            for c in f["charges"]:
+                for x in ("source", "zone"):
+                    if not c.get(x):
+                        c.pop(x, None)
+        if "annexe" in d:
+            d["annexe"] = {k: v for k, v in d["annexe"].items() if k not in ("expression", "accident") or v != Annexe.model_fields[k].default}
+        return d
+
+    @staticmethod
+    def _sans_etiquettes(d: dict) -> dict:
+        """Ce qui dit d'où vient une charge sans changer ce qu'elle vaut : aucun calcul ne le lit."""
+        for k in ("charges_points", "charges_barres", "charges_panneaux"):
+            for c in d.get(k, ()):
+                for x in ("libelle", "origine", "source"):
+                    c.pop(x, None)
+        for f in d.get("surfaces", ()):
+            for c in f["charges"]:
+                for x in ("libelle", "origine", "source"):
+                    c.pop(x, None)
+        d.pop("independances", None)
         return d
 
     def empreinte_dynamique(self) -> str:
@@ -516,11 +583,14 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons", "seisme"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons", "seisme", "independances", "groupes_charges", "incompatibles"})
         if self._sans_neuf(d)["options"].get("defaut_arc"):  # e0 vient de l'annexe nationale
             d["e0"] = [self.annexe.v(f"e0_{c}") for c in COURBES]
         if self.fondations:  # les combinaisons gardées dépendent des appuis à justifier
             d["appuis_fondes"] = self.appuis_fondes
+        self._sans_etiquettes(d)
+        for c in d["cas"]:  # les groupes agissent par les combinaisons, qui sont dans la clé
+            c.pop("groupe", None), c.pop("avec", None)
         for b in d["barres"]:
             b.pop("groupe"), b.pop("guid")
             if not self.options.excentricites:  # un décalage ignoré par l'analyse ne la périme pas
@@ -576,6 +646,9 @@ class ModeleStructure(_M):
         self.charges_panneaux = [c for c in self.charges_panneaux if c.cas != i]
         for s in self.surfaces:
             s.charges = [c for c in s.charges if c.cas != i]
+        for c in self.cas:
+            c.avec = "" if c.avec == i else c.avec
+        self.incompatibles = [x for x in self.incompatibles if i not in x]
         self.options.masses = {k: v for k, v in self.options.masses.items() if k != i}
         gardees = []
         for c in self.combinaisons:
@@ -626,6 +699,8 @@ class ModeleStructure(_M):
                 x.points = [neuf if p == ancien else p for p in x.points]
             for s in self.surfaces:
                 s.ouvertures = [[neuf if p == ancien else p for p in x] for x in s.ouvertures]
+                for c in s.charges:
+                    c.zone = [[neuf if p == ancien else p for p in x] for x in c.zone]
             for f in self.fondations:
                 f.points = [neuf if p == ancien else p for p in f.points]
         elif genre == "barre":
@@ -646,6 +721,9 @@ class ModeleStructure(_M):
             for x in [*self.charges_points, *self.charges_barres, *self.deplacements_imposes, *self.charges_panneaux, *(c for s in self.surfaces for c in s.charges)]:
                 if x.cas == ancien:
                     x.cas = neuf
+            for c in self.cas:
+                c.avec = neuf if c.avec == ancien else c.avec
+            self.incompatibles = [[neuf if k == ancien else k for k in x] for x in self.incompatibles]
             self.options.masses = {(neuf if k == ancien else k): v for k, v in self.options.masses.items()}
             for c in self.combinaisons:
                 c.facteurs = {(neuf if k == ancien else k): v for k, v in c.facteurs.items()}

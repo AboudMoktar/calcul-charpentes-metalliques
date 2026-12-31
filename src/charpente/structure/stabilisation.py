@@ -130,7 +130,7 @@ class Stabilisation:
             F[1:-1] = q * (s[2:] - s[:-2]) / 2
             F[0] = -float((F[1:-1] * (L - s[1:-1])).sum()) / L
             F[-1] = -float((F[1:-1] * s[1:-1]).sum()) / L
-            m.charges_points += [ChargePoint(cas=CAS, point=p, fy=round(float(f), 6)) for p, f in zip(g.points, F, strict=True) if abs(f) > 1e-6]
+            m.charges_points += [ChargePoint(source="Stabilisation", cas=CAS, point=p, fy=round(float(f), 6)) for p, f in zip(g.points, F, strict=True) if abs(f) > 1e-6]
         v = lambda x, n: f"{x:.{n}f}".replace(".", ",")  # noqa: E731
         self.texte = (f"Stabilisation des semelles et membrures comprimées ({ARTICLE}) : {len(self.lignes)} lignes, αm = {v(am, 2)}, NEd jusqu'à {max(self.poses):.0f} kN, δq = {v(self.fleche * 1000, 1)} mm, "
                       f"qd jusqu'à {v(qmax, 2)} kN/m par ligne. Ces efforts accompagnent chaque ELU : pannes, sablières et poutre au vent sont vérifiées avec eux.")
