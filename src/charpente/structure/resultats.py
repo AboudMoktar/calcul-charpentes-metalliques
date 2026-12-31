@@ -158,6 +158,10 @@ class ResultatAnalyse:
         d["formes"] = {k: _decoder(v) for k, v in d.get("formes", {}).items()}
         return cls(**{k: _decoder(v) for k, v in d.pop("tableaux").items()}, **d)
 
+    def memoire_par_copie(self) -> float:
+        """Mo que demande chaque processus à qui ces résultats sont remis : leur copie, sa forme transmise, et ses propres calculs."""
+        return 150 + 2.2 * sum(getattr(self, k).nbytes for k in ("q", "deplacements", "reactions", "extremites")) / 2**20
+
     # -- superposition
 
     def sources(self, type_: str | None = None) -> list[str]:

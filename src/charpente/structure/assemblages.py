@@ -642,7 +642,7 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
     r.controler_memoires()
     elu = r.sources("ELU")
     ids = [a.id for a in m.assemblages]
-    faits = repartir(_part, ids, m, r, profils, materiaux) if len(ids) * len(elu) > SEUIL_PARALLELE and len(set(ids)) == len(ids) else None
+    faits = repartir(_part, ids, m, r, profils, materiaux, memoire=r.memoire_par_copie()) if len(ids) * len(elu) > SEUIL_PARALLELE and len(set(ids)) == len(ids) else None
     if faits is None:
         sortie, tires = _verifier_un_par_un(m, r, profils, materiaux)
     else:

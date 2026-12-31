@@ -189,7 +189,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     treillis = bouts_attaches_a_des_barres(m, {b.id for b in liste} & set(boulons))
     if not _sur_place:
         travail = sum(len(par_barre[b.id]) for b in liste if b.id in par_barre) + sum(b.id not in par_barre for b in liste) * len(elu)
-        faits = repartir(_part, [b.id for b in liste], m, r, profils, materiaux, combinaisons, imperfections, avance=(lambda n: progres(n, len(liste))) if progres else None) if travail > SEUIL_PARALLELE else None
+        faits = repartir(_part, [b.id for b in liste], m, r, profils, materiaux, combinaisons, imperfections, avance=(lambda n: progres(n, len(liste))) if progres else None, memoire=r.memoire_par_copie()) if travail > SEUIL_PARALLELE else None
         if faits is not None:
             sortie, liste = {x.barre: x for x in faits}, []
     for n, b in enumerate(liste, 1):

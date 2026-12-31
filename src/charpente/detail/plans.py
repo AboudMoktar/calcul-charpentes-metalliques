@@ -247,7 +247,7 @@ def _rect(c, w, h, ang):
 
 
 def plans_ensemble(d: ModeleDetail, m: ModeleStructure, o: Options, premier=1) -> list[PlanGenere]:
-    """Toiture en plan, implantation, puis une élévation par file, les files identiques regroupées."""
+    """Toiture en plan, ou un plan par plancher pour un bâtiment à étages, puis une élévation par file ; planchers et files identiques regroupés."""
     m = d.modele or m
     r, num = [], premier
     pts = {p.id: np.array(p.xyz) * 1000 for p in m.points}
@@ -256,7 +256,16 @@ def plans_ensemble(d: ModeleDetail, m: ModeleStructure, o: Options, premier=1) -
     vert = lambda b: math.hypot(*(pts[b.i] - pts[b.j])[:2]) < 0.2 * np.linalg.norm(pts[b.i] - pts[b.j])  # noqa: E731
     toit = {b.id for b in bs if not vert(b) and min(pts[b.i][2], pts[b.j][2]) > 100}
     plan = len({round(float(p[1])) for p in pts.values()}) == 1
-    if toit and not plan:
+    if m.batiment:
+        etages = defaultdict(list)
+        for z in _distincts([pts[b.i][2] for b in bs if b.id in toit and abs(pts[b.i][2] - pts[b.j][2]) < 20], 20):
+            ids = {b.id for b in bs if b.id in toit and abs(pts[b.i][2] - z) < 20 and abs(pts[b.j][2] - z) < 20}
+            etages[tuple(sorted((m.barre(i).profil, *sorted(tuple(np.round(pts[q][:2], 0)) for q in (m.barre(i).i, m.barre(i).j))) for i in ids))].append((z, ids))
+        for v in etages.values():
+            quoi = " ; ".join(f"{z / 1000:+.3f}".replace(".", ",") for z, _ in v)
+            r.append(vue_ensemble(d, m, o, f"{num:03d}", f"Plancher{'s' if len(v) > 1 else ''} {quoi}", v[0][1], X, Y))
+            num += 1
+    elif toit and not plan:
         r.append(vue_ensemble(d, m, o, f"{num:03d}", "Vue en plan de la charpente", toit, X, Y))
         num += 1
     for axe, dr, noms, nom in ((1, X, files(m)[1], "file"), (0, Y, files(m)[0], "file")):

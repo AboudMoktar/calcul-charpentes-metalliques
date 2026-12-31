@@ -285,3 +285,17 @@ def test_analyse_trop_grande_refusee_avant_de_commencer(monkeypatch):
     resultats._capacite(a, 200)  # mémoire inconnue : on ne refuse pas sans raison
     monkeypatch.setattr(resultats, "memoire_disponible", lambda: 1.0)
     resultats._capacite(a, 40)
+
+
+def test_un_plan_par_plancher():
+    """La vue en plan superposait tous les planchers. Les planchers identiques partagent un plan ; la trémie des deux premiers niveaux et la toiture ont le leur."""
+    pytest.importorskip("OCP")
+    from charpente.detail import plans
+    from charpente.detail.pieces import modele_detail
+
+    m, _ = etages.generer(ModeleStructure(), batiment(plancher="aucun", systeme="portiques", zones=[]))
+    ps = plans.plans_ensemble(modele_detail(m, P), m, plans.Options("A3", "Essai", "E", "", "0", "À vérifier", True))
+    titres = [p.titre for p in ps]
+    assert titres[:2] == ["Planchers +3,500 ; +6,700", "Plancher +9,900"] and not any("Vue en plan" in t for t in titres) and any("Élévation" in t for t in titres)
+    reperes = {t.dxf.text if t.dxftype() == "TEXT" else t.text for t in ps[1].doc.modelspace().query("TEXT MTEXT")}
+    assert reperes
