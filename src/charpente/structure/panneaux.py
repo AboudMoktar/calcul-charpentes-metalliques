@@ -22,6 +22,7 @@ from .modele import DDL, ModeleStructure, Panneau
 
 TOL = 1e-3  # m, comme entre un point et une barre
 MAX = 20_000  # mailles
+HORS_PLAN = 1e-4  # membrane : part de la raideur hors plan gardée, pour que ses nœuds intérieurs restent tenus
 G2 = 1 / math.sqrt(3)
 GAUSS = [(x, y) for x in (-G2, G2) for y in (-G2, G2)]
 EFFORTS_PANNEAU = {"nx": "kN/m", "ny": "kN/m", "nxy": "kN/m", "mx": "kN.m/m", "my": "kN.m/m", "mxy": "kN.m/m", "qx": "kN/m", "qy": "kN/m"}
@@ -249,7 +250,7 @@ def _matiere(E, nu):
 
 
 class Coques:
-    """Mailles de tous les panneaux. prop : (q, 3) épaisseur (m), E (kN/m²), ν. R : (q, 3, 3) axes du panneau de chaque maille."""
+    """Mailles de tous les panneaux. prop : (q, 3) épaisseur (m), E (kN/m²), ν, et une quatrième colonne s'il y a des membranes : part de la raideur hors plan gardée. R : (q, 3, 3) axes du panneau de chaque maille."""
 
     def __init__(self, noeuds: np.ndarray, mailles: np.ndarray, prop: np.ndarray, R: np.ndarray):
         self.mailles, self.prop, self.R = mailles, prop, R
@@ -275,7 +276,8 @@ class Coques:
 
     def rigidites(self) -> np.ndarray:
         """(q, 24, 24) en repère global."""
-        t, E, nu = self.prop.T
+        t, E, nu = self.prop.T[:3]
+        h = self.prop[:, 3] if self.prop.shape[1] > 3 else np.ones(len(t))
         C = _matiere(E, nu)
         cis = C[:, 2, 2] * t
         q = len(t)
@@ -286,8 +288,8 @@ class Coques:
             Bm, Bf, Bc, Bi = _b_membrane(g), _b_flexion(g), _b_cisaillement(self.x, xi, eta, J), self._incompatibles(xi, eta, J0, d0, det)
             Bz = np.zeros((q, 24))  # θz - (v,x - u,y)/2
             Bz[:, 5::6], Bz[:, 1::6], Bz[:, 0::6] = n, -g[:, 0] / 2, g[:, 1] / 2
-            K += np.einsum("qki,qkl,qlj,q->qij", Bm, C, Bm, t * det, optimize=True) + np.einsum("qki,qkl,qlj,q->qij", Bf, C, Bf, t**3 / 12 * det, optimize=True)
-            K += np.einsum("qki,qkj,q->qij", Bc, Bc, cis * 5 / 6 * det, optimize=True) + PENALITE * np.einsum("qi,qj,q->qij", Bz, Bz, cis * det)
+            K += np.einsum("qki,qkl,qlj,q->qij", Bm, C, Bm, t * det, optimize=True) + np.einsum("qki,qkl,qlj,q->qij", Bf, C, Bf, h * t**3 / 12 * det, optimize=True)
+            K += np.einsum("qki,qkj,q->qij", Bc, Bc, h * cis * 5 / 6 * det, optimize=True) + PENALITE * np.einsum("qi,qj,q->qij", Bz, Bz, cis * det)
             kua += np.einsum("qki,qkl,qlj,q->qij", Bm, C, Bi, t * det, optimize=True)
             kaa += np.einsum("qki,qkl,qlj,q->qij", Bi, C, Bi, t * det, optimize=True)
         K -= kua @ np.linalg.solve(kaa, kua.transpose(0, 2, 1))
@@ -314,15 +316,16 @@ class Coques:
 
     def efforts(self, U: np.ndarray) -> np.ndarray:
         """(q, 8) efforts au centre des mailles, dans les axes du panneau : nx, ny, nxy (kN/m), mx, my, mxy (kN.m/m), qx, qy (kN/m). Un moment positif tend la face du côté de z."""
-        t, E, nu = self.prop.T
+        t, E, nu = self.prop.T[:3]
+        h = self.prop[:, 3] if self.prop.shape[1] > 3 else np.ones(len(t))
         C = _matiere(E, nu)
         u = np.einsum("qij,qj->qi", self.T, U.ravel()[self.ddl])
         _, J, _, g = _jacobien(self.x, 0, 0)
         J0, d0 = J, np.linalg.det(J)
         # les modes incompatibles n'apportent rien au centre
         n = np.einsum("qij,qjk,qk->qi", C, _b_membrane(g), u) * t[:, None]
-        m = np.einsum("qij,qjk,qk->qi", C, _b_flexion(g), u) * (t**3 / 12)[:, None]
-        q = np.einsum("qjk,qk->qj", _b_cisaillement(self.x, 0, 0, J0), u) * (C[:, 2, 2] * t * 5 / 6)[:, None]
+        m = np.einsum("qij,qjk,qk->qi", C, _b_flexion(g), u) * (h * t**3 / 12)[:, None]
+        q = np.einsum("qjk,qk->qj", _b_cisaillement(self.x, 0, 0, J0), u) * (h * C[:, 2, 2] * t * 5 / 6)[:, None]
         assert (d0 > 0).all()
         return np.concatenate([n, m, q], 1)
 
@@ -332,10 +335,12 @@ def charger(m: ModeleStructure, g: Maillage, matieres: dict, n: int, icas: dict[
     pts, par_id = {p.id: p for p in m.points}, {p.id: p for p in m.panneaux}
     R = {p.id: axes(np.array([pts[c].xyz for c in p.points], float)) for p in m.panneaux}
     prop = np.array([(par_id[i].epaisseur / 1000, matieres[par_id[i].materiau].E, matieres[par_id[i].materiau].nu) for i in g.panneau])
+    if any(p.membrane for p in m.panneaux):
+        prop = np.column_stack([prop, [HORS_PLAN if par_id[i].membrane else 1.0 for i in g.panneau]])
     X = np.concatenate([g.noeuds, np.zeros((n - len(g.noeuds), 3))])
     c = Coques(X, g.mailles, prop, np.array([R[i] for i in g.panneau]))
     de = np.array(g.panneau)
-    rho = np.nan_to_num(np.array([matieres[par_id[i].materiau].rho for i in g.panneau]))
+    rho = np.nan_to_num(np.array([0.0 if par_id[i].membrane else matieres[par_id[i].materiau].rho for i in g.panneau]))  # le poids du plancher est dans ses charges
     surf = rho / 1000 * prop[:, 0]  # t/m²
     c.masses = -c.pression(np.stack([0 * surf, 0 * surf, -surf], 1))[:, 2]
     c.raideur_noeuds = np.zeros(n)
@@ -422,6 +427,8 @@ def grandes_fleches(m: ModeleStructure, r) -> list[str]:
     U = np.array([r.deplacement_noeuds(s)[:, :3] for s in sources])
     rang = {p: k for k, p in enumerate(r.points)}
     for p in m.panneaux:
+        if p.membrane:
+            continue  # elle suit ses barres et ne porte rien hors de son plan
         q = de == p.id
         n, z = np.unique(r.mailles[q]), r.mailles_axes[q][0][2]
         s, t = _reperer(np.array([pts[c] for c in p.points]), r.noeuds[n])[0].T

@@ -254,3 +254,26 @@ def test_double_comptage_probable_arrete_l_enchainement(pret):
     n.automatisation.executer(pid, "analyse")
     e = {x.etape.code: x for x in n.automatisation.etat(pid)}
     assert e["controle"].statut == e["analyse"].statut == "À jour"
+
+
+def test_batiment_a_etages_de_bout_en_bout(pret):
+    """Du programme à la note : le bâtiment généré passe par toutes les étapes ; les barres trop faibles reçoivent une proposition, que l'on accepte, puis tout est refait."""
+    import importlib.util
+
+    from charpente.structure import etages
+
+    s = importlib.util.spec_from_file_location("b", Path(__file__).parents[1] / "outils/validation/batiment_etages.py")
+    ref = importlib.util.module_from_spec(s)
+    s.loader.exec_module(ref)
+    n, creer = pret
+    m, _ = etages.generer(ModeleStructure(), ref.batiment(travees_x=[6, 6], hauteurs=[3.5, 3.2], zones=[], tremies=[], solive="IPE180", maintien="Bac fixé, essai"))
+    etages.preparer(m, *n.structure.catalogues(m))
+    pid = creer(m)
+    cr = n.automatisation.executer(pid)
+    e = {x.etape.code: x for x in n.automatisation.etat(pid)}
+    assert not cr.arret and e["analyse"].statut == e["barres"].statut == e["descente"].statut == "À jour" and e["proposition"].statut == "À décider"
+    n.automatisation.decider(pid, True)
+    assert n.structure.charger(pid).barre("SO1-1").profil != "IPE180"
+    cr = n.automatisation.executer(pid)
+    e = {x.etape.code: x for x in n.automatisation.etat(pid)}
+    assert not cr.arret and e["barres"].statut == e["rapport"].statut == "À jour" and "SO1-1" not in " ".join(e["barres"].details)

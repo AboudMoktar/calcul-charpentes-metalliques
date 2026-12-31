@@ -28,6 +28,7 @@ from ..couleurs import MODES, par_champ, par_contrainte, par_etat, par_taux
 from ..explorateur import Explorateur
 from ..style import COULEURS_STATUT
 from ..vue3d import DIAGRAMMES, DIAGRAMMES_PANNEAUX, ENVELOPPE, VUES, Vue3D, files_et_niveaux
+from . import etages
 from .elements import NATURES
 
 ANNULATIONS = 100
@@ -132,7 +133,7 @@ class PageStructure(Page):
 
     def construire(self):
         gen, menu = bouton("Générer     "), QMenu(self)
-        for nom, a in (("Portiques", self.gen_portiques), ("Poutre continue", self.gen_poutre), ("Ferme à treillis", self.gen_ferme),
+        for nom, a in (("Bâtiment à étages", self.gen_etages), ("Portiques", self.gen_portiques), ("Poutre continue", self.gen_poutre), ("Ferme à treillis", self.gen_ferme),
                        ("Répéter la sélection", self.repeter), ("Charge de surface sur la sélection", self.surface), ("Neige et vent", self.climat), ("Séisme", self.seisme), ("Phases de montage", self.phases)):
             menu.addAction(nom).triggered.connect(lambda _=False, a=a: a())
         gen.setMenu(menu)
@@ -1318,6 +1319,10 @@ class PageStructure(Page):
         nb.valueChanged.connect(maj)
         maj()
         self._apres_generation(f)
+
+    @tenter
+    def gen_etages(self):
+        etages.ouvrir(self)
 
     @tenter
     def gen_poutre(self):

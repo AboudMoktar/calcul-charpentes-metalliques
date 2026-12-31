@@ -296,9 +296,14 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
     m.combinaisons = []
     if s.get("aplomb"):
         a = s["aplomb"]
-        pts = {p.id for p in m.points}
-        tetes = [tuple(t) for t in a["tetes"] if set(t) <= pts]
-        poser_aplomb(m, P, M, tetes, a["hauteur"], a["files"], a["portiques"])
+        if a.get("genre") == "etages":
+            from .etages import poser_aplomb as par_etage
+
+            par_etage(m, P, M)
+        else:
+            pts = {p.id for p in m.points}
+            tetes = [tuple(t) for t in a["tetes"] if set(t) <= pts]
+            poser_aplomb(m, P, M, tetes, a["hauteur"], a["files"], a["portiques"])
     choix = None  # coefficients saisis à la génération, tant que l'annexe nationale n'a pas changé depuis ; sinon, ceux de l'annexe
     if s.get("reglages") and s.get("annexe") is not None and Annexe.model_validate(s["annexe"]) == m.annexe:
         choix = Reglages(**{**s["reglages"], "psi": {k: tuple(v) for k, v in s["reglages"]["psi"].items()}})

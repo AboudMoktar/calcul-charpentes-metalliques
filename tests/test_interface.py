@@ -1320,6 +1320,61 @@ def test_doublons_groupes_et_composition_a_l_ecran(app, fenetre, noyau, messages
     assert not messages and len(lu) == len(s.m.cas) and any("ξ" in str(x[4]) for x in lu) and any("Un seul cas du groupe" in str(x[5]) for x in lu)
 
 
+def test_batiment_a_etages_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
+    """L'assistant crée le bâtiment, ses combinaisons, et se rouvre rempli ; une erreur de saisie dit quoi écrire."""
+    from PySide6.QtCore import QTimer
+
+    from charpente.donnees.catalogues import ApercuImport
+    from charpente.interface.pages import etages as pe
+    from charpente.sections import bibliotheque as bib
+
+    noyau.catalogues.importer("profil", ApercuImport(bib.lignes()), bib.SOURCE)
+    noyau.catalogues.importer("materiau", ApercuImport(bib.lignes_aciers()), bib.SOURCE_ACIERS)
+    dits = []
+    monkeypatch.setattr(pe, "information", lambda p, t, titre="": dits.append(t))
+    pid = noyau.projets.creer(reference="ET", designation="Bureaux").id
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Structure")
+    p = fenetre.page("Structure")
+    vu = {}
+
+    def saisir(champs):
+        def go():
+            d = app.activeModalWidget()
+            vu.update({k: x.text() for k, x in d.champs.items() if hasattr(x, "text")} | {k: x.toPlainText() for k, x in d.champs.items() if hasattr(x, "toPlainText")})
+            for k, v in champs.items():
+                x = d.champs[k]
+                x.setPlainText(v) if hasattr(x, "setPlainText") else x.setText(v) if hasattr(x, "setText") else x.setCurrentIndex(x.findData(v))
+            d._valider()
+            if d.isVisible():
+                messages.append(d.message.text())
+                d.reject()
+        QTimer.singleShot(50, go)
+
+    base = dict(tx="2 x 6", ty="5", h="3 ; 3", materiau="S355", poteau="HEB200", poutre="IPE360", solive="IPE240", contreventement=next(x["cle"] for x in bib.lignes() if x["cle"].startswith("CHS139.7")), couches="Dalle ; 2,5 ; note 1\nChape ; 0,8 ; note 2", couches_toiture="Bac et étanchéité ; 0,9 ; fiche",
+                q="2,5", oq="programme", tremies="1 ; B1 ; 1 ; 3,5 ; 1 ; 4 ; 1,5 ; 2,5", zones="1 ; A1 ; 7,5 ; E ; Archives ; programme")
+    saisir({**base, "tremies": "1 ; 7 ; 1 ; 2 ; 1 ; 2"})
+    p.gen_etages()
+    assert "premier axe" in messages.pop() and not p.m.barres
+    saisir({**base, "materiau": ""})
+    p.gen_etages()
+    assert "matériau" in messages.pop()
+    saisir(base)
+    p.gen_etages()
+    attendre(app)
+    assert not messages and len(p.m.barres) > 50 and p.m.combinaisons and "combinaisons" in dits[-1] and "Ce que ce modèle suppose" in dits[-1]
+    assert [len(s.charges) for s in p.m.surfaces] == [4, 1] and p.vue.grab()
+    n = len(p.m.barres)
+    saisir({"h": "3 ; 3 ; 3"})
+    p.gen_etages()
+    attendre(app)
+    assert not messages and vu["tx"] == "6 ; 6" and vu["couches"].startswith("Dalle ; 2,5 ; note 1") and vu["tremies"] == base["tremies"] and "Archives" in vu["zones"] and len(p.m.barres) > n
+    assert max(x.z for x in p.m.points) == 9
+    p.m.batiment = None
+    p.gen_etages()
+    assert "déjà une structure" in messages.pop()
+
+
 def test_etat_provisoire_dessine_sans_les_barres_a_venir(app, grand_projet):
     """L'état d'une phase ne montre des efforts que sur les barres en place ; les autres sont en pointillé."""
     from charpente.structure.modele import Phase

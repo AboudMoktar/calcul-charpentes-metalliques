@@ -379,7 +379,7 @@ def _poids_saisi(m: ModeleStructure, r: list[Doublon], ens, sections: dict, mate
         r.append(Doublon(PROBABLE, f"poids propre du cas {pp[0]}", f"charge directe{' « ' + lib + ' »' if lib else ', sans désignation'}, cas {cas}", [x[0] for x in v], f"{_nb(v[0][2])} kN/m saisis sur {v[0][0]}, que le poids propre compte déjà",
                          "La charge vaut le poids du profilé : le logiciel l'ajoute déjà.", _cle("poids", cas, *(_identite(m.charges_barres[x[1]]) for x in v)), ou=("barre", v[0][1])))
     for p in m.panneaux:
-        if p.materiau not in materiaux:
+        if p.materiau not in materiaux or p.membrane:
             continue
         g = p.epaisseur / 1000 * lire_matiere(p.materiau, materiaux[p.materiau]).rho / 1000 * m.gravite
         for k, c in enumerate(m.charges_panneaux):

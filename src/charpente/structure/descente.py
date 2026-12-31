@@ -108,7 +108,7 @@ def etablir(m: ModeleStructure, r: ResultatAnalyse, materiaux: dict[str, dict]) 
     lignes = []
     for c in m.cas:
         if c.poids_propre:
-            par[c.id]["Poids propre"][2] -= _poids(m, r) + sum(plans[p.id][0] * p.epaisseur / 1000 * lire_matiere(p.materiau, materiaux[p.materiau]).rho / 1000 * m.gravite for p in m.panneaux)
+            par[c.id]["Poids propre"][2] -= _poids(m, r) + sum(plans[p.id][0] * p.epaisseur / 1000 * lire_matiere(p.materiau, materiaux[p.materiau]).rho / 1000 * m.gravite for p in m.panneaux if not p.membrane)
         total = sum(par[c.id].values())
         R = r.reactions[rang[c.id], :, :3].sum(axis=0)
         e = float(np.abs(total + R).max())
@@ -154,7 +154,7 @@ def etablir(m: ModeleStructure, r: ResultatAnalyse, materiaux: dict[str, dict]) 
         avis.append("Des panneaux ont des côtés tenus : leur part des réactions est dans les totaux, pas dans le tableau des appuis.")
     if m.phases:
         avis.append("Calcul par phases : les totaux par cas valent pour l'ouvrage terminé, une fois les étais retirés.")
-    eq = controler(m, dict(zip(r.barres, (np.nan_to_num(r.proprietes[:, 5]) * m.gravite / 1000).tolist(), strict=True)), {p.id: p.epaisseur / 1000 * lire_matiere(p.materiau, materiaux[p.materiau]).rho / 1000 * m.gravite for p in m.panneaux})
+    eq = controler(m, dict(zip(r.barres, (np.nan_to_num(r.proprietes[:, 5]) * m.gravite / 1000).tolist(), strict=True)), {p.id: p.epaisseur / 1000 * lire_matiere(p.materiau, materiaux[p.materiau]).rho / 1000 * m.gravite * (not p.membrane) for p in m.panneaux})
     if eq.pire and eq.pire.taux > 1 and not {p for x in eq.aretes for p in (x.de, x.a)} <= set(m.appuis_fondes):  # des fondations définies ont leur propre vérification au renversement
         x = eq.pire
         manque = f"{x.renversant - x.stabilisant:.1f}".replace(".", ",")

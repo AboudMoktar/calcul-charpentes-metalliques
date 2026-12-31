@@ -399,6 +399,7 @@ class Panneau(_M):
     materiau: str = ""
     maille: float = Field(0.0, ge=0)  # m ; 0 : un huitième du plus grand côté
     nature: str = ""
+    membrane: str = ""  # justification du rôle de diaphragme ; remplie, le panneau n'a de raideur que dans son plan, et ni poids ni flexion : les charges restent aux barres
     appuis: dict[Literal["1", "2", "3", "4"], list[str]] = Field(default_factory=dict)  # côté (1 : du premier au deuxième coin) → mouvements bloqués sur toute sa longueur
 
     @field_validator("appuis")
@@ -479,6 +480,7 @@ class ModeleStructure(_M):
     seisme: dict | None = None  # méthode, répartitions modales et empreinte de la structure pour laquelle les cas sismiques ont été établis (structure.seisme, structure.seisme_modal)
     phases: list[Phase] = Field(default_factory=list)  # phases de montage, dans l'ordre (structure.phases) ; vide : ouvrage calculé d'un seul tenant
     programme: dict | None = None  # données de conception dont ce modèle est issu (conception.programme)
+    batiment: dict | None = None  # paramètres du bâtiment à étages dont ce modèle est issu (structure.etages)
     conception: dict | None = None  # compte rendu de cette conception : critères, étapes, hypothèses, empreinte du modèle proposé
 
     # -- accès
@@ -525,7 +527,7 @@ class ModeleStructure(_M):
             if not b.get("cable"):
                 for k in ("cable", "tension_pose", "surlongueur"):
                     b.pop(k, None)
-        for k in ("seisme", "phases", "panneaux", "charges_panneaux", "surfaces", "groupes_charges", "incompatibles", "independances"):
+        for k in ("seisme", "phases", "panneaux", "charges_panneaux", "surfaces", "groupes_charges", "incompatibles", "independances", "batiment"):
             if not d.get(k):
                 d.pop(k, None)
         for c in d.get("cas", ()):
@@ -537,6 +539,9 @@ class ModeleStructure(_M):
                 for x in ("libelle", "origine", "source"):
                     if not c.get(x):
                         c.pop(x, None)
+        for p in d.get("panneaux", ()):
+            if not p.get("membrane"):
+                p.pop("membrane", None)
         for f in d.get("surfaces", ()):
             for c in f["charges"]:
                 for x in ("source", "zone"):
@@ -583,7 +588,7 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons", "seisme", "independances", "groupes_charges", "incompatibles"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons", "seisme", "independances", "groupes_charges", "incompatibles", "batiment"})
         if self._sans_neuf(d)["options"].get("defaut_arc"):  # e0 vient de l'annexe nationale
             d["e0"] = [self.annexe.v(f"e0_{c}") for c in COURBES]
         if self.fondations:  # les combinaisons gardées dépendent des appuis à justifier

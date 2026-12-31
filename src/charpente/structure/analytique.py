@@ -410,6 +410,8 @@ def _panneaux(m: ModeleStructure, pts: dict, materiaux: dict, poids: bool, bloqu
     for c in m.charges_panneaux:
         if c.panneau not in ids or c.cas not in cas:
             bloquer(f"Charge sur un panneau ou un cas inexistant ({c.panneau}, {c.cas}).")
+    if portees := sorted({c.panneau for c in m.charges_panneaux} & {p.id for p in m.panneaux if p.membrane}):
+        bloquer(f"Panneau(x) {', '.join(portees[:6])} : une membrane n'a pas de flexion, elle ne peut pas porter de charge. Chargez une surface, ou retirez le rôle de membrane.")
     biais, percent = [], []
     barres = [b for b in m.barres if b.i in pts and b.j in pts]
     A, B = (np.array([pts[getattr(b, k)].xyz for b in barres], float).reshape(-1, 3) for k in "ij")
