@@ -98,7 +98,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
     vus: dict[bytes, int] = {}  # répartitions des barres tendues sous lesquelles la structure était instable
     final = False
     garde: dict = {}  # factorisation d'un tour précédent, tant que les mêmes barres sont tendues : les tours suivants s'en servent, le dernier est toujours refait en entier
-    for tour in range(1, ITERATIONS + 1):
+    for tour in range(1, ITERATIONS + len(traction) + 1):  # une grande ossature peut demander un tour par tirant
         k = gb.k0.copy()
         # Barre détendue : elle ne reprend plus d'effort normal, mais garde sa flexion et porte toujours son poids jusqu'à ses nœuds.
         k[np.ix_(~actives, [0, 6], [0, 6])] *= DETENDUE
@@ -155,7 +155,8 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, second_ordre: bool, tracti
                 if actives[ts[0]] != veut:
                     ecarts.append((abs(essai), b, veut))
             ecarts.sort(reverse=True)
-            for _, b, veut in ecarts if tour <= 8 and relances < 3 else ecarts[:1]:  # si les états oscillent, une seule barre change à la fois
+            # Si les états oscillent, seules changent les barres les plus éloignées de leur état, puis une seule à la fois. Le chemin suivi n'influe que sur le nombre de tours : l'état rendu est contrôlé de la même façon.
+            for _, b, veut in ecarts if tour <= 8 and relances < 3 else [e for e in ecarts if e[0] >= ecarts[0][0] / 2] if tour <= ITERATIONS / 2 else ecarts[:1]:
                 actives[a.troncons[b]] = veut
                 change = True
                 garde.clear()
@@ -232,7 +233,7 @@ def premier_ordre(a: Analytique, facteurs: dict[str, np.ndarray], traction: set[
 
     sorties: dict[str, Etat] = {}
     attente = {tuple([True] * len(noms)): dict.fromkeys(facteurs)}
-    for tour in range(1, ITERATIONS + 1):
+    for tour in range(1, ITERATIONS + len(noms) + 1):
         suite: dict[tuple, dict] = {}
         for cle, ids in attente.items():
             tendues, actives = np.array(cle, bool), np.ones(nt, bool)
@@ -293,12 +294,12 @@ def _forme_instable(K, libre) -> np.ndarray | None:
 
 
 def _retendre(a: Analytique, u: np.ndarray, ddl, actives, seule: bool = False) -> bool:
-    """Réactive les barres détendues que le mouvement instable allonge. Faux si aucune ne s'y oppose : l'instabilité est réelle. seule : une à la fois, la plus allongée."""
+    """Réactive les barres détendues que le mouvement instable allonge le plus. Faux si aucune ne s'y oppose : l'instabilité est réelle. seule : une à la fois, la plus allongée."""
     ul = np.einsum("tij,tj->ti", sv.transformation(a), u[ddl])
     d = ul[:, 6] - ul[:, 0]
     barres = {b: float(d[ts].sum()) for b, ts in a.troncons.items() if not actives[ts[0]]}
     maxi = max(map(abs, barres.values()), default=0.0)
-    choix = [b for b, x in barres.items() if x > 1e-3 * maxi] if maxi > 1e-9 * np.abs(u).max() else []
+    choix = [b for b, x in barres.items() if x > maxi / 2] if maxi > 1e-9 * np.abs(u).max() else []
     for b in sorted(choix, key=barres.get, reverse=True)[:1] if seule else choix:
         actives[a.troncons[b]] = True
     return bool(choix)

@@ -13,7 +13,7 @@ from charpente.domaine.erreurs import DonneesInvalides
 from charpente.normes import ec1_climat as ec1
 from charpente.structure import doublons, etages, selection
 from charpente.structure.analytique import controler
-from charpente.structure.modele import ModeleStructure
+from charpente.structure.modele import Combinaison, ModeleStructure
 from charpente.structure.resultats import analyser
 
 R = Path(__file__).parents[1]
@@ -247,3 +247,22 @@ def test_batiment_entier_contre_opensees(systeme, tmp_path):
         assert ecart(e[:, 6], o["N"]) < 1e-3 and ecart(np.c_[e[:, [4, 10]], e[:, [5, 11]]], np.c_[np.array(o["My"]), np.array(o["Mz"])]) < 1e-3
         vus += 1
     assert vus == 3 and np.abs(z["freq"][:4] / np.array(d["Hz"][:4]) - 1).max() < 1e-3
+
+
+@pytest.mark.parametrize("nx, ny, nz, tours", [(8, 5, 3, 30), (12, 8, 6, 20)])
+def test_grandes_ossatures_a_croix_de_tirants(nx, ny, nz, tours):
+    """681 et 2 874 barres sous leur poids. La recherche des tirants détendus changeait une barre par tour, 80 au plus : la première demandait 58 tours, la seconde était refusée alors qu'elle convergeait. L'état rendu est contrôlé barre par barre."""
+    from charpente.structure import nonlineaire as nl
+    from charpente.structure.analytique import construire
+
+    m, _ = etages.generer(ModeleStructure(), batiment(travees_x=[6.0] * nx, travees_y=[5.0] * ny, hauteurs=[3.5] + [3.2] * (nz - 1), poteau="HEB300", tremies=[], zones=[], q=0, q_toiture=0, sk=0, vb=0))
+    etages.poser_aplomb(m, P, M)
+    m.combinaisons = [Combinaison(id="ELU1", origine="Essai", facteurs={"G": 1.35, "G_AX": 1.35})]
+    a = construire(m, P, M, nl.DIVISIONS)
+    s = {b.id for b in m.barres if b.traction_seule}
+    f = np.array([1.35 if c in ("G", "G_AX") else 0.0 for c in a.cas])
+    e = nl.combinaison(a, f, True, s, depart=nl.premier_ordre(a, {"ELU1": f}, s, depart=True)["ELU1"])
+    N = {b: float((e.extremites[t, 6] - e.extremites[t, 0]).mean() / 2) for b, t in a.troncons.items() if b in s}
+    grand = max(abs(e.extremites[:, 6]))
+    assert e.iterations <= tours and e.equilibre < 1e-9
+    assert all(abs(N[b]) < 1e-5 * grand for b in e.inactives) and all(N[b] > -1e-5 * grand for b in s)

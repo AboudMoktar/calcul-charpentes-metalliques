@@ -507,6 +507,8 @@ def _notes(b: Batiment, palees: list[str], pose: _Pose) -> list[str]:
     r = [f"Stabilité : {SYSTEMES[b.systeme].lower()}." + (f" Palées : {' ; '.join(palees)}." if palees else "")]
     if b.plancher == "treillis" and _treillis_utile(b):
         r.append("Planchers : une poutre au vent par direction et par niveau. Ses diagonales passent sous les solives sans y être attachées : les croisements signalés au contrôle sont voulus. La raideur de la dalle ou du bac n'est pas comptée.")
+        portees = " et ".join(f"{sum(t):g} m".replace(".", ",") for t in ([b.travees_x, b.travees_y] if b.systeme == "contrevente" else [b.travees_x]))
+        r.append(f"Palées en façade seulement : les poutres au vent des planchers franchissent {portees}. Sur un bâtiment long, ajoutez des palées intérieures ou un joint : l'analyse refuse l'ossature si elle flambe.")
     if b.plancher == "membrane":
         r.append(f"Planchers : membranes de {b.membrane_epaisseur:g} mm, {b.membrane_materiau}, souples dans leur plan selon leur matière, jamais infiniment rigides. Justification donnée : {b.membrane_justification.strip()}. Leurs fixations ne sont pas vérifiées, et l'analyse se limite au premier ordre : αcr n'est pas calculé.")
     r.append(f"Solives et poutres articulées : semelle supérieure tenue sur toute la longueur par « {b.maintien} »." if b.maintien else "Solives : aucun maintien latéral supposé entre leurs appuis. Poutres : semelle supérieure tenue au droit des solives.")

@@ -22,10 +22,13 @@ sys.path[:0] = [str(RACINE / "src"), str(Path(__file__).parent)]
 ETAPES = ("combinaisons", "controle", "analyse", "descente", "barres", "proposition", "plans", "rapport")
 
 
+GRAND = {"systeme": "portiques", "plancher": "aucun", "poteau": "HEM300", "poutre": "HEB360", "longeron": "HEB360"}  # avec des palées en façade seulement, un bâtiment de 100 m flambe sous le vent, à juste titre
+
+
 def cotes(cible: int) -> tuple[int, int, int]:
     """Travées X, travées Y et niveaux dont le bâtiment approche `cible` barres : environ 9 barres par travée et par niveau."""
     nz = 3 if cible < 1500 else 6 if cible < 7500 else 8
-    t = cible / nz / 8.6
+    t = cible / nz / 4.3
     ny = max(2, round(math.sqrt(t / 1.6)))
     return max(2, round(t / ny)), ny, nz
 
@@ -57,7 +60,7 @@ def une_taille(cible: int, ordre: int, sortie: Path) -> None:
     n.catalogues.importer("profil", ApercuImport(bib.lignes()), bib.SOURCE)
     n.catalogues.importer("materiau", ApercuImport(bib.lignes_aciers()), bib.SOURCE_ACIERS)
     nx, ny, nz = cotes(cible)
-    b = ref.batiment(travees_x=[6.0] * nx, travees_y=[5.0] * ny, hauteurs=[3.5] + [3.2] * (nz - 1), poteau="HEB300", tremies=[], zones=[], maintien="Bac fixé, mesure", fleche=250, origine_fleche="mesure")
+    b = ref.batiment(travees_x=[6.0] * nx, travees_y=[5.0] * ny, hauteurs=[3.5] + [3.2] * (nz - 1), **(GRAND if nz > 3 else {"poteau": "HEB300"}), tremies=[], zones=[], maintien="Bac fixé, mesure", fleche=250, origine_fleche="mesure")
     m, _ = mesure("generation", lambda: etages.generer(ModeleStructure(), b))
     m.options.second_ordre = ordre == 2
     mesure("aplombs_et_combinaisons", lambda: etages.preparer(m, *n.structure.catalogues(m)))
