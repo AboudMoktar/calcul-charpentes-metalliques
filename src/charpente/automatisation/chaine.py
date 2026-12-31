@@ -131,7 +131,7 @@ class ServiceAutomatisation:
         cat = _h(st.catalogues(m))
         analyse = st._empreinte(m)
         hyp = _h(m.model_dump(mode="json", include={"gravite", "cas", "charges_points", "charges_barres", "charges_panneaux", "deplacements_imposes", "surfaces", "options", "reglages", "sols", "approche_sol", "annexe", "seisme", "phases", "groupes_charges", "incompatibles", "independances"}))
-        k = {"controle": _h(m.empreinte_analyse(), cat, hyp), "hypotheses": hyp, "combinaisons": _h(selection.empreinte(m), [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, m.appuis_fondes),  # l'équilibre EQU lit l'annexe
+        k = {"controle": _h(m.empreinte_analyse(), cat, hyp), "hypotheses": hyp, "combinaisons": _h(selection.empreinte(m), [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, [f.model_dump() for f in m.fondations], hyp),  # l'équilibre EQU lit l'annexe
              **{x: st.cle(m, x) for x in ("barres", "assemblages", "fondations")}}
         k["proposition"] = k["barres"]
         k["plans"] = _h(st.cle(m, "documents"), k["assemblages"] if m.assemblages else "")  # l'état de chaque assemblage est écrit sur son plan

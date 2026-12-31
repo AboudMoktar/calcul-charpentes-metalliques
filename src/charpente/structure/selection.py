@@ -313,7 +313,7 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
         if s["genre"] == "determinantes" and not m.panneaux:  # le tri ne lit que les barres : avec des panneaux, toutes les combinaisons sont gardées
             e = etudier(m, P, M, toutes, sections, avance=avance)
             garde = set().union(*e.des_barres("ELU").values(), *e.des_barres("ELS").values(), e.des_assemblages(), e.des_appuis())
-            m.combinaisons = [c for c in toutes if c.id in garde]
+            m.combinaisons = [c for c in toutes if c.id in garde or c.type == "GEO"]  # celles du sol sont peu nombreuses à lire : toutes gardées
         else:
             m.combinaisons = toutes
         if not stab.lignes or stab.relever(m, analyser(m, P, M), {b.id: _bras((sections or {}).get(b.id) or _section(b.profil, P, section_du_catalogue)) for b in m.barres}):

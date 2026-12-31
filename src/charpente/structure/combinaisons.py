@@ -1,4 +1,4 @@
-"""Combinaisons d'actions selon l'EN 1990:2002 : expression (6.10), états limites de service, situations accidentelles (6.11b) et sismiques (6.12b).
+"""Combinaisons d'actions selon l'EN 1990:2002 : expressions (6.10), ou (6.10a) et (6.10b), états limites de service, situations accidentelles (6.11b) et sismiques (6.12b).
 
 Les coefficients proposés sont les valeurs RECOMMANDÉES de la norme, avec leur tableau. L'annexe nationale peut les changer : l'utilisateur les confirme
 ou les remplace avant de générer, et l'origine est inscrite dans chaque combinaison.
@@ -21,6 +21,7 @@ PSI = {
     "Neige, altitude > 1000 m": (0.7, 0.5, 0.2), "Neige, altitude ≤ 1000 m": (0.5, 0.2, 0.0), "Vent": (0.6, 0.2, 0.0), "Température (hors incendie)": (0.6, 0.5, 0.0),
     "Pont roulant": (1.0, 0.9, 0.9),  # EN 1991-3:2006, tableau A.2 ; ψ2 : part permanente du pont, prise égale à ψ1 faute de donnée
 }
+EXPLOITATION = "exploitation des planchers"
 TOITS, PONT, APLOMB, STABILISATION, SEISME = "H : toits", "Pont roulant", "Défaut d'aplomb", "Stabilisation", "Séisme"
 ORIGINE = "EN 1990:2002, (6.10) et valeurs recommandées des tableaux A1.1 et A1.2(B)"
 LIMITE = 1000
@@ -40,14 +41,20 @@ class Reglages:
     accidentelles: bool = True  # (6.11b), une action accidentelle à la fois
     damiers: bool = False  # chaque cas d'exploitation présent ou absent, et non tous ensemble
     origine: str = ORIGINE
+    expression: str = "6.10"  # « 6.10 », « 6.10ab », ou « 6.10a permanentes seules » (EN 1990, tableau A1.2(B), note 1)
+    xi: float = 0.85
+    geo: bool = False  # jeu C du tableau A1.2(C), pour le sol
+    gamma_g_geo: float = 1.0
+    gamma_q_geo: float = 1.3
+    accident: str = "psi1"
 
 
 def reglages(m: ModeleStructure) -> Reglages:
     """Coefficients de l'annexe nationale du modèle, ou valeurs recommandées."""
     a = m.annexe
-    neuf = Reglages(a.v("gamma_g_sup"), a.v("gamma_g_inf"), a.v("gamma_q"), a.v("gamma_pont"), {**PSI, **a.psi})
-    if a.valeurs or a.psi or a.nom:
-        neuf.origine = a.origine("EN 1990:2002, (6.10)")
+    neuf = Reglages(a.v("gamma_g_sup"), a.v("gamma_g_inf"), a.v("gamma_q"), a.v("gamma_pont"), {**PSI, **a.psi}, expression=a.expression, xi=a.v("xi"), geo=m.approche_sol == "1", gamma_g_geo=a.v("gamma_g_geo"), gamma_q_geo=a.v("gamma_q_geo"), accident=a.accident)
+    if a.valeurs or a.psi or a.nom or a.expression != "6.10" or a.accident != "psi1":
+        neuf.origine = a.origine("EN 1990:2002, " + ("(6.10)" if a.expression == "6.10" else "(6.10a) et (6.10b)"))
     return neuf
 
 
@@ -56,10 +63,82 @@ def categorie_probable(c: CasCharge) -> str:
     return c.categorie or {"Vent": "Vent", "Thermique": "Température (hors incendie)"}.get(c.nature, "")
 
 
-def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE) -> list[Combinaison]:
-    """Neiges, vents et températures : un seul cas de chaque nature à la fois. Charges d'exploitation : ensemble ou absentes, ou en damier.
+def alternees(ids: list[str]) -> list[tuple[str, ...]]:
+    """Dispositions de travées chargées et vides qui donnent les extrêmes d'une poutre continue : aucune, toutes, une sur deux dans les deux ordres, et autour de chaque appui, deux travées voisines puis une sur deux (moment et réaction les plus forts), et la disposition contraire (réaction la plus faible, soulèvement).
 
-    Ponts roulants : une position à la fois. Entretien des toitures : jamais avec la neige ou le vent."""
+    Les cas se suivent dans l'ordre des travées. 2n + 2 dispositions au plus, au lieu de 2ⁿ ; l'essai test_groupes_charges montre qu'elles donnent la même enveloppe."""
+    n = len(ids)
+    motifs = [set(), set(range(n)), set(range(0, n, 2)), set(range(1, n, 2))]
+    voisines = [{*range(k, -1, -2), *range(k + 1, n, 2)} for k in range(n - 1)]
+    motifs += voisines + [set(range(n)) - x for x in voisines]
+    return list(dict.fromkeys(tuple(ids[k] for k in sorted(x)) for x in motifs))
+
+
+def _options(ids: list[str], mode: str, limite: int) -> list[tuple[str, ...]]:
+    if mode == "ensemble":
+        return [(), tuple(ids)]
+    if mode == "un_seul":
+        return [(), *((i,) for i in ids)]
+    if mode == "alternes":
+        return alternees(ids)
+    if 2 ** len(ids) > limite:
+        raise DonneesInvalides(f"{len(ids)} cas d'exploitation en damier : trop de combinaisons. Regroupez des cas, ou choisissez des travées alternées.")
+    return [c for n in range(len(ids) + 1) for c in itertools.combinations(ids, n)]
+
+
+def _avec_compagnons(options: list[tuple[str, ...]], m: ModeleStructure, limite: int) -> list[tuple[str, ...]]:
+    """Ajoute à chaque choix les cas qui n'existent qu'avec un autre (CasCharge.avec), présents ou absents, selon leur propre groupe."""
+    modes = {g.nom: g.mode for g in m.groupes_charges}
+    suite: dict[str, list[list[tuple[str, ...]]]] = {}
+    for porteur in {c.avec for c in m.cas if c.avec}:
+        siens = [c for c in m.cas if c.avec == porteur and c.nature != "Permanente"]
+        lots: dict[str, list[str]] = {}
+        for c in siens:
+            lots.setdefault(c.groupe or f"\0{c.id}", []).append(c.id)
+        suite[porteur] = [_options(v, modes.get(g, "ensemble"), limite) for g, v in lots.items()]
+    if not suite:
+        return options
+    r: list[tuple[str, ...]] = []
+    for o in options:
+        pile = [o]
+        for i in o:
+            for lot in suite.get(i, ()):
+                pile = [(*p, *q) for p in pile for q in lot]
+        r += pile
+    return list(dict.fromkeys(r))
+
+
+def _groupes(m: ModeleStructure, r: Reglages, limite: int) -> list[tuple[str, list[tuple[str, ...]]]]:
+    """(action, choix possibles) : ce qui peut agir ensemble. Deux groupes de même action sont dominants ensemble."""
+    var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie not in (APLOMB, STABILISATION, SEISME) and not c.avec]
+    cat = {c.id: categorie_probable(c) for c in var}
+    connus = {g.nom: g for g in m.groupes_charges}
+    if perdus := sorted({c.groupe for c in m.cas if c.groupe and c.groupe not in connus}):
+        raise DonneesInvalides(f"Groupe de charges non défini : {', '.join(perdus)}.")
+    libres = [c for c in var if not c.groupe]
+    exploit = [c for c in libres if c.nature in ("Exploitation", "Autre")]
+    g: list[tuple[str, list[tuple[str, ...]]]] = []
+    if x := [c.id for c in exploit if cat[c.id] not in (TOITS, PONT)]:
+        g.append((EXPLOITATION, _options(x, "independants" if r.damiers else "ensemble", limite)))
+    for nom, d in connus.items():
+        x = [c for c in var if c.groupe == nom]
+        if x:
+            commun = not d.distincte and all(c.nature in ("Exploitation", "Autre") and cat[c.id] not in (TOITS, PONT) for c in x)
+            g.append((EXPLOITATION if commun else f"groupe {nom}", _options([c.id for c in x], d.mode, limite)))
+    if x := [c.id for c in exploit if cat[c.id] == TOITS]:
+        g.append((TOITS, _options(x, "ensemble", limite)))
+    if x := [c.id for c in exploit if cat[c.id] == PONT]:  # une seule position du pont à la fois
+        g.append((PONT, _options(x, "un_seul", limite)))
+    for nature in ("Neige", "Vent", "Thermique"):
+        if x := [c.id for c in libres if c.nature == nature]:
+            g.append((nature, _options(x, "un_seul", limite)))
+    return [(a, _avec_compagnons(o, m, limite)) for a, o in g]
+
+
+def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE) -> list[Combinaison]:
+    """Neiges, vents et températures : un seul cas de chaque nature à la fois. Charges d'exploitation : ensemble ou absentes, ou selon leurs groupes.
+
+    Ponts roulants : une position à la fois. Entretien des toitures : jamais avec la neige ou le vent. Un cas « avec » un autre n'apparaît qu'en sa présence."""
     r = r or reglages(m)
     G = [c.id for c in m.cas if c.nature == "Permanente"]
     var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie not in (APLOMB, STABILISATION, SEISME)]
@@ -68,30 +147,22 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
     sans = [c.id for c in var if categorie_probable(c) not in r.psi]
     if sans:
         raise DonneesInvalides("Choisissez la catégorie EN 1990 (tableau A1.1) des cas : " + ", ".join(sans) + ".")
+    ids = {c.id for c in m.cas}
+    if perdus := [f"{c.id} (avec {c.avec})" for c in m.cas if c.avec and (c.avec not in {v.id for v in var} or c.avec == c.id)]:
+        raise DonneesInvalides("Cas liés à un cas qui n'est pas une action variable du modèle : " + ", ".join(perdus) + ".")
     psi = {c.id: r.psi[categorie_probable(c)] for c in var}
-    groupes: list[list[tuple[str, ...]]] = []
-    exploitation = tuple(c.id for c in var if c.nature in ("Exploitation", "Autre") and categorie_probable(c) not in (TOITS, PONT))
-    toits = tuple(c.id for c in var if c.nature in ("Exploitation", "Autre") and categorie_probable(c) == TOITS)
-    ponts = [(c.id,) for c in var if categorie_probable(c) == PONT]
-    climat = {c.id for c in var if c.nature in ("Neige", "Vent")}
+    exploitation = tuple(c.id for c in var if c.nature in ("Exploitation", "Autre") and categorie_probable(c) != PONT and not c.avec)
+    ponts = [c.id for c in var if categorie_probable(c) == PONT and not c.avec]
+    toits, climat = {c.id for c in var if categorie_probable(c) == TOITS}, {c.id for c in var if c.nature in ("Neige", "Vent")}
+    de_groupe = {c.id: c.groupe for c in m.cas}
+    paires = [tuple({n} if n in ids else {c for c, g in de_groupe.items() if g == n} for n in x) for x in m.incompatibles if len(x) == 2]
     gq = {c.id: r.gamma_pont if categorie_probable(c) == PONT else r.gamma_q for c in var}
-    if exploitation:
-        if r.damiers:
-            if 2 ** len(exploitation) > limite:
-                raise DonneesInvalides(f"{len(exploitation)} cas d'exploitation en damier : trop de combinaisons. Regroupez des cas.")
-            groupes.append([c for n in range(len(exploitation) + 1) for c in itertools.combinations(exploitation, n)])
-        else:
-            groupes.append([(), exploitation])
-    if toits:
-        groupes.append([(), toits])
-    if ponts:  # une seule position du pont à la fois
-        groupes.append([(), *ponts])
-    for nature in ("Neige", "Vent", "Thermique"):
-        cas = [(c.id,) for c in var if c.nature == nature]
-        if cas:
-            groupes.append([(), *cas])
+    gc = {c.id: r.gamma_pont if categorie_probable(c) == PONT else r.gamma_q_geo for c in var}  # l'EN 1991-3 ne réduit pas les ponts dans le jeu C : valeur gardée
+    groupes = _groupes(m, r, limite)
+    if math.prod(len(o) for _, o in groupes) > 200 * limite:
+        raise DonneesInvalides("Trop de dispositions de charges possibles : regroupez des cas, ou remplacez « indépendants » par « travées alternées ».")
     sorties: dict[tuple, Combinaison] = {}
-    rang = {"ELU": 0, "ELS": 0, "ACC": 0}
+    rang = {"ELU": 0, "ELS": 0, "ACC": 0, "GEO": 0}
     accidents = [c.id for c in m.cas if c.nature == "Accidentelle" and c.categorie != SEISME] if r.accidentelles else []
 
     def ajouter(type_, facteurs, nom, article, prefixe=""):
@@ -105,25 +176,43 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
         if len(sorties) > limite:
             raise DonneesInvalides(f"Plus de {limite} combinaisons : regroupez des cas de charge.")
 
-    for choix in itertools.product(*groupes) if groupes else [()]:
-        actifs = [g for g in choix if g]
-        if toits and toits in actifs and any(climat & set(g) for g in actifs):
+    def fondamentales(type_, gsup, ginf, q, texte, ab):
+        for gg, nom_g in ((gsup, "G défavorable"), (ginf, "G favorable")):
+            defavorable = nom_g == "G défavorable"
+            if ab and defavorable:  # (6.10a) avec G favorable n'apporte rien : tout ce qu'elle donne est compris entre des combinaisons (6.10b)
+                f = dict.fromkeys(G, gg)
+                if ab == "6.10ab":
+                    f |= {k: q[k] * psi[k][0] for g in actifs for k in g}
+                ajouter(type_, f, nom_g, f"{texte}, (6.10a)")
+            for tete in meneurs:
+                f = dict.fromkeys(G, gg * (r.xi if ab and defavorable else 1.0))
+                for g in actifs:
+                    for k in g:
+                        f[k] = q[k] * (1.0 if g == tete else psi[k][0])
+                ajouter(type_, f, nom_g + (f", {' + '.join(tete)} dominant" if tete else ""), f"{texte}, (6.10{'b' if ab else ''})")
+
+    for choix in itertools.product(*(o for _, o in groupes)) if groupes else [()]:
+        par: dict[str, tuple[str, ...]] = {}
+        for (action, _), g in zip(groupes, choix, strict=True):
+            if g:
+                par[action] = (*par.get(action, ()), *g)
+        actifs = list(par.values())
+        tous = {k for g in actifs for k in g}
+        if tous & toits and tous & climat:
             continue  # l'entretien des toitures ne se cumule ni avec la neige ni avec le vent (EN 1991-1-1, 3.3.2(1))
+        if any(tous & x and tous & y for x, y in paires):
+            continue
         meneurs = actifs or [()]
-        for gg, nom_g in ((r.gamma_g_sup, "G défavorable"), (r.gamma_g_inf, "G favorable")):
-            if r.elu:
-                for tete in meneurs:
-                    f = dict.fromkeys(G, gg)
-                    for g in actifs:
-                        for q in g:
-                            f[q] = gq[q] * (1.0 if g == tete else psi[q][0])
-                    ajouter("ELU", f, nom_g + (f", {' + '.join(tete)} dominant" if tete else ""), "STR/GEO, (6.10)")
-        for a in accidents:  # dominante à ψ1, la plus forte des deux valeurs permises (tableau A1.3) ; le choix de ψ2 revient à l'annexe nationale
+        if r.elu:
+            fondamentales("ELU", r.gamma_g_sup, r.gamma_g_inf, gq, "STR/GEO", "" if r.expression == "6.10" else r.expression)
+        if r.geo:
+            fondamentales("GEO", r.gamma_g_geo, 1.0, gc, "GEO, jeu C", "")
+        for a in accidents:  # dominante à ψ1, la plus forte des deux valeurs permises (tableau A1.3), ou à ψ2 si l'annexe nationale le dit
             for tete in meneurs:
                 f = {**dict.fromkeys(G, 1.0), a: 1.0}
                 for g in actifs:
                     for q in g:
-                        f[q] = psi[q][1 if g == tete else 2]
+                        f[q] = psi[q][1 if g == tete and r.accident == "psi1" else 2]
                 ajouter("ELU", f, f"Accident {a}" + (f", {' + '.join(tete)} dominant" if tete else ""), "(6.11b)", "ACC")
         for tete in meneurs:
             for oui, titre, article, a, b in ((r.els_caracteristique, "caractéristique", "(6.14b)", None, 0), (r.els_frequente, "fréquente", "(6.15b)", 1, 2),
@@ -134,7 +223,7 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
                         for q in g:
                             f[q] = (1.0 if a is None else psi[q][a]) if g == tete else psi[q][b]
                     ajouter("ELS", f, titre.capitalize() + (f", {' + '.join(tete)} dominant" if tete else ""), article)
-    return [*_avec_aplomb(m, list(sorties.values())), *_sismiques(m, G, exploitation + toits + tuple(p[0] for p in ponts[:1]), psi)]
+    return [*_avec_aplomb(m, list(sorties.values())), *_sismiques(m, G, exploitation + tuple(ponts[:1]), psi)]
 
 
 def _sismiques(m: ModeleStructure, G: list[str], exploitation: tuple[str, ...], psi: dict) -> list[Combinaison]:
@@ -193,7 +282,7 @@ def _avec_aplomb(m: ModeleStructure, combis: list[Combinaison]) -> list[Combinai
         return combis
     noms, r = {c.id: c.nom for c in m.cas}, []
     for c in combis:
-        if c.type != "ELU":
+        if c.type not in ("ELU", "GEO"):
             r.append(c)
             continue
         vent = next((t.group(1) for q in c.facteurs if (t := re.match(r"Vent ([+-][XY])", noms.get(q, "")))), None)

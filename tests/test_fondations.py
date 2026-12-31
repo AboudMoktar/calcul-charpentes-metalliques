@@ -47,6 +47,20 @@ def test_dlubal_001910_semelle_entiere(approche, taux):
     assert x.valeurs["V"][0] in (pytest.approx(3060.94, abs=0.1), pytest.approx(3006.25, abs=0.1))  # le logiciel étudie aussi le poids à 1,0, plus défavorable ici de 0,3 %
 
 
+def test_dlubal_001910_approche_1():
+    """Même exemple : combinaison 1 (A1, M1, R1), 0,551 ; combinaison 2 (A2, M2, R1), V = 2456,25 kN, H = 247 kN, 0,969. La seconde gouverne."""
+    s = e7.Semelle(2.5, 2.5, 1.0, 1.0, 0.4, 0.4, 0.4, 0.4, phix=20, sx=150, phiy=20, sy=150)
+    t = e7.Terrain(gamma=20, phi=32, c=15)
+    un = e7.Charge("ELU", 1.35 * 1000 + 1500, 285, 0, 0, 285 * 4, 1000)
+    deux = e7.Charge("GEO", 1000 + 1300, 247, 0, 0, 247 * 4, 1000)
+    x = _c(e7.verifier(s, t, "1", [un], [], geo=[deux]), "portance")
+    assert x.taux == pytest.approx(0.969, abs=0.002) and x.valeurs["V"][0] == pytest.approx(2456.25) and x.source == "GEO"
+    seul = _c(e7._sol(s, t, e7.APPROCHES["1"], un, 156.25, 0.0), "portance")
+    assert seul.taux == pytest.approx(0.551, abs=0.003)
+    with pytest.raises(DonneesInvalides, match="jeu C"):
+        e7.verifier(s, t, "1", [un], [])
+
+
 def test_skyciv_semelle_carree():
     """1,2 × 1,2 × 0,4 m, D = 1,5 m, C25/30, φ' = 30°, γ = 16 au-dessus de la base et 7,2 au-dessous."""
     Nq, Nc, Ng = e7.facteurs_portance(30)

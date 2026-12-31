@@ -104,3 +104,35 @@ def test_damiers():
     d = {frozenset(k for k in c.facteurs if k != "G") for c in avec if c.type == "ELU"}
     assert len(d) == 8 and frozenset({"Q1", "Q3"}) in d and not any(set(c.facteurs) & {"Q2"} and "Q1" not in c.facteurs for c in sans)
     assert {tuple(sorted(c.facteurs.items())) for c in sans} <= {tuple(sorted(c.facteurs.items())) for c in avec}
+
+
+def test_glissement_et_massifs():
+    """100 kN au centre, vent de 40 kN : H = 60, V = 90, il faudrait un frottement de 0,67. Des massifs de 1 m³ ajoutent 25 kN à chaque appui."""
+    from charpente.structure.modele import Fondation
+
+    coins = {"A": (0, 0), "B": (6, 0), "C": (6, 4), "D": (0, 4)}
+    pts = {**{k: (*v, 0) for k, v in coins.items()}, **{k + "1": (*v, 3) for k, v in coins.items()}}
+    m = _m(pts, [(k, k + "1") for k in coins], list(coins), [CasCharge(id="G"), CasCharge(id="W", nature="Vent"), CasCharge(id="U", nature="Vent")],
+           charges_points=[ChargePoint(cas="G", point=k + "1", fz=-25) for k in coins] + [ChargePoint(cas="W", point=k + "1", fx=10) for k in coins] + [ChargePoint(cas="U", point=k + "1", fz=20) for k in coins])
+    p = dict.fromkeys((b.id for b in m.barres), 0.0)
+    e = equilibre.controler(m, p)
+    g = {x.cas: x for x in e.glissements}
+    assert (g["W"].H, g["W"].V, g["W"].frottement) == pytest.approx((60, 90, 2 / 3)) and g["U"].V == pytest.approx(90 - 120) and g["U"].frottement == float("inf") and e.glissements[0].cas == "U" and all(x.massifs == 0 for x in e.aretes)
+    m.fondations = [Fondation(id="F", points=list("ABCD"), Bx=1, By=1, h=1, D=1, ax=0.3, ay=0.3)]
+    x = {frozenset((x.de, x.a)): x for x in equilibre.controler(m, p).aretes}[frozenset("BC")]
+    assert x.massifs == pytest.approx(0.9 * 2 * 25 * 6) and x.taux_avec_massifs == pytest.approx(x.renversant / (x.stabilisant + 270)) and x.taux > x.taux_avec_massifs
+
+
+def test_groupes_dans_l_equilibre():
+    """Deux positions exclusives d'une même charge ne s'ajoutent pas ; un cas lié s'ajoute au sien."""
+    m = _m({"A": (0, 0, 0), "B": (6, 0, 0), "C": (10, 0, 0)}, [("A", "C")], ["A", "B"], [G, Q.model_copy(update={"id": "Q1"}), Q.model_copy(update={"id": "Q2"})], type_analyse="plan",
+           charges_points=[ChargePoint(cas="Q1", point="C", fz=-5), ChargePoint(cas="Q2", point="C", fz=-3)])
+    val = lambda: next(x for x in equilibre.controler(m, {"AC": 0.0}).aretes if x.de == "B").renversant  # noqa: E731
+    assert val() == pytest.approx(1.5 * 32)
+    from charpente.structure.modele import GroupeCharges
+
+    m.groupes_charges = [GroupeCharges(nom="P", mode="un_seul")]
+    m.cas[1].groupe = m.cas[2].groupe = "P"
+    assert val() == pytest.approx(1.5 * 20)
+    m.cas[2].groupe, m.cas[2].avec = "", "Q1"
+    assert val() == pytest.approx(1.5 * 32)

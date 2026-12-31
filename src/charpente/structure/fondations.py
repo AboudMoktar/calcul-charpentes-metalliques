@@ -169,7 +169,7 @@ def verifier_fondations(m: ModeleStructure, r: ResultatAnalyse, profils: dict) -
                 pl = None if f.hf else platine(m, p)
                 if pl and (pl[0] > f.ax + 1e-6 or pl[1] > f.ay + 1e-6 or pl[0] < f.ax - 0.01 or pl[1] < f.ay - 0.01):
                     garder_le_pire(pires, Controle("platine", "Platine du pied et aire chargée", "—", None, p, motif=f"la platine du pied mesure {pl[0] * 1e3:.0f} × {pl[1] * 1e3:.0f} mm, l'aire chargée {f.ax * 1e3:.0f} × {f.ay * 1e3:.0f} mm"))
-                for c in e7.verifier(semelle(f, emprise(m, r, profils, p)), t, m.approche_sol, charges(m, r, p, "ELU"), charges(m, r, p, "ELS"), f.tassement):
+                for c in e7.verifier(semelle(f, emprise(m, r, profils, p)), t, m.approche_sol, charges(m, r, p, "ELU"), charges(m, r, p, "ELS"), f.tassement, charges(m, r, p, "GEO") if m.approche_sol == "1" else None):
                     c.taux = None if c.taux is None else float(c.taux)
                     garder_le_pire(pires, c)
             x.controles = ordonner(pires.values())
@@ -193,13 +193,16 @@ def proposer(m: ModeleStructure, r: ResultatAnalyse, profils: dict, f: Fondation
     t = terrain(_sol(m, f))
     lots = [(emprise(m, r, profils, p), charges(m, r, p, "ELU"), charges(m, r, p, "ELS")) for p in f.points]
     ap = e7.APPROCHES[m.approche_sol]
+    if m.approche_sol == "1" and not r.sources("GEO"):
+        raise DonneesInvalides("L'approche 1 demande aussi les combinaisons du jeu C (type GEO) : régénérez les combinaisons EN 1990.")
+    seconds = [c for p in f.points for c in charges(m, r, p, "GEO")] if m.approche_sol == "1" else []
 
     def sol_ok(g: Fondation) -> bool:
-        for nu, elu, els in lots:
+        for point, (nu, elu, els) in zip(f.points, lots, strict=True):
             s = semelle(g, nu)
             W, U = s.poids_beton() + (s.poids_terre(t) or 0.0), s.poussee_eau(t)
-            for c in elu:
-                for z in e7._sol(s, t, ap, c, W, U):
+            for c, jeu in [*((c, ap) for c in elu), *((c, e7.A1C2) for c in seconds if c.nom.split(",")[0] == point)]:
+                for z in e7._sol(s, t, jeu, c, W, U):
                     if z.code.startswith("portance") and z.etat == "non_traite":
                         raise DonneesInvalides(f"{f.sol} : {z.motif}.")
                     if (z.taux or 0) > 1 or z.code == "excentricite" and z.taux is None:

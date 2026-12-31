@@ -34,12 +34,15 @@ class Approche:
     cu: float = 1.0
     Rv: float = 1.0
     Rh: float = 1.0
+    poids: tuple[float, ...] = (1.0, 1.35)  # coefficients étudiés sur le poids de la fondation, favorable puis défavorable
 
 
 APPROCHES = {
+    "1": Approche("Approche 1 (A1 + M1 + R1, puis A2 + M2 + R1)"),
     "2": Approche("Approche 2 (A1 + M1 + R2)", Rv=1.4, Rh=1.1),
     "3": Approche("Approche 3 (A1 + M2 + R3)", phi=1.25, c=1.25, cu=1.4),
 }
+A1C2 = Approche("Approche 1, combinaison 2 (A2 + M2 + R1)", phi=1.25, c=1.25, cu=1.4, poids=(1.0,))  # charges du jeu C : combinaisons de type GEO
 
 
 @dataclass(frozen=True)
@@ -244,7 +247,7 @@ def _sol(s: Semelle, t: Terrain, ap: Approche, c: Charge, W0: float, U: float) -
         if x.code not in pires or x.taux > pires[x.code][1]:
             pires[x.code] = (x, x.taux)
 
-    for gG in (1.0, 1.35):
+    for gG in ap.poids:
         V, Mx, My = a_la_base(s, c, gG * W0, U)
         if V <= 0:
             continue
@@ -572,12 +575,14 @@ def tassement(s: Semelle, t: Terrain, c: Charge, W0: float, U: float, limite: fl
     return Controle("tassement", "Tassement élastique au centre", art, w / limite, c.nom, formule="p·B'·(1 - ν²)/E·I / limite", valeurs={"s": (w, "mm"), "limite": (limite, "mm"), "p": (p, "kPa"), "I": (I, "-")})
 
 
-def verifier(s: Semelle, t: Terrain, approche: str, elu: list[Charge], els: list[Charge], limite: float | None = None) -> list[Controle]:
-    """Chaque contrôle sous sa combinaison la plus défavorable."""
+def verifier(s: Semelle, t: Terrain, approche: str, elu: list[Charge], els: list[Charge], limite: float | None = None, geo: list[Charge] | None = None) -> list[Controle]:
+    """Chaque contrôle sous sa combinaison la plus défavorable. geo : charges du jeu C, exigées par l'approche 1."""
     from ..domaine.qualification import garder_le_pire, ordonner
 
     if approche not in APPROCHES:
-        raise DonneesInvalides("Approche de calcul attendue : 2 ou 3. L'approche 1 demande un second jeu de combinaisons (A2), que le logiciel ne génère pas.")
+        raise DonneesInvalides("Approche de calcul attendue : 1, 2 ou 3.")
+    if approche == "1" and not geo:
+        raise DonneesInvalides("L'approche 1 demande aussi les combinaisons du jeu C (type GEO) : régénérez les combinaisons EN 1990.")
     pires: dict[str, Controle] = {}
     terre = s.poids_terre(t)
     if terre is None:
@@ -587,6 +592,10 @@ def verifier(s: Semelle, t: Terrain, approche: str, elu: list[Charge], els: list
     for c in elu:
         for x in [*_sol(s, t, ap, c, W0, U), *_beton(s, c, W0, U, terre or 0.0), *(_fut(s, c) if s.hf else [])]:
             garder_le_pire(pires, x)
+    for c in geo or () if approche == "1" else ():
+        for x in _sol(s, t, A1C2, c, W0, U):
+            if x.code in ("glissement", "glissement_nd", "portance", "portance_nd", "excentricite"):  # l'équilibre et le béton relèvent du jeu A1 ou A
+                garder_le_pire(pires, x)
     for c in els:
         garder_le_pire(pires, tassement(s, t, c, W0, U, limite))
     if not els:

@@ -4,14 +4,18 @@ Ce contrôle ne lit pas l'analyse : il ne connaît que la géométrie, les charg
 
 - Les actions permanentes sont partagées en part stabilisante et part déstabilisante, morceau de charge par morceau de charge : un porte-à-faux renverse, le reste retient (6.4.3.1(4)).
 - Une action variable ne compte que si elle renverse. Exploitation : sa seule part défavorable, action libre. Neige, vent, pont roulant : un cas entier à la fois.
-- Ni l'ancrage, ni le poids des massifs, ni l'encastrement en pied ne sont comptés. Un appui est un simple contact.
+- Les cas d'un groupe « un seul à la fois » ne s'ajoutent pas. Les cas déclarés incompatibles sont ici ajoutés quand même : côté sûr.
+- Ni l'ancrage, ni l'encastrement en pied ne sont comptés. Un appui est un simple contact. Le poids du béton des massifs définis est donné à part, avec ce qu'il suppose : des ancrages capables de le soulever.
 
 Un résultat défavorable ne condamne donc pas la structure : il dit que ses ancrages et ses massifs sont indispensables, et avec quel moment ils sont sollicités.
+Le glissement et le soulèvement d'ensemble sont donnés comme une demande : l'effort horizontal, ce qui reste d'effort vertical, et le frottement qu'il faudrait. Aucune résistance n'est supposée.
+Ce module ne vérifie donc ni le sol, ni les ancrages, ni l'interaction entre le sol et la structure : voyez les contrôles des fondations et des pieds de poteau.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -19,6 +23,11 @@ from .modele import ModeleStructure
 
 ARTICLE = "EN 1990:2002, 6.4.2(1), (6.7), et tableau A1.2(A)"
 CARREAUX = 10  # par côté de panneau
+BETON = 25.0  # kN/m³, béton armé (EN 1991-1-1, tableau A.1)
+
+
+def _rapport(a: float, b: float) -> float:
+    return a / b if b > 1e-9 else float("inf") if a > 1e-9 else 0.0
 
 
 @dataclass
@@ -28,16 +37,36 @@ class Arete:
     stabilisant: float  # kN.m, valeur de calcul
     renversant: float
     detail: str  # actions retenues et leurs coefficients
+    massifs: float = 0.0  # kN.m, ce que le poids des massifs définis ajoute, coefficient compris
 
     @property
     def taux(self) -> float:
-        return self.renversant / self.stabilisant if self.stabilisant > 1e-9 else float("inf") if self.renversant > 1e-9 else 0.0
+        return _rapport(self.renversant, self.stabilisant)
+
+    @property
+    def taux_avec_massifs(self) -> float:
+        return _rapport(self.renversant, self.stabilisant + self.massifs)
+
+
+@dataclass
+class Glissement:
+    """Demande d'ensemble sous une action dominante. Aucun frottement n'est supposé."""
+
+    cas: str
+    H: float  # kN, résultante horizontale de calcul
+    V: float  # kN, résultante verticale qui reste, vers le bas positive
+    detail: str
+
+    @property
+    def frottement(self) -> float:
+        return self.H / self.V if self.V > 1e-9 else float("inf")  # soulevée : aucun frottement ne suffit
 
 
 @dataclass
 class Equilibre:
     aretes: list[Arete]
     motif: str = ""  # pourquoi le contrôle n'est pas fait, ou jusqu'où il va
+    glissements: list[Glissement] = field(default_factory=list)
 
     @property
     def pire(self) -> Arete | None:
@@ -153,8 +182,11 @@ def controler(m: ModeleStructure, poids: dict[str, float], plaques: dict[str, fl
     if not contour:
         return Equilibre([], motif)
     r = reglages(m)
-    var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie not in (APLOMB, STABILISATION, SEISME)]
-    if sans := [c.id for c in var if categorie_probable(c) not in r.psi]:
+    tous = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie not in (APLOMB, STABILISATION, SEISME)]
+    suite = {c.id: [x.id for x in tous if x.avec == c.id] for c in tous}
+    var = [c for c in tous if not c.avec]
+    seuls = {g.nom for g in m.groupes_charges if g.mode == "un_seul"}
+    if sans := [c.id for c in var if categorie_probable(c) not in r.psi] + [c.id for c in tous if c.avec and categorie_probable(c) not in r.psi]:
         return Equilibre([], "Catégorie EN 1990 à choisir pour : " + ", ".join(sans) + ".")
     gsup, ginf = m.annexe.v("gamma_g_sup_equ"), m.annexe.v("gamma_g_inf_equ")
     lignes, points = _charges(m, poids, plaques or {})
@@ -166,8 +198,17 @@ def controler(m: ModeleStructure, poids: dict[str, float], plaques: dict[str, fl
         st, dst = _parts(lignes, points, O, e)
         G = [c.id for c in m.cas if c.nature == "Permanente"]
         retient, renverse = sum(float(st[masques[c]].sum()) for c in G), sum(float(dst[masques[c]].sum()) for c in G)
-        libres = [(c.id, float(dst[masques[c.id]].sum()), categorie_probable(c)) for c in var if c.nature in ("Exploitation", "Autre") and categorie_probable(c) != PONT]
-        net = lambda c, dst=dst, st=st: float((dst - st)[masques[c.id]].sum())  # noqa: E731
+        plus = lambda i, dst=dst: sum(float(dst[masques[x]].sum()) for x in suite[i])  # noqa: E731  # cas liés : leur part défavorable
+        libres, un = [], {}
+        for c in var:
+            if c.nature in ("Exploitation", "Autre") and categorie_probable(c) != PONT:
+                x = (c.id, float(dst[masques[c.id]].sum()) + plus(c.id), categorie_probable(c))
+                if c.groupe in seuls:
+                    un[c.groupe] = max(un.get(c.groupe, x), x, key=lambda t: t[1])
+                else:
+                    libres.append(x)
+        libres += un.values()
+        net = lambda c, dst=dst, st=st, plus=plus: float((dst - st)[masques[c.id]].sum()) + plus(c.id)  # noqa: E731
         entiers = []
         for choix in ([c for c in var if categorie_probable(c) == PONT], [c for c in var if c.nature == "Neige"], [c for c in var if c.nature == "Vent"]):
             if pire := max(((net(c), c) for c in choix), key=lambda x: x[0], default=None):
@@ -184,5 +225,46 @@ def controler(m: ModeleStructure, poids: dict[str, float], plaques: dict[str, fl
                 total = sum(g * v for _, g, v in k)
                 if total > meilleur[0]:
                     meilleur = (total, " + ".join(f"{f(round(g, 3))} {i}" for i, g, _ in k if g))
-        aretes.append(Arete(de, a, ginf * retient, gsup * renverse + meilleur[0], f"{f(ginf)} G stabilisant ; {f(gsup)} G déstabilisant" + (f" + {meilleur[1]}" if meilleur[1] else "")))
-    return Equilibre(aretes, motif)
+        aretes.append(Arete(de, a, ginf * retient, gsup * renverse + meilleur[0], f"{f(ginf)} G stabilisant ; {f(gsup)} G déstabilisant" + (f" + {meilleur[1]}" if meilleur[1] else ""), ginf * _massifs(m, O, e)))
+    return Equilibre(aretes, motif, _glissements(m, r, lignes, points, var, suite, gsup, ginf))
+
+
+def _massifs(m: ModeleStructure, O: np.ndarray, e: np.ndarray) -> float:
+    """Moment du poids du béton des fondations définies, chacune au droit de son appui. L'axe reste la ligne des appuis : côté sûr."""
+    from .fondations import quantites
+
+    pts = {p.id: np.array(p.xyz, float) for p in m.points}
+    n = np.cross([0.0, 0.0, 1.0], e)  # vers l'intérieur
+    return sum(max(0.0, float((pts[p] - O) @ n)) * quantites(f)[0] * BETON for f in m.fondations for p in f.points if p in pts)
+
+
+def _glissements(m, r, lignes, points, var, suite, gsup, ginf) -> list[Glissement]:
+    from .combinaisons import PONT, categorie_probable
+
+    F: dict[str, list[np.ndarray]] = {}
+    for c, r0, r1, f0, f1 in lignes:
+        F.setdefault(c, []).append((f0 + f1) / 2 * float(np.linalg.norm(r1 - r0)))
+    for c, _, f, _ in points:
+        F.setdefault(c, []).append(f)
+    S = {c: np.sum(v, axis=0) for c, v in F.items()}
+    z = np.zeros(3)
+    perm = [v for c in m.cas if c.nature == "Permanente" for v in F.get(c.id, ())]
+    G = sum((v * (gsup if v[2] > 0 else ginf) for v in perm), z)
+    sortie, cat = [], {c.id: categorie_probable(c) for c in var}
+    gq = lambda i: r.gamma_pont if cat[i] == PONT else r.gamma_q  # noqa: E731
+    for c in var:
+        t = S.get(c.id, z) + sum((S.get(x, z) for x in suite[c.id]), z)
+        if math.hypot(t[0], t[1]) < 1e-6 and t[2] <= 1e-6:
+            continue  # ne pousse ni ne soulève
+        T, det = G + gq(c.id) * t, [f"{ginf:g} G", f"{gq(c.id):g} {c.id}"]
+        for nature in ("Vent", "Neige", "Pont"):  # une autre action qui soulève l'accompagne à ψ0
+            if (cat[c.id] == PONT if nature == "Pont" else c.nature == nature):
+                continue
+            autres = [x for x in var if (cat[x.id] == PONT if nature == "Pont" else x.nature == nature) and S.get(x.id, z)[2] > 1e-6]
+            if autres:
+                x = max(autres, key=lambda x: S[x.id][2])
+                k = gq(x.id) * r.psi[cat[x.id]][0]
+                T = T + k * S[x.id]
+                det.append(f"{k:g} {x.id}")
+        sortie.append(Glissement(c.id, float(math.hypot(T[0], T[1])), float(-T[2]), " + ".join(det).replace(".", ",")))
+    return sorted(sortie, key=lambda x: -x.frottement)

@@ -60,6 +60,7 @@ class Descente:
     extremes: dict[str, dict[str, tuple[float, str, float, str]]]  # appui → type → (Rz min, combinaison, Rz max, combinaison)
     avis: list[str]
     equilibre: Equilibre
+    appuyees: dict[str, list[str]] = field(default_factory=dict)  # barre → barres et appuis qu'elle touche à ses bouts
 
 
 def _poids(m: ModeleStructure, r: ResultatAnalyse) -> float:
@@ -117,8 +118,9 @@ def etablir(m: ModeleStructure, r: ResultatAnalyse, materiaux: dict[str, dict]) 
             avis.append(f"Cas {c.id} : les réactions s'écartent de {e:.3g} kN des charges appliquées.".replace(".", ",", 1))
     surfaces = []
     for s in m.surfaces:
-        rs, aire, n = reports(m, s)
+        toute = reports(m, s)
         for c in s.charges:
+            rs, aire, n = reports(m, s, c) if c.zone else toute
             v = n if c.direction == "n" else np.eye(3)["xyz".index(c.direction)]
             f = c.q * (abs(float(v @ n)) if c.projete else 1.0)
             porte: dict[str, float] = {}
@@ -159,7 +161,21 @@ def etablir(m: ModeleStructure, r: ResultatAnalyse, materiaux: dict[str, dict]) 
         avis.append(f"Équilibre d'ensemble (EQU) : le poids seul ne retient pas la structure autour de {x.de}{f'–{x.a}' if x.a != x.de else ''}. Il manque {manque} kN.m : ancrages et massifs indispensables, à vérifier.")
     elif eq.motif:
         avis.append(f"Équilibre d'ensemble (EQU) : {eq.motif}")
-    return Descente(lignes, surfaces, poteaux, appuis, extremes, avis, eq)
+    return Descente(lignes, surfaces, poteaux, appuis, extremes, avis, eq, _soutiens(m, {b for s in surfaces for b in s.porteuses}))
+
+
+def _soutiens(m: ModeleStructure, ids: set[str]) -> dict[str, list[str]]:
+    """Barres et appuis que chaque barre touche à ses bouts : la suite du trajet de sa charge. Le partage entre eux est celui de l'analyse."""
+    from .analytique import _Nuage
+
+    if not ids:
+        return {}
+    nuage, sur = _Nuage({p.id: p for p in m.points}), {}
+    for b in m.barres:
+        for _, p in nuage.sur(b):
+            sur.setdefault(p, []).append(b.id)
+    appuis = {a.point for a in m.appuis}
+    return {i: list(dict.fromkeys(x for p in (m.barre(i).i, m.barre(i).j) for x in (*sur.get(p, ()), *([f"appui {p}"] if p in appuis else [])) if x != i)) for i in ids}
 
 
 def tableaux(d: Descente) -> dict[str, tuple[list[str], list[list]]]:
@@ -175,6 +191,10 @@ def tableaux(d: Descente) -> dict[str, tuple[list[str], list[list]]]:
          "Appuis": (["Appui", *(f"{c}, Rz (kN)" for c in cas), "ELU min", "Sous (min)", "ELU max", "Sous (max)", "ELS max", "Sous (ELS)"],
                     [[a, *(z(x[c][2]) for c in cas), *((z(e["ELU"][0]), e["ELU"][1], z(e["ELU"][2]), e["ELU"][3]) if "ELU" in (e := d.extremes[a]) else (None, "", None, "")), *((z(e["ELS"][2]), e["ELS"][3]) if "ELS" in e else (None, ""))]
                      for a, x in d.appuis.items()]),
-         "Équilibre EQU": (["Bascule autour de", "Moment qui retient (kN.m)", "Moment qui renverse (kN.m)", "Rapport", "Par le poids seul", "Actions"],
-                           [[x.de + (f" – {x.a}" if x.a != x.de else ""), z(x.stabilisant), z(x.renversant), z(x.taux) if math.isfinite(x.taux) else None, "Tient" if x.taux <= 1 else "Ancrages nécessaires", x.detail] for x in d.equilibre.aretes])}
+         "Équilibre EQU": (["Bascule autour de", "Moment qui retient (kN.m)", "Moment qui renverse (kN.m)", "Rapport", "Par le poids seul", "Rapport avec les massifs", "Actions"],
+                           [[x.de + (f" – {x.a}" if x.a != x.de else ""), z(x.stabilisant), z(x.renversant), z(x.taux) if math.isfinite(x.taux) else None, "Tient" if x.taux <= 1 else "Ancrages nécessaires", z(x.taux_avec_massifs) if x.massifs and math.isfinite(x.taux_avec_massifs) else None, x.detail] for x in d.equilibre.aretes]),
+         "Glissement d'ensemble": (["Action dominante", "Effort horizontal (kN)", "Effort vertical restant (kN)", "Frottement qu'il faudrait", "Combinaison"],
+                                   [[x.cas, z(x.H), z(x.V), z(x.frottement) if math.isfinite(x.frottement) else "la structure se soulève", x.detail] for x in d.equilibre.glissements]),
+         "Trajet des surfaces": (["Surface", "Charge", "Cas", "Barre", "Reçoit (kN)", "Part", "S'appuie sur"],
+                                 [[s.surface, s.libelle, s.cas, b, z(v), f"{100 * v / s.reporte:.0f} %" if s.reporte else "", ", ".join(d.appuyees.get(b, []))] for s in d.surfaces for b, v in sorted(s.porteuses.items(), key=lambda t: -abs(t[1]))])}
     return {k: v for k, v in t.items() if v[1]}
