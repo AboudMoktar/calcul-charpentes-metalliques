@@ -1,5 +1,6 @@
 """Écran Chargements : surfaces de plancher, de toiture et de façade reportées sur les barres, puis descente de charges de l'analyse."""
 
+from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -7,9 +8,9 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QSplitter, QTab
 
 from ...domaine.erreurs import DonneesInvalides
 from ...rapports.donnees import nombre_fr
-from ...structure import descente, surfaces
-from ...structure.modele import ChargeSurface, Surface
-from ..composants import Formulaire, Page, Tableau, bloc, bouton, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, tenter
+from ...structure import descente, doublons, explication, surfaces, zones
+from ...structure.modele import SAISIE, ChargeSurface, GroupeCharges, Surface
+from ..composants import Formulaire, Page, Tableau, bloc, bouton, confirmer, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, tenter
 from ..vue3d import Vue3D
 
 DIRECTIONS = {"Z, verticale": "z", "X": "x", "Y": "y", "Normale à la surface": "n"}
@@ -41,7 +42,7 @@ class PageChargements(Page):
         self.tc = Tableau(["Cas", "Charge", "kN/m²", "Direction", "Total (kN)", "Origine"], etirer=5)
         self.tc.choisi.connect(self._un_cas)
         self.tc.active.connect(lambda _: self.modifier_charge())
-        g, w = bloc("Charges de la surface choisie", self.tc, ligne(bouton("Ajouter", self.ajouter_charge), bouton("Modifier", self.modifier_charge), bouton("Supprimer", self.supprimer_charge, "danger")))
+        g, w = bloc("Charges de la surface choisie", self.tc, ligne(bouton("Ajouter", self.ajouter_charge), bouton("Modifier", self.modifier_charge), bouton("Par travées", self.par_travees, aide="Partage une charge d'exploitation en un cas par travée, pour les combinaisons en travées alternées"), bouton("Supprimer", self.supprimer_charge, "danger")))
         w.setStretch(1, 1)
         v.addWidget(g, 2)
         s.addWidget(gauche)
@@ -61,10 +62,212 @@ class PageChargements(Page):
         self.dl.addWidget(self.td, 1)
         self.dl.addLayout(ligne(bouton("Exporter en Excel", self.exporter)))
         self.onglets.addTab(d, "Descente de charges")
+        self._onglet_doublons()
+        self._onglet_groupes()
+        self.tr = Tableau(["Cas", "Créée par", "Désignation", "Sur", "Valeur", "Total (kN)", "Document d'origine", "Reportée sur"], etirer=7)
+        x = QWidget()
+        v = QVBoxLayout(x)
+        v.setContentsMargins(0, 8, 0, 0)
+        v.addWidget(libelle("Toutes les charges du projet, ce qui les a créées, le document dont elles viennent, et les barres qui reçoivent les charges de surface.", "note"))
+        v.addWidget(self.tr, 1)
+        self.onglets.addTab(x, "Origine des charges")
+        self.onglets.currentChanged.connect(lambda _: self._autres())
         self.tables: dict = {}
         self._pid = None
 
+    def _onglet_doublons(self):
+        x = QWidget()
+        v = QVBoxLayout(x)
+        v.setContentsMargins(0, 8, 0, 0)
+        v.addWidget(libelle("Deux charges qui se ressemblent ne sont pas forcément la même. Le logiciel montre ce qui l'inquiète, et vous décidez : retirer la charge directe, lui donner une désignation, ou dire pourquoi les deux sont distinctes. "
+                            "« Certain » empêche l'analyse ; « probable » arrête l'enchaînement automatique ; « possible » est un simple avertissement.", "note"))
+        self.tdb = Tableau(["Certitude", "Première charge", "Seconde charge", "Éléments", "Valeurs", "Pourquoi", "Votre réponse"], etirer=5)
+        self.tdb.choisi.connect(self._voir_doublon)
+        v.addWidget(self.tdb, 1)
+        v.addLayout(ligne(bouton("Ce sont deux charges distinctes", self.distinctes), bouton("Retirer ma réponse", self.oublier), bouton("Retirer la charge directe", self.retirer_directe, "danger")))
+        self.onglets.addTab(x, "Doubles comptages")
+        self.doubles: dict[str, doublons.Doublon] = {}
+
+    def _onglet_groupes(self):
+        x = QWidget()
+        v = QVBoxLayout(x)
+        v.setContentsMargins(0, 8, 0, 0)
+        v.addWidget(libelle("Quels cas variables peuvent agir ensemble. Sans groupe, chaque nature suit la règle habituelle. Le groupe et le cas dont il dépend se choisissent dans la fiche du cas (écran Structure, onglet Cas).", "note"))
+        self.tg = Tableau(["Groupe", "Cas", "Règle"], etirer=1)
+        v.addWidget(self.tg, 1)
+        v.addLayout(ligne(bouton("Nouveau groupe", self.nouveau_groupe), bouton("Modifier", self.modifier_groupe), bouton("Déclarer incompatibles", self.incompatibles), bouton("Supprimer", self.supprimer_groupe, "danger")))
+        self.onglets.addTab(x, "Groupes de charges")
+
     # ------------------------------------------------------------------ état
+
+    def _autres(self):
+        """Onglets qui demandent un calcul : remplis seulement quand on les regarde."""
+        if self._pid is None:
+            return
+        titre = self.onglets.tabText(self.onglets.currentIndex())
+        if titre.startswith("Doubles"):
+            garde = self.tdb.cle()
+            self.doubles = {d.cle: d for d in doublons.chercher(self.m, *self.n.structure.catalogues(self.m))}
+            self.tdb.remplir((k, [d.niveau.capitalize() if d.ouvert else "Répondu", d.a, d.b, ", ".join(d.elements[:8]) + ("…" if len(d.elements) > 8 else ""), d.valeurs, d.risque, d.declare]) for k, d in self.doubles.items())
+            self.tdb.selectionner(garde if garde in self.doubles else next(iter(self.doubles), None))
+        elif titre.startswith("Groupes"):
+            noms = [("g", g.nom) for g in self.m.groupes_charges]
+            lignes = explication.compatibilites(self.m)
+            r = iter(noms)
+            inc = iter(range(len(self.m.incompatibles)))
+            self.tg.remplir((next(r) if t.startswith("Groupe «") else ("i", next(inc)) if t == "Incompatibles" else ("x", k), [t, c, regle]) for k, (t, c, regle) in enumerate(lignes))
+        elif titre.startswith("Origine"):
+            self.tr.remplir((k, [x.cas, x.producteur, x.designation or "Sans désignation", x.ou, x.valeur, round(x.total, 2) if x.total is not None else None, x.origine or "Non renseignée", ", ".join(x.vers[:12]) + ("…" if len(x.vers) > 12 else "")]) for k, x in enumerate(doublons.registre(self.m)))
+
+    def _voir_doublon(self, cle):
+        if d := self.doubles.get(cle):
+            ids = {b.id for b in self.m.barres}
+            self.vue.choisir([x for x in d.elements if x in ids])
+
+    def _doublon(self) -> doublons.Doublon:
+        d = self.doubles.get(self.tdb.cle())
+        if d is None:
+            raise DonneesInvalides("Choisissez une ligne du tableau.")
+        return d
+
+    @tenter
+    def distinctes(self):
+        d = self._doublon()
+
+        def ok():
+            m = self.m.model_copy(deep=True)
+            doublons.declarer(m, d.cle, motif.text(), self.n.utilisateur(), f"{date.today():%d/%m/%Y}", *self.n.structure.catalogues(m))
+            self._enregistrer(m, f"Charges déclarées distinctes : {', '.join(d.elements[:5])}, {motif.text().strip()[:80]}")
+            self._autres()
+
+        f = Formulaire(self, "Deux charges distinctes", ok, largeur=620, intro=d.texte + " Votre réponse est inscrite avec votre nom. Elle tombe si l'une des deux charges change.")
+        motif = f.ajouter("Pourquoi sont-elles distinctes ? *", QLineEdit(d.declare))
+        motif.setPlaceholderText("Seconde couche, cloison au droit de la poutre, équipement posé dessus…")
+        f.exec()
+
+    @tenter
+    def oublier(self):
+        d, m = self._doublon(), self.m.model_copy(deep=True)
+        if d.ouvert:
+            raise DonneesInvalides("Vous n'avez pas répondu à cette ligne.")
+        m.independances = [x for x in m.independances if x.cle != d.cle]
+        self._enregistrer(m, "Réponse à un double comptage retirée")
+        self._autres()
+
+    @tenter
+    def retirer_directe(self):
+        d = self._doublon()
+        if not d.ou:
+            raise DonneesInvalides("Ici, aucune des deux n'est une charge directe. Corrigez la surface, ou le cas qui ajoute le poids propre.")
+        genre, k = d.ou
+        nom = {"barre": "charges_barres", "point": "charges_points", "panneau": "charges_panneaux"}[genre]
+        if not confirmer(self, f"Retirer {d.b if 'direct' in d.b or 'ponctuelle' in d.b or 'panneau' in d.b else 'la charge directe'}, sur {d.elements[0]} ? {d.valeurs}. L'autre charge reste. Une nouvelle révision est créée ; l'ancienne reste consultable.", "Retirer", danger=True):
+            return
+        m = self.m.model_copy(deep=True)
+        setattr(m, nom, [c for i, c in enumerate(getattr(m, nom)) if i != k])
+        self._enregistrer(m, f"Double comptage corrigé : charge directe retirée sur {d.elements[0]}")
+        self._autres()
+
+    # ------------------------------------------------------------------ groupes
+
+    def _groupe(self, g: GroupeCharges | None):
+        var = [c for c in self.m.cas if c.nature not in ("Permanente", "Accidentelle")]
+
+        def ok():
+            m = self.m.model_copy(deep=True)
+            n = GroupeCharges(nom=nom.text().strip(), mode=mode.currentData(), distincte=dis.isChecked())
+            if any(x.nom == n.nom for x in m.groupes_charges if g is None or x.nom != g.nom):
+                raise DonneesInvalides(f"« {n.nom} » existe déjà.")
+            m.groupes_charges = [n if x.nom == g.nom else x for x in m.groupes_charges] if g else [*m.groupes_charges, n]
+            for c in m.cas:
+                if c.id in coches:
+                    c.groupe = n.nom if coches[c.id].isChecked() else "" if g and c.groupe == g.nom else c.groupe
+            if g and g.nom != n.nom:
+                m.incompatibles = [[n.nom if y == g.nom else y for y in x] for x in m.incompatibles]
+            self._enregistrer(m, f"Groupe de charges {n.nom} enregistré")
+            self._autres()
+
+        if not var:
+            raise DonneesInvalides("Créez d'abord des cas d'exploitation : écran Structure, onglet Cas.")
+        f = Formulaire(self, f"Groupe {g.nom}" if g else "Nouveau groupe de charges", ok, largeur=600, intro="Travées alternées : les cas doivent se suivre dans l'ordre des travées. Le logiciel charge tout, une travée sur deux, puis deux voisines autour de chaque appui.")
+        nom = f.ajouter("Nom *", QLineEdit(g.nom if g else ""))
+        mode = f.ajouter("Règle", liste([(v.capitalize(), k) for k, v in explication.MODES.items()], g.mode if g else "un_seul"))
+        dis = f.ajouter("", QCheckBox("Action distincte : dominante à son tour"))
+        dis.setToolTip("Sans cette case, toute l'exploitation des planchers est une seule action, comme le demande l'EN 1991-1-1, 3.3.1(2)P : tous ses cas présents sont dominants ensemble.")
+        dis.setChecked(bool(g and g.distincte))
+        coches = {}
+        for c in var[:40]:
+            coches[c.id] = f.ajouter("", QCheckBox(f"{c.id} {c.nom}".strip()))
+            coches[c.id].setChecked(bool(g and c.groupe == g.nom))
+        f.exec()
+
+    def _groupe_choisi(self) -> tuple:
+        k = self.tg.cle()
+        if not k or k[0] == "x":
+            raise DonneesInvalides("Choisissez un groupe que vous avez créé, ou une ligne « Incompatibles ». Les autres lignes sont les règles habituelles de la norme.")
+        return k
+
+    @tenter
+    def nouveau_groupe(self):
+        self._groupe(None)
+
+    @tenter
+    def modifier_groupe(self):
+        k = self._groupe_choisi()
+        if k[0] == "i":
+            raise DonneesInvalides("Une incompatibilité se supprime et se refait.")
+        self._groupe(next(g for g in self.m.groupes_charges if g.nom == k[1]))
+
+    @tenter
+    def supprimer_groupe(self):
+        k, m = self._groupe_choisi(), self.m.model_copy(deep=True)
+        if k[0] == "i":
+            del m.incompatibles[k[1]]
+        else:
+            m.groupes_charges = [g for g in m.groupes_charges if g.nom != k[1]]
+            m.incompatibles = [x for x in m.incompatibles if k[1] not in x]
+            for c in m.cas:
+                c.groupe = "" if c.groupe == k[1] else c.groupe
+        self._enregistrer(m, "Règle de compatibilité supprimée")
+        self._autres()
+
+    @tenter
+    def incompatibles(self):
+        noms = [*((f"Groupe {g.nom}", g.nom) for g in self.m.groupes_charges), *((f"Cas {c.id} {c.nom}".strip(), c.id) for c in self.m.cas if c.nature not in ("Permanente", "Accidentelle"))]
+        if len(noms) < 2:
+            raise DonneesInvalides("Il faut deux cas variables au moins.")
+
+        def ok():
+            if a.currentData() == b.currentData():
+                raise DonneesInvalides("Choisissez deux groupes ou cas différents.")
+            m = self.m.model_copy(deep=True)
+            if sorted((a.currentData(), b.currentData())) not in [sorted(x) for x in m.incompatibles]:
+                m.incompatibles.append([a.currentData(), b.currentData()])
+            self._enregistrer(m, f"{a.currentData()} et {b.currentData()} déclarés incompatibles")
+            self._autres()
+
+        f = Formulaire(self, "Actions incompatibles", ok, largeur=560, intro="Ces deux actions ne seront jamais dans une même combinaison. À réserver à une impossibilité physique : par exemple un pont roulant à l'arrêt pour l'entretien.")
+        a, b = f.ajouter("Première", liste(noms, noms[0][1])), f.ajouter("Seconde", liste(noms, noms[1][1]))
+        f.exec()
+
+    @tenter
+    def par_travees(self):
+        s, k = self._surface(), self.tc.cle()
+        if k is None:
+            raise DonneesInvalides("Choisissez une charge d'exploitation dans le tableau.")
+        axes = [a for a in ("x", "y") if len(zones.files(self.m, a)) > 2]
+        if not axes:
+            raise DonneesInvalides("Il n'y a pas deux travées entre poteaux : rien à alterner.")
+
+        def ok():
+            m = self.m.model_copy(deep=True)
+            n = zones.alterner(m, s.id, k, axe.currentData(), mode.currentData())
+            self._enregistrer(m, f"Charge de {s.id} partagée en {len(n)} travées")
+
+        f = Formulaire(self, "Une charge par travée", ok, "Partager", 600, "Une charge d'exploitation peut n'occuper qu'une partie du plancher, là où elle est la plus défavorable (EN 1991-1-1, 6.2.1). Cette charge devient un cas par travée ; les combinaisons les chargent tour à tour. Leur somme redonne la charge actuelle.")
+        axe = f.ajouter("Travées selon", liste([(a.upper(), a) for a in axes], axes[0]))
+        mode = f.ajouter("Règle", liste([("Travées alternées", "alternes"), ("Toutes les dispositions possibles", "independants")], "alternes"))
+        f.exec()
 
     def charger(self):
         neuf = self._pid != self.pid
@@ -87,6 +290,7 @@ class PageChargements(Page):
             self._tables()
         if not self.m.barres:
             self.info.setText("Dessinez d'abord la structure.")
+        self._autres()
 
     def _surface(self) -> Surface:
         s = next((s for s in self.m.surfaces if s.id == self.t.cle()), None)
@@ -100,12 +304,13 @@ class PageChargements(Page):
             self.tc.remplir([])
             return
         try:
-            aire, n = surfaces.reports(self.m, s)[1:]
+            aires = [surfaces.reports(self.m, s, c)[1] for c in s.charges]
+            n = surfaces.reports(self.m, s)[2]
         except DonneesInvalides:
-            aire, n = None, None
+            aires, n = [None] * len(s.charges), None
         noms = {v: k for k, v in DIRECTIONS.items()}
         f = lambda c: abs(float(n["xyz".index(c.direction)])) if c.projete and c.direction != "n" else 1.0  # noqa: E731
-        self.tc.remplir((k, [c.cas, c.libelle, c.q, noms[c.direction] + (", projetée" if c.projete else ""), round(c.q * aire * f(c), 2) if aire is not None else None, c.origine or "Non renseignée"]) for k, c in enumerate(s.charges))
+        self.tc.remplir((k, [c.cas, c.libelle, c.q, noms[c.direction] + (", projetée" if c.projete else "") + (", zone" if c.zone else ""), round(c.q * aires[k] * f(c), 2) if aires[k] is not None else None, c.origine or "Non renseignée"]) for k, c in enumerate(s.charges))
         self.vue.choisir(s.barres)
         self._un_cas(0)
 
@@ -200,7 +405,7 @@ class PageChargements(Page):
                 raise DonneesInvalides("La valeur est obligatoire.")
             m = self.m.model_copy(deep=True)
             x = next(y for y in m.surfaces if y.id == s.id)
-            n = ChargeSurface(cas=cas.currentData(), q=q, direction=di.currentData(), projete=pr.isChecked(), libelle=lib.text().strip(), origine=org.text().strip())
+            n = ChargeSurface(cas=cas.currentData(), q=q, direction=di.currentData(), projete=pr.isChecked(), libelle=lib.text().strip(), origine=org.text().strip(), source=SAISIE, zone=c.zone if c else [])
             if rang is None:
                 x.charges.append(n)
             else:

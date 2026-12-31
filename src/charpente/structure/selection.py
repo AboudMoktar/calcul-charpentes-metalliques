@@ -302,6 +302,7 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
     choix = None  # coefficients saisis à la génération, tant que l'annexe nationale n'a pas changé depuis ; sinon, ceux de l'annexe
     if s.get("reglages") and s.get("annexe") is not None and Annexe.model_validate(s["annexe"]) == m.annexe:
         choix = Reglages(**{**s["reglages"], "psi": {k: tuple(v) for k, v in s["reglages"]["psi"].items()}})
+        choix.geo = choix.geo or m.approche_sol == "1"
     from .stabilisation import Stabilisation, _bras
     from .verification import section_du_catalogue
 

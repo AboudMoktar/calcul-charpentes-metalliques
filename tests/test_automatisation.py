@@ -225,9 +225,32 @@ def test_damiers_signales_et_annexe_lue_par_l_equilibre(pret):
     pid = creer(m)
     n.automatisation.executer(pid, "descente")
     e = {x.etape.code: x for x in n.automatisation.etat(pid)}
-    assert "damier" in e["combinaisons"].details[0] and e["analyse"].statut == e["descente"].statut == "À jour"
+    assert "travées alternées" in e["combinaisons"].details[0] and e["analyse"].statut == e["descente"].statut == "À jour"
     m = n.structure.charger(pid)
     m.annexe.valeurs["gamma_g_inf_equ"] = 0.95
     n.structure.enregistrer(pid, m)
     e = {x.etape.code: x.statut for x in n.automatisation.etat(pid)}
     assert e["descente"] != "À jour"
+
+
+def test_double_comptage_probable_arrete_l_enchainement(pret):
+    """Une charge de plancher ressaisie sur sa solive : l'enchaînement s'arrête au contrôle et demande une réponse ; déclarée distincte, il reprend."""
+    from charpente.structure import doublons, surfaces
+    from charpente.structure.modele import SAISIE, ChargeBarre
+
+    n, creer = pret
+    m = _petit()
+    c = next(c for c in surfaces.derivees(m) if c.cas == "G" and c.q2 is None)
+    m.charges_barres.append(ChargeBarre(cas="G", barre=c.barre, q1=c.q1, a=c.a, b=c.b, source=SAISIE))
+    pid = creer(m)
+    n.automatisation.executer(pid)
+    e = {x.etape.code: x for x in n.automatisation.etat(pid)}
+    assert e["controle"].statut == "À compléter" and "Double comptage probable" in e["controle"].manques[0] and e["analyse"].statut == "En attente"
+    m = n.structure.charger(pid)
+    P, M = n.structure.catalogues(m)
+    for d in doublons.chercher(m, P, M):
+        doublons.declarer(m, d.cle, "Seconde couche de même poids", "Essai", "", P, M)
+    n.structure.enregistrer(pid, m)
+    n.automatisation.executer(pid, "analyse")
+    e = {x.etape.code: x for x in n.automatisation.etat(pid)}
+    assert e["controle"].statut == e["analyse"].statut == "À jour"

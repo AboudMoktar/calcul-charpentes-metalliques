@@ -1220,6 +1220,106 @@ def test_options_accident_et_damier_a_l_ecran(app, fenetre, noyau, messages):
     assert {"G", "Q2"} in f and {"G", "Q"} in f and any("CHOC" in x for x in f) and p.m.selection["reglages"]["damiers"]
 
 
+def test_doublons_groupes_et_composition_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
+    """Un double comptage montré, justifié, puis retiré ; une charge partagée par travées ; un groupe ; la composition d'une combinaison."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QCheckBox
+    from test_groupes_charges import _plancher
+
+    from charpente.donnees.catalogues import ApercuImport
+    from charpente.interface.composants import Tableau
+    from charpente.interface.pages import chargements
+    from charpente.sections import bibliotheque as bib
+    from charpente.structure.modele import SAISIE, Appui, ChargeBarre
+
+    noyau.catalogues.importer("profil", ApercuImport(bib.lignes()), bib.SOURCE)
+    noyau.catalogues.importer("materiau", ApercuImport(bib.lignes_aciers()), bib.SOURCE_ACIERS)
+    m = _plancher()
+    for b in m.barres:
+        b.profil, b.materiau = "IPE200", "S235"
+    m.appuis = [Appui(point=p.id, bloques=["dx", "dy", "dz", "rx", "ry", "rz"]) for p in m.points if p.id.startswith("P")]
+    m.charges_barres = [ChargeBarre(cas="G", barre="S4", q1=-6, source=SAISIE)]
+    pid = noyau.projets.creer(reference="DB", designation="Essai").id
+    noyau.structure.enregistrer(pid, m)
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Chargements")
+    p = fenetre.page("Chargements")
+    onglet = lambda t: p.onglets.setCurrentIndex(next(i for i in range(p.onglets.count()) if p.onglets.tabText(i) == t))  # noqa: E731
+
+    def saisir(champs, fin=None):
+        def go():
+            d = app.activeModalWidget()
+            for i in range(d.form.rowCount()):
+                w, lab = d.form.itemAt(i, d.form.ItemRole.FieldRole), d.form.itemAt(i, d.form.ItemRole.LabelRole)
+                w = w.widget() if w else None
+                nom = lab.widget().text() if lab and lab.widget() else w.text() if isinstance(w, QCheckBox) else ""
+                for k, v in champs.items():
+                    if nom.startswith(k):
+                        w.setChecked(v) if isinstance(w, QCheckBox) else w.setText(v) if hasattr(w, "setText") else w.setCurrentIndex(w.findData(v))
+            if fin:
+                fin(d)
+            d._valider()
+            if d.isVisible():
+                messages.append(d.message.text())
+                d.reject()
+        QTimer.singleShot(50, go)
+
+    onglet("Doubles comptages")
+    d, = p.doubles.values()
+    assert d.niveau == "probable" and p.tdb.model().rowCount() == 1 and p.vue.barres_sel == {"S4"}
+    saisir({"Pourquoi": ""})
+    p.distinctes()
+    assert "pourquoi" in messages.pop()
+    saisir({"Pourquoi": "Seconde chape"})
+    p.distinctes()
+    assert not messages and p.m.independances[0].motif == "Seconde chape" and next(iter(p.doubles.values())).declare
+    p.oublier()
+    monkeypatch.setattr(chargements, "confirmer", lambda *a, **k: True)
+    p.retirer_directe()
+    assert not messages and not p.m.charges_barres and not p.doubles
+    onglet("Origine des charges")
+    assert p.tr.model().rowCount() == 2
+    onglet("Surfaces")
+    p.t.selectionner("F")
+    p.tc.selectionner(1)
+    saisir({"Travées selon": "x"})
+    p.par_travees()
+    assert not messages and [g.mode for g in p.m.groupes_charges] == ["alternes"] and len(p.m.cas) == 4
+    p.t.selectionner("F")
+    p.tc.selectionner(2)
+    saisir({"Origine": "programme, page 3"})
+    p.modifier_charge()
+    assert p.m.surfaces[0].charges[2].zone and p.m.surfaces[0].charges[2].origine == "programme, page 3"  # la zone survit à une modification
+    onglet("Groupes de charges")
+    p.tg.selectionner(("g", p.m.groupes_charges[0].nom))
+    saisir({"Règle": "un_seul", "Action distincte": True})
+    p.modifier_groupe()
+    assert not messages and p.m.groupes_charges[0].mode == "un_seul" and p.m.groupes_charges[0].distincte and all(c.groupe for c in p.m.cas[1:])
+    saisir({"Seconde": p.m.cas[1].id})
+    p.incompatibles()
+    assert not messages and len(p.m.incompatibles) == 1
+    p.tg.selectionner(("i", 0))
+    p.supprimer_groupe()
+    assert not messages and not p.m.incompatibles
+
+    fenetre.aller("Structure")
+    s = fenetre.page("Structure")
+    saisir({"Expression": "6.10ab"})
+    s.generer_en1990()
+    assert not messages and any("(6.10a)" in c.origine for c in s.m.combinaisons)
+    c = next(c for c in s.m.combinaisons if "(6.10b)" in c.origine and len(c.facteurs) == 2)
+    s.t["combinaisons"].selectionner(c.id)
+    lu = []
+
+    def lire(d):
+        t = d.findChild(Tableau).model()
+        lu.extend([t.index(i, j).data() for j in range(6)] for i in range(t.rowCount()))
+
+    saisir({}, lire)
+    s.composition()
+    assert not messages and len(lu) == len(s.m.cas) and any("ξ" in str(x[4]) for x in lu) and any("Un seul cas du groupe" in str(x[5]) for x in lu)
+
+
 def test_etat_provisoire_dessine_sans_les_barres_a_venir(app, grand_projet):
     """L'état d'une phase ne montre des efforts que sur les barres en place ; les autres sont en pointillé."""
     from charpente.structure.modele import Phase

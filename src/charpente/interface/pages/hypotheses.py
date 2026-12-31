@@ -79,10 +79,10 @@ class PageHypotheses(Page):
             if conf.isChecked() and not (nom.text().strip() and self.n.utilisateur()):
                 raise DonneesInvalides("Pour confirmer, nommez l'annexe et renseignez votre nom dans « Paramètres ».")
             try:
-                neuf = Annexe(nom=nom.text().strip(), edition=ed.text().strip(), confirmee=conf.isChecked(), par=self.n.utilisateur() if conf.isChecked() else "", le=f"{date.today():%d/%m/%Y}" if conf.isChecked() else "", valeurs=v, psi=psi)
+                neuf = Annexe(nom=nom.text().strip(), edition=ed.text().strip(), confirmee=conf.isChecked(), par=self.n.utilisateur() if conf.isChecked() else "", le=f"{date.today():%d/%m/%Y}" if conf.isChecked() else "", valeurs=v, psi=psi, expression=exp.currentData(), accident=acc.currentData())
             except ValueError as e:
                 raise DonneesInvalides(str(e.errors()[0]["msg"]).removeprefix("Value error, ") + ".") from None
-            change = any(neuf.v(k) != a.v(k) for k in ("gamma_g_sup", "gamma_g_inf", "gamma_q", "gamma_pont")) or neuf.psi != a.psi
+            change = any(neuf.v(k) != a.v(k) for k in ("gamma_g_sup", "gamma_g_inf", "gamma_q", "gamma_pont", "xi", "gamma_g_geo", "gamma_q_geo")) or (neuf.psi, neuf.expression, neuf.accident) != (a.psi, a.expression, a.accident)
             m.annexe = neuf
             m.reglages = m.reglages.model_copy(update={"gamma_m0": neuf.v("gamma_m0"), "gamma_m1": neuf.v("gamma_m1"), "gamma_m2": neuf.v("gamma_m2"), "origine": neuf.origine("EN 1993-1-1, 6.1(1)")})
             s.enregistrer(self.pid, m, "Annexe nationale modifiée")
@@ -93,6 +93,10 @@ class PageHypotheses(Page):
                        intro="Valeurs affichées : recommandations des Eurocodes, sauf celles que vous avez changées. Relevez chaque valeur dans l'annexe applicable. Le logiciel n'en connaît aucune.")
         nom, ed = f.ajouter("Annexe nationale", QLineEdit(a.nom)), f.ajouter("Édition", QLineEdit(a.edition))
         nom.setPlaceholderText("Titre exact du document")
+        exp = f.ajouter("Expression des ELU", liste([("(6.10)", "6.10"), ("(6.10a) et (6.10b)", "6.10ab"), ("(6.10a) permanentes seules, et (6.10b)", "6.10a permanentes seules")], a.expression))
+        exp.setToolTip("EN 1990, tableau A1.2(B), note 1 : le choix appartient à l'annexe nationale. (6.10a) et (6.10b) vont ensemble, la plus sévère des deux gouverne.")
+        acc = f.ajouter("Variable dominante pendant un accident", liste([("ψ1, valeur fréquente", "psi1"), ("ψ2, valeur quasi permanente", "psi2")], a.accident))
+        acc.setToolTip("EN 1990, tableau A1.3 : le choix appartient à l'annexe nationale.")
         z = QWidget()
         g = QFormLayout(z)
         for k, p in PARAMETRES.items():

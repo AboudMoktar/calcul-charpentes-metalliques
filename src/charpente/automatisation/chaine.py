@@ -285,10 +285,10 @@ class ServiceAutomatisation:
 
     @staticmethod
     def _damiers(m: ModeleStructure) -> list[str]:
-        q = [c.id for c in m.cas if c.nature == "Exploitation"]
+        q = [c.id for c in m.cas if c.nature == "Exploitation" and not c.groupe and not c.avec]
         if len(q) < 2 or (m.selection.get("reglages") or {}).get("damiers"):
             return []
-        return [f"Exploitation : les cas {', '.join(q[:6])}{'…' if len(q) > 6 else ''} sont toujours pris ensemble. Pour une poutre continue ou des niveaux chargés séparément, régénérez avec l'option « en damier » (écran Structure, Combinaisons)."]
+        return [f"Exploitation : les cas {', '.join(q[:6])}{'…' if len(q) > 6 else ''} sont toujours pris ensemble : ce n'est pas toujours le plus défavorable. Si des zones peuvent être chargées séparément, réunissez leurs cas dans un groupe « travées alternées » (écran Chargements, Groupes de charges)."]
 
     def _analyse(self, pid, avance) -> Sortie:
         r = self.structure.analyser(pid, avance)
