@@ -168,6 +168,9 @@ def test_d64_option_eteinte_ne_perime_aucun_ancien_projet():
     assert d.pop("phases") == [] and d.pop("seisme") is None  # et d'avant la 0.19.0
     assert d.pop("panneaux") == d.pop("charges_panneaux") == []  # et d'avant la 0.20.0
     assert d.pop("surfaces") == []  # et d'avant la 0.21.0
+    assert d.pop("groupes_charges") == d.pop("incompatibles") == d.pop("independances") == []  # et d'avant la 0.23.0
+    assert d["annexe"].pop("expression") == "6.10" and d["annexe"].pop("accident") == "psi1"
+    assert [d["cas"][0].pop(k) for k in ("groupe", "avec")] == ["", ""] and [d["charges_points"][0].pop(k) for k in ("libelle", "origine", "source")] == ["", "", ""]
     for b in d["barres"]:
         for k in ("cable", "tension_pose", "surlongueur"):
             b.pop(k)
@@ -175,6 +178,7 @@ def test_d64_option_eteinte_ne_perime_aucun_ancien_projet():
     import json
 
     assert m.empreinte() == hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
+    assert m.empreinte() == "2c3dde9ebb0153aa762659c18080d4f12bdad3f03733a669da4b4bb4c6fa3575"  # calculée par la 0.22.0 elle-même
     n = ModeleStructure.model_validate(d)
     assert not n.options.defaut_arc and n.empreinte_analyse() == m.empreinte_analyse()
     m.options.defaut_arc = True
