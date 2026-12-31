@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.23.0
+# État des fonctionnalités — version 0.24.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -66,6 +66,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 
 | Fonction | | Preuve |
 |---|---|---|
+| **Bâtiments à étages**, générés d'après vos axes, niveaux, profilés et charges | [P] trames droites, poteaux filants, solives selon Y ; contreventé, à portiques, ou les deux ; trémies et chevêtres, zones, damier, vent, neige uniforme, défauts d'aplomb par étage. **Ne choisit aucun profilé, aucune charge** ; **un plancher n'est jamais supposé rigide**. Action mixte, noyau, assemblages et fondations non créés. [Contrôles et limites](VALIDATION_SOLVEUR.md#bâtiments-à-étages) | B, **C (OpenSees, deux bâtiments entiers)** |
 | Conception automatique de bâtiments à portiques ou fermes, variantes, optimisation | [P] halls ; ni croupes, ni débords, ni structures spéciales | A, B |
 | Efforts de stabilisation et justification des maintiens | [P] sauf butons de membrure inférieure | B |
 | Bracons : créés, dimensionnés, vérifiés, **avec leurs pattes, boulons et trous** | [P] cornière à un boulon ; leur raideur n'entre pas dans l'analyse d'ensemble | B |
@@ -116,6 +117,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 
 | Domaine | Non traité |
 |---|---|
+| Bâtiments à étages | Trames biaises, retraits, niveaux partiels, poteaux interrompus ; noyau en béton ; action mixte acier et béton ; réductions αA et αn ; acrotères, frottement du vent, accumulation de neige ; vibrations des planchers ; plusieurs trémies dans une même travée ; volées d'escalier : seule leur charge est posée |
 | Conception | Structures spéciales (courbes, tours, passerelles), croupes, débords, bâtiments accolés de hauteurs différentes, jarrets, escaliers, planchers comptés comme diaphragmes. Raideur des bracons non reprise dans l'analyse |
 | Dimensionnement | Le plus léger absolu n'est pas garanti. La vérification finale porte, pour chaque barre, sur les combinaisons les plus sévères parmi toutes celles analysées |
 | Pont roulant | Fatigue, pression des galets sur l'âme, torsion de la poutre ; positions : milieu de travée et droit de portique |

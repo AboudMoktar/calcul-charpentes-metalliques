@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.23.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.24.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -81,6 +81,24 @@ Vous pouvez retirer la charge directe, lui donner une **désignation** (cloison,
 **Descente de charges**, après l'analyse : charges appliquées contre réactions pour chaque cas, effort dans chaque poteau, réaction de chaque appui. **Exporter en Excel** garde les tableaux.
 
 **Équilibre EQU** : la structure tient-elle par son seul poids, posée sur ses appuis ? Pour chaque côté du contour des appuis, le moment qui retient est comparé à celui qui renverse. « Ancrages nécessaires » est courant pour un bâtiment léger au vent : cela veut dire que tiges et massifs sont indispensables, et doivent être vérifiés.
+
+## Bâtiment à étages
+
+Écran **Structure**, bouton **Générer**, puis **Bâtiment à étages**, dans un projet sans structure.
+
+1. **Axes et niveaux.** `6 ; 6 ; 7,5`, ou `4 x 6`. Les axes selon X s'appellent A, B, C ; selon Y, 1, 2, 3. Les solives portent selon Y.
+2. **Stabilité.** Contreventé dans les deux directions, portiques selon X et palées selon Y, ou portiques dans les deux.
+3. **Raideur des planchers.** *Poutre au vent* : des diagonales dans chaque plancher. *Membrane* : une tôle calculée, à justifier par écrit. *Aucune* : seulement avec des portiques dans les deux directions. Un plancher n'est jamais pris pour rigide.
+4. **Profilés et charges.** Vous les donnez, avec leur origine. Une ligne par couche : `Dalle ; 2,5 ; note 12`.
+5. **Trémies.** Une ligne : `1-2 ; B1 ; 1 ; 3,5 ; 1 ; 4 ; 1,5 ; 2,5`. Niveaux 1 et 2, travée entre B et C, entre 1 et 2 ; de 1 à 3,5 m selon X, de 1 à 4 m selon Y ; puis, pour un escalier, sa charge permanente et d'exploitation, en kN/m².
+6. **Zones.** Une ligne : `1 ; C1 à C2 ; 7,5 ; E ; Archives ; programme`.
+7. **Vent et neige.** vb et sk viennent de votre carte. Laissés vides, ils ne sont pas posés.
+
+Le logiciel crée le modèle, les défauts d'aplomb de chaque étage et les combinaisons, puis dit ce qu'il a supposé. Lisez cette liste : elle signale aussi une trémie que les diagonales n'ont pas pu éviter. Ensuite, **Automatisation** : analyse, vérification, proposition de profilés plus forts, note et plans.
+
+Rouvrir l'assistant reprend vos données. **Générer de nouveau remplace le bâtiment, avec vos retouches à la main** ; le bouton Annuler les rend.
+
+**Non fait** : choix des profilés, action mixte avec la dalle, assemblages, fondations, réduction de l'exploitation selon la surface ou le nombre d'étages.
 
 ## Conception automatique
 

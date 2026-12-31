@@ -6,6 +6,6 @@ import os as _os
 for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS"):
     _os.environ.setdefault(_v, "1")
 
-__version__ = "0.23.0"
+__version__ = "0.24.0"
 NOM_APPLICATION = "Calcul Charpentes Métalliques"
 NOM_COURT = "CalculCharpentes"

@@ -8,6 +8,7 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
+| 0.24.0, **candidate, non fusionnée, non publiée** (branche `v6/batiments-etages`). La 0.17.1 reste la version de référence | @SHA24 | @WIN24 | @LIN24 | @WR24 | @PY24 | @INST24 |
 | 0.23.0, **candidate, non fusionnée, non publiée** (branche `v6/fiabilite-chargements`). La 0.17.1 reste la version de référence | @SHA23 | @WIN23 | @LIN23 | @WR23 | @PY23 | @INST23 |
 | 0.22.0, **candidate, non fusionnée, non publiée** (branche `v6/combinaisons-equilibre`). La 0.17.1 reste la version de référence | `be7388679dfcce8f018fbac7268e8405ef086974` | n° 52864338545 : Windows Server 2025 et Windows 11 (ARM) réussis | 1042 réussis, 4 non exécutés | 1014 réussis, 32 non exécutés | 73 réussis | `0a7b8b3cd8242f68bc03b91a62a23ba700c5a5c9aafc1efaae4fe09f466752ad` |
 | 0.21.0, **candidate, non fusionnée, non publiée** (branche `v6/plateforme-automatisation`). La 0.17.1 reste la version de référence | `15b3a622700d4daf54f0af066b3dbd023aca0458` | n° 52856990425 : Windows Server 2025 et Windows 11 (ARM) réussis | 1033 réussis, 4 non exécutés | 1005 réussis, 32 non exécutés | 73 réussis | `d864e8cc5095b187547508097aeb3123041c57076f9cfccd08d744d45664417d` |
@@ -36,6 +37,16 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 **Essais non exécutés, raisons.** Sous Linux : ils demandent Windows (conteneur d'application, 3) ou PowerShell (1). Sous Windows : 23 comparaisons PyNite sautées au premier passage puis rejouées à part, et 3 essais Unix.
 
 ## Étapes
+
+### Étape 16 : générateur de bâtiments à étages, version 0.24.0 candidate (31/12/2026)
+
+- **Demande** : même mission, phase 5 et début de la phase 6. Branche `v6/batiments-etages`, partie de la 0.23.0. La phase 4, charges industrielles, passe après : elle a besoin de planchers et de niveaux pour poser cuves et machines, et la mission demande le générateur juste après l'audit.
+- **Ajouté** : assistant « Bâtiment à étages », trois systèmes de stabilité, planchers sans raideur supposée, trémies, zones, damier, vent, défauts d'aplomb par étage ; de là, l'enchaînement va jusqu'à la note et aux plans.
+- **Trouvé par les essais** :
+  1. des diagonales simples dans les planchers flambaient sous le vent : croix de tirants par défaut ;
+  2. le défaut d'aplomb d'un étage oubliait la charge descendue par les diagonales ;
+  3. les poutres au vent traversaient une trémie : elles prennent une travée libre, et le bilan le dit quand il n'y en a pas.
+- **Comparaison nouvelle** : deux bâtiments entiers contre OpenSees. [Détail](VALIDATION_SOLVEUR.md#bâtiments-à-étages).
 
 ### Étape 15 : audit de la 0.22.0, doubles comptages, groupes de charges, (6.10a/b), version 0.23.0 candidate (31/12/2026)
 

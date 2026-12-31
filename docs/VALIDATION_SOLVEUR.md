@@ -232,6 +232,24 @@ Depuis la 0.21.0 (`structure/surfaces.py`, `descente.py`).
 
 **À savoir.** « Deux directions » donne chaque point à la barre la plus proche. C'est l'usage pour une dalle appuyée sur ses quatre côtés, non un calcul de dalle : le moment d'ensemble n'est exact que pour un contour symétrique. Aucun autre logiciel n'a servi de comparaison pour ces reports.
 
+### Bâtiments à étages
+
+| Contrôle | Référence | Résultat |
+|---|---|---|
+| Bâtiment contreventé, 3 × 2 travées, 3 niveaux, trémies, archives, vent, défauts d'aplomb ; trois combinaisons, second ordre | **OpenSees 3.8**, `elasticBeamColumn`, PDelta | 0,034 % au plus sur les déplacements, 0,004 % sur les moments |
+| Le même à portiques dans les deux directions | Idem | 0,042 % au plus sur les déplacements, 0,038 % sur les moments ; effets du second ordre : 30 % |
+| Modes propres | Idem | 0,0002 % ; pour le contreventé, OpenSees n'a pas trouvé le sixième |
+| Charges de plancher, chevêtre, escalier, zone d'archives, damier | Calcul à la main | Arrondi |
+| Vent sur chaque façade, cpe et hauteur de référence | EN 1991-1-4, tableau 7.1, à la main | 0,01 % |
+| Défaut d'aplomb : somme par étage | φ fois la charge que l'étage apporte | 0,1 % |
+| Membrane : même moment dans les solives qu'avec la poutre au vent ; files voisines entraînées ensemble | Comparaison interne, sans référence extérieure | 0,2 % ; 20 % |
+
+`python outils/validation/batiment_etages.py`, puis `ossature_opensees.py`. OpenSees refait la résolution, pas la modélisation, ni les charges, ni les normes.
+
+**Écart connu.** Avec la transformation corotationnelle, OpenSees s'écarte de 2 % sur les déplacements des portiques, du double sur une combinaison du bâtiment contreventé, où une diagonale seule fléchit, et ne trouve pas d'équilibre dans trois cas sur six. Le logiciel ne calcule pas ce couplage de la flexion avec la torsion : le déversement est vérifié à part, barre par barre.
+
+**Limites.** Aucun bâtiment réel n'a été comparé. Les défauts d'aplomb suivent X et Y, jamais une diagonale. Une seule méthode de poutre au vent par plancher.
+
 ## 5. Neige et vent, EN 1991-1-3 et 1-4
 
 - Pression dynamique recalculée formule par formule, et coefficient d'exposition à 10 m comparé à la figure 4.2.

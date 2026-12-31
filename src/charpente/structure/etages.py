@@ -228,6 +228,7 @@ class _Pose:
         self.barres: list[Barre] = []
         self.n: dict[str, int] = {}
         self.tremies: dict[int, list[list[str]]] = {}  # niveau → coins
+        self.genees: list[Tremie] = []  # trémies que les poutres au vent n'ont pas pu éviter
         self.bords: list[tuple[Tremie, int, str, float, float]] = []  # bord selon X d'une trémie : barre, début, fin
 
     def noeud(self, i, j, k) -> str:
@@ -326,11 +327,16 @@ class _Pose:
         if b.plancher != "treillis" or not _treillis_utile(b):
             return
         nx, ny = len(b.travees_x), len(b.travees_y)
+        vides = {(t.travee_x - 1, t.travee_y - 1) for t in b.tremies}
+        libre = lambda n, coupe: min(range(n), key=lambda r: (coupe(r), abs(r - n // 2), r))  # noqa: E731  la travée la plus proche du milieu qu'aucune trémie n'occupe
         cases = set()
         if b.systeme == "contrevente" and ny > 1:
-            cases |= {(nx // 2, j) for j in range(ny)}
+            i = libre(nx, lambda r: any((r, j) in vides for j in range(ny)))
+            cases |= {(i, j) for j in range(ny)}
         if nx > 1:
-            cases |= {(i, ny // 2) for i in range(nx)}
+            j = libre(ny, lambda r: any((i, r) in vides for i in range(nx)))
+            cases |= {(i, j) for i in range(nx)}
+        self.genees = [t for t in b.tremies if (t.travee_x - 1, t.travee_y - 1) in cases]
         for k in range(1, len(self.Z)):
             for i, j in sorted(cases):
                 d = [((i, j), (i + 1, j + 1)), ((i + 1, j), (i, j + 1))]
@@ -508,7 +514,9 @@ def _notes(b: Batiment, palees: list[str], pose: _Pose) -> list[str]:
     if b.systeme != "contrevente":
         r.append("Assemblages poutre-poteau supposés rigides : à concevoir comme tels, et à classer.")
     if b.tremies:
-        r.append(f"{sum(len(t.niveaux) for t in b.tremies)} trémie(s), avec leurs chevêtres. Les poutres au vent ne les évitent pas : contrôlez qu'aucune diagonale ne traverse un vide.")
+        r.append(f"{sum(len(t.niveaux) for t in b.tremies)} trémie(s), avec leurs chevêtres.")
+    for t in pose.genees:
+        r.append(f"À CORRIGER : la poutre au vent des planchers {', '.join(map(str, t.niveaux))} passe dans la travée {_lettre(t.travee_x - 1)}{t.travee_y}, qui contient une trémie. Aucune travée libre n'a été trouvée : déplacez ces diagonales, elles traverseraient le vide.")
     return r
 
 

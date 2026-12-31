@@ -193,8 +193,9 @@ def ouvrir(page) -> None:
         return t
 
     def fini(t):
-        page._pid = None
-        page.charger()
+        page._poser(n.charger(pid))  # l'annulation rend le bâtiment précédent
+        page.c_vue.setCurrentIndex(page.c_vue.findData("3D"))
+        page.vue.definir_vue("3D")
         information(page, "\n\n".join([f"{sum(compte.barres.values())} barres : " + ", ".join(f"{v} {k.lower()}" for k, v in compte.barres.items()) + ".", t, "Ce que ce modèle suppose :", *("• " + x for x in compte.notes)]), "Bâtiment créé")
 
     page.f.lancer("Défauts d'aplomb et combinaisons", preparer, fini)

@@ -35,6 +35,7 @@ Le modèle de structure est la seule donnée saisie. Tout le reste en découle e
 - **Trois niveaux.** A, fait sans demander. B, proposé : le modèle ne change que si vous acceptez. C, visa d'une personne nommée.
 - **Doubles comptages** (`structure.doublons`) : chaque charge porte sa désignation, son document et ce qui l'a créée. Ces étiquettes n'entrent dans aucune empreinte de calcul : nommer une charge ne périme rien. Une réponse de l'utilisateur est liée au contenu des deux charges.
 - **Combinaisons** (`structure.combinaisons`, `zones`, `explication`) : les groupes disent quels cas vont ensemble ; l'explication refait chaque coefficient et signale ce qu'elle ne retrouve pas.
+- **Bâtiment à étages** (`structure.etages`) : les données saisies sont gardées dans le modèle (`batiment`) pour rouvrir l'assistant ; aucun calcul ne les lit. Le modèle généré est un modèle ordinaire : aucun calcul ne sait d'où il vient. `controler_donnees` refuse, `generer` pose, `preparer` ajoute défauts d'aplomb et combinaisons. Une autre famille d'ouvrages reprendrait ce découpage.
 - **Base au schéma 8.** Une version antérieure à la 0.23.0 ne peut plus l'ouvrir. Une sauvegarde est faite avant la mise à niveau.
 
 ## Langage : Python et Qt 6, C++ là où une mesure le justifie

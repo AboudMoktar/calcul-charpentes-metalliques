@@ -113,6 +113,20 @@ def test_tremie_au_bord_d_une_poutre():
     assert _par_cas(m)["Q1"] == pytest.approx(-2 * (60 - 12) - 3 * 24)
 
 
+def test_poutres_au_vent_hors_des_tremies():
+    """Les diagonales des planchers prennent une travée libre ; s'il n'y en a pas, le bilan le dit au lieu de les laisser traverser un vide en silence."""
+    def croise(m, t):
+        x0, y0 = 6 * (t.travee_x - 1), 5 * (t.travee_y - 1)
+        return [b.id for b in m.barres if b.id.startswith("PV") if x0 <= (m.point(b.i).x + m.point(b.j).x) / 2 <= x0 + 6 and y0 <= (m.point(b.i).y + m.point(b.j).y) / 2 <= y0 + 5]
+
+    b = ref.batiment()
+    m, c = etages.generer(ModeleStructure(), b)
+    assert not croise(m, b.tremies[0]) and sum(x.id.startswith("PV") for x in m.barres) and not any("À CORRIGER" in x for x in c.notes)
+    b = ref.batiment(tremies=[etages.Tremie([1], i, 1, 1.0, 3.5, 1.0, 4.0) for i in (1, 2, 3)])
+    m, c = etages.generer(ModeleStructure(), b)
+    assert sum("À CORRIGER" in x for x in c.notes) == 1
+
+
 def test_zone_d_usage_differente():
     m, _ = etages.generer(ModeleStructure(), _simple(zones=[etages.Zone([1], (2, 2), (1, 1), 7.5, "E : stockage", "Archives", "programme")]))
     F = _par_cas(m)

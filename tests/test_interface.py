@@ -1370,6 +1370,10 @@ def test_batiment_a_etages_a_l_ecran(app, fenetre, noyau, messages, monkeypatch)
     attendre(app)
     assert not messages and vu["tx"] == "6 ; 6" and vu["couches"].startswith("Dalle ; 2,5 ; note 1") and vu["tremies"] == base["tremies"] and "Archives" in vu["zones"] and len(p.m.barres) > n
     assert max(x.z for x in p.m.points) == 9
+    p.annuler()
+    assert len(p.m.barres) == n and p.m.combinaisons
+    p.refaire()
+    assert max(x.z for x in p.m.points) == 9 and p.m.combinaisons
     p.m.batiment = None
     p.gen_etages()
     assert "déjà une structure" in messages.pop()
