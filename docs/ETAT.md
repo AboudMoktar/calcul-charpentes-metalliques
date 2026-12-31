@@ -23,7 +23,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Second ordre P-Δ et P-δ, charge critique αcr, modes propres | [I] sans couplage de la flexion avec la torsion | B, **C (OpenSees, trois bâtiments entiers : 0,07 % sur les déplacements, 0,02 % sur les fréquences)** |
 | Déformation d'effort tranchant (Timoshenko) | [I] | B |
 | Appuis élastiques, tassements d'appui | [I] linéaires ; **tassement sans effort accepté (D63)** | B, **C** |
-| **Grandes structures** | [P] 50 000 barres **au premier ordre** ; second ordre mesuré jusqu'à 25 000, une combinaison à la fois. [Mesures](PERFORMANCES.md) | A |
+| **Grandes structures** | [P] 50 000 barres **au premier ordre** ; second ordre mesuré jusqu'à 25 000, une combinaison à la fois ; **du modèle à la note, second ordre et 336 combinaisons : 2 550 barres sur un poste de 8 Go**, au-delà refusé avant de commencer. [Mesures](PERFORMANCES.md) | A |
 | **Analyse interruptible** entre deux combinaisons ; rien n'est enregistré, elle repart du début | [I] | A |
 | Câbles et grands déplacements | [P] **sur option** : équilibre sur la structure déformée, câbles posés tendus ou avec du mou, bras rigides, abouts coulissants, charge limite annoncée en pourcentage. Résistance des câbles et de leurs ancrages **non vérifiée**. Plasticité, gauchissement et charges suiveuses non traités. [Contrôles](VALIDATION_SOLVEUR.md#câbles-et-grands-déplacements) | A, C (OpenSees) |
 | **Défaut en arc des barres (5.3.2(6))** | [P] **introduit dans l'analyse au second ordre, sur option**, par charges équivalentes : d'un côté, de l'autre, puis du côté de la déformée. Sans l'option, la barre concernée est « Incomplet ». Cornières non traitées, conception automatique sans l'option (D64) | B, **C (OpenSees, un portique aux poteaux réellement courbés)** |
@@ -117,7 +117,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 
 | Domaine | Non traité |
 |---|---|
-| Bâtiments à étages | Trames biaises, retraits, niveaux partiels, poteaux interrompus ; noyau en béton ; action mixte acier et béton ; réductions αA et αn ; acrotères, frottement du vent, accumulation de neige ; vibrations des planchers ; plusieurs trémies dans une même travée ; volées d'escalier : seule leur charge est posée |
+| Bâtiments à étages | Trames biaises, retraits, niveaux partiels, poteaux interrompus ; **palées en façade seulement : un bâtiment long demande des palées intérieures ou un joint, à ajouter à la main** ; noyau en béton ; action mixte acier et béton ; réductions αA et αn ; acrotères, frottement du vent, accumulation de neige ; vibrations des planchers ; plusieurs trémies dans une même travée ; volées d'escalier : seule leur charge est posée |
 | Conception | Structures spéciales (courbes, tours, passerelles), croupes, débords, bâtiments accolés de hauteurs différentes, jarrets, escaliers, planchers comptés comme diaphragmes. Raideur des bracons non reprise dans l'analyse |
 | Dimensionnement | Le plus léger absolu n'est pas garanti. La vérification finale porte, pour chaque barre, sur les combinaisons les plus sévères parmi toutes celles analysées |
 | Pont roulant | Fatigue, pression des galets sur l'âme, torsion de la poutre ; positions : milieu de travée et droit de portique |

@@ -1,5 +1,33 @@
 # Performances mesurées
 
+## Bâtiment à étages généré, 0.24.0
+
+Mesuré le 31/12/2026 par `outils/validation/mesure_batiment.py`, un processus neuf par taille, même machine virtuelle que plus bas (2 cœurs, 7,8 Go, Linux). Trames de 6 × 5 m, 28 cas de charge, vent, neige et défauts d'aplomb. **Ni assemblage, ni fondation.** Valeurs brutes : [batiment_etages_0.24.0.json](mesures/batiment_etages_0.24.0.json). La colonne de 681 barres vient d'un commit antérieur à la limite de mémoire ; le calcul n'a pas changé depuis.
+
+| | 681 barres | 2 550 barres | 5 106 barres | 9 720 barres |
+|---|---|---|---|---|
+| Bâtiment | 8 × 5 travées, 3 niveaux | 12 × 8 travées, 6 niveaux | 18 × 11 travées, 6 niveaux | 22 × 13 travées, 8 niveaux |
+| Stabilité | Croix de tirants | Portiques | Portiques | Portiques |
+| Analyse | Second ordre | Second ordre | **Premier ordre** | **Premier ordre** |
+| Combinaisons | 295 | 336 | 330 | 344 |
+| **Secondes** | | | | |
+| Création du modèle | 0,08 | 0,49 | 0,66 | 1,3 |
+| Défauts d'aplomb, choix des combinaisons | 15 | 24 | 57 | 265 |
+| Contrôle du modèle | 1,3 | 5,4 | 8,0 | 17 |
+| Analyse, toutes les combinaisons | 199 | 186 | 23 | 91 |
+| Descente de charges | 2,8 | 14 | 12 | 23 |
+| Vérification EC3 des barres | 51 | 399 | 377 | 749 |
+| Recherche de profilés | 1,1 | 3,9 | 6,5 | 11 |
+| Plans et nomenclatures | 12 | 21 | 34 | 58 |
+| Note de calcul | 49 | 200 | 243 | 446 |
+| Reprise après un changement de limite de flèche | 49 | 398 | 383 | 719 |
+| **Total, du premier clic à la note** | **6 min** | **14 min** | **13 min** | **28 min** |
+| **Mémoire maximale du processus principal, Mo** | 1 654 | 5 020 | 1 600 | 3 041 |
+
+**Ce que ces chiffres ne disent pas.** Le bâtiment de 5 106 barres a une charge critique αcr de 5,4 et celui de 9 720 barres de 3,8 : l'EN 1993-1-1, 5.2.1, y demande le second ordre. Au premier ordre, ce sont des durées, non un dimensionnement recevable. **Au second ordre avec toutes les combinaisons, 5 106 barres sont refusées sur ce poste, avant de commencer.** Aucune taille n'a été essayée entre 2 550 et 5 106 barres. Non mesuré au-delà de 9 720 barres, ni sous Windows, ni sur une machine physique.
+
+**Ce qui limite** : au second ordre, chaque combinaison garde ses résultats complets. Les réduire demande de changer leur forme enregistrée : [feuille de route](FEUILLE_DE_ROUTE.md).
+
 ## Enchaînement automatique, 0.21.0
 
 Mesuré le 30/12/2026 par `outils/validation/mesure_chaine.py`, un processus neuf par taille, même machine virtuelle que plus bas. Bâtiment à étages régulier, planchers chargés au m², 2 cas, 6 combinaisons, premier ordre. **Ni assemblages, ni fondations, donc pas de plans** : un projet complet demande davantage.

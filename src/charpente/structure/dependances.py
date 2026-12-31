@@ -16,7 +16,7 @@ EXCLUS: dict[str, set[str]] = {
     "barres": _NOTES | {"assemblages", "fondations", "sols", "approche_sol", "phases"},  # seuls y sont lus les boulons des cornières et αcr : ils sont ajoutés à la clé
     "assemblages": _NOTES | {"fondations", "sols", "approche_sol", "phases"},
     "fondations": _NOTES | {"verifications", "bracons", "phases"},
-    "documents": _NOTES | _CHARGES | {"sols", "approche_sol", "phases", "panneaux", "options", "verifications", "annexe"},
+    "documents": _NOTES - {"batiment"} | _CHARGES | {"sols", "approche_sol", "phases", "panneaux", "options", "verifications", "annexe"},  # un bâtiment à étages a un plan par plancher
 }
 
 

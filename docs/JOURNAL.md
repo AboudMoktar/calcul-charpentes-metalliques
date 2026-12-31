@@ -8,7 +8,7 @@ Pour l'examen indépendant du dépôt. Une étape par changement significatif, l
 
 | Version | Commit | Essai Windows | Linux | Windows | Comparaison PyNite | Installateur, SHA-256 |
 |---|---|---|---|---|---|---|
-| 0.24.0, **candidate, non fusionnée, non publiée** (branche `v6/batiments-etages`). La 0.17.1 reste la version de référence | `c77713847a009391d877cff843ce951c7fe88fe3` | n° 52998152786 : Windows Server 2025 et Windows 11 (ARM) réussis | 1119 réussis, 4 non exécutés | 1091 réussis, 32 non exécutés | 73 réussis | `2f6551b8b0828a58e56fda1706a3986bfd805b6eac42b12e844a5609ba4f8bb0` (142 Mo) |
+| 0.24.0, **candidate, non fusionnée, non publiée** (branche `v6/batiments-etages`). La 0.17.1 reste la version de référence | @SHA24 | @WIN24 | @LIN24 | @WR24 | 73 réussis | @INST24 |
 | 0.23.0, **candidate, non fusionnée, non publiée** (branche `v6/fiabilite-chargements`). La 0.17.1 reste la version de référence | `9b38ffdbac9cfbab0399b5b5ac8b822da2bb8852` | n° 52998149430 : Windows Server 2025 et Windows 11 (ARM) réussis | 1085 réussis, 1 échec, 4 non exécutés au passage complet du commit `7cacea3` ; l'essai en échec, complété, réussit seul (voir l'étape 15) ; pas de second passage complet | 1058 réussis, 32 non exécutés | 73 réussis | `9a3a20987132b051a2d31047038935df55f721311617183a3be3ea785000432a` (142 Mo) |
 | 0.22.0, **candidate, non fusionnée, non publiée** (branche `v6/combinaisons-equilibre`). La 0.17.1 reste la version de référence | `be7388679dfcce8f018fbac7268e8405ef086974` | n° 52864338545 : Windows Server 2025 et Windows 11 (ARM) réussis | 1042 réussis, 4 non exécutés | 1014 réussis, 32 non exécutés | 73 réussis | `0a7b8b3cd8242f68bc03b91a62a23ba700c5a5c9aafc1efaae4fe09f466752ad` |
 | 0.21.0, **candidate, non fusionnée, non publiée** (branche `v6/plateforme-automatisation`). La 0.17.1 reste la version de référence | `15b3a622700d4daf54f0af066b3dbd023aca0458` | n° 52856990425 : Windows Server 2025 et Windows 11 (ARM) réussis | 1033 réussis, 4 non exécutés | 1005 réussis, 32 non exécutés | 73 réussis | `d864e8cc5095b187547508097aeb3123041c57076f9cfccd08d744d45664417d` |
@@ -46,6 +46,13 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
   1. des diagonales simples dans les planchers flambaient sous le vent : croix de tirants par défaut ;
   2. le défaut d'aplomb d'un étage oubliait la charge descendue par les diagonales ;
   3. les poutres au vent traversaient une trémie : elles prennent une travée libre, et le bilan le dit quand il n'y en a pas.
+- **Trouvé par les mesures à grande taille**, après un premier passage complet réussi (commit `c777138`, essai Windows n° 52998152786) :
+  1. sur 2 874 barres, la recherche des tirants détendus était refusée après 80 tours alors qu'elle convergeait. Une barre à la fois : la cause. Elle change maintenant par groupes ; 9 tours suffisent. États comparés à ceux de l'ancienne recherche sur 32 combinaisons : identiques, sauf une croix presque sans effort, au milieu d'un plancher, où l'une ou l'autre diagonale peut se tendre (écart local de 0,5 % du déplacement le plus grand, sans effet sur les maximums). L'ancienne version avait déjà cette double solution ;
+  2. la « vue en plan » superposait tous les planchers et arrêtait un poste de 8 Go à 5 000 barres : un plan par plancher, planchers identiques regroupés ;
+  3. la vérification des barres copiait les résultats dans chaque processus : elle se fait sur place quand la mémoire manque ;
+  4. une analyse trop grande est refusée avant de commencer, avec la raison.
+- **Échec au passage Windows n° 53039203002** (commit `9739b73`) : le modèle espion a montré que les plans lisaient l'origine du bâtiment sans que leur empreinte en dépende. Un plan périmé aurait pu rester annoncé à jour. Corrigé dans `structure.dependances`.
+- **Mesures** : [quatre tailles, de la création à la note](PERFORMANCES.md).
 - **Comparaison nouvelle** : deux bâtiments entiers contre OpenSees. [Détail](VALIDATION_SOLVEUR.md#bâtiments-à-étages).
 
 ### Étape 15 : audit de la 0.22.0, doubles comptages, groupes de charges, (6.10a/b), version 0.23.0 candidate (31/12/2026)

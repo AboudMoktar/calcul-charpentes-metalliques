@@ -26,7 +26,7 @@ GRAND = {"systeme": "portiques", "plancher": "aucun", "poteau": "HEM300", "poutr
 
 
 def cotes(cible: int) -> tuple[int, int, int]:
-    """Travées X, travées Y et niveaux dont le bâtiment approche `cible` barres : environ 9 barres par travée et par niveau."""
+    """Travées X, travées Y et niveaux dont le bâtiment approche `cible` barres ; 681 barres pour toute cible sous 1 500."""
     nz = 3 if cible < 1500 else 6 if cible < 7500 else 8
     if nz == 3:
         return 8, 5, 3

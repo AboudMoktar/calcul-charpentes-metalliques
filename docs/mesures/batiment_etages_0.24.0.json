@@ -1,0 +1,366 @@
+{
+ "machine": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39, Python 3.13.18",
+ "tailles": [
+  {
+   "cible": 700,
+   "ordre": 2,
+   "secondes": {
+    "generation": 0.08,
+    "aplombs_et_combinaisons": 15.16,
+    "enregistrer": 0.04,
+    "combinaisons": 0.75,
+    "controle": 1.32,
+    "analyse": 199.35,
+    "descente": 2.81,
+    "barres": 51.18,
+    "proposition": 1.07,
+    "plans": 12.11,
+    "rapport": 49.08,
+    "recalcul_apres_une_fleche": 49.36
+   },
+   "memoire_mo": {
+    "generation": 162,
+    "aplombs_et_combinaisons": 397,
+    "enregistrer": 397,
+    "combinaisons": 403,
+    "controle": 403,
+    "analyse": 1047,
+    "descente": 1048,
+    "barres": 1109,
+    "proposition": 1109,
+    "plans": 1179,
+    "rapport": 1654,
+    "recalcul_apres_une_fleche": 1654
+   },
+   "composition": {
+    "travees_x": 8,
+    "travees_y": 5,
+    "niveaux": 3,
+    "barres": 681,
+    "par_nature": {
+     "Poteau": 162,
+     "Poutre": 279,
+     "Solive": 120,
+     "Contreventement": 120
+    },
+    "points": 360,
+    "cas": 28,
+    "combinaisons": 295,
+    "surfaces": 3
+   },
+   "statuts": {
+    "combinaisons": [
+     "À jour",
+     "295 combinaisons, à jour.",
+     ""
+    ],
+    "controle": [
+     "À jour",
+     "Aucun défaut bloquant, 1 point(s) à relire.",
+     ""
+    ],
+    "analyse": [
+     "À jour",
+     "295 combinaisons, 1975 nœuds. Écart d'équilibre 4e-12.",
+     ""
+    ],
+    "descente": [
+     "À jour",
+     "28 cas équilibrés, écart 1e-09 kN au plus. Appui le plus chargé : F4-0, 621,0 kN sous ELU215.",
+     ""
+    ],
+    "barres": [
+     "À jour",
+     "681 barres sur 681 satisfont les contrôles programmés, taux maximal 0,64.",
+     ""
+    ],
+    "proposition": [
+     "Sans objet",
+     "Aucune barre à renforcer.",
+     ""
+    ],
+    "plans": [
+     "À jour",
+     "17 plans et les nomenclatures, révision 0. À relire avant tout envoi en atelier.",
+     ""
+    ],
+    "rapport": [
+     "À jour",
+     "Note produite. Projet : non vérifié. 3 point(s) restent à justifier.",
+     ""
+    ]
+   },
+   "fin": "terminé"
+  },
+  {
+   "cible": 2500,
+   "ordre": 2,
+   "secondes": {
+    "generation": 0.49,
+    "aplombs_et_combinaisons": 23.65,
+    "enregistrer": 0.15,
+    "combinaisons": 3.29,
+    "controle": 5.36,
+    "analyse": 186.19,
+    "descente": 13.8,
+    "barres": 399.21,
+    "proposition": 3.92,
+    "plans": 20.8,
+    "rapport": 199.54,
+    "recalcul_apres_une_fleche": 398.2
+   },
+   "memoire_mo": {
+    "generation": 175,
+    "aplombs_et_combinaisons": 771,
+    "enregistrer": 771,
+    "combinaisons": 771,
+    "controle": 771,
+    "analyse": 4181,
+    "descente": 4181,
+    "barres": 4181,
+    "proposition": 4181,
+    "plans": 4181,
+    "rapport": 5020,
+    "recalcul_apres_une_fleche": 5020
+   },
+   "composition": {
+    "travees_x": 12,
+    "travees_y": 8,
+    "niveaux": 6,
+    "barres": 2550,
+    "par_nature": {
+     "Poteau": 702,
+     "Poutre": 1272,
+     "Solive": 576
+    },
+    "points": 1467,
+    "cas": 28,
+    "combinaisons": 336,
+    "surfaces": 6
+   },
+   "statuts": {
+    "combinaisons": [
+     "À jour",
+     "336 combinaisons, à jour.",
+     ""
+    ],
+    "controle": [
+     "À jour",
+     "Aucun défaut.",
+     ""
+    ],
+    "analyse": [
+     "À jour",
+     "336 combinaisons, 8527 nœuds. Écart d'équilibre 3e-12.",
+     ""
+    ],
+    "descente": [
+     "À jour",
+     "28 cas équilibrés, écart 2e-09 kN au plus. Appui le plus chargé : K7-0, 1540,4 kN sous ELU239.",
+     ""
+    ],
+    "barres": [
+     "À jour",
+     "2550 barres sur 2550 satisfont les contrôles programmés, taux maximal 0,61.",
+     ""
+    ],
+    "proposition": [
+     "Sans objet",
+     "Aucune barre à renforcer.",
+     ""
+    ],
+    "plans": [
+     "À jour",
+     "12 plans et les nomenclatures, révision 0. À relire avant tout envoi en atelier.",
+     ""
+    ],
+    "rapport": [
+     "À jour",
+     "Note produite. Projet : non vérifié. 3 point(s) restent à justifier.",
+     ""
+    ]
+   },
+   "fin": "terminé"
+  },
+  {
+   "cible": 5000,
+   "ordre": 1,
+   "secondes": {
+    "generation": 0.66,
+    "aplombs_et_combinaisons": 57.24,
+    "enregistrer": 0.24,
+    "combinaisons": 5.21,
+    "controle": 8.03,
+    "analyse": 22.69,
+    "descente": 11.85,
+    "barres": 377.01,
+    "proposition": 6.47,
+    "plans": 33.92,
+    "rapport": 243.0,
+    "recalcul_apres_une_fleche": 382.96
+   },
+   "memoire_mo": {
+    "generation": 191,
+    "aplombs_et_combinaisons": 1379,
+    "enregistrer": 1379,
+    "combinaisons": 1379,
+    "controle": 1379,
+    "analyse": 1379,
+    "descente": 1379,
+    "barres": 1379,
+    "proposition": 1379,
+    "plans": 1458,
+    "rapport": 1600,
+    "recalcul_apres_une_fleche": 1600
+   },
+   "composition": {
+    "travees_x": 18,
+    "travees_y": 11,
+    "niveaux": 6,
+    "barres": 5106,
+    "par_nature": {
+     "Poteau": 1368,
+     "Poutre": 2550,
+     "Solive": 1188
+    },
+    "points": 2892,
+    "cas": 28,
+    "combinaisons": 330,
+    "surfaces": 6
+   },
+   "statuts": {
+    "combinaisons": [
+     "À jour",
+     "330 combinaisons, à jour.",
+     ""
+    ],
+    "controle": [
+     "À jour",
+     "Aucun défaut.",
+     ""
+    ],
+    "analyse": [
+     "À jour",
+     "330 combinaisons, 3048 nœuds. Écart d'équilibre 6e-13.",
+     ""
+    ],
+    "descente": [
+     "À jour",
+     "28 cas équilibrés, écart 5e-10 kN au plus. Appui le plus chargé : Q10-0, 1540,1 kN sous ELU239.",
+     ""
+    ],
+    "barres": [
+     "À jour",
+     "5106 barres sur 5106 satisfont les contrôles programmés, taux maximal 0,61.",
+     ""
+    ],
+    "proposition": [
+     "Sans objet",
+     "Aucune barre à renforcer.",
+     ""
+    ],
+    "plans": [
+     "À jour",
+     "12 plans et les nomenclatures, révision 0. À relire avant tout envoi en atelier.",
+     ""
+    ],
+    "rapport": [
+     "À jour",
+     "Note produite. Projet : non vérifié. 4 point(s) restent à justifier.",
+     ""
+    ]
+   },
+   "fin": "terminé"
+  },
+  {
+   "cible": 10000,
+   "ordre": 1,
+   "secondes": {
+    "generation": 1.34,
+    "aplombs_et_combinaisons": 264.86,
+    "enregistrer": 0.41,
+    "combinaisons": 10.52,
+    "controle": 16.59,
+    "analyse": 91.18,
+    "descente": 23.23,
+    "barres": 749.47,
+    "proposition": 11.04,
+    "plans": 57.98,
+    "rapport": 445.68,
+    "recalcul_apres_une_fleche": 719.19
+   },
+   "memoire_mo": {
+    "generation": 215,
+    "aplombs_et_combinaisons": 3041,
+    "enregistrer": 3041,
+    "combinaisons": 3041,
+    "controle": 3041,
+    "analyse": 3041,
+    "descente": 3041,
+    "barres": 3041,
+    "proposition": 3041,
+    "plans": 3041,
+    "rapport": 3041,
+    "recalcul_apres_une_fleche": 3041
+   },
+   "composition": {
+    "travees_x": 22,
+    "travees_y": 13,
+    "niveaux": 8,
+    "barres": 9720,
+    "par_nature": {
+     "Poteau": 2576,
+     "Poutre": 4856,
+     "Solive": 2288
+    },
+    "points": 5362,
+    "cas": 28,
+    "combinaisons": 344,
+    "surfaces": 8
+   },
+   "statuts": {
+    "combinaisons": [
+     "À jour",
+     "344 combinaisons, à jour.",
+     ""
+    ],
+    "controle": [
+     "À jour",
+     "Aucun défaut.",
+     ""
+    ],
+    "analyse": [
+     "À jour",
+     "344 combinaisons, 5554 nœuds. Écart d'équilibre 8e-13.",
+     ""
+    ],
+    "descente": [
+     "À jour",
+     "28 cas équilibrés, écart 2e-09 kN au plus. Appui le plus chargé : C12-0, 2119,8 kN sous ELU239.",
+     ""
+    ],
+    "barres": [
+     "À jour",
+     "9720 barres sur 9720 satisfont les contrôles programmés, taux maximal 0,61.",
+     ""
+    ],
+    "proposition": [
+     "Sans objet",
+     "Aucune barre à renforcer.",
+     ""
+    ],
+    "plans": [
+     "À jour",
+     "12 plans et les nomenclatures, révision 0. À relire avant tout envoi en atelier.",
+     ""
+    ],
+    "rapport": [
+     "À jour",
+     "Note produite. Projet : non vérifié. 4 point(s) restent à justifier.",
+     ""
+    ]
+   },
+   "fin": "terminé"
+  }
+ ]
+}

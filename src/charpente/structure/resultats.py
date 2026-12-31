@@ -451,7 +451,7 @@ def _memoire_second(ddl: int) -> float:
 
 
 BLOC_MAX = 1e9  # octets : plus grande valeur que SQLite enregistre
-MEMOIRE = 3.5  # mémoire demandée au plus fort, rapportée à la taille des résultats : tableaux, processus de calcul, copie enregistrée
+MEMOIRE = 5.0  # mémoire demandée au plus fort, note comprise, rapportée à la taille des résultats. Mesuré : 4,9 (2 550 barres, 336 combinaisons)
 
 
 def _capacite(a, combinaisons: int) -> None:
