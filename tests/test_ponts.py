@@ -94,10 +94,10 @@ def test_la_file_la_plus_chargee_recoit_le_plus_en_travers():
         if z.groupe in (1, 2, 3, 4):
             T = np.abs(z.T).max(axis=1)
             assert T[lourd] == pytest.approx(a["HT2"]) and T[1 - lourd] == pytest.approx(a["HT1"]) and a["HT2"] > a["HT1"]
-        elif z.groupe == 5:  # deux essieux, guide au premier : la file sans guide reçoit f fois sa part du poids, l'autre la même force en retour
+        elif z.groupe == 5:  # deux essieux, guide au premier : son galet reçoit f fois sa part du poids, l'autre la même force en retour
             libre = 1 if "guidé par la file 1" in z.nom else 0
             part = a["xi1"] if libre == lourd else a["xi2"]
-            assert np.abs(z.T[libre]).max() == pytest.approx(a["f"] * part * 170) and np.abs(z.T[1 - libre]).max() == pytest.approx(a["f"] * part * 170)
+            assert np.abs(z.T[libre]).max() == pytest.approx(a["f"] * part * 170 / 2) and np.abs(z.T[1 - libre]).max() == pytest.approx(a["f"] * part * 170 / 2)
 
 
 def test_systeme_a_galets_mobiles():
