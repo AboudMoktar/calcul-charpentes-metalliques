@@ -214,7 +214,8 @@ def indicateurs(r: ResultatAnalyse, sources: list[str], sections: dict, longueur
     t, c = np.maximum(0, np.maximum(N1, N2)), np.maximum(0, np.maximum(-N1, -N2))
     y, z = np.abs(My).max(-1) / Wy, np.abs(Mz).max(-1) / Wz
     v = np.maximum(np.abs(e[..., 2]), np.abs(e[..., 8]))
-    ind = np.stack([t / A, c / (chi * A), np.maximum(0, My).max(-1) / Wy, np.maximum(0, -My).max(-1) / Wy, z, v * L / Wy / 100, t / A + y + z, c / (chi * A) + y + z, c / (chi * A) + 1.5 * y + 0.6 * z], -1)
+    mt = np.maximum(np.abs(e[..., 3]), np.abs(e[..., 9])) * np.array([s.t_max / s.c.It / (f_ / math.sqrt(3)) * 1e6 if s.ouverte and s.c.It else 0.0 for s, f_ in zip(prof, f, strict=True)])  # torsion d'une section ouverte
+    ind = np.stack([t / A, c / (chi * A), np.maximum(0, My).max(-1) / Wy, np.maximum(0, -My).max(-1) / Wy, z, v * L / Wy / 100, t / A + y + z, c / (chi * A) + y + z, c / (chi * A) + 1.5 * y + 0.6 * z, mt, c / (chi * A) + y + z + mt], -1)
     return ind, np.array(r.barres)
 
 

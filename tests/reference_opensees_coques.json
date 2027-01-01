@@ -184,6 +184,48 @@
    "couple": true,
    "guide": 1100000.0,
    "critique": 1109989.0563718027
+  },
+  "L 100x100x8, 1 m, compression": {
+   "s": [
+    "L",
+    100,
+    100,
+    8,
+    8
+   ],
+   "L": 1000,
+   "charge": "compression",
+   "couple": true,
+   "guide": 700000.0,
+   "critique": 795077.2342645891
+  },
+  "L 150x150x12, 2 m, compression": {
+   "s": [
+    "L",
+    150,
+    150,
+    12,
+    12
+   ],
+   "L": 2000,
+   "charge": "compression",
+   "couple": true,
+   "guide": 1500000.0,
+   "critique": 1677534.381335888
+  },
+  "L 120x80x8, 1,2 m, compression": {
+   "s": [
+    "L",
+    120,
+    80,
+    8,
+    8
+   ],
+   "L": 1200,
+   "charge": "compression",
+   "couple": true,
+   "guide": 600000.0,
+   "critique": 497567.2082264907
   }
  }
 }

@@ -14,6 +14,7 @@ import numpy as np
 from ..domaine.erreurs import DonneesInvalides
 from ..domaine.qualification import Controle, Exigence, Methode, Statut, completer, declarer, etat_global, garder_le_pire, ordonner
 from ..sections.geometrie import FORMES, Caracteristiques, calculer
+from . import torsion as to
 from .deversement import Conditions, facteur_critique
 
 NORME = "EN 1993-1-1:2005"
@@ -32,12 +33,15 @@ EXIGENCES = (
     Exigence(("flexion_y", "elastique", _CLASSE4), "Flexion My", "6.2.5", lambda My, Wy, **_: My > 2e-3 * Wy),
     Exigence(("flexion_z", "elastique", _CLASSE4), "Flexion Mz", "6.2.5", lambda Mz, Wz, **_: Mz > 2e-3 * Wz),
     Exigence(("tranchant_z",), "Effort tranchant Vz", "6.2.6", lambda Vz, Npl, **_: Vz > 2e-3 * Npl),
+    Exigence(("torsion_gauchissement", _CLASSE4), "Torsion d'une section ouverte", "6.2.7", lambda Mt, Mt_ouverte, **_: Mt > SEUIL_TORSION * Mt_ouverte),
 )
+
+SEUIL_TORSION = 0.02  # part de la résistance en deçà de laquelle la torsion d'une section ouverte est négligée, cisaillement uniforme et contrainte de gauchissement chacun
 
 _JRC = "JRC, exemples 3 à 7 ; SOFiSTiK, cas 29 ; ECCS n° 119, exemple 5 ; ENV 1993-1-1, annexe F"
 declarer(Methode(Statut.CAS_REFERENCE, _JRC, "Sections en I, H et tubes de classes 1 à 3, barres à section constante"), "barre:*")
 declarer(Methode(Statut.CAS_REFERENCE, "Flèches des solutions analytiques de poutres"), "barre:fleche_y", "barre:fleche_z")
-declarer(Methode(Statut.IMPLEMENTE), "barre:torsion", "barre:elastique", "barre:maintien", "barre:traction_nette")
+declarer(Methode(Statut.IMPLEMENTE), "barre:torsion", "barre:elastique", "barre:torsion_gauchissement", "barre:deversement_torsion", "barre:maintien", "barre:traction_nette")
 
 
 @dataclass
@@ -132,6 +136,8 @@ class Parametres:
     maintien: str = "inconnu"  # cornière : rotation des bouts empêchée par les pièces d'appui et les attaches ; « inconnu », « etabli » ou « insuffisant »
     origine_maintien: str = ""
     entre_barres: bool = False  # les deux bouts arrivent sur d'autres barres, comme une barre de treillis entre ses membrures
+    ligne_charge: float | None = 0.0  # mm : distance horizontale du centre de cisaillement à la ligne d'action des charges transversales. None : inconnue, et la torsion qu'elles créent reste non vérifiée
+    poids_torsion: float = 0.0  # N.mm/mm : couple du poids propre, appliqué au centre de gravité, autour du centre de cisaillement
 
 
 @dataclass
@@ -262,6 +268,21 @@ def courbes(s: Section, a: Acier) -> tuple[str, str]:
     return "c", "c"
 
 
+def ncr_corniere(s: Section, a: Acier, Ncru: float, Ncrv: float) -> float:
+    """Effort critique d'une cornière par flexion et torsion : plus petite racine de
+    (Ncr,1 - N)·(Ncr,2 - N)·(Ncr,T - N) - N²·(Ncr,2 - N)·c2²/i0² - N²·(Ncr,1 - N)·c1²/i0² = 0      (Timoshenko et Gere, Theory of Elastic Stability, 5.6)
+    1, 2 : directions principales du déplacement ; c1, c2 : centre de cisaillement, à la rencontre des ailes, dans ces directions. Gauchissement négligé, côté sûr : Ncr,T = G·It/i0²."""
+    c, t = s.c, s.d["t"]
+    val, vec = np.linalg.eigh(np.array([[c.Iz, c.Iyz], [c.Iyz, c.Iy]]))  # inertie de déplacement dans chaque direction principale, croissante
+    c1, c2 = vec.T @ np.array([t / 2 - c.ys, t / 2 - c.zs])
+    i02 = (c.Iy + c.Iz) / c.A + c1**2 + c2**2
+    N1, N2, NT = Ncrv, Ncru, a.G * c.It / i02
+    u = np.poly1d([-1.0, 0.0])
+    f = (u + N1) * (u + N2) * (u + NT) - np.poly1d([c2**2 / i02, 0, 0]) * (u + N2) - np.poly1d([c1**2 / i02, 0, 0]) * (u + N1)
+    x = f.roots
+    return float(min(v.real for v in x if abs(v.imag) < 1e-6 * abs(v) and v.real > 0))
+
+
 def chi(lam: float, alpha: float, l0: float = 0.2, beta: float = 1.0) -> float:
     """Coefficient de réduction (6.49) et (6.57)."""
     if lam <= l0:
@@ -384,8 +405,6 @@ class _Barre:
                 tt = abs(Mt) * s.t_max / c.It
             if tt > 0.02 * tau:
                 ct("torsion", "Torsion", "6.2.7", tt / tau, formule="τt,Ed / (fy/√3/γM0)", valeurs={"τt,Ed": (tt, "MPa"), "TEd": (Mt / 1e6, "kN.m")})
-                if s.ouverte and tt > 0.05 * tau:
-                    ct("gauchissement", "Torsion avec gauchissement", "6.2.7(4)", None, motif="les contraintes de gauchissement d'une section ouverte ne sont pas programmées")
                 red_y = red_z = math.sqrt(max(0.0, 1 - tt / (1.25 * tau))) if s.ouverte else max(0.0, 1 - tt / tau)
         # effort tranchant
         rho = {}
@@ -486,6 +505,10 @@ class _Barre:
                     Ncr = ((Nf + NcrT) - math.sqrt((Nf + NcrT) ** 2 - 4 * b_ * Nf * NcrT)) / (2 * b_)
             lt = math.sqrt(A * a.fy / Ncr)
             r |= {"Ncr,T": Ncr, "λT": lt, "χT": chi(lt, IMPERFECTION[cz])}
+        if s.forme == "L":
+            Ncr = ncr_corniere(s, a, Ncry, Ncrz)
+            lt = math.sqrt(A * a.fy / Ncr)
+            r |= {"Ncr,T": Ncr, "λT": lt, "χT": chi(lt, IMPERFECTION[cz])}
         return r
 
     def deversement(self, ef: Efforts, Wy: float) -> dict | None:
@@ -522,6 +545,93 @@ class _Barre:
         else:
             x = 1.0 if lam <= 0.2 else chi(lam, IMPERFECTION_LT[cb])
         return r | {"χLT": x}
+
+    # -- torsion des sections ouvertes (6.2.7)
+
+    def torsion(self, efforts: list[Efforts]) -> tuple[list[Controle], dict]:
+        """Torsion totale autour du centre de cisaillement, gauchissement compris : contraintes, puis déversement avec torsion. Rend les contrôles et ce qu'il faut en dire : couple aux bouts, charges mal situées."""
+        s, c, a, p = self.s, self.c, self.a, self.p
+        r, dit = [], {}
+        if not s.ouverte:
+            return r, dit
+        q = to.parois(s.forme, s.d)
+        tau, fyd = a.fy / math.sqrt(3) / self.k.gamma_m0, a.fy / self.k.gamma_m0
+        GIt, EIw = a.G * c.It, a.E * q.Iw
+        lim_t = c.It / s.t_max * tau  # couple qui épuise le cisaillement uniforme
+        lim_b = q.Iw / np.abs(q.w).max() * fyd if q.Iw else math.inf
+        bras = min(2 * math.sqrt(EIw / GIt), p.L) if q.Iw else 0.0  # majore |B| / |T|, quels que soient les bouts
+        faible = lambda t: t <= SEUIL_TORSION * min(lim_t, lim_b / bras if bras else math.inf)  # noqa: E731
+        zs = q.centre[1] if s.forme == "PRS" else 0.0  # efforts de l'analyse, réduits au centre de gravité : Vy y passe, et non au centre de cisaillement
+        console = p.deversement is not None and "libre" in (p.deversement.debut, p.deversement.fin)
+        e = p.ligne_charge
+        dit["lim_t"] = lim_t
+        if e is None:
+            pire = max((float(np.abs(f.Vz).max(initial=0.0)) for f in efforts), default=0.0)
+            if not faible(2 * pire * abs(q.centre[0])):
+                r.append(Controle("torsion_excentree", "Torsion due à la position des charges", "6.2.7", None,
+                                  motif=f"profil en U : le centre de cisaillement est à {c.e_cisaillement:.0f} mm de la face extérieure de l'âme, hors du profil. Indiquez dans les paramètres de la barre où passent les charges, ou ce qui empêche la barre de tourner"))
+            e = 0.0
+        dit["Mt"] = max((float(np.abs(f.Mt - zs * f.Vy).max(initial=0.0)) for f in efforts), default=0.0)
+        for f in efforts:
+            Ta = f.Mt - zs * f.Vy  # Vy et Vz de l'analyse sont opposés aux efforts sur la face tournée vers x > 0
+            Te = -e * f.Vz
+            if p.poids_torsion:
+                poids = p.poids_torsion * (p.L / 2 - f.x if not console else p.L - f.x if p.deversement.fin == "libre" else -f.x)
+                Te = Te + math.copysign(1.0, float(Te @ poids) or 1.0) * poids
+            if faible(float(np.abs(Ta).max(initial=0.0) + 2 * np.abs(Te).max(initial=0.0))):
+                continue
+            r += self._torsion(f, q, Ta, Te, GIt, EIw, console, fyd, tau, dit)
+        return r, dit
+
+    def _torsion(self, f, q, Ta, Te, GIt, EIw, console, fyd, tau, dit) -> list[Controle]:
+        s, c, a, p, g1 = self.s, self.c, self.a, self.p, self.k.gamma_m1
+        pire = None
+        for gene in to.CAS if EIw else to.CAS[:1]:
+            A = to.repondre(f.x, Ta, GIt, EIw, gene)
+            if Te.any():
+                T2, X = (Te, to.repondre(f.x, Te, GIt, EIw, gene)) if console else to.tenir(f.x, Te, GIt, EIw, gene)
+                T, th, B, phi = Ta + np.ravel(T2), (A.theta + X.theta)[0], (A.B + X.B)[0], (A.phi + X.phi)[0]
+            else:
+                T, th, B, phi = Ta, A.theta[0], A.B[0], A.phi[0]
+            if console and p.deversement.debut == "libre":
+                phi = phi - phi[-1]
+            Tt = GIt * th
+            for sens in (1, -1):  # la rotation fait travailler la barre en flexion selon z, dans l'un ou l'autre sens avec Mz
+                sig, t = to.contraintes(q, c, f.N, -f.Vy, -f.Vz, f.My, f.Mz + sens * np.abs(phi * f.My), Tt, T - Tt, B)
+                u = np.sqrt(sig**2 + 3 * t**2) / fyd
+                i, j = np.unravel_index(int(u.argmax()), u.shape)
+                if pire is None or u[i, j] > pire[0]:
+                    pire = float(u[i, j]), i, float(sig[i, j]), float(t[i, j]), float(T[i]), float(Tt[i]), float(B[i]), float(np.abs(phi).max()), gene, float(np.abs(B).max()), float(np.abs([T[0], T[-1]]).max())
+        u, i, sig, t, T, Tt, B, phi, gene, Bmax, Tb = pire
+        dit["couple"] = max(dit.get("couple", 0.0), Tb)
+        dit["phi"] = max(dit.get("phi", 0.0), phi)
+        bouts = "sans objet : la ligne moyenne ne gauchit pas" if not EIw else {(False, False): "libre aux deux bouts", (True, True): "empêché aux deux bouts", (True, False): "empêché au début", (False, True): "empêché à la fin"}[gene]
+        r = [Controle("torsion_gauchissement", "Flexion, torsion et gauchissement, contraintes", "6.2.7(4) et (5), 6.2.1(5)", u, source=f.source, x=float(f.x[i]), formule="√(σx² + 3·τ²) / (fy/γM0)",
+                      valeurs={"σx,Ed": (abs(sig), "MPa"), "τEd": (t, "MPa"), "TEd": (abs(T) / 1e6, "kN.m"), "Tt,Ed": (abs(Tt) / 1e6, "kN.m"), "BEd": (abs(B) / 1e9, "kN.m²"), "φ": (math.degrees(phi), "°")},
+                      motif=f"Le plus défavorable des quatre cas de bouts : gauchissement {bouts}.")]
+        # stabilité
+        if p.deversement is None or s.forme == "L":
+            return r
+        N, My, Mz = max(0.0, -float(f.N.min())), float(np.abs(f.My).max()), float(np.abs(f.Mz).max())
+        nom, art = "Déversement avec torsion", "EN 1993-6, annexe A"
+        if N >= 1e-3 * c.A * a.fy:
+            r.append(Controle("deversement_torsion", nom, art, None, source=f.source, motif="aucun article programmé ne couvre ensemble la compression, la flexion et la torsion d'une barre qui peut déverser"))
+            return r
+        classe = classer(s, a, float(f.N[i]), float(f.My[i]), float(f.Mz[i]))[0]
+        mod = self.modules(classe)
+        lt = self.deversement(f, mod[1]) if mod and My else None
+        if mod is None or (My and lt and lt["Mcr"] <= My):
+            return r  # classe 4, ou moment critique dépassé : déjà dit par les autres contrôles
+        xlt, Mcr = (lt["χLT"], lt["Mcr"]) if lt else (1.0, math.inf)
+        Brk = float(q.Iw / np.abs(q.w).max() * a.fy) if EIw else math.inf
+        Mzt = Mz + phi * My
+        b, mz = Bmax / (Brk / g1), Mzt / (mod[2] * a.fy / g1)
+        kw, kzw, ka, cmz = 0.7 - 0.2 * min(b, 1.0), max(0.0, 1 - mz), 1 / (1 - My / Mcr), cm_diagramme(f.x, f.Mz) if Mz > phi * My else 1.0
+        u = My / (xlt * mod[1] * a.fy / g1) + cmz * mz + kw * max(kzw, 0.0) * ka * b
+        r.append(Controle("deversement_torsion", nom, art, u, source=f.source, formule="My/(χLT·My,Rk/γM1) + CMz·Mz/(Mz,Rk/γM1) + kw·kzw·kα·BEd/(BRk/γM1)",
+                          valeurs={"My,Ed": (My / 1e6, "kN.m"), "Mz,Ed + φ·My": (Mzt / 1e6, "kN.m"), "BEd": (Bmax / 1e9, "kN.m²"), "BRk": (Brk / 1e9, "kN.m²"), "χLT": (xlt, "-"), "kw": (kw, "-"), "kzw": (kzw, "-"), "kα": (ka, "-"), "CMz": (cmz, "-")},
+                          partiel="l'annexe A de l'EN 1993-6 est écrite pour les poutres de roulement sur deux appuis ; le guide SCI P385 l'étend aux poutres simples. Le texte de la norme n'a pas été lu directement"))
+        return r
 
     def section_determinante(self, ef: Efforts) -> int:
         """Abscisse la plus sollicitée : c'est elle qui fixe la classe pour la stabilité. La section reste vérifiée partout, avec sa propre classe."""
@@ -561,7 +671,7 @@ class _Barre:
             for m, x, lam, ncr in modes:
                 Nb = comp[x] * comp["A"] * a.fy / g1
                 nom = {"y": "Flambement selon y" if s.forme != "L" else "Flambement, axe fort u", "z": "Flambement selon z" if s.forme != "L" else "Flambement, axe faible v",
-                       "T": "Flambement par torsion" + (" et flexion" if s.forme in ("U", "UPN") else "")}[m]
+                       "T": "Flambement par torsion" + (" et flexion" if s.forme in ("U", "UPN", "L") else "")}[m]
                 ct(f"flambement_{m}", nom, "6.3.1" if m != "T" else "6.3.1.4", N / Nb, formule="NEd / (χ·A·fy/γM1)",
                    valeurs={"NEd": (N / 1e3, "kN"), "Nb,Rd": (Nb / 1e3, "kN"), x: (comp[x], "-"), lam: (comp[lam], "-"), ncr: (comp[ncr] / 1e3, "kN")})
         lt = self.deversement(ef, Wy) if My else None
@@ -785,6 +895,9 @@ def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list
         for i in _stations_utiles(b, F, cl):
             for c in b.section(efforts[qui[i]].source, float(X[i]), *map(float, F[i]))[0]:
                 garder(c)
+    tordu, dit = b.torsion(efforts)
+    for c in tordu:
+        garder(c)
     for ef in efforts:
         cs, cl = b.stabilite(ef)
         classe_max = max(classe_max, cl)
@@ -808,10 +921,12 @@ def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list
         garder(c)
         if c.taux is not None:
             res.append(f"HYPOTHÈSE DE L'UTILISATEUR, cornière attachée par une aile : les pièces d'appui et les attaches s'opposent à la rotation des bouts (EN 1993-1-1, BB.1.2(1)B). Origine déclarée : {p.origine_maintien}. Le logiciel ne la contrôle pas.")
+    if dit.get("couple"):
+        res.append(f"Torsion : les attaches des bouts reprennent jusqu'à {dit['couple'] / 1e6:.2f} kN.m autour de l'axe de la barre. Ce couple n'est pas transmis au calcul des assemblages.".replace(".", ",", 1))
     if s.forme in ("I", "IPN", "RHS") and s.fabrication == "lamine" and s.forme == "RHS" and not s.d.get("ri"):
         res.append("Tube supposé laminé à chaud.")
     extremes = {}
     if efforts:
         extremes = {"N_min": float(F[:, 0].min()), "N_max": float(F[:, 0].max()), "My": float(np.abs(F[:, 4]).max()), "Mz": float(np.abs(F[:, 5]).max()), "Vz": float(np.abs(F[:, 2]).max()),
-                    "Npl": s.c.A * a.fy, "Wy": s.c.Wely * a.fy, "Wz": s.c.Welz * a.fy, "libre": p.deversement is not None and s.ouverte and s.forme != "L" and s.c.Iz < s.c.Iy}
+                    "Npl": s.c.A * a.fy, "Mt": dit.get("Mt", 0.0), "Mt_ouverte": dit.get("lim_t", math.inf), "Wy": s.c.Wely * a.fy, "Wz": s.c.Welz * a.fy, "libre": p.deversement is not None and s.ouverte and s.forme != "L" and s.c.Iz < s.c.Iy}
     return Resultat(ordonner(completer(list(pires.values()), EXIGENCES, **extremes) if extremes else pires.values()), classe_max, res)

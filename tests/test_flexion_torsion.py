@@ -231,6 +231,16 @@ def test_charges_critiques_contre_des_coques(nom):
         i, it = 2 * tf * b**3 / 12, 2 * b * tf**3 / 3
         assert g * it / (i / (2 * b * tf)) == pytest.approx(c["critique"], rel=0.03)
         return
+    if forme == "L":
+        s, l = ec.Section.creer("x", "L", {"h": h, "b": b, "t": tf, "r": 0.01}), float(c["L"])  # noqa: E741
+        v = ec._Barre(s, ec.Acier("S235", 235.0, 360.0), ec.Coefficients(), ec.Parametres(l, l, l)).compression(False)
+        if h == b and v["Ncr,T"] == pytest.approx(v["Ncr,z"]):  # ailes égales, barre longue : le premier mode est une flexion pure selon l'axe faible, que la sonde par couple ne voit pas ; elle voit le suivant
+            e2, i02 = 2 * (s.c.ys - tf / 2) ** 2, (s.c.Iy + s.c.Iz) / s.c.A + 2 * (s.c.ys - tf / 2) ** 2
+            nu, nt, k = v["Ncr,y"], g * s.c.It / i02, 1 - e2 / i02
+            assert ((nu + nt) - np.sqrt((nu + nt) ** 2 - 4 * k * nu * nt)) / (2 * k) == pytest.approx(c["critique"], rel=0.03)
+            return
+        assert v["Ncr,T"] == pytest.approx(c["critique"], rel=0.02) and v["Ncr,T"] < v["Ncr,z"]
+        return
     s = ec.Section.creer("x", *(("U", {"h": h, "b": b, "tf": tf, "tw": tw, "r": 0.01}) if forme == "U" else ("PRS", {"h": h, "b": b, "tf": tf, "tw": tw, **({"b2": reste[0], "tf2": reste[1]} if reste else {})})))
     a, l = ec.Acier("S235", 235.0, 360.0), float(c["L"])  # noqa: E741
     zc, zj = s.dissymetrie if reste else (h / 2, 0.0)

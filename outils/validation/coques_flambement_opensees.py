@@ -1,7 +1,7 @@
 """Charges critiques de barres à parois minces, par un maillage de coques OpenSees : aucune théorie de barre, donc ni Iw, ni terme de Wagner, ni centre de cisaillement supposés d'avance. Le logiciel n'en dépend pas.
 
 Âme et semelles en coques ASDShellQ4 corotationnelles, tracées sur leur ligne moyenne. Un petit effort de travers (ou un petit couple) est maintenu pendant que la charge monte : le déplacement qu'il donne, u(P), tend vers l'infini
-à la charge critique. Elle est lue là où u(0)/u(P), prolongé par un polynôme, s'annule. Seuls des équilibres sont donc utilisés, jamais une rigidité tangente. (ShellNLDKGQ, essayé aussi, est trop raide de 30 % sur ce problème : les semelles y flambent dans leur plan. Écarté.)
+à la charge critique. Elle est lue là où u(0)/u(P), prolongé par un polynôme, s'annule ; si la sonde excite peu le premier mode, ce rapport change brusquement à son passage, et la charge critique est alors encadrée à 0,2 % près. Seuls des équilibres sont donc utilisés, jamais une rigidité tangente. (ShellNLDKGQ, essayé aussi, est trop raide de 30 % sur ce problème : les semelles y flambent dans leur plan. Écarté.)
 Aux bouts « fourche », toute la section est tenue dans son plan et libre de gauchir. « gauchissement » : chaque semelle y garde de plus la même avancée sur toute sa largeur.
 
     python outils/validation/coques_flambement_opensees.py tests/reference_opensees_coques.json        (Python où openseespy est installé)
@@ -20,7 +20,7 @@ E, NU = 210000.0, 0.3  # N, mm
 
 
 def section(forme: str, h: float, b: float, tf: float, tw: float, b2: float = 0, tf2: float = 0, n: int = 4, m: int = 6):
-    """(nœuds y z, parois (i, j, épaisseur)). h : hauteur totale ; lignes moyennes. I : semelle du haut b, du bas b2. X : croix. U : âme en y = 0, semelles vers y > 0, largeur b hors tout."""
+    """(nœuds y z, parois (i, j, épaisseur)). h : hauteur totale ; lignes moyennes. I : semelle du haut b, du bas b2. X : croix. L : cornière. U : âme en y = 0, semelles vers y > 0, largeur b hors tout."""
     b2, tf2 = b2 or b, tf2 or tf
     if forme == "X":  # croix : deux plats de même épaisseur
         Y, P = [(0.0, 0.0)], []
@@ -28,6 +28,14 @@ def section(forme: str, h: float, b: float, tf: float, tw: float, b2: float = 0,
             a = 0
             for q in range(1, n + 1):
                 Y.append((dy * L * q / n, dz * L * q / n)), P.append((a, len(Y) - 1, tf))
+                a = len(Y) - 1
+        return np.array(Y), P
+    if forme == "L":  # ailes h (verticale, en y = 0) et b (horizontale, en z = 0), épaisseur tf ; cotes hors tout
+        Y, P = [(0.0, 0.0)], []
+        for dy, dz, L in ((0, 1, h - tf / 2), (1, 0, b - tf / 2)):
+            a = 0
+            for q in range(1, 2 * n + 1):
+                Y.append((dy * L * q / (2 * n), dz * L * q / (2 * n))), P.append((a, len(Y) - 1, tf))
                 a = len(Y) - 1
         return np.array(Y), P
     zs, zi = h - tf / 2, tf2 / 2
@@ -101,11 +109,18 @@ def critique(Y, P, L: float, ne: int, charge: str, guide: float, bouts: str = "f
     assert o.analyze(1) == 0
     u0, x, f = lire(), [0.0], [1.0]
     pas = 0.05 * guide
-    while f[-1] > 0.12 and len(x) < 60:
+    while f[-1] > 0.12 and len(x) < 90:
         o.integrator("LoadControl", pas)
         if o.analyze(1) != 0:
             break
-        x.append(x[-1] + pas), f.append(u0 / lire())
+        g = u0 / lire()
+        if not 0 < g < f[-1]:  # un mode que la sonde excite peu vient d'être franchi : revenir, puis avancer plus finement
+            o.integrator("LoadControl", -pas)
+            if o.analyze(1) != 0 or pas < 2e-3 * guide:
+                return x[-1] + pas / 2
+            pas /= 4
+            continue
+        x.append(x[-1] + pas), f.append(g)
     x, f = np.array(x), np.array(f)
     n = max(5, len(x) // 2)
     c = np.polyfit(x[-n:] / guide, f[-n:], 3)
@@ -128,6 +143,9 @@ CAS = {
     "Croix 200x200x10, 2 m, compression": dict(s=("X", 200, 200, 10, 10), L=2000, charge="compression", couple=True, guide=3e6),
     "U 150x100x8, 2 m, compression": dict(s=("U", 150, 100, 8, 8), L=2000, charge="compression", couple=True, guide=9e5),
     "U 160x120x10, 2 m, compression": dict(s=("U", 160, 120, 10, 10), L=2000, charge="compression", couple=True, guide=1.5e6),
+    "L 100x100x8, 1 m, compression": dict(s=("L", 100, 100, 8, 8), L=1000, charge="compression", couple=True, guide=7e5),
+    "L 150x150x12, 2 m, compression": dict(s=("L", 150, 150, 12, 12), L=2000, charge="compression", couple=True, guide=1.5e6),
+    "L 120x80x8, 1,2 m, compression": dict(s=("L", 120, 80, 8, 8), L=1200, charge="compression", couple=True, guide=6e5),
     "I dissymétrique 300x200/100, 3 m, compression": dict(s=("I", 300, 200, 12, 8, 100, 12), L=3000, charge="compression", couple=True, guide=1.1e6),
 }
 

@@ -159,9 +159,11 @@ class PageVerifications(Page):
                 raise DonneesInvalides("Indiquez l'origine de la limite de flèche (norme, annexe nationale, cahier des charges).")
             d = dict(exclue=exclue.isChecked(), Lcr_y=num(ly, "Lcr,y"), Lcr_z=num(lz, "Lcr,z"), Lcr_T=num(lt, "Lcr,T"), deplacable_y=dy.isChecked(), deplacable_z=dz.isChecked(),
                      deversement=dev.currentData(), maintiens=lire_maintiens(mt.text()), charge=ch.currentData(), aire_nette=num(an, "Aire nette"),
-                     flexion_negligee=fn.text().strip(), maintien_bouts=mb.currentData(), origine_maintien=om.text().strip(), fleche_z=num(flz, "Flèche z"), fleche_y=num(fly, "Flèche y"), origine_fleche=ofl.text().strip(), reduction=red.currentData() or "")
+                     flexion_negligee=fn.text().strip(), maintien_bouts=mb.currentData(), origine_maintien=om.text().strip(), ligne_charge=li.currentData(), origine_ligne=ol.text().strip(), fleche_z=num(flz, "Flèche z"), fleche_y=num(fly, "Flèche y"), origine_fleche=ofl.text().strip(), reduction=red.currentData() or "")
             if d["maintien_bouts"] == "etabli" and not d["origine_maintien"]:
                 raise DonneesInvalides("Maintien des bouts établi : indiquez sur quoi il repose (détail d'exécution, calcul de rigidité, essai).")
+            if d["ligne_charge"] in ("cisaillement", "tenue") and not d["origine_ligne"]:
+                raise DonneesInvalides("Profil en U : indiquez le détail qui fait passer les charges par le centre de cisaillement, ou ce qui empêche la barre de tourner.")
             if any(x is not None and x <= 0 for x in (d["Lcr_y"], d["Lcr_z"], d["Lcr_T"], d["aire_nette"], d["fleche_z"], d["fleche_y"])):
                 raise DonneesInvalides("Les longueurs, aires et limites doivent être strictement positives.")
             m.verifications = [x for x in m.verifications if x.barre not in ids] + [ParametresBarre(barre=i, **d, semelle_seule=m.parametres(i).semelle_seule if roul.checkState() == Qt.CheckState.PartiallyChecked else roul.isChecked()) for i in ids]  # case à demi cochée : les barres choisies diffèrent, chacune garde le sien
@@ -183,6 +185,8 @@ class PageVerifications(Page):
         fn = w("Flexion négligée en stabilité", v.flexion_negligee, "Justification, pour une barre de treillis")
         mb = f.ajouter("Cornière, bouts tenus", liste([("Rotation des bouts : inconnue", "inconnu"), ("Rotation empêchée par les membrures", "etabli"), ("Rotation mal empêchée", "insuffisant")], v.maintien_bouts))
         om = w("Justification de ce maintien", v.origine_maintien, "Obligatoire si la rotation est empêchée")
+        li = f.ajouter("Profil en U, charges", liste([("Position inconnue : torsion non vérifiée", "inconnue"), ("Dans le plan de l'âme", "ame"), ("À l'aplomb du centre de gravité", "gravite"), ("Au centre de cisaillement", "cisaillement"), ("Barre empêchée de tourner sur toute sa longueur", "tenue")], v.ligne_charge))
+        ol = w("Justification de cette position", v.origine_ligne, "Obligatoire si les charges ne tordent pas la barre")
         flz, fly = w("Flèche z limitée à L /", v.fleche_z, "Exemple : 200"), w("Flèche y limitée à L /", v.fleche_y)
         ofl = w("Origine de la limite", v.origine_fleche)
         red = f.ajouter("Charges d'exploitation", liste([("Entières", ""), ("Réduites par αA, selon l'aire chargée (poutre)", "alpha_A"), ("Réduites par αn, selon le nombre d'étages (poteau)", "alpha_n")], v.reduction))

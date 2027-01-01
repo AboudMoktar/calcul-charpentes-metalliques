@@ -110,6 +110,20 @@ def bouts_attaches_a_des_barres(m: ModeleStructure, ids: set[str]) -> set[str]:
     return {b.id for b in choix if b.i not in seuls and b.j not in seuls}
 
 
+LIGNES = {"ame": "dans le plan de l'âme", "gravite": "à l'aplomb du centre de gravité", "cisaillement": "au centre de cisaillement", "tenue": "sans effet sur la rotation, retenue sur toute la longueur"}
+GAMMA_POIDS = 1.35  # le poids propre passe toujours au centre de gravité ; son coefficient le plus fort, quelle que soit la combinaison
+
+
+def _position_des_charges(v: ParametresBarre, s: ec.Section) -> tuple[float | None, float]:
+    """(distance de la ligne d'action au centre de cisaillement, couple réparti du poids propre), mm et N. Seuls les profils en U ont leur centre de cisaillement hors du plan de l'âme."""
+    if s.forme not in ("U", "UPN"):
+        return 0.0, 0.0
+    if v.ligne_charge in ("inconnue", "tenue"):
+        return (None if v.ligne_charge == "inconnue" else 0.0), 0.0
+    eg = s.c.e_cisaillement + s.c.ys
+    return {"ame": s.c.e_cisaillement + s.d["tw"] / 2, "gravite": eg, "cisaillement": 0.0}[v.ligne_charge], 0.0 if v.ligne_charge == "gravite" else GAMMA_POIDS * 78.5e-6 * s.c.A * (eg - (0.0 if v.ligne_charge == "cisaillement" else s.c.e_cisaillement + s.d["tw"] / 2))
+
+
 def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, treillis: bool = False) -> ec.Parametres:
     h = s.d.get("h") or s.d.get("d") or 0.0
     haut, bas, axe = h / 2, -h / 2, 0.0  # depuis le centre de cisaillement
@@ -123,7 +137,7 @@ def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, t
         maintiens=[Maintien(min(t.x, L) * 1e3, tenue[t.position], t.position == "section") for t in v.maintiens if 1e-3 < t.x < L - 1e-3])
     mm = lambda x: (x or L) * 1e3  # noqa: E731
     return ec.Parametres(L * 1e3, mm(v.Lcr_y), mm(v.Lcr_z), v.Lcr_T * 1e3 if v.Lcr_T else None, v.deplacable_y, v.deplacable_z, dev,
-                         {"haut": haut, "centre": axe, "bas": bas}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons, v.maintien_bouts, v.origine_maintien, treillis)
+                         {"haut": haut, "centre": axe, "bas": bas}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons, v.maintien_bouts, v.origine_maintien, treillis, *_position_des_charges(v, s))
 
 
 def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: float) -> tuple[list[ec.Controle], list[str]]:
@@ -235,7 +249,9 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         if s.forme == "L":
             x.reserves.append("Cornière : l'analyse néglige le couplage des flexions dû au produit d'inertie.")
         if s.forme in ("U", "UPN") and any(float(np.abs(y.Vz).max(initial=0.0)) > 1.0 for y in ef):
-            x.reserves.append(f"Profil en U : son centre de cisaillement est à {s.c.e_cisaillement:.0f} mm de la face extérieure de l'âme, hors du profil. L'analyse suppose que les charges y passent ; la torsion d'une charge posée ailleurs n'est ni calculée ni vérifiée.")
+            ou = "Position des charges inconnue : la torsion qu'elles créent n'est ni calculée ni vérifiée." if v.ligne_charge == "inconnue" else f"Charges transversales {LIGNES[v.ligne_charge]}" + (f" ({v.origine_ligne.strip()})" if v.origine_ligne.strip() else "") + (
+                ", sur déclaration de l'utilisateur : aucune torsion n'en est tirée." if v.ligne_charge == "tenue" else " : leur torsion est vérifiée ici, la barre étant supposée tenue en torsion à ses bouts ; les déplacements de l'analyse ne la comptent pas.")
+            x.reserves.append(f"Profil en U : son centre de cisaillement est à {s.c.e_cisaillement:.0f} mm de la face extérieure de l'âme, hors du profil. {ou}")
         if b.traction_seule and any(b.id in d for d in r.complements.get("detendues", {}).values()):
             x.reserves.append("Barre en traction seule, détendue dans certaines combinaisons.")
         x.taux = max((c.taux for c in x.controles if c.taux is not None), default=None)

@@ -274,6 +274,8 @@ class ParametresBarre(_M):
     flexion_negligee: str = ""
     maintien_bouts: Literal["inconnu", "etabli", "insuffisant"] = "inconnu"  # cornière attachée par une aile : les pièces d'appui et les attaches s'opposent-elles à la rotation des bouts (EN 1993-1-1, BB.1.2(1)B) ?
     origine_maintien: str = ""  # sur quoi repose cette affirmation ; obligatoire si « etabli »
+    ligne_charge: Literal["inconnue", "ame", "gravite", "cisaillement", "tenue"] = "inconnue"  # profil en U : où passent les charges transversales ; « tenue » : la barre ne peut pas tourner sous elles, un autre ouvrage la retient sur toute sa longueur
+    origine_ligne: str = ""  # sur quoi repose cette position ; obligatoire quand elle supprime la torsion
     semelle_seule: bool = False  # poutre de roulement : l'effort horizontal est repris par la semelle supérieure seule, Mz est compté deux fois
     reduction: Literal["", "alpha_A", "alpha_n"] = ""  # réduction des charges d'exploitation demandée (structure.reductions) ; sa valeur est recalculée, jamais saisie
     fleche_z: float | None = Field(None, gt=0)  # limite L/valeur
@@ -284,6 +286,8 @@ class ParametresBarre(_M):
     def _maintien_justifie(self):
         if self.maintien_bouts == "etabli" and not self.origine_maintien.strip():
             raise ValueError("un maintien des bouts établi se justifie : indiquez sur quoi il repose")
+        if self.ligne_charge in ("cisaillement", "tenue") and not self.origine_ligne.strip():
+            raise ValueError("une charge qui ne tord pas le profil se justifie : indiquez le détail qui la fait passer par le centre de cisaillement, ou ce qui empêche la barre de tourner")
         return self
 
 
@@ -580,6 +584,8 @@ class ModeleStructure(_M):
         for v in d.get("verifications", ()):
             if not v.get("reduction"):
                 v.pop("reduction", None)
+            if v.get("ligne_charge", "inconnue") == "inconnue" and not v.get("origine_ligne"):
+                v.pop("ligne_charge", None), v.pop("origine_ligne", None)
         for p in d.get("panneaux", ()):
             if not p.get("membrane"):
                 p.pop("membrane", None)
