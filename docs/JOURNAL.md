@@ -39,6 +39,24 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 
 ## Étapes
 
+### Étape 18 : corrections et qualification technique, version 0.25.1 candidate (01/01/2027)
+
+- **Demande** : mission « 0.25.1 », consolider la 0.25.0 avant la phase 7. Branche `v6/qualification-0.25.1`, partie de la 0.25.0. `main` et la 0.17.1 ne changent pas. Phase 7 non commencée.
+- **Défauts de la 0.25.0 trouvés et corrigés, côté non sûr** :
+  1. pont roulant au second ordre : à effort égal au premier ordre, l'état gardé pouvait être le moins chargé. 7 à 25 % de l'effort d'un poteau manquaient, 52 % sur une ossature presque instable. Les états sont maintenant jugés aussi par l'analyse au second ordre ;
+  2. αn : les étages étaient comptés dans tout le modèle. Un poteau sous deux étages était réduit comme s'il en portait cinq ;
+  3. αA : travées continues additionnées, maille désignée de deux façons comptée deux fois, continuité des solives prise pour de l'aire ;
+  4. déversement d'un profilé reconstitué à semelles inégales : Mcr surestimé de 57 % quand la petite semelle est comprimée. Terme de Wagner ajouté ;
+  5. galet au droit d'un appui : 0,3 % d'effort tranchant non déclarés ; deux ponts en contact : 1 à 2 %.
+- **Autres défauts corrigés** : analyse refusée sur de longues halles, rails coupés trop court ; planchers du générateur sans usage, donc réductions toujours refusées ; deux poutres continues qui se croisent en un point du modèle refusées par les surfaces ; message de déversement qui nommait un poteau au lieu de la solive.
+- **Les six cas d'OpenSees** : arrêts numériques **et** instabilité réelle, séparés. [Détail](VALIDATION_SOLVEUR.md#bâtiments-à-étages). Les blocages de la 0.25.0 restent un diagnostic, jamais une correction.
+- **Rectifications de documents** : les parts de charge « 55, 50, 29, 53 et 93 % » de la 0.25.0 étaient à quatre tronçons, non aux seize de l'option ; la matrice disait le flambement par torsion des cornières couvert : il ne l'est pas ; la réserve sur le tableau 2.2 de l'EN 1991-3 est levée, celle sur le texte de φ3 est gardée.
+- **Références indépendantes ajoutées** : exemple publié d'Aix-la-Chapelle ; halle balayée par OpenSees, 870 et 1 976 calculs ; coques OpenSees pour Mcr et Ncr ; rigidité tangente d'OpenSees dans les six cas ; solutions exactes pour les appuis, les maintiens et le défaut en arc.
+- **Essayé et écarté** : un élément de coque trop raide de 30 % sur un cas connu ; les valeurs propres de la tangente des coques, incomplète.
+- **Essais antérieurs modifiés** : deux appels de `test_ponts.py` suivent la nouvelle signature interne, mêmes exigences. Aucun essai supprimé ni affaibli.
+- **Effet sur les projets existants** : base au schéma 8, aucune donnée convertie. Un pont généré en 0.25.0 et analysé au second ordre reçoit un avertissement : générer de nouveau ses charges. Les taux changent pour les barres réduites par αA ou αn, et pour les profilés à semelles inégales fléchis.
+- **Non corrigé, à décider par un ingénieur** : torsion des cornières ; torsion d'un profil en U chargé hors de son centre de cisaillement ; règles choisies pour mesurer A et compter des étages inégaux ; vent en service Fw* ; charge de bifurcation pas toujours signalée par les grands déplacements.
+
 ### Étape 17 : solveur, second ordre des grandes structures, charges industrielles, variantes, version 0.25.0 candidate (01/01/2027)
 
 - **Demande** : mission « 0.25.0 et suivantes », phases 1 à 6. Branche `v6/solveur-industriel`, partie de la 0.24.0. `main` et la 0.17.1 ne changent pas.

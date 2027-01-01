@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.25.0
+# État des fonctionnalités — version 0.25.1
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -40,9 +40,9 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | **Surfaces de charge** (planchers, toitures, façades) | [P] surfaces planes bordées et portées par des barres ; report dans une direction (force et moment exacts) ou deux (**bissectrices : règle d'usage, non un calcul de dalle**) ; trémies, charge projetée, pression normale. Refaites à chaque analyse d'après la géométrie. Origine demandée pour chaque charge. [Contrôles](VALIDATION_SOLVEUR.md#surfaces-de-charge-et-descente-de-charges) | A, B |
 | **Descente de charges** : charges appliquées contre réactions, cas par cas ; poteaux et appuis | [I] charges recalculées depuis les données, réactions prises dans l'analyse | A, B |
 | **Équipements industriels** : machines, cuves, tuyauteries | [P] répartition sur appuis de même raideur, ou parts du constructeur ; contenu vide, plein ou en épreuve ; dilatation par frottement. **Ni vibrations, ni ballottement, ni coup de bélier.** [Détail](CHARGES_INDUSTRIELLES.md) | A, B |
-| **Ponts roulants, EN 1991-3:2006** | [P] groupes 1 à 6 et butées ; un ou plusieurs ponts sur deux files droites ; positions défavorables cherchées par lignes d'influence au premier ordre ; perte mesurée et écrite. **Ni fatigue, ni pression locale des galets, ni torsion due au rail.** [Détail](CHARGES_INDUSTRIELLES.md#ponts-roulants) | A, B |
+| **Ponts roulants, EN 1991-3:2006** | [P] groupes 1 à 6 et butées ; un ou plusieurs ponts sur deux files droites ; positions défavorables cherchées par lignes d'influence, puis jugées au second ordre si le modèle l'est ; perte mesurée et écrite. **Ni fatigue, ni pression locale des galets, ni torsion due au rail.** [Détail](CHARGES_INDUSTRIELLES.md#ponts-roulants) | A, B |
 | **Bibliothèque d'équipements** : données, document, indice, vérification nominative | [I] vide à l'installation | A |
-| **Réductions αA et αn** (EN 1991-1-1, 6.3.1.2) | [P] barre par barre, à votre demande, domaine contrôlé ; premier ordre seulement ; étages d'une même catégorie | A, B |
+| **Réductions αA et αn** (EN 1991-1-1, 6.3.1.2) | [P] barre par barre, à votre demande, domaine contrôlé ; premier ordre seulement ; aire géométrique par travée, étages comptés au-dessus du poteau | A, B |
 | **Charges permanentes d'origines distinctes** | [P] total par origine ; une origine à la fois au coefficient contraire | A, B |
 | EN 1990, combinaisons : (6.10), ou (6.10a) et (6.10b), ELS, jeu C pour le sol | [I] [détail et limites](COMBINAISONS.md) | B, exemple publié |
 | **Groupes de charges** : ensemble, un seul, indépendants, travées alternées, cas liés, incompatibles | [I] règles choisies par vous ; composition de chaque combinaison expliquée | B, contre toutes les dispositions |

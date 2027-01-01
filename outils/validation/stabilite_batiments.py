@@ -84,8 +84,9 @@ def adaptatif(o, z, c, sous=1, limite=400.0) -> dict:
     return {"part": round(part, 4), "rotation_max_rad": round(rotation(o, z), 4), "u_max_mm": round(1e3 * max(abs(o.nodeDisp(i + 1)[j]) for i in range(len(z["noeuds"])) for j in (0, 1, 2)), 1), "pas_repris": echecs, "droit_jusqu_a": round(droit, 4)}
 
 
-def seuil(o, z, c, bas: float, haut: float, largeur=0.0025) -> list[float]:
-    """Encadrement de la première charge où le chemin d'origine cesse d'être stable. Chaque essai repart de zéro."""
+def seuil(o, z, c, bas: float, haut: float, largeur=0.0025) -> dict:
+    """Encadrement de la première charge où le chemin d'origine cesse d'être stable, et l'état juste après : valeurs propres négatives, plus forte rotation. Chaque essai repart de zéro."""
+    apres = {}
     while haut - bas > largeur + 1e-9:
         m = (bas + haut) / 2
         monter(o, z, c, 1, False)
@@ -97,11 +98,12 @@ def seuil(o, z, c, bas: float, haut: float, largeur=0.0025) -> list[float]:
                     break
             else:
                 break
-        if rotation(o, z) > 0.15 or negatives(o):
-            haut = m
+        t, n = rotation(o, z), negatives(o)
+        if t > 0.15 or n:
+            haut, apres = m, {"negatives": n, "rotation_rad": round(t, 4)}
         else:
             bas = m
-    return [round(bas, 4), round(haut, 4)]
+    return {"entre": [round(bas, 4), round(haut, 4)], **apres}
 
 
 def main() -> None:

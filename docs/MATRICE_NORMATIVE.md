@@ -35,8 +35,8 @@ Ce que le logiciel applique, dans quel domaine, et ce qu'il ne couvre pas. Unit�
 | Traction, compression, flexion, cisaillement, torsion | 6.2.3 à 6.2.8 | Section brute ; aire nette saisie | Torsion gênée, gauchissement | B, C |
 | Section de classe 4 | 6.2.9.3, EN 1993-1-5, 4.4 | Compression seule | **Flexion d'une section de classe 4 : « Incomplet »** | B |
 | Flambement | 6.3.1, tableau 6.2 | Longueurs saisies ou égales à la barre | | C (JRC, SOFiSTiK) |
-| Flambement par torsion | 6.3.1.4 | U, L, PRS | | B |
-| Déversement | 6.3.2.2, 6.3.2.3 | Mcr numérique sur le diagramme réel, maintiens, hauteur de charge | Sections variables | C |
+| Flambement par torsion | 6.3.1.4 | I, H, PRS, U | **Cornières** : 17 % de trop au plus sur une barre courte de classe 3, [détail](VALIDATION_SOLVEUR.md#flexion-torsion-et-stabilité-qui-calcule-quoi) | C (coques) |
+| Déversement | 6.3.2.2, 6.3.2.3 | Mcr numérique sur le diagramme réel, maintiens, hauteur de charge ; semelles inégales depuis la 0.25.1 | Sections variables ; torsion d'un U chargé hors de son centre de cisaillement | C, et coques |
 | Interaction | 6.3.3, annexe B | Sections à deux axes de symétrie | **Autres sections fléchies et comprimées : « Incomplet »** ; annexe A | C (JRC, ECCS) |
 | **Cornière par une aile** | **BB.1.2(1)B** | **Barre de treillis entre deux membrures, deux boulons au moins à chaque bout, maintien des bouts déclaré et justifié** | Un seul boulon (6.2.9 et Lcr = L, BB.1.2(2)) ; cornière fléchie ; classe 4 en partie efficace | B, à la main |
 | Voilement par cisaillement | 6.2.6(6) | Limite 72·ε contrôlée | Au-delà : « Incomplet » | A |

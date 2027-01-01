@@ -277,11 +277,20 @@ def _flambement(a: Analytique, forme) -> sv.Instabilite:
     return sv.Instabilite("La charge critique est dépassée : flambement en " + ", ".join(a.points[i] for i in noeuds) + ". Renforcez ces barres ou maintenez-les.", noeuds, sv.Diagnostic.INSTABLE)
 
 
-def _forme_instable(K, libre) -> np.ndarray | None:
-    e = sp.diags(1 / np.sqrt(np.abs(K.diagonal()) + 1e-30))
+def _forme_instable(K, libre, K0=None) -> np.ndarray | None:
+    """Forme que prend la structure quand elle perd sa stabilité. K0, rigidité sans charge : la forme est celle dont la rigidité a le plus baissé, K·φ = μ·K0·φ, μ le plus petit. Sans K0, celle de plus petite rigidité après mise à l'échelle, qui peut désigner une barre élancée que rien n'a affaiblie."""
+    e = sp.diags(1 / np.sqrt(np.abs((K if K0 is None else K0).diagonal()) + 1e-30))
     S = (e @ K @ e).tocsc()
     S = ((S + S.T) / 2).tocsc()
     try:
+        if K0 is not None:
+            S0 = (e @ K0 @ e).tocsc()
+            S0 = ((S0 + S0.T) / 2).tocsc()
+            lu = spl.splu((S + 0.05 * S0).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+            _, v = spl.eigsh(S, k=1, M=S0, sigma=-0.05, OPinv=spl.LinearOperator(S.shape, matvec=lu.solve, dtype=float), which="LM", v0=np.random.default_rng(0).standard_normal(S.shape[0]))
+            u = np.zeros(len(libre))
+            u[libre] = e @ v[:, 0]
+            return u
         # même ordre d'élimination que la résolution ; celui que choisirait eigsh remplit la matrice et prend des minutes sur une grande ossature
         lu = spl.splu((S + 1e-2 * sp.identity(S.shape[0], format="csc")).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
         inverse = spl.LinearOperator(S.shape, matvec=lu.solve, dtype=float)

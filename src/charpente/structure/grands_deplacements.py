@@ -556,7 +556,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, traction: set[str], cables
         def dire(e, fait, instable):
             n = len(a.noeuds)
             K = s.tangente(e, fait if quoi == "charge" else 0.0, 1.0 if quoi == "charge" else fait)
-            forme = nl._forme_instable(K, s.libre)
+            forme = nl._forme_instable(K, s.libre, s.tangente(s.depart(), 0.0) if quoi == "charge" and not len(s.cables.t) else None)
             noeuds = []
             if forme is not None:
                 d = np.linalg.norm(forme[: 6 * n].reshape(-1, 6)[:, :3], axis=1)

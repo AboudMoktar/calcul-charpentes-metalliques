@@ -70,8 +70,9 @@ Trois moyens distincts, qui ne se remplacent pas :
 | Flexion et torsion couplées | **Non** | **Oui** | Oui, dans Mcr et Ncr,TF |
 | Déversement élastique | Non vu | **Vu**, sans gauchissement : la charge critique trouvée est donc trop faible | Oui, avec gauchissement, défauts et plasticité : **seule vérification réglementaire** |
 | Flambement par flexion | P-Δ, P-δ, αcr | Oui | Oui |
-| Flambement par torsion sous effort normal | Non | **Non** : le terme de Wagner N·i0² manque | Ncr,T, Ncr,TF pour I, IPN, PRS, U, UPN |
-| Centre de cisaillement hors du centre de gravité | Non | Non | U : oui, dans Mcr et Ncr,TF |
+| Flambement par torsion sous effort normal | Non | **Non** : le terme de Wagner N·i0² manque | Ncr,T, Ncr,TF pour I, IPN, PRS, U, UPN. **Cornières : non** |
+| Semelles inégales (dissymétrie, terme de Wagner en flexion) | Non | Non | **Depuis la 0.25.1**, dans Mcr ; déjà dans Ncr,TF |
+| Centre de cisaillement hors du centre de gravité | Non | Non | U : dans Ncr,TF ; dans Mcr, charges supposées passer par lui. **Torsion d'une charge posée ailleurs : ni calculée, ni vérifiée**, écrit sur chaque barre en U depuis la 0.25.1 |
 | Ce qui suit la perte de stabilité | Non | Refusé, avec la part de charge atteinte | Sans objet |
 
 Essais du moteur de grands déplacements, un par phénomène (`tests/test_flexion_torsion.py`, `outils/validation/flexion_torsion_opensees.py`) :
@@ -86,6 +87,40 @@ Essais du moteur de grands déplacements, un par phénomène (`tests/test_flexio
 | Coude de 45° dans l'espace | Simo et Vu-Quoc, valeurs publiées | 1,1 % au plus |
 | Flambement par torsion d'une section en croix | Formule fermée | **Non vu** : déclarée stable à 2,67 fois sa charge critique. L'essai garde cette limite |
 | Gauchissement négligé | Mcr de la vérification : IPE400 sur 6 m, 230 kN.m ; IPE270 sur 5 m, 80,8 ; HEB220 sur 4 m, 608 ; IPE600 sur 12 m, 292 | 183, 69,7, 595 et 261 kN.m : 21, 14, 2 et 11 % de moins |
+
+Ajoutés en 0.25.1 :
+
+| Phénomène | Comparé à | Résultat |
+|---|---|---|
+| Déversement, bouts empêchés de tourner en travers, ou milieu tenu (translation, rotation, ou les deux) | Solution exacte : deux fois la charge des bouts à fourche | 0,3 % |
+| Arc initial en travers, moment à 30, 50, 80 et 90 % de Mcr | v0/(1 − m²) et M·v/GIt | 0,7 % au plus |
+| Console en U chargée sur son axe | Aucune rotation calculée, alors qu'elle se tordrait | **Limite gardée par un essai** |
+
+**Mcr, Ncr,T et Ncr,TF de la vérification, contre un maillage de coques** (OpenSees, ASDShellQ4 corotationnel, `outils/validation/coques_flambement_opensees.py`). Une coque ne suppose ni gauchissement, ni terme de Wagner, ni centre de cisaillement : c'est la première référence du projet indépendante de la théorie des barres.
+
+| Cas | Coques | Logiciel | Écart |
+|---|---|---|---|
+| I 300 × 150, 6 m et 3 m, moment uniforme | 102,5 et 283,7 kN.m | 98,9 et 277,1 | −3,5 et −2,3 % |
+| Charge répartie sur la semelle du haut, du bas | 89,9 et 152,6 | 86,5 et 144,4 | −3,8 et −5,3 % |
+| Bouts encastrés en travers et au gauchissement | 272,7 | 277,1 | +1,6 % |
+| Semelle du haut, puis du bas, tenue au milieu | 287,0 et 115,2 | 277,1 et 114,6 | −3,5 et −0,6 % |
+| Semelles 200 et 100, grande comprimée | 183,7 | 170,5 | −7,2 % |
+| Semelles 100 et 200, **petite comprimée** | 66,8 | 64,8 ; **105,1 en 0.25.0** | −2,9 % ; **+57 % en 0.25.0** |
+| U 150 × 100 × 8 et 160 × 120 × 10, 2 m, compression | 941 et 1 533 kN | 946 et 1 544 | +0,6 et +0,7 % |
+| I à semelles inégales, 3 m, compression | 1 110 kN | 1 114 | +0,4 % |
+| Croix 200 × 200 × 10, 2 m, compression | 3 291 kN | 3 231 (formule) | −1,8 % |
+
+Les coques comptent aussi la courbure que la poutre prend avant de se déverser, favorable de 2 à 7 %, que la formule néglige. Un premier élément de coque, ShellNLDKGQ, donnait 30 % de trop sur un cas connu : écarté avant toute comparaison.
+
+**Défaut corrigé en 0.25.1, du côté non sûr** : Mcr ignorait l'inégalité des semelles d'un profilé reconstitué. Le terme de Wagner (zj, ENV 1993-1-1, F.1) est ajouté à l'énergie ; hauteurs des charges et des maintiens comptées depuis le centre de cisaillement. Les profils à deux axes de symétrie et les U ne changent pas.
+
+| Statut | Phénomènes |
+|---|---|
+| **Calculé**, contrôlé par une référence indépendante | Couplage flexion-torsion et déversement élastique sans gauchissement (grands déplacements) ; Mcr avec gauchissement, diagramme, hauteur de charge, maintiens, semelles inégales ; Ncr,T et Ncr,TF des I, PRS et U ; appuis à fourche, encastrés, libres ; défaut initial en arc saisi dans la géométrie |
+| **Partiel** | Gauchissement et Wagner : dans la vérification, jamais dans l'analyse ; αcr et P-Δ : effort normal seul, aucun déversement ; profil en U : stabilité oui, torsion des charges excentrées non ; appuis intermédiaires élastiques au déversement : tout ou rien |
+| **Non couvert** | Gauchissement gêné et bimoment dans l'analyse ; flambement par torsion dans l'analyse ; torsion des cornières et des croix dans la vérification ; interaction 6.3.3 des sections à un axe de symétrie (« Incomplet ») ; distorsion et voilement couplés au déversement ; plasticité étalée |
+
+**Cornières : ce qui manque, chiffré.** Ncr,TF n'est pas calculé. Pour les cornières à ailes égales du catalogue, de classe 3, la résistance au flambement d'une barre courte (0,5 à 1 m) serait réduite de 17 % au plus par ce mode, rien au-delà de quelques mètres. En classe 4, l'aire efficace couvre déjà une partie du même phénomène. Les règles de BB.1.2 n'en parlent pas. **Décision à prendre par un ingénieur** ; rien n'a été changé.
 
 Pour lever les limites qui restent, il faudrait une septième inconnue par nœud (le gauchissement) avec EIw et ses liaisons aux assemblages, le terme de Wagner, et le décalage du centre de cisaillement. Rien de cela n'est commencé. **Aucune de ces capacités n'est validée par un tiers** ; l'accord avec OpenSees ne vaut que pour la résolution.
 
@@ -283,22 +318,49 @@ Depuis la 0.21.0 (`structure/surfaces.py`, `descente.py`).
 
 `python outils/validation/batiment_etages.py`, puis `ossature_opensees.py`. OpenSees refait la résolution, pas la modélisation, ni les charges, ni les normes.
 
-**Écart connu, et sa cause.** Avec la transformation corotationnelle et dix pas de charge, OpenSees s'écarte de 2 % sur les déplacements des portiques, du double sur une combinaison du bâtiment contreventé, et ne trouve pas d'équilibre dans trois cas sur six. Établi depuis (0.25.0) : ce ne sont pas des défauts du second ordre du logiciel. Des poutres et des solives s'y **renversent** (déversement élastique, rotations propres de 0,8 à 1,4 rad), et l'équilibre trouvé ou manqué dépend alors du nombre de pas et du maillage ; quand les tronçons sont redécoupés, des diagonales détendues, qui ne portent rien, flambent sous leur propre poids et arrêtent le calcul.
+**Les six cas où OpenSees corotationnel s'écartait ou s'arrêtait (réexaminés en 0.25.1).** Deux phénomènes s'y superposent : un échec de convergence, et une instabilité réelle. La 0.25.0 les avait mêlés. `outils/validation/stabilite_batiments.py` les sépare, **sans aucun blocage ajouté** :
 
-`outils/validation/corotationnel_batiments.py` le montre : la rotation propre des poutres est bloquée à leurs 259 nœuds intermédiaires, les diagonales détendues gardent leur direction, et rien d'autre ne change.
+- mêmes équations, mais pas de charge réduit à chaque échec : **les six cas vont à 100 %**. Les arrêts à 45, 54, 56, 87 et 94 % étaient donc numériques ;
+- rigidité tangente d'OpenSees relevée le long du chemin : dans **cinq cas sur six**, elle prend des valeurs propres négatives bien avant la pleine charge. C'est un déversement élastique. **Cette instabilité est physique** : elle appartient à la structure modélisée, dont les poutres ne sont pas maintenues ;
+- passé ce seuil, le calcul suit des poutres renversées de 65 à 95°. Trois de ces états ont encore des valeurs propres négatives à 100 % : ils ne sont même pas stables. **Atteindre 100 % ne veut donc pas dire que le bâtiment tient.**
 
-| Cas | αcr | Libre : part de la charge atteinte, et plus forte rotation (1 élément ; 4 éléments) | Tenu, 4 éléments | Plus grand déplacement, OpenSees tenu | Second ordre du logiciel |
-|---|---|---|---|---|---|
-| Contreventé, ELU265 × 1,00 | 2,28 | 56 %, 0,01 rad ; 15 % | 100 % | 50,28 mm | 50,28 mm |
-| Contreventé, ELU235 × 1,09 | 3,26 | 87 %, 0,84 rad ; 14 % | 100 % | 54,65 mm | 54,65 mm |
-| Contreventé, ELU12 × 8,53 | 25,60 | 45 %, 1,26 rad ; 1 % | 100 % | 100,16 mm | 100,14 mm |
-| Portiques, ELU191 × 1,00 | 2,60 | 100 %, 1,32 rad ; 97 % | 100 % | 39,66 mm | 39,65 mm |
-| Portiques, ELU235 × 1,03 | 3,10 | 54 %, 0,03 rad ; 100 %, 1,31 rad | 100 % | 181,06 mm | 181,71 mm |
-| Portiques, ELU20 × 2,64 | 7,91 | 94 %, 0,86 rad ; 100 %, 1,38 rad | 100 % | 451,48 mm | 458,63 mm |
+| Cas | αcr (P-Δ) | Pas fixes : arrêt | Pas adaptés | Seuil sur le chemin d'origine | Valeurs propres négatives : juste après le seuil ; à 100 % | Rotation à 100 % |
+|---|---|---|---|---|---|---|
+| Contreventé, ELU265 × 1,00 | 2,28 | 56 % | 100 % | **56,2 %** | 2 ; 0 | 80° |
+| Contreventé, ELU235 × 1,09 | 3,26 | 87 % | 100 % | **51,7 %** | 2 ; 2 | 74° |
+| Contreventé, ELU12 × 8,53 | 25,60 | 45 % | 100 % | **29,4 %** | 9 à 29,5 % ; 9 | 96° |
+| Portiques, ELU191 × 1,00 | 2,60 | aucun | 100 % | **56,2 %** | 2 ; 0 | 75° |
+| Portiques, ELU235 × 1,03 | 3,10 | 54 % | 100 % | **54,5 %** | 1 ; 1 | 78° |
+| Portiques, ELU20 × 2,64 | 7,91 | 94 % | 100 % | aucun : rotation progressive, 0,15 rad à 73,6 % | 0 ; 0 | 67° |
 
-Composante par composante, l'écart horizontal reste sous 3,0 % du plus grand déplacement. L'abaissement des nœuds quand les poteaux s'inclinent, lui, n'est pas dans le second ordre P-Δ : 23 mm au pire, pour 459 mm de dévers. Les échecs d'OpenSees sont gardés dans la référence (`tests/opensees/BATIMENT-corotationnel.json`).
+**Ce que fait le logiciel.** Son option « grands déplacements » (seize tronçons par barre) refuse ces combinaisons et nomme le déversement, à 52, 48 et 27 % pour le bâtiment contreventé, 50 % pour les portiques sous ELU235. Au même maillage qu'OpenSees, quatre tronçons : 54,7, 50,2, 28,5 et 53,1 %, soit 3 % sous les seuils ci-dessus. Deux exceptions : sous ELU191, il passe le seuil et suit les poutres renversées jusqu'à 97 % (seize tronçons) ; sous ELU20, il rend à seize tronçons un équilibre où une poutre a tourné de 80°, et le dit inexploitable. **Il ne signale donc pas toujours la charge de bifurcation elle-même**, parfois seulement l'état qui suit.
 
-**Ce que cela veut dire pour le projet.** Ces bâtiments ne tiennent que si leurs solives sont maintenues. La vérification EN 1993-1-1 du logiciel le disait déjà : SO1-8 et SO1-9 (IPE270), M = 151 kN.m pour Mcr = 70 kN.m, taux 2,54 ; PX-C2-1, taux 1,61. L'option « grands déplacements » refuse ces mêmes combinaisons à 55, 50, 29, 53 et 93 % de leur charge, et rend pour la sixième un équilibre où une solive est renversée, qu'elle signale comme inexploitable.
+**Défaut corrigé en 0.25.1** : pour le bâtiment contreventé, ce refus nommait des poteaux, qui n'y sont pour rien. Le mode cherché est maintenant celui dont la rigidité a le plus baissé depuis l'état sans charge. Le message nomme SO1-8 et SO1-9, les solives que la vérification 6.3.2 refuse aussi. **Rectification** : les 55, 50, 29, 53 et 93 % donnés en 0.25.0 étaient obtenus à quatre tronçons, non à seize comme l'option.
+
+**Le second ordre P-Δ et αcr ne voient rien de cela** : αcr vaut 2,28 à 25,6 dans ces cas, alors que les poutres se déversent à 29 à 56 % de la charge. Seule la vérification 6.3.2 le prend en compte : SO1-8 et SO1-9 (IPE270), M = 151 kN.m pour Mcr = 70 kN.m, taux 2,54 ; PX-C2-1, taux 1,61.
+
+**Les blocages sont un diagnostic, pas une correction.** `outils/validation/corotationnel_batiments.py` bloque la rotation propre des poutres continues à 259 nœuds et garde droites les diagonales détendues. Séparées, les deux modifications ne jouent pas le même rôle :
+
+| Modification seule | Effet |
+|---|---|
+| Rotations bloquées | Les six cas ont leur équilibre à 100 %, rotations de 0,015 à 0,15 rad. C'est donc bien la rotation propre des poutres qui cause l'instabilité |
+| Diagonales gardées droites, un élément par tronçon | Aucun effet : 56, 87 et 45 %, comme sans elle |
+| Diagonales gardées droites, quatre éléments par tronçon | Lève un arrêt précoce à 15, 14 et 1 %, dû à des tirants détendus qui flambent sous leur propre poids sans rien porter. Les poutres se renversent ensuite de même |
+
+Aucun élément du bâtiment ne fournit ces blocages dans le modèle. Ils servent à comparer le second ordre P-Δ à un autre logiciel, poutres supposées maintenues, et à rien d'autre :
+
+| Cas, rotations bloquées, 4 éléments | Plus grand déplacement, OpenSees | Second ordre du logiciel |
+|---|---|---|
+| Contreventé, ELU265 | 50,28 mm | 50,28 mm |
+| Contreventé, ELU235 | 54,65 mm | 54,65 mm |
+| Contreventé, ELU12 | 100,16 mm | 100,14 mm |
+| Portiques, ELU191 | 39,66 mm | 39,65 mm |
+| Portiques, ELU235 | 181,06 mm | 181,71 mm |
+| Portiques, ELU20 | 451,48 mm | 458,63 mm |
+
+Composante par composante, l'écart horizontal reste sous 3,0 % du plus grand déplacement. L'abaissement des nœuds quand les poteaux s'inclinent, lui, n'est pas dans le second ordre P-Δ : 23 mm au pire, pour 459 mm de dévers. Les échecs d'OpenSees sont gardés dans les références (`tests/opensees/BATIMENT-corotationnel.json`, `BATIMENT-stabilite.json`).
+
+**Ce que cela veut dire pour le projet.** Ces bâtiments ne tiennent que si leurs solives et leurs poutres sont réellement maintenues : bac fixé, dalle, liernes ou bracons, calculés et déclarés. Le logiciel ne suppose aucun maintien.
 
 **Limites.** Aucun bâtiment réel n'a été comparé. Les défauts d'aplomb suivent X et Y, jamais une diagonale. Une seule méthode de poutre au vent par plancher.
 

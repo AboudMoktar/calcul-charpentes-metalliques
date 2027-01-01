@@ -272,6 +272,39 @@ def test_batiment_corotationnel_poutres_tenues(systeme, tmp_path):
         assert abs(np.abs(u).max() / grand - 1) < 0.02 and np.abs(u - v)[:, :2].max() < 0.031 * grand and np.abs(u - v)[:, 2].max() < 0.06 * grand, str(z[f"{c}_nom"])
 
 
+STABILITE = json.loads((R / "tests" / "opensees" / "BATIMENT-stabilite.json").read_text("utf-8"))["cas"]
+
+
+def test_six_cas_convergence_et_instabilite_separees():
+    """Sans aucun blocage ajouté (outils/validation/stabilite_batiments.py). Avec un pas adapté, OpenSees va à 100 % dans les six cas : ses arrêts étaient numériques. Mais dans cinq, la rigidité tangente devient négative bien avant, et les poutres finissent
+    renversées de plus de 65° : l'instabilité, elle, est réelle. Atteindre 100 % n'est donc pas tenir."""
+    assert len(STABILITE) == 6 and sum(v["pas_fixe"]["part"] < 1 for v in STABILITE.values()) == 5
+    for nom, v in STABILITE.items():
+        assert v["adaptatif"]["part"] == 1 and v["adaptatif"]["rotation_max_rad"] > 1.1, nom
+        assert v["seuil"]["entre"][1] < 0.75, nom
+        assert v["rotations"]["part"] == 1 and v["rotations"]["rotation_max_rad"] < 0.15, nom  # rotation propre des poutres bloquée, diagonales laissées telles quelles
+    instables = [k for k, v in STABILITE.items() if v["seuil"].get("negatives") or v["negatives"]]
+    assert len(instables) == 5 and not any("ELU20," in k for k in instables)
+
+
+@pytest.mark.parametrize("systeme, combi, solive", [("contrevente", "ELU265", "SO1-8"), ("portiques", "ELU235", "SO1-8")])
+def test_le_logiciel_refuse_au_seuil_et_nomme_la_solive(systeme, combi, solive):
+    """Grands déplacements, au maillage d'OpenSees : refus à 4 % au plus sous le seuil où la rigidité tangente d'OpenSees devient négative. Le message nommait des poteaux en 0.25.0 ; il nomme la solive qui se déverse."""
+    from charpente.structure import grands_deplacements as gd
+    from charpente.structure.analytique import construire
+
+    nom, v = next((k, v) for k, v in STABILITE.items() if k.startswith(f"{systeme} | {combi},"))
+    m, _ = etages.generer(ModeleStructure(), batiment(systeme))
+    etages.preparer(m, P, M)
+    a = construire(m, P, M, 4)
+    c = next(x for x in m.combinaisons if x.id == combi)
+    f = np.array([c.facteurs.get(x, 0.0) for x in a.cas]) * float(nom.split("charges x ")[1].split(",")[0])
+    with pytest.raises(gd.ChargeLimite, match="déversement") as e:
+        gd.combinaison(a, f, {b.id for b in m.barres if b.traction_seule}, {})
+    assert 0.96 * v["seuil"]["entre"][0] < e.value.part < v["seuil"]["entre"][1]
+    assert f"{solive} à 2,500 m" in str(e.value) and "PO-" not in str(e.value)
+
+
 @pytest.mark.parametrize("nx, ny, nz, tours", [(8, 5, 3, 30), (12, 8, 6, 20)])
 def test_grandes_ossatures_a_croix_de_tirants(nx, ny, nz, tours):
     """681 et 2 874 barres sous leur poids. La recherche des tirants détendus changeait une barre par tour, 80 au plus : la première demandait 58 tours, la seconde était refusée alors qu'elle convergeait. L'état rendu est contrôlé barre par barre."""

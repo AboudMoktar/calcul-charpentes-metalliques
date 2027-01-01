@@ -1,0 +1,215 @@
+{
+ "logiciel": "OpenSees 3.8.0, transformation corotationnelle",
+ "cas": {
+  "contrevente | ELU265, ordre 2, charges x 1.00, alpha_cr 2.28": {
+   "pas_fixe": {
+    "part": 0.56,
+    "rotation_max_rad": 0.0093
+   },
+   "adaptatif": {
+    "part": 1.0,
+    "rotation_max_rad": 1.3885,
+    "u_max_mm": 463.0,
+    "pas_repris": 0,
+    "droit_jusqu_a": 0.56
+   },
+   "negatives": 0,
+   "seuil": {
+    "entre": [
+     0.5619,
+     0.5624
+    ],
+    "negatives": 2,
+    "rotation_rad": 0.017
+   },
+   "rotations": {
+    "part": 1.0,
+    "rotation_max_rad": 0.0166
+   },
+   "diagonales": {
+    "part": 0.56,
+    "rotation_max_rad": 0.0093
+   },
+   "quatre elements": {
+    "part": 0.15,
+    "rotation_max_rad": 0.0025
+   },
+   "quatre elements, diagonales": {
+    "part": 0.67,
+    "rotation_max_rad": 0.8918
+   }
+  },
+  "contrevente | ELU235, ordre 2, charges x 1.09, alpha_cr 3.26": {
+   "pas_fixe": {
+    "part": 0.87,
+    "rotation_max_rad": 0.8365
+   },
+   "adaptatif": {
+    "part": 1.0,
+    "rotation_max_rad": 1.2884,
+    "u_max_mm": 239.8,
+    "pas_repris": 2,
+    "droit_jusqu_a": 0.69
+   },
+   "negatives": 2,
+   "seuil": {
+    "entre": [
+     0.5172,
+     0.5175
+    ],
+    "negatives": 2,
+    "rotation_rad": 0.0126
+   },
+   "rotations": {
+    "part": 1.0,
+    "rotation_max_rad": 0.0181
+   },
+   "diagonales": {
+    "part": 0.87,
+    "rotation_max_rad": 0.8366
+   },
+   "quatre elements": {
+    "part": 0.14,
+    "rotation_max_rad": 0.0025
+   },
+   "quatre elements, diagonales": {
+    "part": 0.91,
+    "rotation_max_rad": 1.0875
+   }
+  },
+  "contrevente | ELU12, ordre 2, charges x 8.53, alpha_cr 25.60": {
+   "pas_fixe": {
+    "part": 0.45,
+    "rotation_max_rad": 1.2567
+   },
+   "adaptatif": {
+    "part": 1.0,
+    "rotation_max_rad": 1.6808,
+    "u_max_mm": 1247.2,
+    "pas_repris": 0,
+    "droit_jusqu_a": 0.29
+   },
+   "negatives": 9,
+   "seuil": {
+    "entre": [
+     0.293,
+     0.2936
+    ],
+    "negatives": 0,
+    "rotation_rad": 0.1645
+   },
+   "rotations": {
+    "part": 1.0,
+    "rotation_max_rad": 0.0319
+   },
+   "diagonales": {
+    "part": 0.45,
+    "rotation_max_rad": 1.2508
+   },
+   "quatre elements": {
+    "part": 0.01,
+    "rotation_max_rad": 0.0003
+   },
+   "quatre elements, diagonales": {
+    "part": 0.28,
+    "rotation_max_rad": 0.0288
+   }
+  },
+  "portiques | ELU191, ordre 2, charges x 1.00, alpha_cr 2.60": {
+   "pas_fixe": {
+    "part": 1.0,
+    "rotation_max_rad": 1.3158
+   },
+   "adaptatif": {
+    "part": 1.0,
+    "rotation_max_rad": 1.3158,
+    "u_max_mm": 296.3,
+    "pas_repris": 0,
+    "droit_jusqu_a": 0.56
+   },
+   "negatives": 0,
+   "seuil": {
+    "entre": [
+     0.5619,
+     0.5624
+    ],
+    "negatives": 2,
+    "rotation_rad": 0.0219
+   },
+   "rotations": {
+    "part": 1.0,
+    "rotation_max_rad": 0.0152
+   },
+   "diagonales": null,
+   "quatre elements": {
+    "part": 0.97,
+    "rotation_max_rad": 1.2522
+   },
+   "quatre elements, diagonales": null
+  },
+  "portiques | ELU235, ordre 2, charges x 1.03, alpha_cr 3.10": {
+   "pas_fixe": {
+    "part": 0.54,
+    "rotation_max_rad": 0.0266
+   },
+   "adaptatif": {
+    "part": 1.0,
+    "rotation_max_rad": 1.3608,
+    "u_max_mm": 329.3,
+    "pas_repris": 0,
+    "droit_jusqu_a": 0.54
+   },
+   "negatives": 1,
+   "seuil": {
+    "entre": [
+     0.5447,
+     0.5453
+    ],
+    "negatives": 1,
+    "rotation_rad": 0.0849
+   },
+   "rotations": {
+    "part": 1.0,
+    "rotation_max_rad": 0.0616
+   },
+   "diagonales": null,
+   "quatre elements": {
+    "part": 1.0,
+    "rotation_max_rad": 1.3102
+   },
+   "quatre elements, diagonales": null
+  },
+  "portiques | ELU20, ordre 2, charges x 2.64, alpha_cr 7.91": {
+   "pas_fixe": {
+    "part": 0.94,
+    "rotation_max_rad": 0.856
+   },
+   "adaptatif": {
+    "part": 1.0,
+    "rotation_max_rad": 1.1694,
+    "u_max_mm": 696.3,
+    "pas_repris": 0,
+    "droit_jusqu_a": 0.73
+   },
+   "negatives": 0,
+   "seuil": {
+    "entre": [
+     0.7361,
+     0.7365
+    ],
+    "negatives": 0,
+    "rotation_rad": 0.1504
+   },
+   "rotations": {
+    "part": 1.0,
+    "rotation_max_rad": 0.1479
+   },
+   "diagonales": null,
+   "quatre elements": {
+    "part": 1.0,
+    "rotation_max_rad": 1.3838
+   },
+   "quatre elements, diagonales": null
+  }
+ }
+}

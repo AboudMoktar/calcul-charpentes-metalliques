@@ -1,6 +1,6 @@
 # Charges industrielles, réductions et variantes
 
-Ce que la 0.25.0 ajoute, d'après quel texte, comment c'est contrôlé, et ce qui manque. **Aucun ingénieur n'a relu ces calculs, et aucun équipement réel n'a servi d'essai.**
+Ce que la 0.25.0 ajoute et que la 0.25.1 corrige, d'après quel texte, comment c'est contrôlé, et ce qui manque. **Aucun ingénieur n'a relu ces calculs, et aucun équipement réel n'a servi d'essai.**
 
 ## Principe
 
@@ -22,18 +22,21 @@ EN 1991-3:2006. **L'édition de mars 2026, qui la remplacera, n'est pas programm
 | Marche en crabe | 2.7.4, tableaux 2.7 à 2.9 | Systèmes IFF, CFF, IFM, CFM, **guide au droit du premier essieu seulement** ; ailleurs, efforts du constructeur |
 | Freinage du chariot | 2.7.5, 2.11.2 | 10 % de la charge et du chariot |
 | Choc sur les butées | 2.11.1 | Cas accidentels, si vitesse et raideur des tampons sont données |
-| Groupes 1 à 6 | Tableau 2.2 | Chaque groupe est une seule action. **La copie publique consultée est illisible sur ce tableau et sur la formule de φ3 : la répartition des φ par groupe n'a pas été recoupée. À contrôler sur le texte de la norme** |
+| Groupes 1 à 6 | Tableau 2.2 | Chaque groupe est une seule action. **Recoupé en 0.25.1**, colonne par colonne, avec l'extrait publié par l'organisme slovène de normalisation (SIST EN 1991-3:2006, catalogue standards.iteh.ai), lisible sur ce tableau : Qc φ1, φ1, 1, φ4, φ4, φ4 ; Qh φ2, φ3, absent, φ4, φ4, φ4 ; HL et HT φ5 dans les groupes 1 à 4 ; crabe dans le 5, freinage du chariot dans le 6. Un article technique du SCI (New Steel Construction, 2018) donne les mêmes coefficients par action. Un essai compare chaque état du logiciel au tableau |
+| φ3, charge décrochée | 2.6, tableau 2.4 | φ3 = 1 − (Δm/m)·(1 + β3), β3 = 0,5 pour un grappin, 1,0 pour un aimant. Même formule dans une thèse du KTH qui cite la norme, et dans l'EN 13001-2. **Le texte de la norme lui-même n'a pas été lu sur ce point** : l'extrait officiel accessible y est brouillé |
+| Vent en service Fw* | Tableau 2.2, groupes 1 à 5 | **Non ajouté aux groupes.** Le vent du projet se combine au pont par l'EN 1990, comme une autre action variable. Écrit dans chaque compte rendu |
 | Plusieurs ponts | Tableau 2.3 | Trois au plus pour le vertical, deux pour l'horizontal sur une voie ; réglable |
 | Coefficients | Annexe A | γ = 1,35 ; ψ0 = 1,0 ; ψ1 = 0,9 ; ψ2 = 0,9, majorant faute du rapport propre au pont |
 
 ### Recherche des positions
 
-1. Une force unité est placée sur chaque file, dans les trois directions, à toutes les places qu'un galet peut prendre : 16 par travée, au droit des appuis et à 2 cm de part et d'autre, au milieu, et là où une travée isostatique a son moment maximal.
-2. L'effet du pont s'en déduit par addition, pour tous les groupes, les deux côtés du chariot et tous les sens. Plusieurs ponts gardent leur ordre et leur distance ; la meilleure combinaison de leurs places est exacte sur les positions étudiées.
+1. Une force unité est placée à cinq places de chaque travée de rail, sur chaque file, dans les trois directions. Entre deux points du modèle, l'effet d'un galet est un polynôme du troisième degré de sa place (théorème de Betti) : quatre places le fixent, la cinquième le contrôle. Les lignes d'influence sont donc connues partout, sans couper les rails en morceaux.
+2. L'effet du pont s'en déduit par addition, pour tous les groupes, les deux côtés du chariot et tous les sens : 16 places par travée, au droit des appuis, juste à côté, à 2 cm, au milieu, et là où une travée isostatique a son moment maximal. Plusieurs ponts gardent leur ordre et leur distance, tampon contre tampon compris ; la meilleure combinaison de leurs places est exacte sur les positions étudiées.
 3. La recherche est refaite avec un pas trois fois plus fin autour des places trouvées.
-4. Pour chaque barre, travée, appui et coin de section, l'état le plus défavorable est connu. Le plus petit nombre d'états qui les donne tous, à 3 % près, devient des cas de charge. **La perte réelle est mesurée et écrite.** Tolérance nulle possible.
+4. Pour chaque barre, travée, appui et coin de section, l'état le plus défavorable est connu. Le plus petit nombre d'états qui les donne tous, à 3 % près, devient des cas de charge. **La perte réelle est mesurée et écrite**, par rapport à un galet posé au plus près de l'appui. Tolérance nulle possible.
+5. Deux galets posés par deux états différents sont à 2 cm au moins l'un de l'autre, ou confondus : l'état est décalé de quelques centimètres s'il le faut, avant que sa perte soit mesurée.
 
-La recherche est faite au premier ordre, tirants comptés dans les deux sens. L'analyse reprend ensuite les états retenus avec toutes ses options. Au second ordre, un autre état pourrait être un peu plus défavorable : ce n'est pas vérifié.
+**Second ordre et tirants (0.25.1).** Si le modèle est analysé au second ordre, ou a des barres en traction seule, les états sont aussi jugés par l'analyse elle-même, sous 1,35 G + 1,35 pont. Les candidats sont choisis pour leur effort et pour la compression qui l'accompagne (celle de chaque file, celle de la barre). Le compte rendu écrit ce qui aurait manqué sans cette étape. Option changée après coup : avertissement, sans blocage. Limites : neige, vent et autres charges n'y sont pas ; ce n'est pas un balayage complet, seulement une sélection contrôlée contre des balayages complets ; grands déplacements jugés en P-Δ.
 
 L'enveloppe affichée donne les extrêmes sous le pont seul. Elle vient d'états différents : **ce n'est pas une combinaison**, et elle n'entre dans aucune vérification.
 
@@ -44,7 +47,12 @@ L'enveloppe affichée donne les extrêmes sous le pont seul. Elle vient d'états
 | Réactions, φ2, K, ξ1, ls, HL | À la main | Arrondi |
 | Couples d'accélération ; crabe, quatre systèmes, deux et quatre galets | Équilibre des efforts et des moments, qui fixe h et les λ des tableaux 2.8 et 2.9 | 1e-9 |
 | Part de chaque file en travers | λ des tableaux 2.8 et 2.9 recopiés ; fiche de pont de 10 t publiée par Dlubal (001566) : 10,5 kN du côté chargé, 3,1 kN de l'autre | Ordre confirmé ; ses données ne permettent pas de refaire les valeurs |
+| **Exemple publié complet** : pont de 10 t sur 15 m, poutre de 7 m (Sedlacek, Schneider, Schäfer, Aix-la-Chapelle, 2003) | φ2, ξ, HL, S, HS, HT3, réactions par groupe, moment 193,7 kN.m, effort tranchant 134,7 kN | 0,6 % au plus. HT1 et HT2 : 2 à 4 %, l'exemple arrondit son bras de levier de 4,85 à 4,95 m ; avec le sien, arrondi |
+| **Halle de trois travées, balayage complet par OpenSees**, géométrie, actions et groupes écrits à part (`outils/validation/pont_opensees.py`) | Premier ordre, 870 calculs : extrêmes des appuis et des rails | 2e-4 |
+| La même au second ordre, 1 976 calculs | Extrêmes atteints par les états retenus | 1,9 % de perte au plus à 3 % de tolérance, 0,1 % à tolérance nulle |
+| Lignes d'influence | Charges réellement posées ailleurs ; barre parcourue à l'envers, barres décalées, effort tranchant déformant | 1e-6 |
 | Deux galets sur une travée | Mmax = P(L − a/2)²/2L ; effort tranchant à l'appui | 1e-6 |
+| Deux ponts en contact, travée de 12 m | Balayage au centimètre, à la main | 0,3 % |
 | Deux galets sur une poutre continue à deux travées inégales | Équation des trois moments, balayée au centimètre, écrite sans le solveur | 0,5 % au plus. Avant le resserrement : 0,6 %, du côté non sûr |
 | Tous les états, à d'autres positions, posés comme de vraies charges | Aucun effort au-delà de l'extrême trouvé | 0,5 % au plus |
 | Deux ponts | Énumération de toutes les paires de positions | 1e-9 |
@@ -52,11 +60,22 @@ L'enveloppe affichée donne les extrêmes sous le pont seul. Elle vient d'états
 
 **Erreur trouvée en relisant, avant toute livraison** : la norme appelle rail 1 le moins chargé. La première écriture donnait la plus petite part des efforts transversaux à la poutre la plus chargée, donc du côté non sûr. Les essais d'équilibre ne la voyaient pas : échanger les deux files garde l'équilibre. Un essai la surveille maintenant.
 
-Ce sont des contrôles de la mécanique et des formules. **Aucun exemple publié complet de pont roulant n'a été rejoué**, et aucun constructeur n'a fourni de fiche.
+**Défauts de la 0.25.0, corrigés en 0.25.1**
+
+| Défaut | Effet mesuré | Sens |
+|---|---|---|
+| Au second ordre, l'état retenu pouvait être le moins chargé de deux états égaux au premier ordre : chariot loin au lieu de près | 7 à 25 % de l'effort tranchant et du moment d'un poteau, 52 % sur une ossature presque instable | **Non sûr** |
+| Galet à 2 cm de l'appui au lieu d'au droit | 0,3 % de l'effort tranchant, non déclarés dans la perte | Non sûr |
+| Deux ponts : place tampon contre tampon non étudiée exactement | 1 à 2 % | Non sûr |
+| Rails coupés en morceaux de 2 cm, parfois de quelques millimètres | Analyse refusée sur de longues halles à rails raides et poteaux souples : perte de précision du solveur | Refus, jamais un résultat faux |
+
+La recherche est aussi 6 à 9 fois plus rapide : 7,4 s ramenées à 1,2 s pour trois travées, 47 s à 5,2 s pour six.
+
+Ce sont des contrôles de la mécanique et des formules. Aucun constructeur n'a fourni de fiche.
 
 ### Non traité
 
-Fatigue (2.12 et EN 1993-6), pression locale des galets, torsion due à la hauteur du rail et à l'excentrement du galet (br/4), groupe 7 (vent hors service), groupe 8 (épreuve), basculement, ponts suspendus et monorails, voies courbes, files à des niveaux différents, limites de flèche de l'EN 1993-6. Des ponts sur des voies différentes sont combinés librement : la limite de quatre ponts par halle n'est pas appliquée.
+Fatigue (2.12 et EN 1993-6), pression locale des galets, torsion due à la hauteur du rail et à l'excentrement du galet (br/4), vent en service dans les groupes, groupe 7 (vent hors service), groupe 8 (épreuve), basculement, ponts suspendus et monorails, voies courbes, files à des niveaux différents, limites de flèche de l'EN 1993-6. Des ponts sur des voies différentes sont combinés librement : la limite de quatre ponts par halle n'est pas appliquée.
 
 ## Machines
 
@@ -91,12 +110,26 @@ Rien n'est réduit sans votre demande, barre par barre. La valeur est recalculé
 
 - un cas porte des charges directes, ou des surfaces sans usage, de catégories différentes, ou hors de A à D ;
 - le cas n'a pas partout la même valeur au mètre carré ;
-- la barre n'est ni une poutre (αA), ni un poteau (αn) ; il n'y a pas plus de deux étages au-dessus ;
+- la barre n'est ni une poutre (αA), ni un poteau (αn) ; la poutre porte un poteau ou une suspente, donc plusieurs étages (6.2.1) ; moins de trois étages chargent vraiment le poteau ;
 - chaque combinaison est calculée à part (second ordre, grands déplacements, tirants, phases).
 
 Elle ne porte que sur la charge dominante : 3.3.2(2)P interdit de cumuler αn et ψ, et le logiciel s'en tient à la même règle pour αA. Jamais αA et αn ensemble. Assemblages, fondations et flèches gardent les charges entières.
 
-L'aire chargée d'une poutre vient de l'analyse : ce qu'elle reçoit, directement et par les solives, divisé par la charge au mètre carré. Contrôlée sur un immeuble de cinq étages aux aires connues. Exemple publié de Bruxelles (2008), quatre étages de logements : 0,85, la même valeur.
+**Aire chargée (refaite en 0.25.1).** Elle est géométrique : largeurs que les planchers donnent aux barres, puis chemin des solives vers les poutres par la règle du levier. L'analyse dit seulement qui s'appuie sur qui. Une poutre à plusieurs travées prend la plus petite de leurs aires. Chaque maille compte une fois, même chargée par plusieurs cas.
+
+**Nombre d'étages (refait en 0.25.1).** Relevé le long de la file du poteau : chaque étage compte pour la charge qu'il lui apporte. S'ils sont inégaux, n devient leur somme divisée par la plus grande, donc jamais plus que leur nombre. Un cas à part d'un autre usage (toiture, stockage) reste entier et ne compte pas.
+
+Ces deux règles complètent un texte qui ne dit pas comment mesurer A ni compter des étages inégaux. Elles vont toujours vers moins de réduction. **À faire valider.**
+
+| Défaut de la 0.25.0 | Effet mesuré | Sens |
+|---|---|---|
+| Étages comptés dans tout le modèle | Poteau d'une aile de deux étages accolée à un immeuble de cinq : αn = 0,82 alors que rien n'est permis | **Non sûr** |
+| Travées d'une poutre continue additionnées | Trois travées de 30 m² : 0,62 au lieu de 0,84 | **Non sûr** |
+| Maille désignée de deux façons comptée deux fois | 24 m² au lieu de 12 : 0,92 au lieu de 1 | **Non sûr** |
+| Continuité des solives comptée dans l'aire | Jusqu'à 25 % d'aire en trop sur des appuis raides | Non sûr |
+| Planchers du générateur de bâtiments sans usage | Réduction toujours refusée | Sûr, mais inutilisable |
+
+Contrôles : aires connues à la main (solives continues, porte-à-faux, dalle sur quatre côtés, trémie, zone) ; moment réduit contre la formule, avec (6.10) et (6.10a/b), pour chaque combinaison : 1e-6, seule l'action dominante à γQ est réduite. Exemple publié de Bruxelles (2008), quatre étages de logements : 0,85, la même valeur.
 
 ## Variantes
 
