@@ -96,7 +96,7 @@ Ponts roulants, machines, cuves, tuyauteries. Les valeurs viennent du document d
 4. Lisez le **compte rendu** : il dit ce que ces charges supposent et ce qui n'est pas étudié.
 5. **Données vérifiées** inscrit votre nom, une fois chaque valeur comparée au document.
 
-**Pont roulant** : le logiciel essaie toutes les positions, les deux côtés du chariot et tous les sens, puis garde les états qui donnent les plus forts efforts. *Positions retenues* dit pourquoi chacun est là. *Enveloppe* donne les extrêmes sous le pont seul : ce n'est pas une combinaison. Deux ponts sur la même voie : ajoutez-les tous les deux, ils seront étudiés ensemble.
+**Pont roulant** : le logiciel essaie toutes les positions, les deux côtés du chariot et tous les sens, puis garde les états qui donnent les plus forts efforts. *Positions retenues* dit pourquoi chacun est là. *Enveloppe* donne les extrêmes sous le pont seul : ce n'est pas une combinaison. Deux ponts sur la même voie : ajoutez-les tous les deux, ils seront étudiés ensemble. Analyse au second ordre ou barres en traction seule : choisissez ces options **avant** de générer, les positions en dépendent ; sinon le contrôle vous demande de générer de nouveau.
 
 Après un changement de la structure, des données ou des charges d'un équipement, l'analyse est bloquée tant que vous ne les avez pas générées de nouveau.
 
