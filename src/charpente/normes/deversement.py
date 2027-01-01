@@ -1,7 +1,8 @@
 """Moment critique élastique de déversement, calculé sur le diagramme de moment réel.
 
 Énergie du second ordre d'une barre à section constante (Vlassov) :
-    ½ ∫ (E·Iz·v''² + E·Iw·φ''² + G·It·φ'²) dx + λ ∫ My·v''·φ dx + ½ λ ∫ qz·zg·φ² dx = 0
+    ½ ∫ (E·Iz·v''² + E·Iw·φ''² + G·It·φ'²) dx + λ ∫ My·v''·φ dx + ½ λ ∫ qz·zg·φ² dx + λ ∫ My·zj·φ'² dx = 0
+zj : dissymétrie des semelles (terme de Wagner), nulle pour un profil à deux axes de symétrie, positive quand la plus grande semelle est du côté z > 0, comprimé par My > 0. ENV 1993-1-1, F.1.
 v : déplacement latéral du centre de cisaillement, φ : rotation. Éléments finis à une dimension, interpolation d'Hermite pour v et φ.
 Aucun coefficient C1, C2 n'est donc choisi : la forme du diagramme, la hauteur des charges et les maintiens entrent directement dans le calcul.
 """
@@ -36,7 +37,7 @@ class Conditions:
 
 
 def facteur_critique(L: float, EIz: float, EIw: float, GIt: float, x: np.ndarray, My: np.ndarray, Vz: np.ndarray, zg: float = 0.0,
-                     cond: Conditions | None = None, n: int = ELEMENTS) -> float:
+                     cond: Conditions | None = None, n: int = ELEMENTS, zj: float = 0.0) -> float:
     """λ tel que λ·My(x) provoque le déversement. Unités cohérentes (N, mm). `inf` si aucun moment ne déstabilise.
 
     x, My, Vz : stations le long de la barre ; un saut de Vz au même x est une charge ponctuelle. zg > 0 : charge appliquée au-dessus du centre de cisaillement.
@@ -52,6 +53,8 @@ def facteur_critique(L: float, EIz: float, EIw: float, GIt: float, x: np.ndarray
     G = np.zeros((B.nd, B.nd))
     np.add.at(G, (B.v[:, :, None], B.f[:, None, :]), c)
     G += G.T
+    if zj:
+        np.add.at(G, (B.f[:, :, None], B.f[:, None, :]), 2 * zj * np.einsum("gei,ge->ei", B.DD, np.interp(B.xg, ux, My)).reshape(len(B.h), 4, 4))
     if zg:
         h, noeuds = B.h, B.noeuds
         dv, dx = np.diff(Vz), np.diff(x)
@@ -84,6 +87,7 @@ class _Base:
     xg: np.ndarray
     HH: np.ndarray
     T: np.ndarray | None
+    DD: np.ndarray
 
 
 @lru_cache(maxsize=512)
@@ -95,7 +99,7 @@ def _base(L, EIz, EIw, GIt, debut, fin, maintiens, n) -> _Base:
     h = np.diff(noeuds)
     v = 4 * np.arange(ne)[:, None] + np.array([0, 1, 4, 5])
     f = v + 2
-    xg, HH = [], []
+    xg, HH, DD = [], [], []
     for gx, gw in zip(_GX, _GW, strict=True):
         g = (gx + 1) / 2
         o = np.ones(ne)
@@ -108,6 +112,7 @@ def _base(L, EIz, EIw, GIt, debut, fin, maintiens, n) -> _Base:
         np.add.at(K, (f[:, :, None], f[:, None, :]), EIw * a + GIt * np.einsum("e,ei,ej->eij", w, H1, H1))
         xg.append(noeuds[:-1] + g * h)
         HH.append(np.einsum("e,ei,ej->eij", w, H2, H).reshape(ne, 16))
+        DD.append(np.einsum("e,ei,ej->eij", w, H1, H1).reshape(ne, 16))
     fixes = set()
     for quoi, k in ((debut, 0), (fin, len(noeuds) - 1)):
         if quoi != "libre":
@@ -131,7 +136,7 @@ def _base(L, EIz, EIw, GIt, debut, fin, maintiens, n) -> _Base:
         T = (P * d) @ la.solve_triangular(C.T, np.eye(len(d)), lower=False)
     except np.linalg.LinAlgError:
         T = None
-    return _Base(nd, noeuds, h, v, f, np.array(xg), np.array(HH), T)
+    return _Base(nd, noeuds, h, v, f, np.array(xg), np.array(HH), T, np.array(DD))
 
 
 def mcr_uniforme(L: float, EIz: float, EIw: float, GIt: float) -> float:

@@ -1,0 +1,189 @@
+{
+ "logiciel": "OpenSees 3.8.0, ASDShellQ4 corotationnel, 24 tranches, E = 210 000 MPa, ν = 0,3",
+ "cas": {
+  "I 300x150, 6 m, moment uniforme": {
+   "s": [
+    "I",
+    300,
+    150,
+    12,
+    8
+   ],
+   "L": 6000,
+   "charge": "moment",
+   "guide": 90000000.0,
+   "critique": 102517433.23552391
+  },
+  "I 300x150, 3 m, moment uniforme": {
+   "s": [
+    "I",
+    300,
+    150,
+    12,
+    8
+   ],
+   "L": 3000,
+   "charge": "moment",
+   "guide": 250000000.0,
+   "critique": 283672903.4300594
+  },
+  "I 300x150, 6 m, charge répartie sur la semelle du haut": {
+   "s": [
+    "I",
+    300,
+    150,
+    12,
+    8
+   ],
+   "L": 6000,
+   "charge": "repartie",
+   "zq": "haut",
+   "guide": 19,
+   "critique": 19.98351848026521
+  },
+  "I 300x150, 6 m, charge répartie sur la semelle du bas": {
+   "s": [
+    "I",
+    300,
+    150,
+    12,
+    8
+   ],
+   "L": 6000,
+   "charge": "repartie",
+   "zq": "bas",
+   "guide": 32,
+   "critique": 33.90172525319693
+  },
+  "I 300x150, 6 m, bouts encastrés en travers et au gauchissement, moment uniforme": {
+   "s": [
+    "I",
+    300,
+    150,
+    12,
+    8
+   ],
+   "L": 6000,
+   "charge": "moment",
+   "bouts": "gauchissement",
+   "guide": 270000000.0,
+   "critique": 272657724.0574978
+  },
+  "I 300x150, 6 m, semelle du haut tenue au milieu, moment uniforme": {
+   "s": [
+    "I",
+    300,
+    150,
+    12,
+    8
+   ],
+   "L": 6000,
+   "charge": "moment",
+   "tenus": "haut",
+   "guide": 270000000.0,
+   "critique": 286997177.02908367
+  },
+  "I 300x150, 6 m, semelle du bas tenue au milieu, moment uniforme": {
+   "s": [
+    "I",
+    300,
+    150,
+    12,
+    8
+   ],
+   "L": 6000,
+   "charge": "moment",
+   "tenus": "bas",
+   "guide": 110000000.0,
+   "critique": 115205367.79295182
+  },
+  "I dissymétrique, grande semelle comprimée, 6 m, moment uniforme": {
+   "s": [
+    "I",
+    300,
+    200,
+    12,
+    8,
+    100,
+    12
+   ],
+   "L": 6000,
+   "charge": "moment",
+   "guide": 150000000.0,
+   "critique": 183672915.94280592
+  },
+  "I dissymétrique, petite semelle comprimée, 6 m, moment uniforme": {
+   "s": [
+    "I",
+    300,
+    100,
+    12,
+    8,
+    200,
+    12
+   ],
+   "L": 6000,
+   "charge": "moment",
+   "guide": 70000000.0,
+   "critique": 66758963.33919512
+  },
+  "Croix 200x200x10, 2 m, compression": {
+   "s": [
+    "X",
+    200,
+    200,
+    10,
+    10
+   ],
+   "L": 2000,
+   "charge": "compression",
+   "couple": true,
+   "guide": 3000000.0,
+   "critique": 3290596.978673136
+  },
+  "U 150x100x8, 2 m, compression": {
+   "s": [
+    "U",
+    150,
+    100,
+    8,
+    8
+   ],
+   "L": 2000,
+   "charge": "compression",
+   "couple": true,
+   "guide": 900000.0,
+   "critique": 940759.4798996783
+  },
+  "U 160x120x10, 2 m, compression": {
+   "s": [
+    "U",
+    160,
+    120,
+    10,
+    10
+   ],
+   "L": 2000,
+   "charge": "compression",
+   "couple": true,
+   "guide": 1500000.0,
+   "critique": 1533102.0919284117
+  },
+  "I dissymétrique 300x200/100, 3 m, compression": {
+   "s": [
+    "I",
+    300,
+    200,
+    12,
+    8,
+    100,
+    12
+   ],
+   "L": 3000,
+   "charge": "compression",
+   "couple": true,
+   "guide": 1100000.0,
+   "critique": 1109989.0563718027
+  }
+ }
+}

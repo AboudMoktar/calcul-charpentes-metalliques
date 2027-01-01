@@ -112,15 +112,18 @@ def bouts_attaches_a_des_barres(m: ModeleStructure, ids: set[str]) -> set[str]:
 
 def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, treillis: bool = False) -> ec.Parametres:
     h = s.d.get("h") or s.d.get("d") or 0.0
-    mi = h / 2
-    tenue = {"superieure": mi, "inferieure": -mi, "axe": 0.0, "section": 0.0}
+    haut, bas, axe = h / 2, -h / 2, 0.0  # depuis le centre de cisaillement
+    if s.forme == "PRS" and not s.bisymetrique:
+        zc = s.dissymetrie[0]
+        haut, bas, axe = h - zc, -zc, s.c.zs - zc
+    tenue = {"superieure": haut, "inferieure": bas, "axe": axe, "section": 0.0}
     dev = None if v.deversement == "empeche" else Conditions(
         debut={"debut_libre": "libre", "fin_libre": "encastre", "encastree": "encastre"}.get(v.deversement, "fourche"),
         fin={"fin_libre": "libre", "debut_libre": "encastre", "encastree": "encastre"}.get(v.deversement, "fourche"),
         maintiens=[Maintien(min(t.x, L) * 1e3, tenue[t.position], t.position == "section") for t in v.maintiens if 1e-3 < t.x < L - 1e-3])
     mm = lambda x: (x or L) * 1e3  # noqa: E731
     return ec.Parametres(L * 1e3, mm(v.Lcr_y), mm(v.Lcr_z), v.Lcr_T * 1e3 if v.Lcr_T else None, v.deplacable_y, v.deplacable_z, dev,
-                         {"haut": mi, "centre": 0.0, "bas": -mi}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons, v.maintien_bouts, v.origine_maintien, treillis)
+                         {"haut": haut, "centre": axe, "bas": bas}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons, v.maintien_bouts, v.origine_maintien, treillis)
 
 
 def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: float) -> tuple[list[ec.Controle], list[str]]:
@@ -231,6 +234,8 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             x.reserves.append("Moment Mz compté deux fois : l'effort horizontal est supposé repris par la semelle supérieure seule. Torsion, pression des galets et fatigue non traitées.")
         if s.forme == "L":
             x.reserves.append("Cornière : l'analyse néglige le couplage des flexions dû au produit d'inertie.")
+        if s.forme in ("U", "UPN") and any(float(np.abs(y.Vz).max(initial=0.0)) > 1.0 for y in ef):
+            x.reserves.append(f"Profil en U : son centre de cisaillement est à {s.c.e_cisaillement:.0f} mm de la face extérieure de l'âme, hors du profil. L'analyse suppose que les charges y passent ; la torsion d'une charge posée ailleurs n'est ni calculée ni vérifiée.")
         if b.traction_seule and any(b.id in d for d in r.complements.get("detendues", {}).values()):
             x.reserves.append("Barre en traction seule, détendue dans certaines combinaisons.")
         x.taux = max((c.taux for c in x.controles if c.taux is not None), default=None)

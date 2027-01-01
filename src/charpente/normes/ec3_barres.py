@@ -88,6 +88,17 @@ class Section:
         return self.forme in ("I", "IPN", "RHS", "CHS", "ROND", "PLAT") or (
             self.forme == "PRS" and (self.d.get("b2") or self.d["b"]) == self.d["b"] and (self.d.get("tf2") or self.d["tf"]) == self.d["tf"])
 
+    @property
+    def dissymetrie(self) -> tuple[float, float]:
+        """(hauteur du centre de cisaillement depuis le bas, zj), mm, pour un profilé reconstitué à semelles inégales. zj = zs - ½ ∫ (y² + z²)·z dA / Iy, compté depuis le centre de gravité (ENV 1993-1-1, F.1.1) : positif si la semelle du haut est la plus grande."""
+        d = self.d
+        h, b1, t1, b2, t2 = d["h"], d["b"], d["tf"], d.get("b2") or d["b"], d.get("tf2") or d["tf"]
+        i1, i2 = t1 * b1**3 / 12, t2 * b2**3 / 12
+        zc = t2 / 2 + (h - (t1 + t2) / 2) * i1 / (i1 + i2)
+        zg = self.c.zs
+        cube = sum(b * (hi**4 - lo**4) / 4 + b**3 / 12 * (hi**2 - lo**2) / 2 for b, lo, hi in ((b1, h - t1 - zg, h - zg), (d["tw"], t2 - zg, h - t1 - zg), (b2, -zg, t2 - zg)))
+        return zc, zc - zg - cube / (2 * self.c.Iy)
+
 
 @dataclass
 class Efforts:
@@ -465,9 +476,7 @@ class _Barre:
             y0 = (c.ys + c.e_cisaillement) if s.forme in ("U", "UPN") else 0.0
             z0 = 0.0
             if s.forme == "PRS" and not s.bisymetrique:
-                b1, t1, b2, t2 = s.d["b"], s.d["tf"], s.d.get("b2") or s.d["b"], s.d.get("tf2") or s.d["tf"]
-                i1, i2, hm = t1 * b1**3 / 12, t2 * b2**3 / 12, s.d["h"] - (t1 + t2) / 2
-                z0 = t2 / 2 + hm * i1 / (i1 + i2) - c.zs
+                z0 = s.dissymetrie[0] - c.zs
             i02 = (c.Iy + c.Iz) / c.A + y0**2 + z0**2
             NcrT = (a.G * c.It + math.pi**2 * a.E * c.Iw / LT**2) / i02
             Ncr = NcrT
@@ -489,9 +498,11 @@ class _Barre:
         if cle not in self._mcr:
             t = a.E * c.Iz, a.E * c.Iw, a.G * c.It
             zg = p.zg
-            lam = facteur_critique(p.L, *t, ef.x, ef.My / M, ef.Vz / M, zg, p.deversement)
-            lam0 = facteur_critique(p.L, *t, ef.x, ef.My / M, ef.Vz / M, 0.0, p.deversement) if zg else lam
-            unif = facteur_critique(p.L, *t, np.array([0.0, p.L]), np.ones(2), np.zeros(2), 0.0, p.deversement) if k.facteur_f else 0.0
+            dis = {"zj": s.dissymetrie[1]} if s.forme == "PRS" and not s.bisymetrique else {}  # terme de Wagner : sans lui, Mcr est surestimé quand la petite semelle est comprimée
+            lam = facteur_critique(p.L, *t, ef.x, ef.My / M, ef.Vz / M, zg, p.deversement, **dis)
+            lam0 = facteur_critique(p.L, *t, ef.x, ef.My / M, ef.Vz / M, 0.0, p.deversement, **dis) if zg else lam
+            signe = float(np.sign(ef.My[np.abs(ef.My).argmax()]))
+            unif = facteur_critique(p.L, *t, np.array([0.0, p.L]), signe * np.ones(2), np.zeros(2), 0.0, p.deversement, **dis) if k.facteur_f else 0.0
             self._mcr[cle] = (lam, lam0, unif)
         Mcr, Mcr0, unif = self._mcr[cle]
         if not math.isfinite(Mcr):
