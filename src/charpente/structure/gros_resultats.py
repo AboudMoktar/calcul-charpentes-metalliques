@@ -6,6 +6,7 @@ Absents ou altérés, l'analyse est « absente » et se relance ; rien n'est lu 
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import shutil
 from pathlib import Path
@@ -27,6 +28,8 @@ class Ecriture:
 
     def __init__(self, dossier: Path):
         self.dossier = Path(dossier)
+        for d in list(_a_effacer):
+            effacer(d)
         self.commencer()
 
     def commencer(self) -> None:
@@ -75,6 +78,27 @@ def lire(dossier: Path, fichiers: dict[str, dict], controler: bool = True) -> di
                 raise IntegriteCompromise("Les résultats complets de cette analyse ont été altérés : relancez l'analyse.")
         r[nom] = np.asarray(np.memmap(p, dtype="<f8", mode="r", shape=tuple(d["forme"])))
     return r
+
+
+_a_effacer: set[Path] = set()
+
+
+def effacer(dossier: Path | str) -> None:
+    """Efface un dossier temporaire, et ceux qui n'ont pas pu l'être avant. Windows refuse d'effacer un fichier encore ouvert : il est repris à l'analyse suivante, et à la fermeture du logiciel."""
+    _a_effacer.add(Path(dossier))
+    for d in list(_a_effacer):
+        shutil.rmtree(d, ignore_errors=True)
+        if not d.exists():
+            _a_effacer.discard(d)
+
+
+@atexit.register
+def _finir() -> None:
+    import gc
+
+    gc.collect()
+    for d in list(_a_effacer):
+        effacer(d)
 
 
 def place_libre(dossier: Path) -> float:

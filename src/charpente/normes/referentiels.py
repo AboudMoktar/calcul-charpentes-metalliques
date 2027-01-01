@@ -85,6 +85,7 @@ PARAMETRES = {
     "ce": Parametre("Ce, exposition de la neige", 1.0, "EN 1991-1-3, 5.2(7), site normal", 0.7, 1.3),
     "alpha_A_k": Parametre("k dans αA = k·ψ0 + A0/A, réduction selon l'aire chargée", 5 / 7, "EN 1991-1-1, 6.3.1.2(10)", 0.5, 1.5),
     "alpha_A_0": Parametre("A0 dans αA (m²)", 10.0, "EN 1991-1-1, 6.3.1.2(10)", 1.0, 20.0),
+    "alpha_A_min": Parametre("αA minimal, catégories C et D", 0.6, "EN 1991-1-1, 6.3.1.2(10)", 0.5, 1.0),
     "alpha_n_a": Parametre("a dans αn = a + b/n, réduction selon le nombre d'étages ; ψ0 par défaut", 0.7, "EN 1991-1-1, 6.3.1.2(11)", 0.3, 1.0),
     "alpha_n_b": Parametre("b dans αn ; 2·(1 - ψ0) par défaut", 0.6, "EN 1991-1-1, 6.3.1.2(11)", 0.0, 2.0),
     "ct": Parametre("Ct, coefficient thermique", 1.0, "EN 1991-1-3, 5.2(8)", 0.5, 1.0),

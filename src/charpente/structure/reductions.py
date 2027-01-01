@@ -126,7 +126,7 @@ def etudier(m: ModeleStructure, r: ResultatAnalyse, barre: str, genre: str) -> R
         aire = _aire(m, {c: charge[c] / bons[c][1] for c in siens})
         k, A0 = a.valeurs.get("alpha_A_k", 5 / 7), a.v("alpha_A_0")
         alpha = k * psi0(cat) + A0 / aire
-        bas = 0.6 if _lettre(cat) in "CD" else 0.0
+        bas = a.v("alpha_A_min") if _lettre(cat) in "CD" else 0.0
         alpha = min(1.0, max(bas, alpha))
         texte = f"αA = {_n(k)} × {_n(psi0(cat))} + {_n(A0)}/{_n(aire, 1)} = {_n(alpha)}{', valeur minimale' if alpha == bas else ''}, aire chargée {_n(aire, 1)} m², catégorie {_lettre(cat)}"
         grandeur = aire

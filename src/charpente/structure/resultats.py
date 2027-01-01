@@ -9,7 +9,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
-import shutil
 import tempfile
 import weakref
 import zlib
@@ -774,7 +773,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None, 
         ici = Path(dossier or tempfile.gettempdir()) / (f"charpente-{os.getpid()}-{id(r)}" if dossier is None else "")
         depot = _Depot(r, ici if _capacite(a, len(facteurs), ici) else None)
         if depot.ecriture and dossier is None:
-            weakref.finalize(r, shutil.rmtree, ici, True)
+            weakref.finalize(r, gros_resultats.effacer, ici)
         taches = list(facteurs.items())
         avance = (lambda k: progres(k, total)) if progres else None
         charge = _memoire_second(int((~a.bloque).sum()))

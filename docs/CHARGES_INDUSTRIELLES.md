@@ -22,7 +22,7 @@ EN 1991-3:2006. **L'édition de mars 2026, qui la remplacera, n'est pas programm
 | Marche en crabe | 2.7.4, tableaux 2.7 à 2.9 | Systèmes IFF, CFF, IFM, CFM, **guide au droit du premier essieu seulement** ; ailleurs, efforts du constructeur |
 | Freinage du chariot | 2.7.5, 2.11.2 | 10 % de la charge et du chariot |
 | Choc sur les butées | 2.11.1 | Cas accidentels, si vitesse et raideur des tampons sont données |
-| Groupes 1 à 6 | Tableau 2.2 | Chaque groupe est une seule action |
+| Groupes 1 à 6 | Tableau 2.2 | Chaque groupe est une seule action. **La copie publique consultée est illisible sur ce tableau et sur la formule de φ3 : la répartition des φ par groupe n'a pas été recoupée. À contrôler sur le texte de la norme** |
 | Plusieurs ponts | Tableau 2.3 | Trois au plus pour le vertical, deux pour l'horizontal sur une voie ; réglable |
 | Coefficients | Annexe A | γ = 1,35 ; ψ0 = 1,0 ; ψ1 = 0,9 ; ψ2 = 0,9, majorant faute du rapport propre au pont |
 

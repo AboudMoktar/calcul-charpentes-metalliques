@@ -43,6 +43,7 @@ class Noyau:
         self.plans = ServicePlans(self.sessions, self.projets, self.catalogues, self.parametre, self.utilisateur)
         self.rapports = ServiceRapports(self.sessions, self.projets, self.calculs, self.registre, self.structure, self.parametre)
         self.automatisation = ServiceAutomatisation(self.sessions, self.projets, self.structure, self.rapports, self.catalogues, self.utilisateur)
+        self.structure.purger()
         self.messages_demarrage = list(self.registre.incidents)
 
     # -- paramètres

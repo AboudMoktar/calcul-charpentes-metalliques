@@ -105,6 +105,17 @@ class ServiceStructure:
                 shutil.rmtree(d, ignore_errors=True)  # un fichier encore ouvert sous Windows sera repris à l'analyse suivante
         return r
 
+    def purger(self) -> None:
+        """À l'ouverture : efface les états complets qui ne servent plus à aucune analyse en cours, laissés par un projet supprimé, une analyse remplacée ou un arrêt brutal."""
+        racine = self.projets.emp.resultats
+        if not racine.is_dir():
+            return
+        with self._s() as s:
+            for p in racine.iterdir():
+                garde = s.scalar(select(AnalyseEnregistree.id).where(AnalyseEnregistree.projet_id == p.name).order_by(AnalyseEnregistree.date.desc()).limit(1))
+                for d in [p] if garde is None else [d for d in p.iterdir() if d.name != garde]:
+                    shutil.rmtree(d, ignore_errors=True)
+
     def _dossier(self, pid: str):
         return self.projets.emp.resultats / pid
 

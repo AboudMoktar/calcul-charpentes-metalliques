@@ -122,7 +122,23 @@ def test_dossier_temporaire_efface_avec_le_resultat(petit, disque):
     assert d.is_dir()
     del r
     gc.collect()
-    assert not d.exists()
+    gros_resultats.effacer(d)  # Windows n'efface un fichier qu'une fois fermé : le second passage, fait d'office à l'analyse suivante et à la fermeture, y suffit
+    assert not d.exists() and d not in gros_resultats._a_effacer
+
+
+def test_dossier_temporaire_repris_s_il_resiste(petit, disque, monkeypatch, tmp_path):
+    """Un fichier encore ouvert garde son dossier : il est noté, puis effacé dès que possible. Rien ne s'accumule."""
+    import shutil
+
+    d = tmp_path / "ouvert"
+    d.mkdir()
+    vrai = shutil.rmtree
+    monkeypatch.setattr(shutil, "rmtree", lambda *a, **k: None)
+    gros_resultats.effacer(d)
+    assert d in gros_resultats._a_effacer
+    monkeypatch.setattr(shutil, "rmtree", vrai)
+    analyser(petit[0], P, M, dossier=tmp_path / "autre")
+    assert not d.exists() and d not in gros_resultats._a_effacer
 
 
 def test_processus_perdu_tout_est_refait(petit, disque, monkeypatch, tmp_path):
@@ -162,11 +178,19 @@ def test_dans_un_projet(pret, petit, disque):  # noqa: F811
     _memes(n.structure.derniere(pid)[1], petit[1], 1e-8)
     n.structure.analyser(pid)
     assert [x.name for x in base.iterdir()] != [premier] and len(list(base.iterdir())) == 1
-    next(base.iterdir()).joinpath("q.f8").unlink()
     n.structure._cache, n.structure._etat_connu = None, (None, "absente")
+    gc.collect()  # sous Windows, un fichier ouvert ne s'efface pas
+    next(base.iterdir()).joinpath("q.f8").unlink()
     assert n.structure.derniere(pid) is None and n.structure.etat(pid) == "absente"
     n.structure.analyser(pid)
     assert n.structure.etat(pid) == "à jour"
+    garde = next(base.iterdir())
+    (base / "ancienne").mkdir()
+    (base.parent / "projet_disparu" / "x").mkdir(parents=True)
+    n.structure.purger()  # à l'ouverture du logiciel
+    assert list(base.iterdir()) == [garde] and list(base.parent.iterdir()) == [base] and n.structure.etat(pid) == "à jour"
+    n.structure._cache = None
+    gc.collect()
     n.projets.mettre_corbeille(pid)
     n.projets.supprimer_definitivement(pid, n.projets.obtenir(pid).reference)
     assert not base.exists()
