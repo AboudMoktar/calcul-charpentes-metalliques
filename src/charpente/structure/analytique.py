@@ -316,6 +316,11 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
             bloquer(t)
     for t in constats_sismiques(m):
         avertir(t)
+    if m.equipements or any(x.source.startswith("Équipement ") for x in [*m.charges_points, *m.charges_barres]):
+        from .equipements import constats as des_equipements
+
+        for niveau, t in des_equipements(m):
+            (bloquer if niveau == "bloquant" else avertir)(t)
     if m.options.defaut_arc and not m.options.second_ordre:
         avertir("Le défaut en arc n'est introduit que dans l'analyse au second ordre.")
     for v in m.verifications:

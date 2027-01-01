@@ -84,9 +84,11 @@ def _terme(q: CasCharge, art: str, c: Combinaison, dominant: bool, geo: bool, r:
     if q.nature == "Permanente":
         if art in ("6.10", "6.10a", "6.10b"):
             fav = "G favorable" in c.nom
+            if (x := re.search(r" sauf ([^,]+)", c.nom)) and q.source_distincte and (q.famille or q.id) == x.group(1):
+                fav = not fav
             g = (1.0 if fav else r.gamma_g_geo) if geo else (r.gamma_g_inf if fav else r.gamma_g_sup)
             m = [("γG,inf" if fav else "γG,sup", g), *([("ξ", r.xi)] if art == "6.10b" and not fav else [])]
-            return "permanente", m, "Toujours présente, favorable ici." if fav else "Toujours présente, défavorable ici."
+            return "permanente", m, ("Toujours présente, favorable ici." if fav else "Toujours présente, défavorable ici.") + (" Origine distincte du poids de l'ouvrage : son coefficient est choisi à part (EN 1990, tableau A1.2(B), note 3)." if " sauf " in c.nom else "")
         return "permanente", [("G", 1.0)], "Toujours présente, avec sa valeur caractéristique."
     psi = r.psi.get(cat)
     if psi is None:

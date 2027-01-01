@@ -135,6 +135,11 @@ class CasCharge(_M):
     categorie: str = ""  # catégorie EN 1990, tableau A1.1, pour la génération des combinaisons
     groupe: str = ""  # groupe de charges (GroupeCharges) ; vide : groupe habituel de sa nature
     avec: str = ""  # cas sans lequel celui-ci n'existe pas : freinage d'un pont, poussée d'un liquide
+    famille: str = ""  # origine d'une action permanente (FAMILLES) : lue par la descente de charges
+    source_distincte: bool = False  # permanente d'une autre origine que le poids de l'ouvrage, favorable ou défavorable à part (EN 1990, tableau A1.2(B), note 3)
+
+
+FAMILLES = ("Poids propre", "Équipements permanents", "Bardages", "Couvertures", "Planchers", "Réseaux", "Éléments rapportés")
 
 
 class GroupeCharges(_M):
@@ -449,6 +454,36 @@ class Surface(_M):
     charges: list[ChargeSurface] = Field(default_factory=list)
 
 
+class Attache(_M):
+    """Où un équipement s'appuie : un point du modèle, ou une abscisse (m) sur une barre."""
+
+    point: str = ""
+    barre: str = ""
+    x: float = Field(0.0, ge=0)
+
+    @model_validator(mode="after")
+    def _un_lieu(self):
+        if bool(self.point) == bool(self.barre):
+            raise ValueError("un équipement s'appuie sur un point ou sur une barre")
+        return self
+
+
+class Equipement(_M):
+    """Pont roulant, machine, cuve ou ligne de tuyauterie. Ses données produisent des cas et des charges du modèle (structure.equipements) ; aucune n'est devinée."""
+
+    id: str = Field(pattern=r"^[^\s;,=+]{1,20}$")
+    genre: Literal["pont", "machine", "cuve", "tuyauterie"]
+    nom: str = ""
+    donnees: dict[str, float | str | bool | None] = Field(default_factory=dict)  # clés et unités : structure.equipements.CHAMPS
+    attaches: list[Attache] = Field(default_factory=list)
+    voies: list[list[str]] = Field(default_factory=list)  # pont : barres de chaque file de roulement
+    origine: str = ""  # document du constructeur : référence, indice, date
+    fiche: str = ""  # fiche de la bibliothèque dont il est tiré
+    verifie: str = ""  # qui a comparé ses données au document, et quand ; vide : à vérifier
+    empreinte: str = ""  # données, appuis et charges au moment de la génération
+    rapport: dict = Field(default_factory=dict)  # ce que la génération a étudié, retenu et laissé de côté
+
+
 class ModeleStructure(_M):
     format: int = FORMAT
     type_analyse: Literal["plan", "espace"] = "plan"  # plan : tout dans un plan vertical XZ
@@ -464,6 +499,7 @@ class ModeleStructure(_M):
     charges_panneaux: list[ChargePanneau] = Field(default_factory=list)
     surfaces: list[Surface] = Field(default_factory=list)
     groupes_charges: list[GroupeCharges] = Field(default_factory=list)
+    equipements: list[Equipement] = Field(default_factory=list)
     incompatibles: list[list[str]] = Field(default_factory=list)  # paires de groupes ou de cas qui n'agissent jamais ensemble
     independances: list[Independance] = Field(default_factory=list)
     combinaisons: list[Combinaison] = Field(default_factory=list)
@@ -527,11 +563,11 @@ class ModeleStructure(_M):
             if not b.get("cable"):
                 for k in ("cable", "tension_pose", "surlongueur"):
                     b.pop(k, None)
-        for k in ("seisme", "phases", "panneaux", "charges_panneaux", "surfaces", "groupes_charges", "incompatibles", "independances", "batiment"):
+        for k in ("seisme", "phases", "panneaux", "charges_panneaux", "surfaces", "groupes_charges", "incompatibles", "independances", "batiment", "equipements"):
             if not d.get(k):
                 d.pop(k, None)
         for c in d.get("cas", ()):
-            for k in ("groupe", "avec"):
+            for k in ("groupe", "avec", "famille", "source_distincte"):
                 if not c.get(k):
                     c.pop(k, None)
         for k in ("charges_points", "charges_barres", "charges_panneaux"):
@@ -588,14 +624,15 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons", "seisme", "independances", "groupes_charges", "incompatibles", "batiment"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons", "seisme", "independances", "groupes_charges", "incompatibles", "batiment", "equipements"})
         if self._sans_neuf(d)["options"].get("defaut_arc"):  # e0 vient de l'annexe nationale
             d["e0"] = [self.annexe.v(f"e0_{c}") for c in COURBES]
         if self.fondations:  # les combinaisons gardées dépendent des appuis à justifier
             d["appuis_fondes"] = self.appuis_fondes
         self._sans_etiquettes(d)
         for c in d["cas"]:  # les groupes agissent par les combinaisons, qui sont dans la clé
-            c.pop("groupe", None), c.pop("avec", None)
+            for k in ("groupe", "avec", "famille", "source_distincte"):
+                c.pop(k, None)
         for b in d["barres"]:
             b.pop("groupe"), b.pop("guid")
             if not self.options.excentricites:  # un décalage ignoré par l'analyse ne la périme pas
@@ -694,6 +731,12 @@ class ModeleStructure(_M):
         self._phases(lambda k, x: neuf if k in listes_phase and x == ancien else x)
         if genre == "cas" and self.seisme and "vecteurs" in self.seisme:
             self.seisme = {**self.seisme, "vecteurs": [{(neuf if k == ancien else k): v for k, v in w.items()} for w in self.seisme["vecteurs"]]}
+        for e in self.equipements:
+            for a in e.attaches:
+                if genre in ("point", "barre") and getattr(a, genre) == ancien:
+                    setattr(a, genre, neuf)
+            if genre == "barre":
+                e.voies = [[neuf if b == ancien else b for b in v] for v in e.voies]
         if genre == "point":
             for b in self.barres:
                 b.i, b.j = (neuf if b.i == ancien else b.i), (neuf if b.j == ancien else b.j)

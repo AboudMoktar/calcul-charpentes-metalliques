@@ -60,6 +60,7 @@ class Descente:
     extremes: dict[str, dict[str, tuple[float, str, float, str]]]  # appui → type → (Rz min, combinaison, Rz max, combinaison)
     avis: list[str]
     equilibre: Equilibre
+    permanentes: dict[str, tuple[list[str], float, dict[str, float]]] = field(default_factory=dict)  # origine → (cas, total vertical en kN, détail par désignation)
     appuyees: dict[str, list[str]] = field(default_factory=dict)  # barre → barres et appuis qu'elle touche à ses bouts
 
 
@@ -161,7 +162,41 @@ def etablir(m: ModeleStructure, r: ResultatAnalyse, materiaux: dict[str, dict]) 
         avis.append(f"Équilibre d'ensemble (EQU) : le poids seul ne retient pas la structure autour de {x.de}{f'–{x.a}' if x.a != x.de else ''}. Il manque {manque} kN.m : ancrages et massifs indispensables, à vérifier.")
     elif eq.motif:
         avis.append(f"Équilibre d'ensemble (EQU) : {eq.motif}")
-    return Descente(lignes, surfaces, poteaux, appuis, extremes, avis, eq, _soutiens(m, {b for s in surfaces for b in s.porteuses}))
+    return Descente(lignes, surfaces, poteaux, appuis, extremes, avis, eq, permanentes=_permanentes(m, lignes, surfaces, pts, geo), appuyees=_soutiens(m, {b for s in surfaces for b in s.porteuses}))
+
+
+SANS_ORIGINE = "Non classée"
+
+
+def nombre_z(v: float) -> str:
+    return f"{v:.1f} kN".replace(".", ",")
+
+
+def _permanentes(m: ModeleStructure, lignes: list[LigneCas], surfaces: list[LigneSurface], pts, geo) -> dict[str, tuple[list[str], float, dict[str, float]]]:
+    """Poids permanents par origine (CasCharge.famille). Le poids propre calculé par le logiciel est toujours à part : le saisir une seconde fois se verrait ici."""
+    r: dict[str, tuple[list[str], float, dict[str, float]]] = {}
+
+    def ajouter(famille, cas, quoi, v):
+        if abs(v) > 1e-9:
+            c, t, d = r.get(famille, ([], 0.0, {}))
+            r[famille] = ([*c, *([cas] if cas not in c else [])], t + v, {**d, quoi: d.get(quoi, 0.0) + v})
+
+    perm = {c.id: c.famille or SANS_ORIGINE for c in m.cas if c.nature == "Permanente"}
+    for x in lignes:
+        if x.cas in perm:
+            ajouter("Poids propre", x.cas, "barres et panneaux", float(x.par_origine["Poids propre"][2]))
+            ajouter(perm[x.cas], x.cas, "panneaux", float(x.par_origine["Panneaux"][2]))
+    for c in surfaces:
+        q = next((k for s in m.surfaces if s.id == c.surface for k in s.charges if k.cas == c.cas and k.libelle == c.libelle), None)
+        if c.cas in perm and q is not None and q.direction == "z":
+            ajouter(perm[c.cas], c.cas, c.libelle or "sans désignation", c.attendu)
+    for c in m.charges_barres:
+        if c.cas in perm:
+            ajouter(perm[c.cas], c.cas, c.libelle or "sans désignation", float(_barre(m, c, geo)[2]))
+    for c in m.charges_points:
+        if c.cas in perm:
+            ajouter(perm[c.cas], c.cas, c.libelle or "sans désignation", c.fz)
+    return r
 
 
 def _soutiens(m: ModeleStructure, ids: set[str]) -> dict[str, list[str]]:
@@ -185,6 +220,7 @@ def tableaux(d: Descente) -> dict[str, tuple[list[str], list[list]]]:
     vues = [o for o in ORIGINES if any(np.abs(c.par_origine[o]).max() > 1e-9 for c in d.cas)]
     t = {"Équilibre par cas": (["Cas", "Nom", *(f"{o}, Z (kN)" for o in vues), "Total X (kN)", "Total Y (kN)", "Total Z (kN)", "Réactions X", "Réactions Y", "Réactions Z", "Écart (kN)"],
                                [[c.cas, c.nom, *(z(c.par_origine[o][2]) for o in vues), *map(z, c.total), *map(z, c.reactions), round(c.ecart, 4)] for c in d.cas]),
+         "Charges permanentes par origine": (["Origine", "Cas", "Total Z (kN)", "Détail"], [[f, ", ".join(c), z(v), " ; ".join(f"{k} {nombre_z(x)}" for k, x in sorted(det.items(), key=lambda t: t[1]))] for f, (c, v, det) in d.permanentes.items()]),
          "Surfaces": (["Surface", "Cas", "Charge", "q (kN/m²)", "Aire (m²)", "q × aire (kN)", "Reporté sur les barres (kN)", "Barres"], [[s.surface, s.cas, s.libelle, s.q, z(s.aire), z(s.attendu), z(s.reporte), len(s.porteuses)] for s in d.surfaces]),
          "Poteaux": (["Poteau", "Tête z (m)", "Pied z (m)", *(f"{c} (kN)" for c in cas), "ELU max (kN)", "Sous", "ELS max (kN)", "Sous (ELS)"],
                      [[p.barre, z(p.haut), z(p.bas), *(z(p.N[c]) for c in cas), z(p.elu[0]), p.elu[1], z(p.els[0]), p.els[1]] for p in d.poteaux]),

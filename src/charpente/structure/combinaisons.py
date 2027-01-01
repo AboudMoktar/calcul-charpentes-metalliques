@@ -176,9 +176,21 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
         if len(sorties) > limite:
             raise DonneesInvalides(f"Plus de {limite} combinaisons : regroupez des cas de charge.")
 
+    autres = list(dict.fromkeys(c.famille or c.id for c in m.cas if c.nature == "Permanente" and c.source_distincte))  # permanentes d'une autre origine : favorables ou défavorables à part (tableau A1.2(B), note 3)
+    siens = {a: {c.id for c in m.cas if c.nature == "Permanente" and c.source_distincte and (c.famille or c.id) == a} for a in autres}
+
     def fondamentales(type_, gsup, ginf, q, texte, ab):
         for gg, nom_g in ((gsup, "G défavorable"), (ginf, "G favorable")):
             defavorable = nom_g == "G défavorable"
+            for a in autres if gsup != ginf and len(siens) + any(k not in {x for s in siens.values() for x in s} for k in G) > 1 else ():  # cette origine seule au coefficient contraire
+                contraire, xi = ginf if defavorable else gsup, r.xi if ab else 1.0
+                poids = lambda xi: {k: (contraire if k in siens[a] else gg) * (xi if (k in siens[a]) != defavorable else 1.0) for k in G}  # noqa: B023, E731
+                if ab:
+                    f = poids(1.0) | ({k: q[k] * psi[k][0] for g in actifs for k in g} if ab == "6.10ab" else {})
+                    ajouter(type_, f, f"{nom_g} sauf {a}", f"{texte}, (6.10a), tableau A1.2(B), note 3")
+                for tete in meneurs:
+                    f = poids(xi) | {k: q[k] * (1.0 if g == tete else psi[k][0]) for g in actifs for k in g}
+                    ajouter(type_, f, f"{nom_g} sauf {a}" + (f", {' + '.join(tete)} dominant" if tete else ""), f"{texte}, (6.10{'b' if ab else ''}), tableau A1.2(B), note 3")
             if ab and defavorable:  # (6.10a) avec G favorable n'apporte rien : tout ce qu'elle donne est compris entre des combinaisons (6.10b)
                 f = dict.fromkeys(G, gg)
                 if ab == "6.10ab":

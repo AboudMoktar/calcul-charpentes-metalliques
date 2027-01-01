@@ -10,7 +10,7 @@ import json
 
 from .modele import ModeleStructure
 
-_NOTES = {"programme", "conception", "selection", "groupes_charges", "incompatibles", "independances", "batiment"}  # comptes rendus, et réglages qui n'agissent que par les combinaisons
+_NOTES = {"programme", "conception", "selection", "groupes_charges", "incompatibles", "independances", "batiment", "equipements"}  # comptes rendus, et réglages qui n'agissent que par les combinaisons
 _CHARGES = {"cas", "charges_points", "charges_barres", "charges_panneaux", "surfaces", "deplacements_imposes", "combinaisons", "seisme"}
 EXCLUS: dict[str, set[str]] = {
     "barres": _NOTES | {"assemblages", "fondations", "sols", "approche_sol", "phases"},  # seuls y sont lus les boulons des cornières et αcr : ils sont ajoutés à la clé
@@ -26,7 +26,8 @@ def cle(m: ModeleStructure, resultat: str, *autres: str) -> str:
     d.setdefault("options", {})
     d = ModeleStructure._sans_etiquettes(ModeleStructure._sans_neuf(d))
     for c in d.get("cas", ()):
-        c.pop("groupe", None), c.pop("avec", None)
+        for k in ("groupe", "avec", "famille", "source_distincte"):
+            c.pop(k, None)
     if resultat == "barres":
         from .verification import boulons_par_aile
 
