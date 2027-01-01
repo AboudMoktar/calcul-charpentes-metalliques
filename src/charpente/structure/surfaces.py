@@ -69,13 +69,27 @@ def mailles(m: ModeleStructure, s: Surface) -> list[Maille]:
     P = {i: np.array(pts[i].xyz, float) for i in noms}
     o, R = _plan(np.array(list(P.values())), s.id)
     xy = {i: ((p - o) @ R.T)[:2] for i, p in P.items()}
-    nuage = _Nuage({i: pts[i] for i in noms})
-    segments: dict[tuple[str, str], Cote] = {}
-    for b in barres:
-        chemin = nuage.sur(b)
-        for (a0, p), (a1, q) in zip(chemin, chemin[1:], strict=False):
-            segments[p, q], segments[q, p] = Cote(b.id, a0, a1), Cote(b.id, a1, a0)
-    _sans_croisement(s, segments, xy)
+
+    def decouper(ids: list[str]) -> dict[tuple[str, str], Cote]:
+        nuage, r = _Nuage({i: pts[i] for i in ids}), {}
+        for b in barres:
+            chemin = nuage.sur(b)
+            for (a0, p), (a1, q) in zip(chemin, chemin[1:], strict=False):
+                r[p, q], r[q, p] = Cote(b.id, a0, a1), Cote(b.id, a1, a0)
+        return r
+
+    segments = decouper(noms)
+    if _croisement(segments, xy):  # deux barres d'un seul tenant : le point où elles se croisent n'est le bout d'aucune barre de la surface
+        tout, vus = _Nuage(pts), {}
+        for b in barres:
+            for _, p in tout.sur(b):
+                vus[p] = vus.get(p, 0) + 1
+        for p in (p for p, n in vus.items() if n > 1 and p not in P):
+            P[p] = np.array(pts[p].xyz, float)
+            xy[p] = ((P[p] - o) @ R.T)[:2]
+        segments = decouper(list(P))
+        if k := _croisement(segments, xy):
+            raise DonneesInvalides(f"Surface {s.id} : {k[0]} et {k[1]} se croisent sans point commun. Créez un point au croisement, ou retirez l'une des deux.")
     voisins: dict[str, list[str]] = {}
     for p, q in segments:
         voisins.setdefault(p, []).append(q)
@@ -117,7 +131,8 @@ def mailles(m: ModeleStructure, s: Surface) -> list[Maille]:
     return r
 
 
-def _sans_croisement(s: Surface, segments: dict, xy: dict) -> None:
+def _croisement(segments: dict, xy: dict) -> tuple[str, str] | None:
+    """Deux barres qui se croisent ailleurs qu'en un point connu."""
     uns = [(p, q) for p, q in segments if p < q]
     A = np.array([xy[p] for p, _ in uns])
     D = np.array([xy[q] for _, q in uns]) - A
@@ -130,8 +145,8 @@ def _sans_croisement(s: Surface, segments: dict, xy: dict) -> None:
         e = TOL
         x = np.nonzero((np.abs(det) > 1e-9 * lk * l) & (t * lk > e) & ((1 - t) * lk > e) & (u * l > e) & ((1 - u) * l > e))[0]
         if len(x):
-            a, b = segments[uns[k]].barre, segments[uns[k + 1 + int(x[0])]].barre
-            raise DonneesInvalides(f"Surface {s.id} : {a} et {b} se croisent sans point commun. Créez un point au croisement, ou retirez l'une des deux.")
+            return segments[uns[k]].barre, segments[uns[k + 1 + int(x[0])]].barre
+    return None
 
 
 def _sens(m: ModeleStructure, s: Surface, k: Maille) -> np.ndarray:

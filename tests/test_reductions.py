@@ -2,10 +2,10 @@
 
 import numpy as np
 import pytest
-from test_etages import M, P
+from test_etages import M, P, ref
 
 from charpente.normes.referentiels import Annexe
-from charpente.structure import reductions
+from charpente.structure import etages, reductions
 from charpente.structure.combinaisons import generer
 from charpente.structure.modele import Appui, Barre, CasCharge, ChargeBarre, ChargeSurface, GroupeCharges, ModeleStructure, ParametresBarre, Point, Surface
 from charpente.structure.resultats import analyser
@@ -136,3 +136,201 @@ def test_option_absente_ne_change_aucune_empreinte(cinq):
     m = cinq[0].model_copy(deep=True)
     m.verifications = [ParametresBarre(barre="P10")]
     assert '"reduction"' not in str(m._sans_neuf(m.model_dump(mode="json"))["verifications"]) and "reduction" not in m._sans_neuf(m.model_dump(mode="json"))["verifications"][0]
+
+
+# ------------------------------------------------------------------ aires et étages connus à la main (0.25.1)
+
+ART = {"relache_i": ["My", "Mz"], "relache_j": ["My", "Mz"]}
+
+
+def barre(ident, i, j, nature="Poutre", **k):
+    return Barre(id=ident, i=i, j=j, profil="HEB300", materiau="S235", nature=nature, **k)
+
+
+def plancher(solives=5, portee=6.0, rangs=(0.0, 5.0, 10.0), debord=0.0, report="une", articulee=True):
+    """Solives continues tous les 2 m, d'un seul tenant sur toutes les poutres ; poutres sur deux poteaux, aux bouts. Poteaux encastrés."""
+    m = ModeleStructure(type_analyse="espace")
+    L = 2.0 * (solives - 1)
+    ys = [*rangs, *([rangs[-1] + debord] if debord else [])]
+    for j, y in enumerate(ys):
+        m.points += [Point(id=f"T{i}{j}", x=2.0 * i, y=y, z=3.0) for i in range(solives)]
+        if y <= rangs[-1]:
+            for i in (0, solives - 1):
+                m.points.append(Point(id=f"B{i}{j}", x=2.0 * i, y=y, z=0.0))
+                m.barres.append(barre(f"P{i}{j}", f"B{i}{j}", f"T{i}{j}", "Poteau"))
+                m.appuis.append(Appui(point=f"B{i}{j}", bloques=["dx", "dy", "dz", "rx", "ry", "rz"]))
+            m.barres.append(barre(f"C{j}", f"T0{j}", f"T{solives - 1}{j}", **(ART if articulee else {})))
+    n = len(ys) - 1
+    m.barres += [barre(f"S{i}", f"T{i}0", f"T{i}{n}", "Solive") for i in range(solives)]
+    fermeture = []
+    if debord:
+        m.barres += [barre(f"E{i}", f"T{i}{n}", f"T{i + 1}{n}", "Lisse", **ART) for i in range(solives - 1)]
+        fermeture = [f"E{i}" for i in range(solives - 1)]
+    m.cas = [CasCharge(id="G", poids_propre=True), CasCharge(id="Q", nature="Exploitation", categorie="B : bureaux")]
+    m.surfaces = [Surface(id="F", barres=[*(b.id for b in m.barres if b.nature in ("Poutre", "Solive")), *fermeture], porteuse="S0", report=report, categorie="B : bureaux", charges=[ChargeSurface(cas="Q", q=-3.0)])]
+    m.combinaisons = generer(m)
+    return m, L
+
+
+def aires(m, ident):
+    return reductions._Chemin(m, analyser(m, P, M), ["Q"]).travees(ident)
+
+
+def test_aire_geometrique_sans_l_effet_de_la_continuite():
+    """Solive continue sur trois files de poutres raides : la poutre du milieu porte 5 m de plancher, et non près de 1,25 fois plus comme le dit l'analyse. Compter cet effet aurait réduit trop."""
+    m, L = plancher()
+    for b in m.barres:
+        b.profil = "HEM1000" if b.nature == "Poutre" else b.profil
+    assert aires(m, "S2") == pytest.approx([10, 10])  # 2 m × 5 m par travée
+    assert aires(m, "C1") == pytest.approx([6 * 5])  # solives intérieures : 3 × 2 m × 5 m ; celles des rives vont droit aux poteaux
+    assert aires(m, "C0") == pytest.approx([6 * 2.5])
+    r = analyser(m, P, M)
+    assert reductions._recu(r, "C1", "Q") / 3.0 > 1.1 * 30  # ce que l'ancienne méthode prenait pour l'aire
+    x = reductions.etudier(m, r, "C1", "alpha_A")
+    assert x.permise and x.alpha == pytest.approx(0.84) and x.grandeur == pytest.approx(30)  # 0,5 + 10/30 = 0,8333
+    assert not reductions.etudier(m, r, "S2", "alpha_A").permise  # 10 m² par travée : rien, alors que 20 m² auraient donné 1 aussi
+
+
+def test_poutre_continue_travee_par_travee():
+    """Poutre d'un seul tenant sur quatre poteaux, 6 m × 5 m par travée : 30 m² chacune, 90 m² en tout. αA = 0,84, et non 0,62."""
+    m = ModeleStructure(type_analyse="espace")
+    for j, y in enumerate((0.0, 10.0)):
+        for i in range(4):
+            m.points += [Point(id=f"T{i}{j}", x=6.0 * i, y=y, z=3.0), Point(id=f"B{i}{j}", x=6.0 * i, y=y, z=0.0)]
+            m.barres.append(barre(f"P{i}{j}", f"B{i}{j}", f"T{i}{j}", "Poteau", relache_j=["My"]))
+            m.appuis.append(Appui(point=f"B{i}{j}", bloques=["dx", "dy", "dz", "rx", "ry", "rz"]))
+        m.barres.append(barre(f"C{j}", f"T0{j}", f"T3{j}"))
+    m.barres += [barre(f"D{i}", f"T{i}0", f"T{i}1", **ART) for i in (0, 3)]
+    m.cas = [CasCharge(id="G", poids_propre=True), CasCharge(id="Q", nature="Exploitation", categorie="B : bureaux")]
+    m.surfaces = [Surface(id="F", barres=["C0", "C1", "D0", "D3"], porteuse="C0", categorie="B : bureaux", charges=[ChargeSurface(cas="Q", q=-3.0)])]
+    m.combinaisons = generer(m)
+    r = analyser(m, P, M)
+    assert reductions._Chemin(m, r, ["Q"]).travees("C0") == pytest.approx([30, 30, 30])
+    x = reductions.etudier(m, r, "C0", "alpha_A")
+    assert x.alpha == pytest.approx(0.84) and "la plus petite de ses 3 travées" in x.texte
+
+
+def test_porte_a_faux_et_dalle_sur_quatre_cotes():
+    m, _ = plancher(debord=1.5)
+    assert aires(m, "S2") == pytest.approx([10, 10, 3])  # le porte-à-faux, 2 m × 1,5 m, limite toute la solive
+    assert aires(m, "C2") == pytest.approx([6 * (2.5 + 1.5)])  # la règle du levier par travée laisse tout le débord à son appui
+    m, _ = plancher(solives=2, rangs=(0.0, 6.0), report="deux")
+    assert aires(m, "C0") == pytest.approx([1.0]) and aires(m, "S0") == pytest.approx([(6 + 4) / 2 * 1.0])  # triangle et trapèze de la dalle de 2 m × 6 m
+
+
+def test_tremie_et_zone():
+    m, _ = plancher()
+    m.surfaces[0].ouvertures = [["T10", "T20", "T21", "T11"]]  # 2 m × 5 m retirés
+    assert aires(m, "C0") == pytest.approx([15 - 5]) and aires(m, "S1") == pytest.approx([5, 10])
+    m.surfaces[0].ouvertures = []
+    m.surfaces[0].charges[0].zone = [["T10", "T20", "T21", "T11"]]  # seule maille chargée
+    assert aires(m, "C0") == pytest.approx([5]) and aires(m, "S1")[0] == pytest.approx(5)
+
+
+def test_une_maille_ne_compte_qu_une_fois():
+    """Défaut de la 0.25.0 : la même maille, désignée par quatre points puis par trois, comptait double, et la poutre était réduite à tort."""
+    m, _ = plancher()
+    m.cas.append(CasCharge(id="Q2", nature="Exploitation", categorie="B : bureaux"))
+    m.surfaces[0].charges = [ChargeSurface(cas="Q", q=-3.0, zone=[["T10", "T20", "T21", "T11"]]), ChargeSurface(cas="Q2", q=-0.8, zone=[["T10", "T20", "T21"]])]
+    c = reductions._Chemin(m, analyser(m, P, M), ["Q", "Q2"])
+    assert c.travees("C0") == pytest.approx([5]) and c.travees("S1")[0] == pytest.approx(5)
+
+
+def test_poutre_qui_porte_un_poteau():
+    """6.2.1 : poutre d'un seul étage. Une poutre de reprise n'est pas réduite par αA."""
+    m, _ = plancher(solives=5, rangs=(0.0, 5.0))
+    m.points += [Point(id="H", x=4.0, y=0.0, z=6.0), Point(id="H2", x=4.0, y=5.0, z=6.0), Point(id="H3", x=6.0, y=5.0, z=6.0), Point(id="H4", x=6.0, y=0.0, z=6.0)]
+    m.barres += [barre("PH", "T20", "H", "Poteau"), barre("PH2", "T21", "H2", "Poteau"), barre("PH3", "T31", "H3", "Poteau"), barre("PH4", "T30", "H4", "Poteau"), barre("X1", "H", "H2"), barre("X2", "H3", "H4"), barre("X3", "H2", "H3"), barre("X4", "H4", "H")]
+    m.surfaces.append(Surface(id="F2", barres=["X1", "X2", "X3", "X4"], porteuse="X1", categorie="B : bureaux", charges=[ChargeSurface(cas="Q", q=-3.0)]))
+    m.combinaisons = generer(m)
+    x = reductions.etudier(m, analyser(m, P, M), "C0", "alpha_A")
+    assert not x.permise and "6.2.1" in x.motif
+
+
+def test_etages_comptes_au_dessus_du_poteau_seulement():
+    """Défaut de la 0.25.0 : les poteaux d'une aile de deux étages, accolée à un immeuble de cinq, étaient réduits comme s'ils portaient cinq étages."""
+    m, _ = immeuble(5)
+    for k in range(3):
+        m.points += [Point(id=f"W{k}{i}", x=16.0, y=y, z=3.0 * k) for i, y in enumerate((0, 6))]
+        if k:
+            m.barres += [barre(f"PW{k}{i}", f"W{k - 1}{i}", f"W{k}{i}", "Poteau") for i in (0, 1)]
+            m.barres += [barre(f"W{k}a", f"N{k}1", f"W{k}0", **ART), barre(f"W{k}b", f"W{k}0", f"W{k}1", **ART), barre(f"W{k}c", f"W{k}1", f"N{k}2", **ART)]
+            m.surfaces.append(Surface(id=f"A{k}", barres=[f"W{k}a", f"W{k}b", f"W{k}c", f"R{k}1"], porteuse=f"W{k}b", categorie="B : bureaux", charges=[ChargeSurface(cas="Q", q=-3.0)]))
+    m.appuis += [Appui(point=f"W0{i}", bloques=["dx", "dy", "dz", "rx", "ry", "rz"]) for i in (0, 1)]
+    r = analyser(m, P, M)
+    x = reductions.etudier(m, r, "PW10", "alpha_n")
+    assert not x.permise and "2 étage(s)" in x.motif
+    # poteau commun : deux étages chargés par les deux côtés (12 + 12 m²), trois d'un seul (12 m²) : 84/24 = 3,5 étages égaux au plus chargé, non 5
+    x = reductions.etudier(m, r, "P11", "alpha_n")
+    assert x.grandeur == pytest.approx((2 * 24 + 3 * 12) / 24, rel=0.01) and "inégaux" in x.texte
+    assert x.alpha == pytest.approx(np.ceil((0.7 + 0.6 / 3.5) * 100) / 100) and x.alpha > 0.82
+
+
+def test_mezzanine_ne_compte_pas_pour_un_etage():
+    m, _ = immeuble(3)
+    m.surfaces[1].charges[1].zone = [["N20", "S2a", "S2b", "N23"]]  # un étage chargé à moitié
+    for s in m.surfaces:
+        s.charges = [c for c in s.charges if c.cas == "Q"]
+    r = analyser(m, P, M)
+    x = reductions.etudier(m, r, "P11", "alpha_n")  # étage plein : 6 m² par la solive et 6 m² par la rive ; étage 2 : 3 m² par la solive seule
+    assert x.grandeur == pytest.approx(2 + 3 / 12, rel=1e-6) and x.alpha == pytest.approx(0.97)  # 0,7 + 0,6/2,25 = 0,9667
+    m.surfaces[1].charges = []
+    assert "plus de deux" in reductions.etudier(m, analyser(m, P, M), "P11", "alpha_n").motif
+
+
+def test_poteau_d_un_seul_tenant():
+    """Un poteau saisi d'un seul trait sur cinq étages compte les mêmes étages qu'un poteau par étage."""
+    m, _ = immeuble(5)
+    m.barres = [b for b in m.barres if not (b.nature == "Poteau" and b.id.endswith("0"))]
+    m.barres.append(barre("HAUT", "N00", "N50", "Poteau"))
+    x = reductions.etudier(m, analyser(m, P, M), "HAUT", "alpha_n")
+    assert x.grandeur == 5 and x.alpha == pytest.approx(0.82)
+
+
+@pytest.mark.parametrize("expression", ["6.10", "6.10ab"])
+def test_moment_reduit_contre_la_formule(expression):
+    """Solive isostatique de 6 m, bande de 4 m : M = (γG·g + γQ·αA·q)·b·L²/8, écrit à la main pour chaque combinaison. L'action réduite par ψ0 dans (6.10a) garde sa valeur."""
+    m, _ = immeuble(3)
+    if expression != "6.10":
+        m.annexe = Annexe(nom="Essai", expression=expression)
+    m.combinaisons = generer(m)
+    r = analyser(m, P, M)
+    x = reductions.etudier(m, r, "S2", "alpha_A")
+    assert x.alpha == pytest.approx(0.92)
+    v = reductions.vue(m, r, x)
+    milieu = lambda a, c: float(a.efforts(c, "S2", 3)["My"].max())  # noqa: E731
+    g = milieu(r, "G")
+    assert g == pytest.approx((4 * 4 + 117 * 9.81 / 1000) * 36 / 8, rel=1e-3)  # HEB300 : 117 kg/m
+    vus = set()
+    for i, c in r.combinaisons.items():
+        f = c["facteurs"]
+        q = f.get("Q", 0.0) * (0.92 if c["type"] == "ELU" and f.get("Q") == 1.5 else 1.0)
+        assert milieu(v, i) == pytest.approx(f.get("G", 0.0) * g + q * 3 * 4 * 36 / 8, rel=1e-6), i
+        vus.add((c["type"], round(f.get("Q", 0.0), 3)))
+    assert ("ELU", 1.5) in vus and ("ELS", 1.0) in vus and (("ELU", 1.05) in vus) == (expression == "6.10ab")
+
+
+def test_toiture_gardee_entiere():
+    """Un cas à part, d'un usage hors des catégories A à D, n'est ni réduit ni compté comme étage ; il n'empêche pas la réduction des étages. Dans le même cas, tout est refusé (test_hors_du_domaine)."""
+    m, _ = immeuble(5)
+    m.cas.append(CasCharge(id="H", nature="Exploitation", categorie="H : toits"))
+    m.surfaces[-1].categorie = "H : toiture, entretien seul"
+    m.surfaces[-1].charges[-1] = ChargeSurface(cas="H", q=-0.6)
+    m.combinaisons = generer(m)
+    r = analyser(m, P, M)
+    x = reductions.etudier(m, r, "P10", "alpha_n")
+    assert x.grandeur == 4 and x.cas == ["Q"] and x.alpha == pytest.approx(0.85) and "H, d'un autre usage, gardé entier" in x.texte
+    assert all(a["facteurs"].get("H") == b["facteurs"].get("H") for a, b in zip(r.combinaisons.values(), reductions.vue(m, r, x).combinaisons.values(), strict=True))
+
+
+def test_immeuble_du_generateur():
+    """Les planchers produits par le générateur de bâtiments portent leur usage : αn s'y applique, avec les étages comptés au-dessus de chaque poteau."""
+    m, _ = etages.generer(ModeleStructure(), ref.batiment("portiques", hauteurs=[3.5] * 6, zones=[], tremies=[]))
+    etages.preparer(m, P, M)
+    m.options.second_ordre = m.options.charge_critique = m.options.defaut_arc = False
+    r = analyser(m, P, M)
+    x = [k for k in reductions.possibles(m, r) if k.genre == "alpha_n"]
+    vus = {k.grandeur for k in x if k.permise}
+    assert vus and 4.95 < max(vus) <= 5 and all(2 < v <= 5 for v in vus)  # cinq planchers presque égaux pour un poteau, et une toiture
+    bas = {b.id for b in m.barres if b.nature == "Poteau" and min(m.point(b.i).z, m.point(b.j).z) < 0.01}
+    assert all(k.permise and k.alpha <= 0.83 for k in x if k.barre in bas)

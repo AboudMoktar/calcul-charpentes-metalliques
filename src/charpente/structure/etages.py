@@ -370,6 +370,8 @@ def _charger(m: ModeleStructure, b: Batiment, pose: _Pose, X, Y, Z) -> list[str]
                 s.charges.append(ChargeSurface(cas=cas("H : toits", "Entretien de la toiture", b.origine_q_toiture), q=-b.q_toiture, libelle="Entretien", origine=b.origine_q_toiture, source=SOURCE))
         else:
             _exploitation(m, b, s, k, X, Y, cas)
+        usages = {c.categorie for c in m.cas if c.nature == "Exploitation" and any(q.cas == c.id for q in s.charges)}
+        s.categorie = usages.pop() if len(usages) == 1 else ""  # un seul usage sur le plancher : connu de la surface, les réductions αA et αn en ont besoin
         m.surfaces.append(s)
     if b.damier and any(c.groupe == "Damier" for c in m.cas):
         m.groupes_charges = [GroupeCharges(nom="Damier", mode="independants")]
