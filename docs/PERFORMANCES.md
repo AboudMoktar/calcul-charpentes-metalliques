@@ -1,5 +1,11 @@
 # Performances mesurées
 
+## Non-régression, 0.25.1
+
+Même bâtiment de 3 078 barres, même outil, même type de machine virtuelle, un seul passage de chaque version : du modèle à la note, **12 min 06 s contre 11 min 53 s** en 0.25.0 (+ 2 %), mémoire 2,25 Go contre 2,21. Combinaisons, écart d'équilibre, appui le plus chargé et taux maximal identiques. [Valeurs brutes](mesures/batiment_etages_0.25.1.json). Les tailles de 5 106 à 9 720 barres n'ont pas été mesurées de nouveau.
+
+Recherche des positions d'un pont roulant, même machine : trois travées isostatiques 7,4 s → 1,2 s, continues 9,5 s → 1,4 s, six travées 47 s → 5,2 s. Jugement au second ordre compris, 2 à 5 s pour deux ou trois travées.
+
 ## Bâtiment à étages au second ordre, 0.25.0
 
 Mesuré le 01/01/2027 par `outils/validation/mesure_batiment.py`, un processus neuf par taille, sur la même machine virtuelle que la 0.24.0 (2 cœurs, 7,8 Go, Linux). Portiques dans les deux directions, trames de 6 × 5 m, 28 cas, vent, neige, défauts d'aplomb. **Second ordre, chaque combinaison calculée à part, tous ses résultats gardés.** Ni assemblage, ni fondation. Valeurs brutes : [batiment_etages_0.25.0.json](mesures/batiment_etages_0.25.0.json).
