@@ -57,6 +57,7 @@ def facteur_critique(L: float, EIz: float, EIw: float, GIt: float, x: np.ndarray
         np.add.at(G, (B.f[:, :, None], B.f[:, None, :]), 2 * zj * np.einsum("gei,ge->ei", B.DD, np.interp(B.xg, ux, My)).reshape(len(B.h), 4, 4))
     if zg:
         h, noeuds = B.h, B.noeuds
+        x, Vz = np.concatenate([x[:1], x, x[-1:]]), np.concatenate([[0.0], Vz, [0.0]])  # l'effort tranchant d'un bout libre vient d'une charge posée là ; à un bout tenu, φ = 0 et la réaction ne compte pas
         dv, dx = np.diff(Vz), np.diff(x)
         conc = dx < 1e-9 * L  # stations confondues : charge ponctuelle ; sinon charge répartie entre les deux stations
         mil, demi = (x[1:] + x[:-1]) / 2, dx / 2

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from functools import lru_cache
 
 from ..paths import ressource
 from .geometrie import FORMES, pour_catalogue
@@ -36,6 +37,17 @@ def lignes(familles_voulues=None) -> list[dict]:
             r.append({"designation": x["designation"], "cle": normaliser(x["designation"]), "famille": x["famille"],
                       "caracteristiques": {**pour_catalogue(x["forme"], x["dims"]), "forme": {"valeur": x["forme"], "unite": "-"}}})
     return r
+
+
+@lru_cache(maxsize=1)
+def tubes_a_chaud() -> dict[str, dict[str, float]]:
+    """Tubes de la bibliothèque, tous de l'EN 10210 (finis à chaud) : clé du catalogue et dimensions."""
+    from ..donnees.catalogues import normaliser
+
+    return {normaliser(x["designation"]): x["dims"] for x in lire() if x["forme"] in ("RHS", "CHS")}
+
+
+FABRICATIONS = {"": "Non précisée", "lamine": "Fini à chaud (EN 10210)", "forme_a_froid": "Formé à froid (EN 10219)"}
 
 
 def lignes_aciers() -> list[dict]:

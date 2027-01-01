@@ -7,12 +7,14 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ..donnees.catalogues import normaliser
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..domaine.qualification import Qualification, etat_global, ordonner, qualifier
 from ..domaine.unites import convertir
 from ..normes import ec3_barres as ec
 from ..parallele import repartir
 from ..normes.deversement import Conditions, Maintien
+from ..sections.bibliotheque import tubes_a_chaud
 from ..sections.geometrie import FORMES
 from . import reductions
 from .analytique import _Nuage
@@ -33,10 +35,11 @@ class VerificationBarre:
     controles: list[ec.Controle] = field(default_factory=list)
     reserves: list[str] = field(default_factory=list)
     motif: str = ""
+    domaine: str = "barre"  # « barre_hors_reference » : section pour laquelle aucun cas publié n'est rejoué
 
     @property
     def qualification(self) -> Qualification:
-        return qualifier(self.controles, "barre", self.motif if self.etat in (ETAT_IMPOSSIBLE, "Exclue") else "")
+        return qualifier(self.controles, self.domaine, self.motif if self.etat in (ETAT_IMPOSSIBLE, "Exclue") else "")
 
     @property
     def dominant(self) -> ec.Controle | None:
@@ -49,13 +52,24 @@ def _v(car: dict, code: str, unite: str) -> float | None:
     return convertir(float(c["valeur"]), c["unite"], unite) if isinstance(c, dict) and c.get("valeur") not in (None, "") else None
 
 
+def _fabrication(nom: str, forme: str, d: dict, car: dict) -> str | None:
+    """Un tube suit la courbe de flambement de sa fabrication. Celle qui est écrite au catalogue ; à défaut, à chaud si c'est un tube de la bibliothèque EN 10210, sinon inconnue."""
+    if forme not in ("RHS", "CHS"):
+        return None
+    f = (car.get("fabrication") or {}).get("valeur")
+    if f in ("lamine", "forme_a_froid"):
+        return f
+    ref = tubes_a_chaud().get(normaliser(nom))
+    return "lamine" if ref and all(abs(d.get(k, 0.0) - v) < 1e-6 for k, v in ref.items()) else ""
+
+
 def section_du_catalogue(nom: str, car: dict) -> ec.Section:
     """Section EC3 d'un profilé du catalogue : sa forme et ses dimensions sont indispensables, et doivent redonner ses caractéristiques."""
     forme = (car.get("forme") or {}).get("valeur")
     if forme not in FORMES:
         raise DonneesInvalides(f"{nom} : forme de section inconnue. Choisissez-la au catalogue (I, U, L, tube…) et complétez les dimensions.")
     d = {k: v for k in ("h", "b", "tw", "tf", "r", "ri", "r2", "t", "d", "b2", "tf2") if (v := _v(car, k, "mm")) is not None}
-    s = ec.Section.creer(nom, forme, d)
+    s = ec.Section.creer(nom, forme, d, _fabrication(nom, forme, d, car))
     for code, unite, val in (("A", "mm²", s.c.A), ("Iy", "mm⁴", s.c.Iy), ("Iz", "mm⁴", s.c.Iz)):
         x = _v(car, code, unite)
         if x and abs(x / val - 1) > 0.03:
@@ -226,6 +240,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         try:
             cle = (b.profil, b.materiau)
             s, a = section_de(b)
+            x.domaine = "barre" if s.forme in ("I", "IPN", "RHS", "CHS") or s.forme == "PRS" and s.bisymetrique else "barre_hors_reference"
             p = _parametres(v, L, s, boulons.get(b.id, 0) if s.forme == "L" else 0, b.id in treillis)
             red = reductions.etudier(m, r, b.id, v.reduction) if v.reduction else None
             vu = reductions.vue(m, r, red) if red and red.permise else r

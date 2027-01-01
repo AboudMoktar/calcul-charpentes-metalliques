@@ -195,7 +195,7 @@ class Catalogues:
             raise DonneesInvalides("La désignation est obligatoire.")
         ref = CARACTERISTIQUES_PROFIL if genre == "profil" else CARACTERISTIQUES_MATERIAU
         for k, v in caracteristiques.items():
-            if k == "forme":
+            if k in ("forme", "fabrication"):
                 continue
             if k not in ref or not compatibles(v["unite"], ref[k][1]):
                 raise DonneesInvalides(f"Unité « {v['unite']} » incompatible pour {k}.")

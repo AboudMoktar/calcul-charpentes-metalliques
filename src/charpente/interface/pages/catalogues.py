@@ -94,6 +94,7 @@ class PageCatalogues(Page):
 
     @tenter
     def section(self):
+        from ...sections.bibliotheque import FABRICATIONS
         from ...sections.geometrie import FORMES, calculer, pour_catalogue
 
         noms = {"h": "Hauteur h", "b": "Largeur b", "tw": "Âme tw", "tf": "Aile tf", "r": "Congé ou rayon r", "r2": "Second rayon r2", "ri": "Rayon intérieur ri", "t": "Épaisseur t",
@@ -115,17 +116,19 @@ class PageCatalogues(Page):
                 raise DonneesInvalides("La désignation est obligatoire.")
             if self.n.catalogues.trouver("profil", des.text()):
                 raise DonneesInvalides("Cette désignation existe déjà.")
-            c = {**pour_catalogue(forme.currentData(), dims()), "forme": {"valeur": forme.currentData(), "unite": "-"}}
+            c = {**pour_catalogue(forme.currentData(), dims()), "forme": {"valeur": forme.currentData(), "unite": "-"}, **({"fabrication": {"valeur": fab.currentData(), "unite": "-"}} if forme.currentData() in ("RHS", "CHS") and fab.currentData() else {})}
             self.n.catalogues.enregistrer("profil", des.text(), c, "Caractéristiques calculées par le logiciel à partir des dimensions saisies", fam.text() or "Sections calculées")
 
         f = Formulaire(self, "Section calculée", ok, "Ajouter au catalogue", 560, "Dimensions en mm.")
         des, fam = f.ajouter("Désignation *", QLineEdit()), f.ajouter("Famille", QLineEdit("Sections calculées"))
         forme = f.ajouter("Forme", liste([(v[0], k) for k, v in FORMES.items()], "PRS"))
+        fab = f.ajouter("Fabrication du tube", liste([(n, k) for k, n in FABRICATIONS.items()], ""))
         w = {k: f.ajouter(n, QLineEdit()) for k, n in noms.items()}
         res = libelle("Complétez les dimensions.", "info")
         f.form.addRow(res)
 
         def maj():
+            f.form.setRowVisible(fab, forme.currentData() in ("RHS", "CHS"))
             for k, e in w.items():
                 f.form.setRowVisible(e, k in FORMES[forme.currentData()][1])
             apercu()
@@ -182,6 +185,8 @@ class PageCatalogues(Page):
                     c[k] = {"valeur": v, "unite": u}
             if forme is not None and forme.currentData():
                 c["forme"] = {"valeur": forme.currentData(), "unite": "-"}
+                if forme.currentData() in ("RHS", "CHS") and fab.currentData():
+                    c["fabrication"] = {"valeur": fab.currentData(), "unite": "-"}
             if not source.text().strip():
                 raise DonneesInvalides("La source est obligatoire.")
             if not x and self.n.catalogues.trouver(genre, des.text()):
@@ -195,11 +200,13 @@ class PageCatalogues(Page):
         source = f.ajouter("Source *", QLineEdit(x.source if x else ""))
         from PySide6.QtWidgets import QFormLayout
 
+        from ...sections.bibliotheque import FABRICATIONS
         from ...sections.geometrie import FORMES
         from ..composants import defilant
 
         actuelle = (x.caracteristiques.get("forme") or {}).get("valeur", "") if x else ""
         forme = f.ajouter("Forme de la section", liste([("Non précisée", ""), *((v[0], k) for k, v in FORMES.items())], actuelle)) if genre == "profil" else None
+        fab = f.ajouter("Fabrication, pour un tube", liste([(n, k) for k, n in FABRICATIONS.items()], ((x.caracteristiques.get("fabrication") or {}).get("valeur", "") if x else ""))) if genre == "profil" else None
 
         z = QWidget()
         g = QFormLayout(z)
