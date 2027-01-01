@@ -84,7 +84,7 @@ class Seance:
 
 def commande(appel: dict, avis: Avis, agent: str | None = None) -> None:
     s, toutes = Seance(Path(appel.get("cwd") or ".")), coquille.lire(appel["tool_input"].get("command", ""))
-    if agent is None and any(c.nom == "gh" and "workflow" in c.mots and "run" in c.mots for c in toutes) and any(c.nom not in ("gh", "cd", "sleep", "echo", "tail", "head", "grep") for c in toutes):
+    if agent is None and any(c.nom == "gh" and "workflow" in c.mots and "run" in c.mots for c in toutes) and any(c.sorties or c.nom not in ("gh", "cd", "sleep", "echo", "tail", "head", "grep") for c in toutes):
         avis.demander("Lancez l'essai Windows seul : ses conditions sont contrôlées avant la ligne entière, pas au milieu.")
     for c in toutes:
         a = c.mots[1:]
