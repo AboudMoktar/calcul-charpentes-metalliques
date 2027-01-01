@@ -1,0 +1,22 @@
+{
+  "branches_protegees": ["main", "v5/corrections-normatives-d64-d56-d23", "docs/evaluation-independante-0.17.1"],
+  "extensions_confidentielles": [".xls", ".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm", ".ods", ".ccproj", ".ccmoteurs", ".db", ".sqlite", ".sqlite3"],
+  "dossiers_confidentiels": ["references_excel", "donnees_locales", "sauvegardes"],
+  "a_confirmer": {
+    ".claude/settings.json": "réglages de Claude Code : permissions et contrôles",
+    ".claude/hooks/*": "contrôles automatiques",
+    ".github/workflows/*": "essais Windows et construction de l'installateur",
+    "outils/git-hooks/*": "garde-fou contre les fichiers confidentiels",
+    "tests/reference_*.json": "valeurs de référence d'un autre logiciel : elles se régénèrent par leur script, jamais à la main",
+    "tests/opensees/*": "valeurs de référence d'OpenSees : elles se régénèrent par leur script, jamais à la main",
+    "demonstrations/*": "projets de démonstration conservés : une version ajoute son dossier, rien n'y est modifié"
+  },
+  "a_signaler": {
+    "src/charpente/normes/*": "Formule ou coefficient normatif : citer la référence (norme, article, édition), ne rien inventer, ajouter un essai à valeur extérieure.",
+    "src/charpente/structure/solveur.py": "Solveur : rejouer tests/test_structure.py, tests/test_solveur_etendu.py et les comparaisons OpenSees.",
+    "src/charpente/structure/nonlineaire.py": "Second ordre : rejouer tests/test_analyses_avancees.py, tests/test_etages.py et les comparaisons OpenSees.",
+    "src/charpente/structure/grands_deplacements.py": "Grands déplacements : rejouer tests/test_grands_deplacements.py.",
+    "src/charpente/structure/combinaisons.py": "Combinaisons : rejouer tests/test_groupes_charges.py, tests/test_equilibre.py et l'essai des anciens projets, tests/test_version_0_17_2.py.",
+    "src/charpente/structure/modele.py": "Modèle central : tout champ nouveau passe par _sans_neuf, sinon les anciens projets sont annoncés périmés ; rejouer tests/test_version_0_17_2.py et tests/test_dependances.py."
+  }
+}

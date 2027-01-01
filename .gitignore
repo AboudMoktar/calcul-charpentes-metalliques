@@ -252,3 +252,8 @@ cas.json
 /packaging/sortie/
 !packaging/*.spec
 /packaging/version.txt
+
+# Claude Code : journal local des opérations et dossiers de travail des agents
+/.claude/journal/
+/.claude/worktrees/
+/.claude/settings.local.json
