@@ -460,7 +460,11 @@ def constats(m: ModeleStructure) -> list[tuple[str, str]]:
     for e in m.equipements:
         if perime(m, e):
             r.append(("bloquant", f"Équipement {e.id} : " + ("ses charges ne sont pas encore générées." if not e.empreinte else "ses données, ses appuis ou ses charges ont changé depuis leur génération.") + " Générez-les dans l'écran Équipements."))
-        elif not e.verifie:
+            continue
+        if e.genre == "pont" and not e.rapport.get("second_ordre", {}).get("etudie") and (m.options.second_ordre or m.options.grands_deplacements or any(b.traction_seule for b in m.barres)):
+            pourquoi = e.rapport.get("second_ordre", {}).get("pourquoi")
+            r.append(("avertissement", f"Équipement {e.id} : les positions du pont ont été choisies au premier ordre, sans les options d'analyse actuelles (second ordre, barres en traction seule). Un effort plus fort peut manquer. " + (f"Motif : {pourquoi}." if pourquoi else "Générez de nouveau ses charges dans l'écran Équipements.")))
+        if not e.verifie:
             r.append(("avertissement", f"Équipement {e.id} : ses données n'ont pas été comparées au document du constructeur par une personne désignée."))
     perdues = {c.source for c in [*m.charges_points, *m.charges_barres] if c.source.startswith("Équipement ")} - {source(e) for e in m.equipements}
     r += [("bloquant", f"Des charges viennent de l'« {s} », qui n'est plus dans le modèle.") for s in sorted(perdues)]

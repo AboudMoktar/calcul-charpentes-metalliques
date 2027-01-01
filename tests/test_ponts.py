@@ -1,7 +1,9 @@
 """Ponts roulants : actions contrôlées par la statique et à la main ; positions défavorables comparées à des solutions exactes et à un balayage dix fois plus fin, écrits hors du logiciel."""
 
 import itertools
+import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -12,7 +14,7 @@ from charpente.structure import equipements as eq
 from charpente.structure import explication, ponts
 from charpente.structure.analytique import controler
 from charpente.structure.combinaisons import PONT, generer
-from charpente.structure.modele import Appui, Barre, CasCharge, Equipement, ModeleStructure, Point
+from charpente.structure.modele import Appui, Barre, CasCharge, ChargePoint, Combinaison, Equipement, ModeleStructure, Point
 from charpente.structure.resultats import analyser
 
 PONT10 = {"levage": 100.0, "pont": 60.0, "chariot": 10.0, "approche": 1.0, "galets": 2, "empattement": 2.5, "debord": 0.4, "classe": "HC2", "vitesse": 0.1, "phi1": 1.1, "phi4": 1.0, "phi5": 1.5,
@@ -230,8 +232,8 @@ def test_deux_ponts_contre_toutes_les_paires():
     for p in lot:
         p.rang = np.array([[suivi.rang[round(float(s + g), 6)] for g in p.x] for s in p.S])
     for nv, nh in ((2, 2), (2, 1), (1, 1)):
-        haut, _ = ponts._extremes(lot, suivi.I, nv, nh)
-        ef = [np.array([p.effet(suivi.I, k) for k in range(len(p.etats))]) for p in lot]
+        ((haut, _),) = ponts._extremes(lot, suivi.I, nv, nh)
+        ef = [np.array([p.effets(suivi.I)(k) for k in range(len(p.etats))]) for p in lot]
         h = [np.array([z.horizontal for z in p.etats]) for p in lot]
         brut = np.maximum(ef[0].max(axis=(0, 1)), ef[1].max(axis=(0, 1)))
         if nv == 2:
@@ -374,3 +376,199 @@ def test_pont_vent_et_neige_sans_explosion():
     a, b = (verifier_modele(y, analyser(y, P, M), P, M) for y in (m, x))
     for k in b:
         assert a[k].taux == pytest.approx(b[k].taux, rel=1e-9), k
+
+
+# ------------------------------------------------------------------ références indépendantes
+
+
+def test_exemple_publie_d_aix_la_chapelle():
+    """Sedlacek, Schneider, Schäfer, « Design example for Eurocode 3 – Part 6 », Aachen 2003 : pont de 10 t sur 15 m, poutre de 7 m. Valeurs publiées, arrondies par les auteurs ; ils prennent ls = 4,95 m au lieu de 4,85 m, d'où 2 à 4 % sur HT1 et HT2."""
+    m = halle(travees=1, L=7.0)
+    m.equipements = [Equipement(id="PR1", genre="pont", voies=voies(m), origine="Exemple publié", donnees={
+        "levage": 100.0, "pont": 60.0, "chariot": 10.0, "approche": 0.0, "galets": 2, "empattement": 2.5, "debord": 0.0, "classe": "HC3", "vitesse": 0.1, "phi1": 1.1, "phi4": 1.0, "phi5": 1.5,
+        "moteurs": 2, "mu": 0.2, "guidage": "boudins", "systeme": "IFF", "angle": 7.0})]
+    d = eq.lire(m.equipements[0])
+    a = ponts.actions(d, 15.0)
+    publie = {"phi2": 1.20, "K": 6.0, "xi1": 0.82, "xi2": 0.18, "HL": 4.5, "HT3": 11.0, "f": 0.248, "h": 2.50, "S": 21.1, "Qr": 170.0}
+    for k, v in publie.items():
+        assert a[k] == pytest.approx(v, rel=0.006, abs=0.005), k
+    assert a["HT1"] == pytest.approx(3.2, rel=0.04) and a["HT2"] == pytest.approx(14.6, rel=0.02) and a["ls"] == pytest.approx(0.3235 * 15, rel=1e-3)
+    assert a["HT1"] * 4.95 / a["ls"] == pytest.approx(3.2, abs=0.06) and a["HT2"] * 4.95 / a["ls"] == pytest.approx(14.6, abs=0.1)  # avec leur bras de levier
+    z = {n: next(e for e in ponts.etats(d, 15.0) if e.nom.startswith(f"groupe {n}") and "chariot côté file 1" in e.nom) for n in (1, 3, 4)}
+    assert z[1].V[:, 0] == pytest.approx([82.0, 16.5], abs=0.06) and z[4].V[:, 0] == pytest.approx([70.0, 15.0]) and z[3].V[:, 0] == pytest.approx([20.0, 15.0])
+    crabe = [e.T for e in ponts.etats(d, 15.0) if e.groupe == 5]
+    assert max(np.abs(T).max() for T in crabe) == pytest.approx(17.3, abs=0.06)  # S - HS sur la file guidée, HS sur l'autre
+    env = {k: (p, q) for k, p, q in eq.generer(m, "PR1", P, M)["enveloppe"]}
+    assert env["My de R10"][1] == pytest.approx(193.7, rel=0.001)
+    assert env["Vz de R10"][1] == pytest.approx(134.7, rel=0.001)  # un galet au droit de l'appui : la valeur limite, et non celle d'un galet à 2 cm
+
+
+TABLEAU_2_2 = {  # colonnes 1 à 6 ; relu dans l'extrait de l'éditeur SIST (standards.iteh.ai) : Qc, Qh, HL et HT, HS, HT3
+    1: ("phi1", "phi2", "phi5", None, None), 2: ("phi1", "phi3", "phi5", None, None), 3: ("un", None, "phi5", None, None),
+    4: ("phi4", "phi4", "phi5", None, None), 5: ("phi4", "phi4", None, "un", None), 6: ("phi4", "phi4", None, None, "un")}
+
+
+def test_groupes_du_tableau_2_2():
+    """Chaque état du logiciel, comparé colonne par colonne au tableau. Coefficients volontairement tous différents."""
+    d = eq.lire(avec_pont(halle(), phi1=1.07, phi2=1.23, phi4=1.11, phi5=1.7, lache=40.0, prehension="grappin").equipements[0])
+    a = ponts.actions(d, 15.0) | {"un": 1.0}
+    assert a["phi3"] == pytest.approx(1 - 0.4 * 1.5)  # φ3 = 1 - (Δm/m)(1 + β3), β3 = 0,5 pour un grappin
+    assert ponts.actions(d | {"prehension": "aimant"}, 15.0)["phi3"] == pytest.approx(1 - 0.4 * 2.0)
+    nu = ponts.actions(d | {"phi5": 1.0}, 15.0)
+    vus = set()
+    for e in ponts.etats(d, 15.0):
+        c, h, hlt, hs, ht3 = TABLEAU_2_2[e.groupe]
+        cote = 1 if "chariot côté file 2" in e.nom else 0
+        ordre = [1, 0] if cote else [0, 1]
+        for f in (0, 1):
+            k = ordre[f]
+            vrais = [x * a["Qc"][k] + (a[h] * a["Qh"][k] if h else 0) for x in ([a["phi1"], 2 - a["phi1"]] if c == "phi1" else [a[c]])]
+            assert any(e.V[f] == pytest.approx(v) for v in vrais), e.nom
+            if hlt:
+                assert np.abs(e.T[f]) == pytest.approx(1.7 * (nu["HT2"] if k == 0 else nu["HT1"])) and np.abs(e.L[f]).sum() == pytest.approx(1.7 * nu["K"] / 2)
+        if ht3:
+            assert e.T.sum() == pytest.approx(math.copysign(0.1 * 110, e.T.sum())) and not e.L.any()
+        if hs:
+            assert e.T.sum() == pytest.approx(0, abs=1e-9) and np.abs(e.T).max() > 1
+        vus.add(e.groupe)
+    assert vus == set(TABLEAU_2_2)
+
+
+def halle_opensees(tolerance):
+    m = halle(travees=3)
+    for p in m.points:
+        p.z = 8.0 if p.id[0] == "H" else 0.0
+    m.cas = [CasCharge(id="G")]
+    m.charges_points = [ChargePoint(cas="G", point=p.id, fz=-50.0) for p in m.points if p.id[0] == "H"]
+    m.options.second_ordre = True
+    return avec_pont(m, debord=0.5, tolerance=tolerance)
+
+
+@pytest.fixture(scope="module")
+def opensees():
+    return json.loads((Path(__file__).parent / "opensees" / "PONT.json").read_text("utf-8"))
+
+
+def test_actions_ecrites_deux_fois(opensees):
+    """outils/validation/pont_opensees.py recalcule les groupes de charges sans le logiciel : mêmes états, à l'ordre près."""
+    d = eq.lire(halle_opensees(3.0).equipements[0])
+    les = lambda s: {tuple(np.round(np.concatenate([np.ravel(x) for x in e]), 3) + 0.0) for e in s}  # noqa: E731
+    siens, notres = les([e[1:] for e in opensees["etats"]]), les([(e.V, e.T, e.L) for e in ponts.etats(d, 15.0)])
+    assert siens == notres and len(siens) >= 50
+
+
+@pytest.mark.parametrize("tolerance", [3.0, 0.0])
+def test_halle_contre_opensees(opensees, tolerance):
+    """Balayage complet par OpenSees, écrit à part. Au premier ordre, les extrêmes annoncés ; au second, ce que donnent les états gardés."""
+    m = halle_opensees(tolerance)
+    r = eq.generer(m, "PR1", P, M)
+    env = {k: (p, q) for k, p, q in r["enveloppe"]}
+    pieds = [a.point for a in m.appuis]
+    for k in ("Rz", "Mx", "My"):
+        for i, p in enumerate(pieds):
+            assert env[f"{k} de l'appui {p}"] == pytest.approx((opensees["premier"][f"pied {k}"][0][i], opensees["premier"][f"pied {k}"][1][i]), rel=2e-4, abs=2e-3), (k, p)
+    for k, s in (("My", -1), ("Mz", 1)):
+        for i, (bas, haut) in enumerate(opensees["premier"][f"rail {k}"]):
+            assert env[f"{k} de R{i // 3 + 1}{i % 3}"] == pytest.approx(sorted((s * bas, s * haut)), rel=2e-4, abs=2e-3)
+    cas = [c.id for c in m.cas if c.categorie == PONT]
+    m.combinaisons = [Combinaison(id="sans", facteurs={"G": 1.35}, origine="essai"), *(Combinaison(id=f"E{c}", facteurs={"G": 1.35, c: 1.35}, origine="essai") for c in cas)]
+    a = analyser(m, P, M)
+    k = [a.points.index(p) for p in pieds]
+    R = np.array([(a.reactions_noeuds(f"E{c}")[k] - a.reactions_noeuds("sans")[k]) / 1.35 for c in cas])
+    assert opensees["second"]["pied Mx"][1][1] > 1.3 * opensees["premier"]["pied Mx"][1][1]  # le second ordre compte vraiment ici
+    for q, nom in ((2, "Rz"), (3, "Mx"), (4, "My")):
+        bas, haut = (np.array(x) for x in opensees["second"][f"pied {nom}"])
+        for vu, vrai in ((R[:, :, q].max(axis=0), haut), *([((-R[:, :, q]).max(axis=0), -bas)] if nom != "Rz" else [])):
+            assert (vu >= (1 - tolerance / 100 - 0.002) * vrai).all() and (vu <= 1.002 * vrai).all(), (nom, vu / vrai)
+
+
+def test_au_second_ordre_l_etat_le_plus_comprime_n_est_plus_oublie():
+    """Défaut de la 0.25.0 : à effort égal au premier ordre, chariot près ou loin, l'état gardé pouvait être le moins chargé. 20 % du cisaillement d'un poteau manquait au second ordre, côté non sûr."""
+    m = halle_opensees(3.0)
+    r = eq.generer(m, "PR1", P, M)["second_ordre"]
+    assert r["etudie"] and r["sans_cette_etape"] > 0.15 and r["perte"] <= 0.03
+    m.options.second_ordre = False
+    r = eq.generer(m, "PR1", P, M)["second_ordre"]
+    assert not r["etudie"]
+    dits = lambda: [c.texte for c in controler(m, P, M) if "choisies au premier ordre" in c.texte]  # noqa: E731
+    assert not dits()
+    m.options.second_ordre = True  # option changée après coup : dit, sans bloquer
+    assert dits() and not [c for c in controler(m, P, M) if c.gravite == "bloquant" and "Équipement" in c.texte]
+
+
+def test_second_ordre_sans_equilibre_dit():
+    m = halle_opensees(3.0)
+    for c in m.charges_points:
+        c.fz = -3000.0
+    r = eq.generer(m, "PR1", P, M)
+    assert not r["second_ordre"]["etudie"] and "n'aboutit pas" in r["second_ordre"]["pourquoi"]
+    assert any("Positions non jugées" in h for h in r["hypotheses"])
+    assert any("n'aboutit pas" in c.texte for c in controler(m, P, M))
+
+
+@pytest.mark.parametrize("cisaillement,excentre", [(False, False), (True, True)])
+def test_lignes_d_influence_contre_des_charges_posees(cisaillement, excentre, monkeypatch):
+    """Cinq places par travée suffisent : comparées à des charges réellement posées ailleurs, barre parcourue à l'envers et barres décalées comprises."""
+    monkeypatch.setattr(ponts, "NEGLIGE", 0.0)  # toutes les sections, même les moins sollicitées
+    m = halle(travees=2, continue_=True)
+    m.options.cisaillement, m.options.excentricites = cisaillement, excentre
+    if excentre:
+        for b in m.barres:
+            if b.nature == "Poutre":
+                b.decalage_z, b.decalage_y = -200.0, 30.0
+    b = m.barre("R2")
+    b.i, b.j = b.j, b.i
+    v = ponts.voie(m, voies(m))
+    S = [0.0, 0.02, 1.37, 3.0, 5.98, 6.0, 6.41, 9.9, 12.0]
+    s = ponts._influence(m, v, S, P, M)
+    x = m.model_copy(deep=True)
+    x.cas = [CasCharge(id=f"c{i}_{f}{k}", nature="Exploitation") for i in range(len(S)) for f in (0, 1) for k in range(3)]
+    x.charges_barres = [c for i, z in enumerate(S) for f in (0, 1) for k in range(3) for c in v.charges(f"c{i}_{f}{k}", f, z, *(1.0 if j == k else 0.0 for j in range(3)))]
+    a = analyser(x, P, M)
+    vus = 0
+    for q, nom in enumerate(s.noms):
+        e, _, lieu = nom.partition(" de ")
+        if lieu.startswith("l'appui"):
+            j, c = a.points.index(lieu.split()[-1]), ("Rx", "Ry", "Rz", "Mx", "My", "Mz").index(e)
+            vrai = a.reactions[:, j, c].reshape(len(S), 2, 3)
+            assert s.I[..., q] == pytest.approx(vrai, abs=1e-6), nom
+            vus += 1
+    for barre, tr in itertools.product(("R1", "R2"), (1, 2)):
+        for e in ("N", "Vy", "Vz", "Mt", "My", "Mz"):
+            ici = [q for q, n in enumerate(s.noms) if n == f"{e} de {barre}, travée {tr}"]
+            if ici:
+                t = [k for k, b in enumerate(a.barres) if b == barre and (a.noeuds[list(a.connexion[k]), 0].mean() < 6) == (tr == (1 if barre == "R1" else 2))]
+                V = np.array([a.valeurs(c, e, np.array(t), 2) for c in a.cas]).reshape(len(S), 2, 3, -1)
+                assert s.I[..., ici].max(axis=3) == pytest.approx(V.max(axis=3), abs=1e-6) and s.I[..., ici].min(axis=3) == pytest.approx(V.min(axis=3), abs=1e-6), (e, barre, tr)
+                vus += 1
+    assert vus > 20
+
+
+@pytest.mark.parametrize("L,empattement,galets,rail,poteau", [(6.1, 2.53, 2, "HEB300", "HEB300"), (6.0, 4.07, 4, "HEB300", "HEB300"), (12.0, 2.5, 2, "HEM1000", "HEA100")])
+def test_aucun_troncon_trop_court(L, empattement, galets, rail, poteau):
+    """Défaut de la 0.25.0 : des galets à 5 mm l'un de l'autre, ou à 2 cm d'un appui sur une poutre très raide, faisaient perdre au solveur la précision qu'il exige, et l'analyse était refusée."""
+    m = halle(travees=3, L=L)
+    for b in m.barres:
+        b.profil = poteau if b.nature == "Poteau" else rail
+    avec_pont(m, empattement=empattement, galets=galets)
+    eq.generer(m, "PR1", P, M)
+    a = analyser(m, P, M)
+    assert a.longueur.min() > 0.0199 and a.qualite["equilibre"] < 2e-7 and a.qualite["residu"] < 5e-7
+
+
+def test_deux_ponts_tampon_contre_tampon():
+    """Référence écrite à part : deux ponts sur une travée isostatique de 12 m, balayés au centimètre, leur écart compris. Le plus grand moment vient des ponts en contact, place que la 0.25.0 n'étudiait pas exactement."""
+    m = halle(travees=1, L=12.0)
+    avec_pont(m, "PR1"), avec_pont(m, "PR2", levage=50.0)
+    env = {k: (p, q) for k, p, q in eq.generer(m, "PR1", P, M)["enveloppe"]}
+    Pg = [(1.1 * (30 + 10 * 14 / 15) + 1.134 * q * 14 / 15) / 2 for q in (100, 50)]
+    a = np.arange(0.4, 12 - 0.4 - 2.5 - 3.3 + 1e-9, 0.01)
+    vrai = 0.0
+    for p, q in (Pg, Pg[::-1]):
+        for ecart in (0.0, 0.01, 0.3, 1.0, 2.0):
+            b = a + 2.5 + 0.8 + ecart
+            X, F = np.stack([a, a + 2.5, b, b + 2.5]), np.array([p, p, q, q])
+            X = X[:, X[-1] <= 11.6 + 1e-9]
+            Ra = (F[:, None] * (12 - X)).sum(axis=0) / 12
+            vrai = max(vrai, *((Ra * X[k] - (F[:, None] * np.maximum(X[k] - X, 0)).sum(axis=0)).max() for k in range(4)))
+    assert env["My de R10"][1] == pytest.approx(vrai, rel=0.003) and env["My de R10"][1] <= vrai * 1.0005

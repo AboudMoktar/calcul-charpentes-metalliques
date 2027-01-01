@@ -3,14 +3,17 @@
 Actions. Réactions verticales des galets d'après les poids et l'approche du crochet, accélération du pont (2.7.2), marche en crabe (2.7.4), freinage du chariot (2.7.5 et 2.11.2), coefficients φ1 à φ5
 (tableaux 2.4 à 2.6), réunis par les groupes de charges 1 à 6 du tableau 2.2. Chaque groupe est une seule action caractéristique. Une valeur donnée par le constructeur remplace le calcul.
 
-Positions. Une charge unité est placée sur chaque file, dans les trois directions, à toutes les places qu'un galet peut occuper : ce sont les lignes d'influence de la structure entière, calculées au premier ordre
-par le solveur, sans interpolation. L'effet d'un pont s'en déduit par addition, quels que soient sa position, le côté du chariot, le groupe et le sens des efforts. Pour chaque effort suivi, l'état le plus
+Positions. Les lignes d'influence de la structure entière viennent du solveur, au premier ordre : une charge unité à cinq places de chaque travée, sur chaque file, dans les trois directions. Ces lignes sont des polynômes du
+troisième degré, connus dès lors partout (voir _lignes). L'effet d'un pont s'en déduit par addition, quels que soient sa position, le côté du chariot, le groupe et le sens des efforts. Pour chaque effort suivi, l'état le plus
 défavorable est cherché parmi tous, puis le plus petit nombre d'états qui les donne tous, à la tolérance choisie près, devient des cas de charge du modèle. La perte réelle est mesurée et écrite.
+
+Second ordre. Deux états de même effort au premier ordre peuvent différer beaucoup au second : celui qui comprime le plus l'emporte. Quand le modèle est analysé au second ordre, ou a des barres en traction seule, un second choix
+d'états, plus comprimés, est calculé par l'analyse elle-même avec les options du modèle, et les états gardés couvrent aussi les extrêmes trouvés là (voir _vivier, _second).
 
 Une enveloppe n'est pas une combinaison : les valeurs extrêmes trouvées ici viennent d'états différents, sous le pont seul. Elles ne servent qu'à choisir les états. Chaque état retenu est un vrai chargement, en équilibre,
 que les combinaisons de l'EN 1990 reprennent ensuite, un à la fois.
 
-Non traités, et écrits dans le compte rendu : fatigue, pression locale des galets, torsion due à la hauteur du rail, groupe 7 (vent hors service), groupe 8 (épreuve), basculement, ponts suspendus. L'édition 2026 de la norme n'est pas mise en œuvre ici."""
+Non traités, et écrits dans le compte rendu : fatigue, pression locale des galets, torsion due à la hauteur du rail, groupe 7 (vent hors service), groupe 8 (épreuve), basculement, ponts suspendus, et vent en service Fw* des groupes 1 à 5 : le vent du projet est combiné au pont par l'EN 1990, comme une autre action variable. L'édition 2026 de la norme n'est pas mise en œuvre ici."""
 
 from __future__ import annotations
 
@@ -22,10 +25,21 @@ import numpy as np
 
 from ..domaine.erreurs import DonneesInvalides
 from .combinaisons import PONT
-from .modele import CasCharge, ChargeBarre, Equipement, GroupeCharges, ModeleStructure, OptionsAnalyse
+from .modele import (
+    CasCharge,
+    ChargeBarre,
+    Equipement,
+    GroupeCharges,
+    ModeleStructure,
+    OptionsAnalyse,
+)
+from .solveur import Instabilite
 
 NORME = "EN 1991-3:2006"
 HC = {"HC1": (0.17, 1.05), "HC2": (0.34, 1.10), "HC3": (0.51, 1.15), "HC4": (0.68, 1.20)}  # β2, φ2,min : tableau 2.5
+PRES, LIMITE = 0.02, 1e-5  # m : galet tout près d'un appui, tel qu'il est posé dans le modèle ; et au plus près, pour l'effort tranchant extrême
+BLOC = 1000  # grandeurs cherchées ensemble
+PARTS = (0.02, 0.2, 0.6)  # poids donné à la compression quand on cherche ce que le second ordre peut aggraver
 TOLERANCE, NEGLIGE = 0.03, 0.02  # perte admise sur un effort extrême ; part du plus fort effort de même nature sous laquelle une barre n'est pas suivie
 
 
@@ -251,7 +265,7 @@ def voie(m: ModeleStructure, files: list[list[str]], portee: float | None = None
         for b, (p, q) in zip(f, paires, strict=True):
             if any(np.linalg.norm((v - axe) - ((v - axe) @ u) * u) > 2e-3 for v in (p, q)):
                 raise DonneesInvalides(f"{b} n'est pas dans l'alignement de sa file de roulement.")
-        for g, d in zip(x, x[1:], strict=False):
+        for g, d in itertools.pairwise(x):
             if abs(d[0] - g[1]) > 2e-3:
                 raise DonneesInvalides(f"La file de roulement est interrompue entre {g[2]} et {d[2]}.")
         le_long = (nuage - axe) @ u
@@ -277,11 +291,11 @@ def _stations(v: Voie, d: dict, x: np.ndarray, pas: int) -> np.ndarray:
         raise DonneesInvalides("Le pont est plus long que sa voie.")
     s: list[float] = [bas, haut]
     for b in v.joints:
-        for g, f in zip(b, b[1:], strict=False):
+        for g, f in itertools.pairwise(b):
             L, milieu = f - g, (g + f) / 2
             s += [g + k * L / pas for k in range(pas + 1)]
             for k in range(len(x)):
-                s += [g - x[k], g + 0.02 - x[k], f - 0.02 - x[k], milieu - x[k]]
+                s += [g - x[k], g + PRES - x[k], f - PRES - x[k], g + LIMITE - x[k], f - LIMITE - x[k], milieu - x[k]]
             for i, j in itertools.combinations(range(len(x)), 2):  # galets i à j seuls sur la travée : la résultante et un galet sont symétriques par rapport au milieu
                 c = float(x[i:j + 1].mean())
                 s += [milieu - (x[k] + c) / 2 for k in range(i, j + 1)]
@@ -299,9 +313,64 @@ class Suivi:
     noms: list[str]
     familles: np.ndarray
     rang: dict[float, int] = field(default_factory=dict)
+    sections: list[float] = field(default_factory=list)  # abscisses où les efforts des rails sont lus
+    garde: np.ndarray | None = None
 
 
-def _influence(m: ModeleStructure, v: Voie, stations: list[float], P: dict, M: dict, progres=None) -> Suivi:
+EFFORTS = (("N", "kN"), ("Vy", "kN"), ("Vz", "kN"), ("Mt", "kN.m"), ("My", "kN.m"), ("Mz", "kN.m"))
+REACTIONS = (("Rx", "kN"), ("Ry", "kN"), ("Rz", "kN"), ("Mx", "kN.m"), ("My", "kN.m"), ("Mz", "kN.m"))
+
+
+def _lieux(m: ModeleStructure, r) -> list[str]:
+    """Nom de chaque tronçon d'analyse. Une barre qui passe sur plusieurs points du modèle est suivie travée par travée."""
+    lieu, compte, connus = [], {}, {p.id for p in m.points}
+    for b, c in zip(r.barres, r.connexion, strict=True):
+        compte[b] = compte.get(b, 0) + int(b not in compte or r.points[c[0]] in connus)
+        lieu.append((b, compte[b]))
+    return [b if compte[b] == 1 else f"{b}, travée {k}" for b, k in lieu]
+
+
+def _coins(X: np.ndarray, W: np.ndarray) -> list[np.ndarray]:
+    """Contrainte aux quatre coins de la section, MPa : ce que donnent ensemble N, My et Mz. X : (…, 6) ; W : (…, 3)."""
+    return [X[..., 0] / W[..., 0] + a * X[..., 4] / W[..., 1] + c * X[..., 5] / W[..., 2] for a, c in itertools.product((1, -1), (1, -1))]
+
+
+def _module(b) -> np.ndarray:
+    return np.array([b.A / 1e3, b.Wely / 1e6, b.Welz / 1e6])  # MPa = kN / (mm²/10³) = kN.m / (mm³/10⁶)
+
+
+def _troncs(v: Voie, r) -> list[dict]:
+    """Chaque tronçon de rail entre deux points du modèle : sa barre, son abscisse de départ sur la barre, ses tronçons d'analyse. Un intervalle de moins de 5 mm n'est pas roulé : il est pris avec le reste de la structure."""
+    sortie = []
+    for f, (joints, bornes) in enumerate(zip(v.joints, v.bornes, strict=True)):
+        for g, h in itertools.pairwise(joints):
+            if h - g < 5e-3:
+                continue
+            k = int(np.searchsorted(bornes, (g + h) / 2)) - 1
+            barre, envers = v.files[f][k], v.inverse[f][k]
+            zero = bornes[k + 1] - h if envers else g - bornes[k]
+            t = {"file": f, "g": g, "h": h, "barre": barre, "envers": envers, "zero": zero, "L": h - g}
+            if r is not None:
+                n = [i for i, (b, x, lg) in enumerate(zip(r.barres, r.debut, r.longueur, strict=True)) if b == barre and zero - 2e-3 < x + lg / 2 < zero + h - g + 2e-3]
+                t["n"] = sorted(n, key=lambda i: r.debut[i])
+            sortie.append(t)
+    return sortie
+
+
+def _dans(troncs: list[dict], file: int, s: float) -> tuple[int, float]:
+    """Tronçon de rail où tombe l'abscisse s d'une file, et la place du galet comptée depuis le début du tronçon, dans le sens de la barre."""
+    ici = [j for j, t in enumerate(troncs) if t["file"] == file]
+    j = next((j for j in reversed(ici) if s >= troncs[j]["g"] - 1e-7), ici[0])
+    t = troncs[j]
+    x = min(max(s - t["g"], 0.0), t["L"])
+    return j, t["L"] - x if t["envers"] else x
+
+
+def _lignes(m: ModeleStructure, v: Voie, P: dict, M: dict):
+    """Lignes d'influence de la structure entière, exactes à la précision du solveur, à n'importe quelle abscisse.
+
+    Entre deux points du modèle, l'effet d'un galet sur tout effort pris hors de ce tronçon est un polynôme du troisième degré de sa place : c'est la déformée d'une barre non chargée (théorème de Betti). Quatre places le fixent,
+    une cinquième le contrôle. Dans le tronçon chargé, les efforts d'une section se déduisent de ceux du départ par la statique. Aucune barre n'est donc coupée en morceaux très courts, qui ruineraient la précision du solveur."""
     from .resultats import analyser
     from .verification import section_du_catalogue
 
@@ -312,45 +381,133 @@ def _influence(m: ModeleStructure, v: Voie, stations: list[float], P: dict, M: d
     if any(b.cable for b in x.barres):
         raise DonneesInvalides("Structure à câbles : les positions d'un pont ne se cherchent pas au premier ordre. Placez vous-même les galets.")
     x.phases, x.combinaisons, x.charges_points, x.charges_panneaux, x.surfaces, x.deplacements_imposes, x.equipements, x.seisme, x.fondations, x.independances, x.groupes_charges, x.incompatibles = [], [], [], [], [], [], [], None, [], [], [], []
-    cles = [(s, f, k) for s in range(len(stations)) for f in (0, 1) for k in range(3)]
+    troncs = _troncs(v, None)
+    lieux = np.array([0.08, 0.3, 0.5, 0.7, 0.92])
+    cles = [(j, q, k) for j in range(len(troncs)) for q in range(5) for k in range(3)]
     x.cas = [CasCharge(id=f"u{n}", nature="Exploitation") for n in range(len(cles))]
-    x.charges_barres = [c for n, (s, f, k) in enumerate(cles) for c in v.charges(f"u{n}", f, stations[s], *(1.0 if j == k else 0.0 for j in range(3)))]
+    x.charges_barres = [c for n, (j, q, k) in enumerate(cles) for c in v.charges(f"u{n}", troncs[j]["file"], troncs[j]["g"] + lieux[q] * troncs[j]["L"], *(1.0 if i == k else 0.0 for i in range(3)))]
     r = analyser(x, P, M)
-    forme = (len(stations), 2, 3, -1)
-    sec = {k: section_du_catalogue(k, P[k]) for k in {b.profil for b in m.barres}}
+    troncs = _troncs(v, r)
+    nj, forme = len(troncs), (len(troncs), 5, 3, -1)
+    sec = {k: section_du_catalogue(k, P[k]).c for k in {b.profil for b in m.barres}}
     par = {b.id: sec[b.profil] for b in m.barres}
     E = r.extremites  # (cas, tronçons, 12)
+    lieu = _lieux(m, r)
+    BOUTS = {0: np.array((-1, 1, 1, -1, 1, -1.0)), 6: np.array((1, -1, -1, 1, -1, 1.0))}  # efforts sur le bout → efforts intérieurs (resultats, en-tête)
+
+    # -- effets hors du tronçon chargé
+    roules = {n for t in troncs for n in t["n"]}
+    reste = [n for n in range(len(r.barres)) if n not in roules]
     blocs, noms, fam = [], [], []
 
     def ajouter(tab, n, f):
         blocs.append(tab.reshape(*forme)), noms.extend(n), fam.extend([f] * len(n))
 
-    A, Wy, Wz = (np.array([f(par[b].c) for b in r.barres]) for f in (lambda c: c.A / 1e3, lambda c: c.Wely / 1e6, lambda c: c.Welz / 1e6))  # MPa = kN / (mm²/10³) = kN.m / (mm³/10⁶)
-    # une barre qui passe sur plusieurs points du modèle est suivie travée par travée
-    lieu, compte, connus = [], {}, {p.id for p in m.points}
-    for b, c in zip(r.barres, r.connexion, strict=True):
-        compte[b] = compte.get(b, 0) + int(b not in compte or r.points[c[0]] in connus)
-        lieu.append((b, compte[b]))
-    lieu = [b if compte[b] == 1 else f"{b}, travée {k}" for b, k in lieu]
-    for bout, signes in ((0, (-1, 1, 1, -1, 1, -1)), (6, (1, -1, -1, 1, -1, 1))):  # efforts sur le bout → efforts intérieurs (resultats, en-tête)
-        X = E[:, :, bout:bout + 6] * np.array(signes, float)
-        for k, nom, f in ((0, "N", "kN"), (1, "Vy", "kN"), (2, "Vz", "kN"), (3, "Mt", "kN.m"), (4, "My", "kN.m"), (5, "Mz", "kN.m")):
-            ajouter(X[:, :, k], [f"{nom} de {b}" for b in lieu], "effort " + f)
-        for a, c in itertools.product((1, -1), (1, -1)):  # les quatre coins : ce que donnent ensemble N, My et Mz
-            ajouter(X[:, :, 0] / A + a * X[:, :, 4] / Wy + c * X[:, :, 5] / Wz, [f"contrainte de {b}" for b in lieu], "MPa")
+    W = np.array([_module(par[r.barres[n]]) for n in reste]).reshape(-1, 3)
+    for bout, signes in BOUTS.items():
+        X = E[:, reste, bout:bout + 6] * signes
+        for k, (nom, u) in enumerate(EFFORTS):
+            ajouter(X[:, :, k], [f"{nom} de {lieu[n]}" for n in reste], "effort " + u)
+        for c in _coins(X, W):
+            ajouter(c, [f"contrainte de {lieu[n]}" for n in reste], "MPa")
     tenus = [k for k, p in enumerate(r.points) if p in {a.point for a in m.appuis}]
-    for k, nom, f in ((0, "Rx", "kN"), (1, "Ry", "kN"), (2, "Rz", "kN"), (3, "Mx", "kN.m"), (4, "My", "kN.m"), (5, "Mz", "kN.m")):
-        ajouter(r.reactions[:, tenus, k], [f"{nom} de l'appui {r.points[i]}" for i in tenus], "réaction " + f)
-    suivis = sorted({int(n) for b, c in zip(r.barres, r.connexion, strict=True) if b in {*v.files[0], *v.files[1]} for n in c})
+    for k, (nom, u) in enumerate(REACTIONS):
+        ajouter(r.reactions[:, tenus, k], [f"{nom} de l'appui {r.points[i]}" for i in tenus], "réaction " + u)
+    suivis = sorted({int(n) for t in troncs for i in t["n"] for n in r.connexion[i]})
     for axe, d in (("vertical", np.array([0, 0, 1.0])), ("transversal", v.t), ("longitudinal", v.u)):
         ajouter(r.deplacements[:, suivis, :3] @ d * 1000, [f"déplacement {axe} du rail"] * len(suivis), "mm " + axe)
-    suivi = Suivi(np.concatenate(blocs, axis=3), noms, np.array(fam), {s: k for k, s in enumerate(stations)})
-    fort = np.abs(suivi.I).max(axis=(0, 1, 2))
-    garde = np.zeros(len(noms), bool)  # ce que le pont ne charge presque pas n'a pas à choisir les positions
-    for f in set(fam):
-        k = suivi.familles == f
-        garde |= k & (fort > NEGLIGE / 4 * fort[k].max(initial=0.0)) & (fort > 1e-9)
-    return Suivi(suivi.I[..., garde], [n for n, g in zip(noms, garde, strict=True) if g], suivi.familles[garde], suivi.rang)
+    libres = len(noms)  # au-delà : efforts au départ de chaque tronçon de rail, d'où se déduisent ceux de ses sections
+    departs = [t["n"][0] for t in troncs]
+    blocs.append((E[:, departs, :6] * BOUTS[0]).reshape(*forme))
+    Y = np.concatenate(blocs, axis=3)
+    dirs = np.array([[0, 0, -1.0], v.t, v.u])  # un galet de 1 kN : vers le bas, de la file 1 vers la file 2, dans le sens de la marche
+    place = np.array([[(1 - z if t["envers"] else z) * t["L"] for z in lieux] for t in troncs])
+    rang, axes = {int(k): i for i, k in enumerate(suivis)}, np.array([[0, 0, 1.0], v.t, v.u])
+
+    def propre(j: int, xi: np.ndarray) -> np.ndarray:
+        """Déplacement des points du tronçon chargé : la part due au galet lui-même, qui n'est pas un polynôme de sa place. (places, directions, axes × points), mm."""
+        t, q = troncs[j], np.zeros((len(xi), 3, 3, len(suivis)))
+        R, e = r.rotation[t["n"][0]], r.proprietes[t["n"][0]]
+        f = dirs @ R.T  # en repère local
+        for i in t["n"]:
+            d = np.maximum(float(r.debut[i] + r.longueur[i] - t["zero"]) - xi, 0.0)[:, None]
+            u = np.stack([-d * f[:, 0] / e[0], d**3 / 6 * f[:, 1] / e[2] - d * f[:, 1] / e[6], d**3 / 6 * f[:, 2] / e[1] - d * f[:, 2] / e[7]], axis=-1)
+            o = np.stack([0 * u[..., 0], -(d**2) / 2 * f[:, 2] / e[1], d**2 / 2 * f[:, 1] / e[2]], axis=-1)
+            q[..., rang[int(r.connexion[i][1])]] = (u @ R - np.cross(o @ R, r.excentre[i])) @ axes.T * 1000
+        return q.reshape(len(xi), 3, -1)
+
+    mm = slice(libres - 3 * len(suivis), libres)
+    for j in range(nj):
+        Y[j][..., mm] -= propre(j, place[j])
+    V = np.vander(lieux, 4, increasing=True)
+    C = np.einsum("cq,jqkn->jckn", np.linalg.pinv(V), Y)  # (tronçons de rail, 4, directions, grandeurs)
+    ecart = np.abs(np.einsum("qc,jckn->jqkn", V, C) - Y).max(axis=(0, 1, 2))
+    familles = np.array([*fam, *("effort kN" if k < 3 else "effort kN.m" for _ in troncs for k in range(6))])
+    for f in set(familles):
+        k = familles == f
+        if ecart[k].max() > 1e-5 * max(np.abs(Y[..., k]).max(), 1e-9):
+            raise DonneesInvalides(f"Lignes d'influence de la voie : la cinquième place ne confirme pas les quatre autres ({f}, écart {ecart[k].max():.1e}). Aucune position n'est choisie.")
+
+    def suivre(stations: list[float], comme: Suivi | None = None, sections: list[float] | None = None) -> Suivi:
+        """Effets aux abscisses demandées. Efforts des rails lus aux sections données, ou à ces mêmes abscisses, ou aux sections et pour les grandeurs d'un suivi déjà fait."""
+        sections = comme.sections if comme else sections or stations
+        ou = [[_dans(troncs, f, s) for s in stations] for f in (0, 1)]
+        ns = len(stations)
+        I0 = np.zeros((ns, 2, 3, C.shape[-1]))
+        for f in (0, 1):
+            J = np.array([j for j, _ in ou[f]])
+            z = np.array([(1 - y / troncs[j]["L"] if troncs[j]["envers"] else y / troncs[j]["L"]) for j, y in ou[f]])
+            I0[:, f] = np.einsum("sc,sckn->skn", np.vander(z, 4, increasing=True), C[J])
+        for f in (0, 1):
+            for j in {j for j, _ in ou[f]}:
+                ici = [k for k in range(ns) if ou[f][k][0] == j]
+                I0[np.ix_(ici, [f], range(3), range(mm.start, mm.stop))] += propre(j, np.array([ou[f][k][1] for k in ici]))[:, None]
+        sortie = [I0[..., :libres]]
+        familles_s, noms_s = list(fam), list(noms)
+        for j, t in enumerate(troncs):
+            f, S0 = t["file"], I0[..., libres + 6 * j:libres + 6 * j + 6]  # (abscisses, files, directions, 6)
+            ici = np.array([k for k in range(ns) if ou[f][k][0] == j], int)
+            xi = np.array([ou[f][k][1] for k in ici])
+            zs = [(0.0, 0), (t["L"], 1), *((z, c) for z in sorted({round(y, 6) for k, y in (_dans(troncs, f, s) for s in sections) if k == j and 2e-6 < y < t["L"] - 2e-6}) for c in (0, 1))]
+            z = np.array([a for a, _ in zs])
+            cote = np.array([c for _, c in zs])  # à gauche ou à droite du galet
+            X = np.repeat(S0[:, :, :, None, :], len(zs), axis=3)
+            X[..., 4] += z * S0[..., 2, None]
+            X[..., 5] += z * S0[..., 1, None]
+            if len(ici):
+                passe = np.where(cote == 1, xi[:, None] <= z + 1e-6, xi[:, None] < z - 1e-6)  # le galet est avant la section
+                passe[:, 0], passe[:, 1] = xi <= 1e-6, xi < t["L"] - 1e-6  # aux deux bouts : un galet posé juste sur le point ne charge pas le tronçon
+                bras = passe * (z - xi[:, None])
+                p = dirs @ r.rotation[t["n"][0]].T
+                for e, q, s in ((0, 0, -1.0), (1, 1, 1.0), (2, 2, 1.0)):
+                    X[ici, f, :, :, e] += s * np.einsum("sn,k->skn", passe, p[:, q])
+                X[ici, f, :, :, 4] += np.einsum("sn,k->skn", bras, p[:, 2])
+                X[ici, f, :, :, 5] += np.einsum("sn,k->skn", bras, p[:, 1])
+            nom = lieu[t["n"][0]]
+            W = _module(par[t["barre"]])
+            unique = np.array([k for k, (_, c) in enumerate(zs) if c == 0 or k == 1])  # un moment ne saute pas sous le galet
+            for k, (e, u) in enumerate(EFFORTS):
+                q = X[..., k] if k < 3 else X[..., unique, k]
+                sortie.append(q), noms_s.extend([f"{e} de {nom}"] * q.shape[-1]), familles_s.extend(["effort " + u] * q.shape[-1])
+            for c in _coins(X[..., unique, :], W):
+                sortie.append(c), noms_s.extend([f"contrainte de {nom}"] * len(unique)), familles_s.extend(["MPa"] * len(unique))
+        I = np.concatenate(sortie, axis=3)
+        classe = np.array(familles_s)
+        if comme is not None:
+            garde = comme.garde
+        else:
+            fort = np.abs(I).max(axis=(0, 1, 2))
+            garde = np.zeros(len(noms_s), bool)  # ce que le pont ne charge presque pas n'a pas à choisir les positions
+            for f in set(familles_s):
+                k = classe == f
+                garde |= k & (fort > NEGLIGE / 4 * fort[k].max(initial=0.0)) & (fort > 1e-9)
+        return Suivi(I[..., garde], [n for n, g in zip(noms_s, garde, strict=True) if g], classe[garde], {s: k for k, s in enumerate(stations)}, sections, garde)
+
+    return suivre
+
+
+def _influence(m: ModeleStructure, v: Voie, stations: list[float], P: dict, M: dict) -> Suivi:
+    return _lignes(m, v, P, M)(stations)
 
 
 @dataclass
@@ -362,44 +519,69 @@ class _Pont:
     S: np.ndarray  # positions du premier galet
     etats: list[Etat]
     rang: np.ndarray = None  # (positions, galets) → station
+    bas: float = 0.0  # course du premier galet
+    haut: float = 0.0
+    limites: np.ndarray = None  # positions dont un galet est à moins de PRES d'un appui sans être dessus : étudiées, jamais posées dans le modèle
 
-    def effet(self, I: np.ndarray, k: int) -> np.ndarray:
-        """(positions, grandeurs) sous l'état k."""
-        z = self.etats[k]
-        r = np.zeros((len(self.S), I.shape[-1]))
-        for g in range(len(self.x)):
-            for f in (0, 1):
-                for q, v in enumerate((z.V[f, g], z.T[f, g], z.L[f, g])):
-                    if v:
-                        r += v * I[self.rang[:, g], f, q]
-        return r
+    def placer(self, v: Voie, suivi: Suivi) -> None:
+        g = self.S[:, None] + self.x
+        self.rang = np.array([[suivi.rang[round(float(z), 6)] for z in y] for y in g])
+        ecart = np.abs(g[:, :, None] - np.array([z for b in v.joints for z in b]))
+        self.limites = ((ecart > 1e-6) & (ecart < PRES - 1e-6)).any(axis=(1, 2))
+        if self.limites.all():
+            self.limites[:] = False
+
+    def effets(self, I: np.ndarray):
+        """k → (positions, grandeurs) sous l'état k."""
+        A = np.stack([I[self.rang[:, g], f, q] for g in range(len(self.x)) for f in (0, 1) for q in range(3)])
+        forme = A.shape[1:]
+        A = A.reshape(len(A), -1)
+        return lambda k: (np.stack([self.etats[k].V, self.etats[k].T, self.etats[k].L], axis=-1).transpose(1, 0, 2).ravel() @ A).reshape(forme)
 
 
-def _extremes(ponts: list[_Pont], I: np.ndarray, nv: int, nh: int, progres=None) -> tuple[np.ndarray, list[list[tuple]]]:
-    """Plus grande valeur de chaque grandeur (I signé : appeler aussi avec -I) et l'état qui la donne : ((pont, position, état), …).
+def _extremes(ponts: list[_Pont], I: np.ndarray, nv: int, nh: int, progres=None, vues=((1, True),)) -> list[tuple[np.ndarray, list[list[tuple]]]]:
+    """Par vue (signe, limites) : la plus grande valeur de chaque grandeur (signe -1 : de son opposée) et l'état qui la donne, ((pont, position, état), …). limites : compter aussi les galets posés au plus près d'un appui.
 
     Les ponts gardent leur ordre sur la voie et leur distance. Programmation dynamique de gauche à droite : le meilleur avec les ponts déjà placés, pour chaque nombre d'efforts verticaux et horizontaux comptés. L'optimum est exact sur les positions étudiées."""
-    nq = I.shape[-1]
+    nq, sorties = I.shape[-1], []
+    for p in ponts:
+        if len(ponts) > 1:  # le même pont, ses efforts horizontaux laissés de côté
+            for z in [z for z in p.etats if z.horizontal]:
+                if not any(np.array_equal(z.V, y.V) and not y.horizontal for y in p.etats):
+                    p.etats.append(Etat(z.groupe, z.nom + ", sans effort horizontal", z.V, np.zeros_like(z.T), np.zeros_like(z.L)))
+    fait, total = 0, sum(len(p.etats) for p in ponts) * max(1, math.ceil(nq / BLOC))
+    for debut in range(0, max(nq, 1), BLOC):  # chaque grandeur a son optimum : elles se cherchent par paquets
+        J = I[..., debut:debut + BLOC]
+        meilleurs: list[list[dict]] = [[] for _ in vues]
+        for p in ponts:
+            effets = p.effets(J)
+            ici: list[dict[bool, tuple[np.ndarray, np.ndarray]]] = [{} for _ in vues]
+            for k, z in enumerate(p.etats):  # meilleur état du pont à chaque position, avec ou sans effort horizontal
+                effet, h = effets(k), z.horizontal
+                for (signe, limites), meilleur in zip(vues, ici, strict=True):
+                    x = signe * effet
+                    if not limites and p.limites is not None:
+                        x[p.limites] = -np.inf
+                    if h not in meilleur:
+                        meilleur[h] = (x, np.full(x.shape, k, np.int32))
+                    else:
+                        v, q = meilleur[h]
+                        m = x > v
+                        v[m], q[m] = x[m], k
+                fait += 1
+                if progres:
+                    progres(fait, total)
+            for m, x in zip(meilleurs, ici, strict=True):
+                m.append(x)
+        sorties.append([_enchainer(ponts, x, nv, nh, J.shape[-1]) for x in meilleurs])
+    return [(np.concatenate([x[n][0] for x in sorties]), [c for x in sorties for c in x[n][1]]) for n in range(len(vues))]
+
+
+def _enchainer(ponts: list[_Pont], meilleurs: list[dict], nv: int, nh: int, nq: int) -> tuple[np.ndarray, list[list[tuple]]]:
     # table[(v, h)] = liste triée d'abscisses de fin, meilleure valeur cumulée, et comment
     vide = {(0, 0): (np.array([-np.inf]), np.zeros((1, nq)), np.full((1, nq), -1, int))}
     table, memoire = vide, [()]
-    fait, total = 0, sum(len(p.etats) for p in ponts)
-    for ip, p in enumerate(ponts):
-        meilleur: dict[bool, tuple[np.ndarray, np.ndarray]] = {}
-        for k, z in enumerate(p.etats):  # meilleur état du pont à chaque position, avec ou sans effort horizontal
-            r, h = p.effet(I, k), z.horizontal
-            if h not in meilleur:
-                meilleur[h] = (r, np.full(r.shape, k))
-            else:
-                v, q = meilleur[h]
-                m = r > v
-                v[m], q[m] = r[m], k
-            if h:  # le même pont, ses efforts horizontaux laissés de côté
-                z0 = Etat(z.groupe, z.nom + ", sans effort horizontal", z.V, np.zeros_like(z.T), np.zeros_like(z.L))
-                p.etats.append(z0) if len(ponts) > 1 and not any(np.array_equal(z0.V, y.V) and not y.horizontal for y in p.etats) else None
-            fait += 1
-            if progres:
-                progres(fait, max(total, fait))
+    for ip, (p, meilleur) in enumerate(zip(ponts, meilleurs, strict=True)):
         debut, fin = p.S - p.d["debord"], p.S + p.x[-1] + p.d["debord"]
         neuf = dict(table)
         for (nv0, nh0), (bouts, val, com) in table.items():
@@ -464,9 +646,155 @@ def _fortes(s: Suivi, haut: np.ndarray, bas: np.ndarray) -> np.ndarray:
     return np.isin(np.arange(len(H)), list(chef.values()))
 
 
-def _couvrir(V: np.ndarray, haut: np.ndarray, tol: float) -> list[int]:
-    """Plus petit choix d'états (glouton) qui donne chaque extrême à la tolérance près. V : (états, grandeurs)."""
-    bon = V >= haut - tol * np.abs(haut) - 1e-9
+def _valeurs(ponts: list[_Pont], I: np.ndarray, candidats: list[tuple], places: dict, rang: dict) -> np.ndarray:
+    """(candidats, grandeurs), pour des ponts posés à places[(pont, position)]."""
+    V = np.zeros((len(candidats), I.shape[-1]))
+    for n, c in enumerate(candidats):
+        for ip, s, k in c:
+            p, z = ponts[ip], ponts[ip].etats[k]
+            for g, x in enumerate(p.x):
+                j = rang[round(float(places[n, ip] + x), 6)]
+                for f in (0, 1):
+                    V[n] += np.array([z.V[f, g], z.T[f, g], z.L[f, g]]) @ I[j, f]
+    return V
+
+
+def _vivier(ponts: list[_Pont], suivi: Suivi, H: np.ndarray, utile: np.ndarray, nv: int, nh: int) -> list[tuple]:
+    """Des états un peu moins sévères au premier ordre, mais qui compriment davantage : ils peuvent le devenir plus au second.
+
+    Pour chaque effort extrême, l'état qui rend la plus grande la somme : effort au premier ordre + μ × compression, chacun rapporté à son maximum. Compression : charge verticale de la file 1, de la file 2 (une file qui s'incline ensemble), puis effort normal de la même barre."""
+    nq = len(suivi.noms)
+    ou = {}
+    for q, nom in enumerate(suivi.noms):
+        e, _, lieu = nom.partition(" de ")
+        if e in ("N", "Rz"):
+            ou.setdefault(lieu, []).append((q, 1.0 if e == "Rz" else -1.0))
+    total = sum(max(z.V.sum() for z in p.etats) for p in ponts)
+    files = []
+    for f in (0, 1):
+        files.append(np.zeros((*suivi.I.shape[:3], 1)))
+        files[f][:, f, 0] = 1.0 / total
+    signes, qs = np.repeat([1.0, -1.0], nq)[utile], np.tile(np.arange(nq), 2)[utile]
+    sortie: set[tuple] = set()
+    for debut in range(0, len(qs), 200):
+        lot = slice(debut, debut + 200)
+        J = suivi.I[..., qs[lot]] * (signes[lot] / H[utile][lot])
+        colonnes = [J + mu * poids for mu in PARTS for poids in files]
+        propres = [(i, *ou[lieu][0]) for i, q in enumerate(qs[lot]) if (lieu := suivi.noms[q].partition(" de ")[2]) in ou]
+        if propres:
+            i, k, sg = (np.array(x) for x in zip(*propres, strict=True))
+            comp = H[k + np.where(sg > 0, 0, nq)]
+            ok = comp > 1e-9
+            i, k, sg, comp = i[ok], k[ok], sg[ok], comp[ok]
+            colonnes += [J[..., i] + mu * suivi.I[..., k] * (sg / comp) for mu in PARTS] if len(i) else []
+        ((_, qui),) = _extremes(ponts, np.concatenate(colonnes, axis=3), nv, nh, vues=((1, False),))
+        sortie |= {c for c in qui if c}
+    return sorted(sortie)
+
+
+def _espacer(ponts: list[_Pont], v: Voie, candidats: list[tuple]) -> dict[tuple[int, int], float]:
+    """Place de chaque pont de chaque état, (candidat, pont) → abscisse du premier galet. Les ponts d'un état sont décalés ensemble, de quelques centimètres au plus, quand un galet tomberait à moins de PRES d'un autre galet ou d'un appui sans se confondre avec lui. Un tronçon trop court ruinerait la précision de l'analyse."""
+    points = np.array(sorted({z for b in v.joints for z in b}))
+    pris, connues, sortie = points.copy(), {}, {}
+    galets = lambda c, d=0.0: np.concatenate([round(float(ponts[ip].S[s]) + d, 6) + ponts[ip].x for ip, s, _ in c])  # noqa: E731
+
+    def libre(g: np.ndarray) -> bool:
+        d = np.abs(g[:, None] - pris)
+        return bool(((d < 1e-6) | (d >= PRES - 1e-6)).all())
+
+    cles = [tuple((ip, s) for ip, s, _ in c) for c in candidats]
+    premiers = dict(reversed(list(zip(cles, candidats, strict=True))))
+    for cle in sorted(dict.fromkeys(cles), key=lambda k: np.abs(galets(premiers[k])[:, None] - points).min() >= PRES + 1e-6):  # les galets posés près d'un appui d'abord : leur place compte le plus
+        c = premiers[cle]
+        g = galets(c)
+        connues[cle] = 0.0
+        for d in sorted((k * 0.005 for k in range(-12, 13)), key=abs):
+            h = galets(c, d)
+            memes = d == 0 or ((np.searchsorted(points, g) == np.searchsorted(points, h)).all() and np.abs(g[:, None] - points).min() > 1e-6)
+            if memes and all(ponts[ip].S[0] - 1e-9 <= ponts[ip].S[s] + d <= ponts[ip].S[-1] + 1e-9 for ip, s in cle) and libre(h):
+                connues[cle] = d
+                break
+        pris = np.unique(np.concatenate([pris, galets(c, connues[cle])]).round(6))
+    for n, (c, cle) in enumerate(zip(candidats, cles, strict=True)):
+        for ip, s, _ in c:
+            sortie[n, ip] = round(float(ponts[ip].S[s]) + connues[cle], 6)
+    return sortie
+
+
+def _contacts(ponts: list[_Pont], neuves: dict[int, set[float]]) -> None:
+    """Ajoute, pour chaque position donnée d'un pont, celle des autres ponts tampon contre tampon avec lui, avant et après."""
+    for (i, p), (j, q) in itertools.permutations(enumerate(ponts), 2):
+        for s in neuves.get(i, ()):
+            for t in (s + p.x[-1] + p.d["debord"] + q.d["debord"], s - q.x[-1] - p.d["debord"] - q.d["debord"]):
+                if q.bas - 1e-9 <= t <= q.haut + 1e-9:
+                    q.S = np.append(q.S, round(float(t), 6))
+    for p in ponts:
+        p.S = np.unique(p.S.round(6))
+
+
+def _second(m: ModeleStructure, v: Voie, lot: list[Equipement], ponts: list[_Pont], candidats: list[tuple], places: dict, P: dict, M: dict, progres=None) -> tuple[np.ndarray, Suivi]:
+    """Part du pont dans chaque effort, par l'analyse du logiciel avec les options du modèle (second ordre P-Δ, barres en traction seule, défauts) : 1,35 G + 1,35 pont, moins 1,35 G, divisé par 1,35. (candidats, maximums puis opposés des minimums)."""
+    from .equipements import retirer_charges
+    from .modele import Combinaison
+    from .resultats import analyser
+    from .verification import section_du_catalogue
+
+    x = m.model_copy(deep=True)
+    for e in x.equipements:
+        if e.id in {y.id for y in lot}:
+            retirer_charges(x, e)
+    garder = {c.id for c in x.cas if c.nature == "Permanente"}
+    x.cas = [c.model_copy(update={"groupe": "", "source_distincte": False}) for c in x.cas if c.id in garder]
+    for nom in ("charges_points", "charges_barres", "charges_panneaux", "deplacements_imposes"):
+        setattr(x, nom, [c.model_copy(update={"source": ""}) if hasattr(c, "source") else c for c in getattr(x, nom) if c.cas in garder])
+    x.surfaces = [s.model_copy(update={"charges": [c for c in s.charges if c.cas in garder]}) for s in x.surfaces]
+    x.phases, x.equipements, x.seisme, x.fondations, x.independances, x.groupes_charges, x.incompatibles = [], [], None, [], [], [], []
+    o = m.options
+    x.options = o.model_copy(update={"second_ordre": o.second_ordre or o.grands_deplacements, "grands_deplacements": False, "charge_critique": False, "modes": 0})
+    permanentes = dict.fromkeys(sorted(garder), 1.35)
+    x.combinaisons = [Combinaison(id="sans", type="ELU", facteurs=permanentes or {"vide": 1.0}, origine="Recherche des positions")]
+    if not garder:
+        x.cas.append(CasCharge(id="vide", nature="Permanente"))
+    for n, c in enumerate(candidats):
+        x.cas.append(CasCharge(id=f"u{n}", nature="Exploitation"))
+        x.combinaisons.append(Combinaison(id=f"c{n}", type="ELU", facteurs={**permanentes, f"u{n}": 1.35}, origine="Recherche des positions"))
+        for ip, _, k in c:
+            p, z = ponts[ip], ponts[ip].etats[k]
+            for g, f in itertools.product(range(len(p.x)), (0, 1)):
+                x.charges_barres += v.charges(f"u{n}", f, float(places[n, ip] + p.x[g]), z.V[f, g], z.T[f, g], z.L[f, g])
+    r = analyser(x, P, M, progres)
+    lieu = _lieux(m, r)
+    ordre = {b: k for k, b in enumerate(dict.fromkeys(lieu))}
+    groupe, tous = np.array([ordre[b] for b in lieu]), np.arange(len(lieu))
+    sec = {k: _module(section_du_catalogue(k, P[k]).c) for k in {b.profil for b in m.barres}}
+    par = {b.id: sec[b.profil] for b in m.barres}
+    W = np.array([par[b] for b in r.barres])[:, None]
+    tenus = [k for k, p in enumerate(r.points) if p in {a.point for a in m.appuis}]
+    rails = {*v.files[0], *v.files[1]}
+    suivis = sorted({int(n) for b, c in zip(r.barres, r.connexion, strict=True) if b in rails for n in c if r.points[n] in {p.id for p in m.points}})
+    axes = np.array([[0, 0, 1.0], v.t, v.u])
+
+    def lire(source: str) -> tuple[np.ndarray, np.ndarray]:
+        E = np.stack([r.valeurs(source, e, tous, 2) for e, _ in EFFORTS], axis=-1)
+        return E, np.concatenate([r.reactions_noeuds(source)[tenus].T.ravel(), (r.deplacement_noeuds(source)[suivis, :3] @ axes.T * 1000).T.ravel()])
+
+    def reduire(E: np.ndarray, reste: np.ndarray) -> np.ndarray:
+        X = np.stack([*np.moveaxis(E, -1, 0), *_coins(E, W)])  # (grandeurs, tronçons, 2 bouts)
+        haut, bas = (np.full((len(X), len(ordre)), -np.inf) for _ in range(2))
+        for q, y in enumerate(X):
+            np.maximum.at(haut[q], groupe, y.max(axis=1)), np.maximum.at(bas[q], groupe, -y.min(axis=1))
+        return np.concatenate([haut.ravel(), reste, bas.ravel(), -reste])
+
+    E0, R0 = lire("sans")
+    V = np.array([reduire((E - E0) / 1.35, (R - R0) / 1.35) for E, R in (lire(f"c{n}") for n in range(len(candidats)))])
+    noms = [*(f"{e} de {b}" for e, _ in (*EFFORTS, *[("contrainte", "")] * 4) for b in ordre), *(f"{e} de l'appui {r.points[i]}" for e, _ in REACTIONS for i in tenus), *(f"déplacement {a} du rail" for a in ("vertical", "transversal", "longitudinal") for _ in suivis)]
+    fam = [*("effort " + u for _, u in EFFORTS for _ in ordre), *["MPa"] * 4 * len(ordre), *("réaction " + u for _, u in REACTIONS for _ in tenus), *("mm " + a for a in ("vertical", "transversal", "longitudinal") for _ in suivis)]
+    return V, Suivi(np.zeros((0, 2, 3, len(noms))), noms, np.array(fam))
+
+
+def _couvrir(V: np.ndarray, seuil: np.ndarray) -> list[int]:
+    """Plus petit choix d'états (glouton) qui porte chaque grandeur à son seuil. V : (états, grandeurs)."""
+    bon = V >= seuil - 1e-9
     reste, pris = np.ones(V.shape[1], bool), []
     while reste.any():
         k = int((bon & reste).sum(axis=1).argmax())
@@ -491,33 +819,61 @@ def generer(m: ModeleStructure, lot: list[Equipement], P: dict, M: dict, progres
     ponts = []
     for e, d in zip(lot, donnees, strict=True):
         a = actions(d, v.portee)
-        ponts.append(_Pont(e, d, a, a["x"], _stations(v, d, a["x"], pas), etats(d, v.portee, a)))
+        ponts.append(p := _Pont(e, d, a, a["x"], _stations(v, d, a["x"], pas), etats(d, v.portee, a)))
+        p.bas, p.haut = float(p.S[0]), float(p.S[-1])
+    lues = {round(float(s + g), 6) for p in ponts for s in p.S for g in p.x}  # sections des rails : les places des galets, sans celles des ponts tampon contre tampon
+    if nv > 1:
+        _contacts(ponts, {i: set(p.S.tolist()) for i, p in enumerate(ponts)})
     pas_moyen = min(float(np.diff(b).min()) for b in v.joints) / pas
+    lignes = _lignes(m, v, P, M)
     for passage in (1, 2):  # au second, le pas est trois fois plus fin autour des places trouvées
-        stations = sorted({round(float(s + g), 6) for p in ponts for s in p.S for g in p.x})
-        suivi = _influence(m, v, stations, P, M, progres)
+        suivi = lignes(sorted({round(float(s + g), 6) for p in ponts for s in p.S for g in p.x}), sections=sorted(lues))
         for p in ponts:
-            p.rang = np.array([[suivi.rang[round(float(s + g), 6)] for g in p.x] for s in p.S])
-        haut, qui = _extremes(ponts, suivi.I, nv, nh, progres)
-        bas, qui_bas = _extremes(ponts, -suivi.I, nv, nh)
+            p.placer(v, suivi)
+        # la plus grande valeur, galet au plus près d'un appui compris ; puis ce que donnent les positions qu'on peut poser dans le modèle
+        (haut, _), (bas, _), (_, qui), (_, qui_bas) = _extremes(ponts, suivi.I, nv, nh, progres, ((1, True), (-1, True), (1, False), (-1, False)))
         if passage == 1:
-            fortes = _fortes(suivi, haut, bas)
+            fortes, neuves = _fortes(suivi, haut, bas), {}
             for ip, p in enumerate(ponts):
                 places = {s for c, f in zip([*qui, *qui_bas], fortes, strict=True) if f for i, s, _ in c if i == ip}
-                p.S = np.array(sorted({*p.S.tolist(), *(round(min(max(float(p.S[s]) + k * pas_moyen / 3, float(p.S[0])), float(p.S[-1])), 6) for s in places for k in (-1, 1))}))
+                neuves[ip] = {round(min(max(float(p.S[s]) + k * pas_moyen / 3, p.bas), p.haut), 6) for s in places for k in (-1, 1)}
+            for ip, p in enumerate(ponts):
+                p.S = np.array(sorted({*p.S.tolist(), *neuves[ip]}))
+                lues |= {round(float(s + g), 6) for s in neuves[ip] for g in p.x}
+            if nv > 1:
+                _contacts(ponts, neuves)
     etudies = sum(len(p.S) * len(p.etats) for p in ponts)
     H = np.concatenate([haut, bas])
     fam, utile = np.concatenate([suivi.familles, suivi.familles]), _fortes(suivi, haut, bas)
-    candidats = sorted({c for c, u in zip([*qui, *qui_bas], utile, strict=True) if u and c})
-    V = np.zeros((len(candidats), suivi.I.shape[-1]))
-    for n, c in enumerate(candidats):
-        for ip, s, k in c:
-            p, z = ponts[ip], ponts[ip].etats[k]
-            for g in range(len(p.x)):
-                for f in (0, 1):
-                    V[n] += np.array([z.V[f, g], z.T[f, g], z.L[f, g]]) @ suivi.I[p.rang[s, g], f]
+    importance = H / np.array([max(1e-9, H[fam == f].max()) for f in fam])
+    candidats = list(dict.fromkeys(c for _, _, c in sorted((-importance[q], q, c) for q, c in enumerate([*qui, *qui_bas]) if utile[q] and c)))
+    o = m.options
+    non_lineaire = [t for t, k in (("second ordre", o.second_ordre or o.grands_deplacements), ("barres en traction seule", any(b.traction_seule for b in m.barres))) if k]
+    if non_lineaire:
+        candidats = list(dict.fromkeys([*candidats, *_vivier(ponts, suivi, H, utile, nv, nh)]))
+    places = _espacer(ponts, v, candidats)
+    suivi = lignes(sorted({round(float(places[n, ip] + x), 6) for n, c in enumerate(candidats) for ip, _, _ in c for x in ponts[ip].x}), suivi)
+    V = _valeurs(ponts, suivi.I, candidats, places, suivi.rang)
     V = np.concatenate([V, -V], axis=1)[:, utile]
-    pris = _couvrir(V, H[utile], tol)
+    seuil = np.minimum(V.max(axis=0), H[utile] * (1 - tol))
+    second = {"etudie": False, "pourquoi": ""}
+    if non_lineaire:
+        try:
+            V2, s2 = _second(m, v, lot, ponts, candidats, places, P, M, progres)
+            h2 = V2.max(axis=0)
+            u2 = _fortes(s2, h2[:len(s2.noms)], h2[len(s2.noms):])
+            V2, h2, n2 = V2[:, u2], h2[u2], [f"{t} {n}" for t in ("le plus fort", "le plus faible") for n in s2.noms]
+            n2 = [n for n, u in zip(n2, u2, strict=True) if u]
+            premier = _couvrir(V, seuil)
+            oubli = 1 - V2[premier].max(axis=0) / h2
+            second = {"etudie": True, "pourquoi": ", ".join(non_lineaire), "candidats": len(candidats), "grandeurs": int(u2.sum()), "sans_cette_etape": round(float(oubli.max(initial=0.0)), 5), "sur": n2[int(oubli.argmax())] if len(n2) else ""}
+        except Instabilite as e:
+            second = {"etudie": False, "pourquoi": f"{', '.join(non_lineaire)} : l'analyse n'aboutit pas sous 1,35 G + 1,35 pont ({str(e)[:200]})"}
+    if second["etudie"]:
+        pris = _couvrir(np.concatenate([V, V2], axis=1), np.concatenate([seuil, h2 * (1 - tol)]))
+        second["perte"] = round(float(np.maximum(0.0, 1 - V2[pris].max(axis=0) / h2).max(initial=0.0)), 5)
+    else:
+        pris = _couvrir(V, seuil)
     obtenu = V[pris].max(axis=0)
     perte = np.maximum(0.0, 1 - obtenu / H[utile])
     noms = [f"{t} {n}" for t, k in (("le plus fort", suivi.noms), ("le plus faible", suivi.noms)) for n in k]
@@ -533,28 +889,31 @@ def generer(m: ModeleStructure, lot: list[Equipement], P: dict, M: dict, progres
         textes = []
         for ip, s, z in c:
             p = ponts[ip]
-            nom = f"{p.e.nom or p.e.id} à {nombre(float(p.S[s] - v.debut))} m, {p.etats[z].nom}"
+            ici = places[k, ip]
+            nom = f"{p.e.nom or p.e.id} à {nombre(float(ici - v.debut))} m, {p.etats[z].nom}"
             textes.append(nom)
             for g in range(len(p.x)):
                 for f in (0, 1):
                     q = p.etats[z]
-                    r.barres += v.charges(i, f, float(p.S[s] + p.x[g]), q.V[f, g], q.T[f, g], q.L[f, g], libelle=f"{p.e.nom or p.e.id}, galet {g + 1} de la file {f + 1}", origine=p.e.origine, source=source(p.e))
+                    r.barres += v.charges(i, f, float(ici + p.x[g]), q.V[f, g], q.T[f, g], q.L[f, g], libelle=f"{p.e.nom or p.e.id}, galet {g + 1} de la file {f + 1}", origine=p.e.origine, source=source(p.e))
         r.cas.append(CasCharge(id=i, nom=" ; ".join(textes)[:400], nature="Exploitation", categorie=PONT, groupe=groupe[:40], origine=f"{NORME}, tableau 2.2 ; {lot[0].origine}"))
         pour = sorted(np.nonzero(gouverne == n)[0], key=lambda q: -float(H[utile][q] / max(1e-9, H[fam == fam[utile][q]].max())))[:4]
         fiche.append({"cas": i, "etat": " ; ".join(textes), "pour": [f"{noms[q]} : {nombre(float(obtenu[q]))}" for q in pour]})
     _butees(r, ponts, v, lot, NORME)
     pire = int(perte.argmax()) if len(perte) else 0
     r.rapport = {
-        "positions": [len(p.S) for p in ponts], "etudies": etudies, "grandeurs": int(utile.sum()), "retenus": len(pris), "tolerance": tol, "perte": round(float(perte.max(initial=0.0)), 5), "perte_sur": noms[pire] if len(perte) else "", "etats": fiche,
+        "positions": [len(p.S) for p in ponts], "etudies": etudies, "grandeurs": int(utile.sum()), "retenus": len(pris), "tolerance": tol, "perte": round(float(perte.max(initial=0.0)), 5), "perte_sur": noms[pire] if len(perte) else "", "second_ordre": second, "etats": fiche,
         "ponts": [{"id": p.e.id, "Qr_max": [round(float(x), 3) for x in p.a["Qc"] + p.a["Qh"]], "Qr_min": [round(float(x), 3) for x in p.a["Qc"]], **{k: round(float(p.a[k]), 4) for k in ("phi1", "phi2", "phi3", "phi4", "phi5", "xi1", "xi2", "K", "ls", "HL", "HT1", "HT2", "HT3", "S", "f", "h") if k in p.a},
                    **{k: p.a[k] for k in ("phi2_origine", "K_origine", "S_origine") if k in p.a}} for p in ponts],
         "enveloppe": _enveloppe(suivi, haut, bas, v),
         "hypotheses": [
             f"Positions cherchées au premier ordre, {pas} par travée, plus les places particulières de chaque galet, puis un pas trois fois plus fin autour des places trouvées ; barres en traction seule comptées dans les deux sens pour cette recherche. L'analyse reprend ensuite les états retenus avec toutes ses options.",
+            *([f"Jugées aussi avec les options du modèle ({second['pourquoi']}), par l'analyse elle-même, sous 1,35 G + 1,35 pont : {second['candidats']} états choisis pour leur effort et pour la compression qui l'accompagne. Sans cette étape, un effort aurait été manqué de {nombre(100 * second['sans_cette_etape'])} % ({second['sur']}) ; perte restante parmi ces états : {nombre(100 * second['perte'])} %. La neige, le vent et les autres charges n'y sont pas."] if second["etudie"] else [f"Positions non jugées avec les options du modèle. {second['pourquoi']}."] if second["pourquoi"] else []),
             f"{len(pris)} états gardés sur {etudies} étudiés, pour {int(utile.sum())} efforts extrêmes. Plus grande perte mesurée : {nombre(100 * float(perte.max(initial=0.0)))} % (tolérance {nombre(100 * tol)} %). Les efforts sous {nombre(100 * NEGLIGE, 0)} % du plus fort de leur nature ne choisissent pas d'état.",
             f"Ponts comptés ensemble sur cette voie : {nv} pour les efforts verticaux, {nh} pour les efforts horizontaux ({NORME}, tableau 2.3, valeurs recommandées). Chaque pont est pris dans le groupe le plus défavorable." if len(lot) > 1 else "Un seul pont sur cette voie.",
             *(["Marche en crabe (groupe 5) non étudiée : ni guidage, ni effort du constructeur."] if any("S" not in p.a for p in ponts) else []), *(["Décrochement de la charge (groupe 2) non étudié : aucune part donnée."] if any("phi3" not in p.a for p in ponts) else []),
             *(["Choc sur les butées non étudié : vitesse et raideur des tampons non données."] if any(not p.d["raideur_tampon"] for p in ponts) else []),
+            "Vent en service Fw* (tableau 2.2, groupes 1 à 5) : non ajouté aux groupes. Le vent du projet se combine au pont par l'EN 1990, comme une autre action variable.",
             "Non traités : fatigue et pression locale des galets (EN 1993-6), torsion due à la hauteur du rail et à l'excentrement du galet, vent hors service (groupe 7), épreuve (groupe 8), basculement. Semelle supérieure seule sous Mz : option de la barre, à cocher par vous."],
     }
     return r
@@ -584,10 +943,11 @@ def _enveloppe(s: Suivi, haut: np.ndarray, bas: np.ndarray, v: Voie) -> list[lis
     """Extrêmes des barres de roulement et des appuis, pont seul, valeurs caractéristiques : [grandeur, minimum, maximum]."""
     suivies = {f"{e} de {b}" for f in v.files for b in f for e in ("N", "Vz", "Vy", "My", "Mz")}
     r: dict[str, list[float]] = {}
-    for n, nom in enumerate(s.noms):
-        if nom.split(", travée")[0] in suivies or "appui" in nom:
-            x = r.setdefault(nom, [0.0, 0.0])
-            x[0], x[1] = min(x[0], -float(bas[n])), max(x[1], float(haut[n]))
+    for appui in (False, True):
+        for n, nom in enumerate(s.noms):
+            if ("appui" in nom) == appui and (appui or nom.split(", travée")[0] in suivies):
+                x = r.setdefault(nom, [0.0, 0.0])
+                x[0], x[1] = min(x[0], -float(bas[n])), max(x[1], float(haut[n]))
     return [[k, round(a, 3), round(b, 3)] for k, (a, b) in r.items()]
 
 
