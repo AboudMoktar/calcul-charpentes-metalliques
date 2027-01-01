@@ -83,7 +83,7 @@ Essais du moteur de grands déplacements, un par phénomène (`tests/test_flexio
 | Console plate, flèche et rotation avant le déversement | OpenSees corotationnel | 0,03 % à 50 % de la charge critique, 0,3 % à 90 % |
 | La même au-delà de sa charge critique | OpenSees suit la barre renversée (1,3 m) | Le logiciel **refuse**, à 94, 86 et 72 % pour 1,0, 1,1 et 1,3 fois Pcr |
 | Console en L : flexion d'un bras, torsion de l'autre | OpenSees | 0,001 et 0,007 %. Le second ordre P-Δ s'en écarte de 3,2 et 7,3 % |
-| Coude de 45° dans l'espace | Simo et Vu-Quoc, valeurs publiées | 0,9 % au plus |
+| Coude de 45° dans l'espace | Simo et Vu-Quoc, valeurs publiées | 1,1 % au plus |
 | Flambement par torsion d'une section en croix | Formule fermée | **Non vu** : déclarée stable à 2,67 fois sa charge critique. L'essai garde cette limite |
 | Gauchissement négligé | Mcr de la vérification : IPE400 sur 6 m, 230 kN.m ; IPE270 sur 5 m, 80,8 ; HEB220 sur 4 m, 608 ; IPE600 sur 12 m, 292 | 183, 69,7, 595 et 261 kN.m : 21, 14, 2 et 11 % de moins |
 

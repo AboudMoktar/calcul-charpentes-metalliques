@@ -280,3 +280,44 @@ def test_voies_et_donnees_refusees(casse, texte):
     casse(m)
     with pytest.raises(DonneesInvalides, match=texte):
         eq.generer(m, "PR1", P, M)
+
+
+def test_charge_mobile_sur_poutre_continue_contre_les_trois_moments():
+    """Référence écrite à part, sans le solveur : lignes d'influence d'une poutre à deux travées inégales par l'équation des trois moments, balayées au centimètre. Poteaux articulés en tête et rendus indéformables, pour que les appuis soient ceux de la théorie."""
+    m = halle(travees=2, continue_=True)
+    for f in "12":
+        m.point(f"H{f}1").x = m.point(f"B{f}1").x = 5.0
+        m.point(f"H{f}2").x = m.point(f"B{f}2").x = 12.0
+    for b in m.barres:
+        if b.nature == "Poteau":
+            b.relache_j, b.profil = ["My"], "HEB320"
+    raide = {**P, "HEB320": {k: ({**v, "valeur": v["valeur"] * 1e5} if k == "A" else v) for k, v in P["HEB320"].items()}}
+    avec_pont(m, guidage="", systeme="", angle=None, tolerance=0.0)
+    from charpente.structure import verification
+
+    vrai = verification.section_du_catalogue
+    verification.section_du_catalogue = lambda n, c: vrai(n, P[n])  # l'aire gonflée n'est pas celle du profil : la section reste celle du catalogue
+    try:
+        r = eq.generer(m, "PR1", raide, M)
+    finally:
+        verification.section_du_catalogue = vrai
+    L1, L2, a, Pg = 5.0, 7.0, 2.5, (1.1 * (30 + 10 * 14 / 15) + 1.134 * 100 * 14 / 15) / 2
+
+    def appui(x):  # moment sur l'appui du milieu sous une force unité en x
+        return -(x * (L1**2 - x**2) / L1 if x <= L1 else (y := 12 - x) * (L2**2 - y**2) / L2) / (2 * (L1 + L2))
+
+    def moment(z, x):  # moment en z sous une force unité en x
+        mb = appui(x)
+        if z <= L1:
+            return mb * z / L1 + (min(z, x) * (L1 - max(z, x)) / L1 if x <= L1 else 0)
+        y, w = 12 - z, 12 - x
+        return mb * y / L2 + (min(y, w) * (L2 - max(y, w)) / L2 if x > L1 else 0)
+
+    S = np.arange(0.4, 12 - 0.4 - a + 1e-9, 0.01)
+    mini = min(Pg * (appui(s) + appui(s + a)) for s in S)
+    maxi = [max(Pg * (moment(z, s) + moment(z, s + a)) for s in S for z in (s, s + a) if lo <= z <= hi) for lo, hi in ((0, L1), (L1, 12))]
+    env = {k: (p, q) for k, p, q in r["enveloppe"]}
+    assert env["My de R1, travée 1"][0] == pytest.approx(mini, rel=0.005)
+    for k, v in enumerate(maxi, 1):
+        assert env[f"My de R1, travée {k}"][1] == pytest.approx(v, rel=0.005)
+        assert env[f"My de R1, travée {k}"][1] <= v * 1.001  # jamais plus que le vrai maximum

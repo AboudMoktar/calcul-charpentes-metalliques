@@ -444,6 +444,21 @@ def _extremes(ponts: list[_Pont], I: np.ndarray, nv: int, nh: int, progres=None)
     return haut, [remonter(c, q) for q, c in enumerate(choix)]
 
 
+def _fortes(s: Suivi, haut: np.ndarray, bas: np.ndarray) -> np.ndarray:
+    """Extrêmes (maximums, puis minimums) qui comptent : au moins NEGLIGE fois le plus fort de la même nature, et le plus fort seul sur chaque travée, non à chaque abscisse. La vérification d'une barre le prend ainsi."""
+    H, fam = np.concatenate([haut, bas]), np.concatenate([s.familles, s.familles])
+    r = np.zeros(len(H), bool)
+    for f in set(s.familles):
+        k = fam == f
+        r |= k & (H > NEGLIGE * max(0.0, H[k].max()))
+    chef: dict[tuple, int] = {}
+    for n, nom in enumerate([*s.noms, *s.noms]):
+        cle = (n < len(s.noms), fam[n], nom)
+        if r[n] and (cle not in chef or H[n] > H[chef[cle]]):
+            chef[cle] = n
+    return np.isin(np.arange(len(H)), list(chef.values()))
+
+
 def _couvrir(V: np.ndarray, haut: np.ndarray, tol: float) -> list[int]:
     """Plus petit choix d'états (glouton) qui donne chaque extrême à la tolérance près. V : (états, grandeurs)."""
     bon = V >= haut - tol * np.abs(haut) - 1e-9
@@ -472,26 +487,22 @@ def generer(m: ModeleStructure, lot: list[Equipement], P: dict, M: dict, progres
     for e, d in zip(lot, donnees, strict=True):
         a = actions(d, v.portee)
         ponts.append(_Pont(e, d, a, a["x"], _stations(v, d, a["x"], pas), etats(d, v.portee, a)))
-    stations = sorted({round(float(s + g), 6) for p in ponts for s in p.S for g in p.x})
-    suivi = _influence(m, v, stations, P, M, progres)
-    for p in ponts:
-        p.rang = np.array([[suivi.rang[round(float(s + g), 6)] for g in p.x] for s in p.S])
+    pas_moyen = min(float(np.diff(b).min()) for b in v.joints) / pas
+    for passage in (1, 2):  # au second, le pas est trois fois plus fin autour des places trouvées
+        stations = sorted({round(float(s + g), 6) for p in ponts for s in p.S for g in p.x})
+        suivi = _influence(m, v, stations, P, M, progres)
+        for p in ponts:
+            p.rang = np.array([[suivi.rang[round(float(s + g), 6)] for g in p.x] for s in p.S])
+        haut, qui = _extremes(ponts, suivi.I, nv, nh, progres)
+        bas, qui_bas = _extremes(ponts, -suivi.I, nv, nh)
+        if passage == 1:
+            fortes = _fortes(suivi, haut, bas)
+            for ip, p in enumerate(ponts):
+                places = {s for c, f in zip([*qui, *qui_bas], fortes, strict=True) if f for i, s, _ in c if i == ip}
+                p.S = np.array(sorted({*p.S.tolist(), *(round(min(max(float(p.S[s]) + k * pas_moyen / 3, float(p.S[0])), float(p.S[-1])), 6) for s in places for k in (-1, 1))}))
     etudies = sum(len(p.S) * len(p.etats) for p in ponts)
-    haut, qui = _extremes(ponts, suivi.I, nv, nh, progres)
-    bas, qui_bas = _extremes(ponts, -suivi.I, nv, nh)
     H = np.concatenate([haut, bas])
-    # grandeurs qui comptent : au moins NEGLIGE du plus fort de la même famille
-    fam = np.concatenate([suivi.familles, suivi.familles])
-    utile = np.zeros(len(H), bool)
-    for f in set(suivi.familles):
-        k = fam == f
-        utile |= k & (H > NEGLIGE * max(0.0, H[k].max()))
-    chef: dict[tuple, int] = {}  # le plus fort de chaque effort sur une travée, et non à chaque abscisse : la vérification d'une barre le prend ainsi
-    for n, nom in enumerate([*suivi.noms, *suivi.noms]):
-        cle = (n < len(suivi.noms), fam[n], nom)
-        if utile[n] and (cle not in chef or H[n] > H[chef[cle]]):
-            chef[cle] = n
-    utile = np.isin(np.arange(len(H)), list(chef.values()))
+    fam, utile = np.concatenate([suivi.familles, suivi.familles]), _fortes(suivi, haut, bas)
     candidats = sorted({c for c, u in zip([*qui, *qui_bas], utile, strict=True) if u and c})
     V = np.zeros((len(candidats), suivi.I.shape[-1]))
     for n, c in enumerate(candidats):
@@ -534,7 +545,7 @@ def generer(m: ModeleStructure, lot: list[Equipement], P: dict, M: dict, progres
                    **{k: p.a[k] for k in ("phi2_origine", "K_origine", "S_origine") if k in p.a}} for p in ponts],
         "enveloppe": _enveloppe(suivi, haut, bas, v),
         "hypotheses": [
-            f"Positions cherchées au premier ordre, {pas} par travée, plus les places particulières de chaque galet ; barres en traction seule comptées dans les deux sens pour cette recherche. L'analyse reprend ensuite les états retenus avec toutes ses options.",
+            f"Positions cherchées au premier ordre, {pas} par travée, plus les places particulières de chaque galet, puis un pas trois fois plus fin autour des places trouvées ; barres en traction seule comptées dans les deux sens pour cette recherche. L'analyse reprend ensuite les états retenus avec toutes ses options.",
             f"{len(pris)} états gardés sur {etudies} étudiés, pour {int(utile.sum())} efforts extrêmes. Plus grande perte mesurée : {nombre(100 * float(perte.max(initial=0.0)))} % (tolérance {nombre(100 * tol)} %). Les efforts sous {nombre(100 * NEGLIGE, 0)} % du plus fort de leur nature ne choisissent pas d'état.",
             f"Ponts comptés ensemble sur cette voie : {nv} pour les efforts verticaux, {nh} pour les efforts horizontaux ({NORME}, tableau 2.3, valeurs recommandées). Chaque pont est pris dans le groupe le plus défavorable." if len(lot) > 1 else "Un seul pont sur cette voie.",
             *(["Marche en crabe (groupe 5) non étudiée : ni guidage, ni effort du constructeur."] if any("S" not in p.a for p in ponts) else []), *(["Décrochement de la charge (groupe 2) non étudié : aucune part donnée."] if any("phi3" not in p.a for p in ponts) else []),
