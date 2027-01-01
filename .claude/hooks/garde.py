@@ -83,8 +83,10 @@ class Seance:
 
 
 def commande(appel: dict, avis: Avis, agent: str | None = None) -> None:
-    s = Seance(Path(appel.get("cwd") or "."))
-    for c in coquille.lire(appel["tool_input"].get("command", "")):
+    s, toutes = Seance(Path(appel.get("cwd") or ".")), coquille.lire(appel["tool_input"].get("command", ""))
+    if agent is None and any(c.nom == "gh" and "workflow" in c.mots and "run" in c.mots for c in toutes) and any(c.nom not in ("gh", "cd", "sleep", "echo", "tail", "head", "grep") for c in toutes):
+        avis.demander("Lancez l'essai Windows seul : ses conditions sont contrôlées avant la ligne entière, pas au milieu.")
+    for c in toutes:
         a = c.mots[1:]
         if c.nom in ("cd", "pushd", "set-location") and a:
             s.ou = chemin(s.ou, a[-1])
@@ -251,7 +253,7 @@ def regle_push(a: list[str], ou: Path, ici: str, avis: Avis, libre: bool) -> Non
     options, noms = [x for x in a if x.startswith("-")], [x for x in a if not x.startswith("-")]
     if {"-n", "--dry-run"} & set(options):
         return
-    autres = [x for x in options if x not in sans_effet]
+    autres = [x for x in options if x not in sans_effet and not re.fullmatch(r"-[uqv46]+", x)]
     if autres:
         grave = any(re.match(r"--(force|mirror|all|branches|tags|follow-tags|delete|prune|repo|receive-pack|exec)", x) or re.fullmatch(r"-[a-zA-Z]+", x) and set(x) & set("fd") for x in autres)
         (avis.refuser if grave else avis.demander)("Envoi forcé, global, d'étiquettes, avec suppression ou vers un autre dépôt : poussez une seule branche nommée.")

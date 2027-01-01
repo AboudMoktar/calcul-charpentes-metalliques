@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuse l'envoi vers une branche protégée, l'envoi d'une étiquette, une suppression et une réécriture de branche distante.
+# Accord du propriétaire : CHARPENTES_AUTORISE="main" ou "publication". « git push --no-verify » saute ce contrôle : seule une règle de protection sur GitHub garantit main.
+liste="$(dirname "$0")/branches-protegees"
+refus() { echo "Envoi refusé : $1" >&2; exit 1; }
+while read -r _ neuf ref ancien; do
+  nom=${ref#refs/heads/}
+  case " $CHARPENTES_AUTORISE " in *main*) ;; *) grep -qxF "$nom" "$liste" && refus "la branche « $nom » est protégée." ;; esac
+  case "$ref" in refs/tags/*) case " $CHARPENTES_AUTORISE " in *publication*) ;; *) refus "une étiquette peut déclencher une publication." ;; esac ;; esac
+  case "$neuf" in *[!0]*) ;; *) refus "il supprimerait « $nom » sur GitHub." ;; esac
+  case "$ancien" in *[!0]*) git merge-base --is-ancestor "$ancien" "$neuf" 2>/dev/null || refus "il réécrirait l'historique de « $nom »." ;; esac
+done
+exit 0

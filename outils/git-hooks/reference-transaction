@@ -1,0 +1,15 @@
+#!/bin/sh
+# Refuse tout changement local d'une branche protégée, quelle que soit la commande ou le programme qui le demande ; --no-verify ne saute pas ce contrôle.
+# La création d'une copie locale reste permise. Accord du propriétaire : CHARPENTES_AUTORISE="main".
+[ "$1" = prepared ] || exit 0
+case " $CHARPENTES_AUTORISE " in *main*) exit 0 ;; esac
+liste="$(dirname "$0")/branches-protegees"
+while read -r _ neuf ref; do
+  nom=${ref#refs/heads/}
+  [ "$nom" != "$ref" ] && grep -qxF "$nom" "$liste" || continue
+  actuel=$(git rev-parse -q --verify "$ref") || continue
+  [ "$actuel" = "$neuf" ] && continue
+  echo "Refusé : la branche « $nom » est protégée, elle ne change pas sans l'accord du propriétaire." >&2
+  exit 1
+done
+exit 0
