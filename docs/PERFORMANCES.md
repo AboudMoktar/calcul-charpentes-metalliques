@@ -1,5 +1,37 @@
 # Performances mesurées
 
+## Bâtiment à étages au second ordre, 0.25.0
+
+Mesuré le 01/01/2027 par `outils/validation/mesure_batiment.py`, un processus neuf par taille, sur la même machine virtuelle que la 0.24.0 (2 cœurs, 7,8 Go, Linux). Portiques dans les deux directions, trames de 6 × 5 m, 28 cas, vent, neige, défauts d'aplomb. **Second ordre, chaque combinaison calculée à part, tous ses résultats gardés.** Ni assemblage, ni fondation. Valeurs brutes : [batiment_etages_0.25.0.json](mesures/batiment_etages_0.25.0.json).
+
+| | 3 078 barres | 5 106 barres | 7 400 barres | 9 720 barres |
+|---|---|---|---|---|
+| Bâtiment | 13 × 9 travées, 6 niveaux | 18 × 11 travées, 6 niveaux | 18 × 12 travées, 8 niveaux | 22 × 13 travées, 8 niveaux |
+| Nœuds de calcul | 10 276 | 16 996 | 24 583 | 32 250 |
+| Combinaisons | 334 | 330 | 341 | 344 |
+| **Secondes** | | | | |
+| Création du modèle | 0,3 | 0,6 | 1,0 | 1,3 |
+| Défauts d'aplomb, choix des combinaisons | 27 | 59 | 181 | 285 |
+| Contrôle du modèle | 4,8 | 7,5 | 9,6 | 15 |
+| Analyse, toutes les combinaisons | 252 | 649 | 1 335 | 2 125 |
+| Descente de charges | 7,4 | 12 | 18 | 23 |
+| Vérification EC3 des barres | 225 | 490 | 654 | 869 |
+| Recherche de profilés | 4,0 | 6,4 | 12 | 11 |
+| Plans et nomenclatures | 20 | 33 | 45 | 62 |
+| Note de calcul | 169 | 346 | 543 | 835 |
+| Reprise après un changement de limite de flèche | 263 | 639 | 713 | 1 023 |
+| **Total, du premier clic à la note** | **12 min** | **27 min** | **47 min** | **71 min** |
+| **Mémoire maximale du processus principal, Mo** | 2 214 | 3 251 | 4 199 | 4 597 |
+| États gardés sur le disque, Go (calculé) | 1,0 | 1,6 | 2,4 | 3,2 |
+
+Les deux premières tailles ont été mesurées pendant que d'autres calculs occupaient la machine : leurs durées sont majorées, sans qu'on sache de combien. Quelques essais courts ont aussi tourné au début des 7 400.
+
+**Ce qui a changé.** La 0.24.0 refusait le second ordre à 5 106 barres, et demandait 5,0 Go pour 2 550. Les états des combinaisons vont maintenant au fur et à mesure sur le disque, sans arrondi ni compression, et se lisent par adressage. Les nombres sont les mêmes, au bit près, qu'en mémoire quand le découpage du calcul est le même ; par lots de huit, ils s'accordent à 1e-8 près, la précision de convergence du second ordre.
+
+**Ce que ces chiffres ne disent pas.** Un calcul terminé n'est pas un bâtiment qualifié : chaque projet reste « non vérifié », et la note le dit. Les deux processus de calcul demandent chacun de la mémoire en plus (0,6 Go environ à 5 106 barres). Ossatures régulières à portiques, sans tirants, qui demandent plus de tours. Non mesuré au-delà de 9 720 barres, ni sur une machine physique.
+
+**Ce qui limite désormais** : le temps. À 9 720 barres, l'analyse prend 35 minutes, la vérification 14, la note 14. Une reprise après un changement de flèche refait toute la vérification.
+
 ## Bâtiment à étages généré, 0.24.0
 
 Mesuré le 31/12/2026 par `outils/validation/mesure_batiment.py`, un processus neuf par taille, même machine virtuelle que plus bas (2 cœurs, 7,8 Go, Linux). Trames de 6 × 5 m, 28 cas de charge, vent, neige et défauts d'aplomb. **Ni assemblage, ni fondation.** Valeurs brutes : [batiment_etages_0.24.0.json](mesures/batiment_etages_0.24.0.json). La colonne de 681 barres vient d'un commit antérieur à la limite de mémoire ; le calcul n'a pas changé depuis.
@@ -26,7 +58,7 @@ Mesuré le 31/12/2026 par `outils/validation/mesure_batiment.py`, un processus n
 
 **Ce que ces chiffres ne disent pas.** Le bâtiment de 5 106 barres a une charge critique αcr de 5,4 et celui de 9 720 barres de 3,8 : l'EN 1993-1-1, 5.2.1, y demande le second ordre. Au premier ordre, ce sont des durées, non un dimensionnement recevable. **Au second ordre avec toutes les combinaisons, 5 106 barres sont refusées sur ce poste, avant de commencer.** Aucune taille n'a été essayée entre 2 550 et 5 106 barres. Non mesuré au-delà de 9 720 barres, ni sous Windows, ni sur une machine physique.
 
-**Ce qui limite** : au second ordre, chaque combinaison garde ses résultats complets. Les réduire demande de changer leur forme enregistrée : [feuille de route](FEUILLE_DE_ROUTE.md).
+**Ce qui limitait** : au second ordre, chaque combinaison garde ses résultats complets. Levé en 0.25.0, ci-dessus.
 
 ## Enchaînement automatique, 0.21.0
 
