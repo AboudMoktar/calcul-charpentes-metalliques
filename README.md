@@ -5,7 +5,7 @@ Logiciel de bureau Windows pour le calcul de charpentes métalliques. Il fonctio
 Conception automatique de charpentes (portiques, fermes, plusieurs nefs, mezzanine, pont roulant), dessin 2D, modélisation et maquette 3D, DWG, IFC, analyse de structure, neige et vent, vérifications Eurocode 3 des barres et des assemblages, optimisation, plans d'exécution, nomenclatures et notes de
 calcul, bibliothèque de moteurs métier sans limite de nombre.
 
-> **État : version 0.24.0, candidate, non publiée.** La 0.17.1 reste la version de référence, remise pour évaluation. Testée automatiquement sous Linux, sur Windows Server 2025 et sur un Windows 11 à processeur ARM, par émulation, toujours sur des machines virtuelles. Jamais essayée sur Windows 10, ni sur un Windows 11 à processeur Intel ou AMD.
+> **État : version 0.25.0, candidate, non publiée.** La 0.17.1 reste la version de référence, remise pour évaluation. Testée automatiquement sous Linux, sur Windows Server 2025 et sur un Windows 11 à processeur ARM, par émulation, toujours sur des machines virtuelles. Jamais essayée sur Windows 10, ni sur un Windows 11 à processeur Intel ou AMD.
 > **Aucun ingénieur structure n'a relu ses résultats** : à évaluer, pas à employer pour un ouvrage réel. Les plans et fichiers de fabrication restent à relire et à essayer. La bibliothèque de moteurs est vide à l'installation. Limites : [état des fonctionnalités](docs/ETAT.md).
 
 **Bureau d'études, commencez ici : [dossier d'évaluation](docs/DOSSIER_BUREAU_ETUDES.md).**
@@ -34,6 +34,8 @@ conversation, ni dans un service en ligne. Leurs formules sont reprises **par l'
 | [Âme tirée par un plat, comparaison à OpenSees](docs/VALIDATION_PAROIS.md) | La règle hors Eurocode la plus sensible, et sa comparaison extérieure |
 | [Architecture et licences](docs/ARCHITECTURE.md) | Noyaux, technologies, licences |
 | [Matrice des exigences](docs/MATRICE_V3.md) | Chaque chapitre du cahier des charges, et ce qui y répond |
+| [Charges industrielles et variantes](docs/CHARGES_INDUSTRIELLES.md) | Ponts roulants, machines, cuves, tuyauteries, réductions, comparaison de solutions |
+| [Sécurité du dépôt](docs/SECURITE_DEPOT.md) | Ce qui est exposé, ce qui est recommandé |
 | [Feuille de route](docs/FEUILLE_DE_ROUTE.md) | Phases réalisées et suite |
 | [Documentation technique](docs/TECHNIQUE.md) | Code, données, construction |
 | [État des fonctionnalités](docs/ETAT.md) | Ce qui marche, ce qui est partiel, ce qui manque |

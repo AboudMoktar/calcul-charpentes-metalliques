@@ -1,4 +1,4 @@
-# État des fonctionnalités — version 0.24.0
+# État des fonctionnalités — version 0.25.0
 
 En gras : ce qui est nouveau ou a changé dans cette version.
 
@@ -20,12 +20,12 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Fonction | | Preuve |
 |---|---|---|
 | Barres 2D et 3D, premier ordre | [I] | B, C (PyNite, dont trois bâtiments entiers ; **OpenSees, sept structures modélisées deux fois**, [bibliothèque](BIBLIOTHEQUE_REFERENCES.md)) |
-| Second ordre P-Δ et P-δ, charge critique αcr, modes propres | [I] sans couplage de la flexion avec la torsion | B, **C (OpenSees, trois bâtiments entiers : 0,07 % sur les déplacements, 0,02 % sur les fréquences)** |
+| Second ordre P-Δ et P-δ, charge critique αcr, modes propres | [I] **sans couplage de la flexion avec la torsion : l'option « grands déplacements » l'a**, [qui calcule quoi](VALIDATION_SOLVEUR.md#flexion-torsion-et-stabilité-qui-calcule-quoi) | B, **C (OpenSees, trois bâtiments entiers : 0,07 % sur les déplacements, 0,02 % sur les fréquences)** |
 | Déformation d'effort tranchant (Timoshenko) | [I] | B |
 | Appuis élastiques, tassements d'appui | [I] linéaires ; **tassement sans effort accepté (D63)** | B, **C** |
 | **Grandes structures** | [P] 50 000 barres **au premier ordre** ; second ordre mesuré jusqu'à 25 000, une combinaison à la fois ; **du modèle à la note, second ordre et 336 combinaisons : 2 550 barres sur un poste de 8 Go**, au-delà refusé avant de commencer. [Mesures](PERFORMANCES.md) | A |
 | **Analyse interruptible** entre deux combinaisons ; rien n'est enregistré, elle repart du début | [I] | A |
-| Câbles et grands déplacements | [P] **sur option** : équilibre sur la structure déformée, câbles posés tendus ou avec du mou, bras rigides, abouts coulissants, charge limite annoncée en pourcentage. Résistance des câbles et de leurs ancrages **non vérifiée**. Plasticité, gauchissement et charges suiveuses non traités. [Contrôles](VALIDATION_SOLVEUR.md#câbles-et-grands-déplacements) | A, C (OpenSees) |
+| Câbles et grands déplacements | [P] **sur option** : équilibre sur la structure déformée, câbles posés tendus ou avec du mou, bras rigides, abouts coulissants, charge limite annoncée en pourcentage. **Flexion et torsion couplées, donc déversement élastique, mais sans gauchissement ni flambement par torsion ; une barre renversée rend l'analyse inexploitable.** Résistance des câbles et de leurs ancrages **non vérifiée**. Plasticité, gauchissement et charges suiveuses non traités. [Contrôles](VALIDATION_SOLVEUR.md#câbles-et-grands-déplacements) | A, C (OpenSees) |
 | **Défaut en arc des barres (5.3.2(6))** | [P] **introduit dans l'analyse au second ordre, sur option**, par charges équivalentes : d'un côté, de l'autre, puis du côté de la déformée. Sans l'option, la barre concernée est « Incomplet ». Cornières non traitées, conception automatique sans l'option (D64) | B, **C (OpenSees, un portique aux poteaux réellement courbés)** |
 | Liaisons semi-rigides | [P] raideur linéaire, saisie par vous ou calculée à partir de l'assemblage | B, **C** |
 | Barres en traction seule, températures, excentricités | [I] | B, **C** |
@@ -39,6 +39,11 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 |---|---|---|
 | **Surfaces de charge** (planchers, toitures, façades) | [P] surfaces planes bordées et portées par des barres ; report dans une direction (force et moment exacts) ou deux (**bissectrices : règle d'usage, non un calcul de dalle**) ; trémies, charge projetée, pression normale. Refaites à chaque analyse d'après la géométrie. Origine demandée pour chaque charge. [Contrôles](VALIDATION_SOLVEUR.md#surfaces-de-charge-et-descente-de-charges) | A, B |
 | **Descente de charges** : charges appliquées contre réactions, cas par cas ; poteaux et appuis | [I] charges recalculées depuis les données, réactions prises dans l'analyse | A, B |
+| **Équipements industriels** : machines, cuves, tuyauteries | [P] répartition sur appuis de même raideur, ou parts du constructeur ; contenu vide, plein ou en épreuve ; dilatation par frottement. **Ni vibrations, ni ballottement, ni coup de bélier.** [Détail](CHARGES_INDUSTRIELLES.md) | A, B |
+| **Ponts roulants, EN 1991-3:2006** | [P] groupes 1 à 6 et butées ; un ou plusieurs ponts sur deux files droites ; positions défavorables cherchées par lignes d'influence au premier ordre ; perte mesurée et écrite. **Ni fatigue, ni pression locale des galets, ni torsion due au rail.** [Détail](CHARGES_INDUSTRIELLES.md#ponts-roulants) | A, B |
+| **Bibliothèque d'équipements** : données, document, indice, vérification nominative | [I] vide à l'installation | A |
+| **Réductions αA et αn** (EN 1991-1-1, 6.3.1.2) | [P] barre par barre, à votre demande, domaine contrôlé ; premier ordre seulement ; étages d'une même catégorie | A, B |
+| **Charges permanentes d'origines distinctes** | [P] total par origine ; une origine à la fois au coefficient contraire | A, B |
 | EN 1990, combinaisons : (6.10), ou (6.10a) et (6.10b), ELS, jeu C pour le sol | [I] [détail et limites](COMBINAISONS.md) | B, exemple publié |
 | **Groupes de charges** : ensemble, un seul, indépendants, travées alternées, cas liés, incompatibles | [I] règles choisies par vous ; composition de chaque combinaison expliquée | B, contre toutes les dispositions |
 | **Doubles comptages** : surface et barre, deux surfaces, panneau, poids propre, réaction reportée à la main | [P] indices pesés en trois niveaux, jamais une preuve. **Deux désignations différentes ne sont jamais rapprochées ; une valeur recalculée à plus de 1 % près et sans désignation n'est que « possible »** | A |
@@ -67,6 +72,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Fonction | | Preuve |
 |---|---|---|
 | **Bâtiments à étages**, générés d'après vos axes, niveaux, profilés et charges | [P] trames droites, poteaux filants, solives selon Y ; contreventé, à portiques, ou les deux ; trémies et chevêtres, zones, damier, vent, neige uniforme, défauts d'aplomb par étage. **Ne choisit aucun profilé, aucune charge** ; **un plancher n'est jamais supposé rigide**. Action mixte, noyau, assemblages et fondations non créés. [Contrôles et limites](VALIDATION_SOLVEUR.md#bâtiments-à-étages) | B, **C (OpenSees, deux bâtiments entiers)** |
+| **Variantes de tout projet** : sections, implantation, contreventements, planchers, pieds ; résistance, stabilité, déplacements, masse, pièces, coût si vos prix sont donnés | [P] géométrie modifiable pour les bâtiments à étages seulement, sinon par un autre projet ; indices de fabrication et de montage : des comptes, non des durées. **Aucune variante n'est choisie par le logiciel** | A, B |
 | Conception automatique de bâtiments à portiques ou fermes, variantes, optimisation | [P] halls ; ni croupes, ni débords, ni structures spéciales | A, B |
 | Efforts de stabilisation et justification des maintiens | [P] sauf butons de membrure inférieure | B |
 | Bracons : créés, dimensionnés, vérifiés, **avec leurs pattes, boulons et trous** | [P] cornière à un boulon ; leur raideur n'entre pas dans l'analyse d'ensemble | B |
@@ -117,15 +123,15 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 
 | Domaine | Non traité |
 |---|---|
-| Bâtiments à étages | Trames biaises, retraits, niveaux partiels, poteaux interrompus ; **palées en façade seulement : un bâtiment long demande des palées intérieures ou un joint, à ajouter à la main** ; noyau en béton ; action mixte acier et béton ; réductions αA et αn ; acrotères, frottement du vent, accumulation de neige ; vibrations des planchers ; plusieurs trémies dans une même travée ; volées d'escalier : seule leur charge est posée |
+| Bâtiments à étages | Trames biaises, retraits, niveaux partiels, poteaux interrompus ; **palées en façade seulement : un bâtiment long demande des palées intérieures ou un joint, à ajouter à la main** ; noyau en béton ; action mixte acier et béton ; acrotères, frottement du vent, accumulation de neige ; vibrations des planchers ; plusieurs trémies dans une même travée ; volées d'escalier : seule leur charge est posée |
 | Conception | Structures spéciales (courbes, tours, passerelles), croupes, débords, bâtiments accolés de hauteurs différentes, jarrets, escaliers, planchers comptés comme diaphragmes. Raideur des bracons non reprise dans l'analyse |
 | Dimensionnement | Le plus léger absolu n'est pas garanti. La vérification finale porte, pour chaque barre, sur les combinaisons les plus sévères parmi toutes celles analysées |
-| Pont roulant | Fatigue, pression des galets sur l'âme, torsion de la poutre ; positions : milieu de travée et droit de portique |
+| Pont roulant | Fatigue, pression des galets sur l'âme, torsion de la poutre, vent hors service, épreuve, basculement. Ponts posés sur deux files droites seulement. Dans la conception automatique des halls : milieu de travée et droit de portique seulement ; l'écran Équipements cherche toutes les positions |
 | Vent | Débords, acrotères, effets dynamiques (hauteur de plus de 15 m), petits éléments (cpe,1). Écran « Structure » : pignons et un versant non posés, passez par « Conception » |
 | Neige | Accumulation contre un obstacle, neige exceptionnelle |
 | Annexes nationales | Aucune n'est fournie |
-| Surfaces de charge | Réduction des charges d'exploitation selon l'aire ou le nombre d'étages (6.3.1.2) ; charges concentrées de plancher ; continuité du bac ou de la dalle sur plusieurs portées ; **« tous les cas ensemble » reste la règle sans groupe** ; surfaces courbes ; neige et vent non posés sur les surfaces par le logiciel |
-| Combinaisons | Permanentes d'origines distinctes, réductions αA et αn, groupes de charges des ponts roulants, situation après accident. [Liste complète](COMBINAISONS.md#non-fait) |
+| Surfaces de charge | Réductions αA et αn : étages de catégories différentes, second ordre, assemblages et fondations ; charges concentrées de plancher ; continuité du bac ou de la dalle sur plusieurs portées ; **« tous les cas ensemble » reste la règle sans groupe** ; surfaces courbes ; neige et vent non posés sur les surfaces par le logiciel |
+| Combinaisons | Plusieurs permanentes distinctes au coefficient contraire à la fois, ψ2 propre à chaque pont, situation après accident. [Liste complète](COMBINAISONS.md#non-fait) |
 | Séisme | Zones dissipatives (q > 2), réduction de q des bâtiments irréguliers, contrôle des déplacements entre étages, effets P-Δ sismiques (4.4.2.2(2)), interaction sol-structure. Forces latérales : composante verticale, bâtiments irréguliers |
 | Panneaux | Second ordre, αcr, grands déplacements, phases, extraction d'une partie ; voilement, résistance post-critique, attaches ; ouvertures, triangles, épaisseur variable, tôles nervurées ; température ; plans, maquette et export IFC. Contraintes lues au centre des mailles : le pic à un angle ou sous une charge ponctuelle dépend du maillage |
 | Phases de montage | Second ordre et câbles pendant le montage ; reprise de la géométrie ; vérins ; longueurs de flambement et actions propres aux états provisoires (EN 1991-1-6) |

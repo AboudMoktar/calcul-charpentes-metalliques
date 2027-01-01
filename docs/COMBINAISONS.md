@@ -32,12 +32,14 @@ EN 1990:2002 et son amendement A1. La nouvelle génération (EN 1990:2023) a d'a
 
 | Action | Règle habituelle | Pourquoi |
 |---|---|---|
-| Permanentes | Toujours, toutes avec le même coefficient | Une même origine. **Limite** : deux permanentes d'origines distinctes, l'une favorable et l'autre non, sont à combiner par vous |
+| Permanentes | Toujours, toutes avec le même coefficient | Une même origine (tableau A1.2(B), note 3). **Une permanente déclarée « d'origine distincte »** prend à son tour le coefficient contraire : tout à 1,35 sauf elle à 1,0, et l'inverse. Une origine à la fois : deux combinaisons de plus par origine, non 2ⁿ |
 | Exploitation des planchers | Tous les cas ensemble, ou aucun ; une seule action, dominante d'un bloc | EN 1991-1-1, 3.3.1(2)P |
 | Exploitation placée au plus défavorable | Groupe « travées alternées » ou « indépendants » | EN 1991-1-1, 6.2.1(1)P : action libre |
 | Entretien des toitures | Jamais avec la neige ou le vent | EN 1991-1-1, 3.3.2(1) |
 | Neige, vent, température | Un seul cas de chaque nature | Dispositions exclusives |
-| Pont roulant | Une position à la fois | EN 1991-3 |
+| Pont roulant | Une position, un groupe et un sens à la fois ; les ponts d'une même voie ensemble dans un même cas | EN 1991-3, 2.2.2 et tableaux 2.2 et 2.3 |
+| Contenu d'une cuve ou d'un tuyau | Vide, plein, ou en épreuve : jamais deux à la fois | Exclusifs |
+| Poussée sur une cuve | Seulement avec son contenu | Cas lié |
 | Cas liés | Seulement avec le cas dont ils dépendent | Freinage, poussée d'un liquide |
 | Incompatibles | Jamais ensemble | Votre déclaration |
 
@@ -58,8 +60,8 @@ EN 1990:2002 et son amendement A1. La nouvelle génération (EN 1990:2023) a d'a
 | Approche 1 de l'EN 1997-1, les deux combinaisons | Dlubal, exemple 001910 : 0,551 et 0,969 | 0,002 |
 | Anciens projets, 25 modèles de démonstration | Combinaisons de la 0.22.0 | Identiques |
 
-Dans l'exemple de Bruxelles, une septième réaction dépend de la réduction αn des étages (6.3.1.2(11)), **que le logiciel n'applique pas** : il trouve 139 kN de plus, côté sûr.
+Dans l'exemple de Bruxelles, une septième réaction dépend de la réduction αn des étages (6.3.1.2(11)), que les combinaisons n'appliquent pas : elles trouvent 139 kN de plus, côté sûr. La formule programmée pour les poteaux redonne sa valeur, 0,85. [Réductions](CHARGES_INDUSTRIELLES.md#réductions-αa-et-αn).
 
 ## Non fait
 
-Réductions αA et αn de l'exploitation ; permanentes d'origines distinctes ; coefficient KFI des classes de fiabilité (à mettre dans γ) ; groupes de charges de l'EN 1991-3 ; situation après accident, un élément retiré ; fatigue ; incendie.
+Réductions αA et αn dans les combinaisons elles-mêmes (elles se font barre par barre, à la vérification) ; plusieurs permanentes distinctes au coefficient contraire en même temps ; coefficient KFI des classes de fiabilité (à mettre dans γ) ; groupes 7 et 8 de l'EN 1991-3 (vent hors service, épreuve) ; ψ2 propre à chaque pont ; situation après accident, un élément retiré ; fatigue ; incendie.

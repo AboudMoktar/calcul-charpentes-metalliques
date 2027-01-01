@@ -153,7 +153,9 @@ def test_exemple_du_centre_commun_de_recherche():
     seules = [x for x in c if x.facteurs == {"G": 1.485}]
     assert len(seules) == 1 and val(seules[0], A) == pytest.approx(968, abs=0.5) and val(seules[0], Bb) == pytest.approx(3499, abs=0.5)
     exploit = [x for x in c if "R" in x.nom.split("dominant")[0] and "O" in x.nom.split("dominant")[0]]
-    assert max(val(x, Bb) for x in exploit) == pytest.approx(4780 + 1.65 * 0.15 * 560, abs=1.5)  # l'exemple réduit les logements dominants par αn = 0,85 (EN 1991-1-1, 6.3.1.2(11)), que le logiciel n'applique pas : il est ici au-dessus
+    assert max(val(x, Bb) for x in exploit) == pytest.approx(4780 + 1.65 * 0.15 * 560, abs=1.5)  # l'exemple réduit les logements dominants par αn = 0,85 (EN 1991-1-1, 6.3.1.2(11)), que les combinaisons n'appliquent pas : elles sont au-dessus
+    psi0, n = 0.7, 4
+    assert (2 + (n - 2) * psi0) / n == pytest.approx(0.85)  # la formule de structure.reductions, sur les quatre étages de logements de l'exemple, redonne sa valeur
     assert max(val(x, A) for x in c) == pytest.approx(1716, abs=1.5)
     assert min(val(x, A) for x in c) == pytest.approx(6, abs=1.5)  # 6.10b-7
 

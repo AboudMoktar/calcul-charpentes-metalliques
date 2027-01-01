@@ -13,7 +13,8 @@ Ce que le logiciel applique, dans quel domaine, et ce qu'il ne couvre pas. Unit�
 | Combinaisons ELU, ELS | EN 1990:2002 | (6.10), 6.5.3, tableaux A1.1, A1.2 | Situations durables, combinaison sismique (6.12b) | (6.10a) et (6.10b), accidentel | Public | B |
 | Neige | EN 1991-1-3:2003 | 5.2, 5.3 | Un ou deux versants, noues ; sk saisi | Obstacles, neige exceptionnelle | Public | B |
 | Vent | EN 1991-1-4:2005 | 4.3 à 4.5, 7.2 | Bâtiment fermé, h ≤ 15 m, zones A à J ; vb saisi | Débords, acrotères, cscd ≠ 1, frottement, bâtiments ouverts | Officiel pour 7.3a (copie allemande), public | C |
-| Pont roulant | EN 1991-3:2006 | Actions saisies par l'utilisateur | Charges de galets saisies | Fatigue, chocs calculés | Public | B |
+| Pont roulant | EN 1991-3:2006 | 2.3 à 2.7, 2.11, tableaux 2.2 à 2.9, annexe A | Ponts posés sur deux files droites ; groupes 1 à 6, butées ; positions cherchées | Groupes 7 et 8, basculement, fatigue (2.12), ponts suspendus. L'édition 2026 n'est pas programmée | Public | B |
+| Réduction de l'exploitation | EN 1991-1-1:2002 | 6.3.1.2(10) et (11), 3.3.2(2)P | αA pour une poutre, αn pour un poteau, catégories A à D | Étages de catégories différentes ; fondations et assemblages | Public | B, C pour αn |
 | Séisme | EN 1998-1:2004 | 4.3.3.2, 3.2.2.5, 6.1.2 | Forces latérales, DCL, q de 1 à 2, bâtiment régulier | Zones dissipatives, vertical, irrégulier, déplacements entre étages | Public | C (JRC) |
 
 ## Analyse

@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.24.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.25.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -82,6 +82,26 @@ Vous pouvez retirer la charge directe, lui donner une **désignation** (cloison,
 
 **Équilibre EQU** : la structure tient-elle par son seul poids, posée sur ses appuis ? Pour chaque côté du contour des appuis, le moment qui retient est comparé à celui qui renverse. « Ancrages nécessaires » est courant pour un bâtiment léger au vent : cela veut dire que tiges et massifs sont indispensables, et doivent être vérifiés.
 
+**Charges permanentes par origine** : dans la fiche d'un cas permanent, dites ce qu'il représente (planchers, bardages, réseaux…). La descente de charges en fait le total. **Origine distincte** : cochez-la si ce poids peut être absent ou plus léger alors que le reste ne l'est pas.
+
+**Réduire l'exploitation (αA, αn)** : écran Vérification EC3, choisissez des barres, puis **Réductions αA et αn**. Le logiciel dit ce que la norme permet, et pourquoi elle refuse. Pour l'appliquer : **Paramètres des barres choisies**, *Charges d'exploitation*.
+
+## Équipements
+
+Ponts roulants, machines, cuves, tuyauteries. Les valeurs viennent du document du constructeur ; le logiciel n'en propose aucune.
+
+1. Choisissez dans la vue les barres ou les points qui portent l'équipement. Pour un pont : toutes les poutres de roulement, des deux côtés.
+2. Choisissez le genre, puis **Ajouter**. Recopiez les données. S'il en manque, le logiciel les nomme.
+3. **Générer les charges**. Elles deviennent des cas ordinaires du projet.
+4. Lisez le **compte rendu** : il dit ce que ces charges supposent et ce qui n'est pas étudié.
+5. **Données vérifiées** inscrit votre nom, une fois chaque valeur comparée au document.
+
+**Pont roulant** : le logiciel essaie toutes les positions, les deux côtés du chariot et tous les sens, puis garde les états qui donnent les plus forts efforts. *Positions retenues* dit pourquoi chacun est là. *Enveloppe* donne les extrêmes sous le pont seul : ce n'est pas une combinaison. Deux ponts sur la même voie : ajoutez-les tous les deux, ils seront étudiés ensemble.
+
+Après un changement de la structure, des données ou des charges d'un équipement, l'analyse est bloquée tant que vous ne les avez pas générées de nouveau.
+
+**Bibliothèque** : *Ranger* garde une fiche pour d'autres projets, avec son document et sa vérification. Elle est vide à l'installation.
+
 ## Bâtiment à étages
 
 Écran **Structure**, bouton **Générer**, puis **Bâtiment à étages**, dans un projet sans structure.
@@ -98,7 +118,7 @@ Le logiciel crée le modèle, les défauts d'aplomb de chaque étage et les comb
 
 Rouvrir l'assistant reprend vos données. **Générer de nouveau remplace le bâtiment, avec vos retouches à la main** ; le bouton Annuler les rend.
 
-**Non fait** : choix des profilés, action mixte avec la dalle, assemblages, fondations, réduction de l'exploitation selon la surface ou le nombre d'étages.
+**Non fait** : choix des profilés, action mixte avec la dalle, assemblages, fondations.
 
 ## Conception automatique
 
@@ -317,6 +337,16 @@ moteurs non validés ; ses résultats sont marqués partout et ne peuvent pas ê
 
 **Structure entière** : choisissez les groupes de barres et les familles de profilés. À chaque étape, la structure complète est réanalysée et revérifiée. La proposition n'est appliquée que si vous
 l'acceptez ; les assemblages sont alors à revoir. Ce n'est pas toujours le minimum absolu.
+
+## Variantes
+
+Plusieurs solutions pour le même projet, recalculées en entier.
+
+1. **Ajouter** : changez seulement ce que la variante modifie (profilés, pieds de poteau et, pour un bâtiment à étages, travées, contreventements, planchers). Pour une autre géométrie, créez-la dans un autre projet, puis **Reprendre un autre projet**.
+2. **Calculer**. Seules celles qui ne sont pas à jour sont refaites.
+3. Lisez le tableau. « Non admissible » : une barre ne passe pas, ou αcr demande le second ordre. « Battue » : une autre variante fait au moins aussi bien partout.
+4. **Poids des critères** donne une note selon vos priorités. **Prix** ajoute un coût, avec vos prix et leur origine.
+5. **Retenir cette variante** remplace le modèle du projet. Le logiciel n'en choisit jamais une à votre place.
 
 ## Plaques
 
