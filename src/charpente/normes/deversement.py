@@ -31,7 +31,7 @@ class Maintien:
 
 @dataclass
 class Conditions:
-    debut: str = "fourche"  # fourche (v = φ = 0) | encastre (v' = φ' = 0 en plus) | libre
+    debut: str = "fourche"  # fourche (v = φ = 0) | encastre (v' = φ' = 0 en plus) | encastre_gauchi (v' = 0 seulement en plus : la section reste libre de gauchir) | libre
     fin: str = "fourche"
     maintiens: list[Maintien] = field(default_factory=list)
 
@@ -117,7 +117,7 @@ def _base(L, EIz, EIw, GIt, debut, fin, maintiens, n) -> _Base:
     fixes = set()
     for quoi, k in ((debut, 0), (fin, len(noeuds) - 1)):
         if quoi != "libre":
-            fixes |= {4 * k, 4 * k + 2} | ({4 * k + 1, 4 * k + 3} if quoi == "encastre" else set())
+            fixes |= {4 * k, 4 * k + 2} | {"encastre": {4 * k + 1, 4 * k + 3}, "encastre_gauchi": {4 * k + 1}}.get(quoi, set())
     # Maintien excentré : v + z·φ = 0, imposé en éliminant v.
     P = np.eye(nd)
     for tx, tz, rotation in maintiens:

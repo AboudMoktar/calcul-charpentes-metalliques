@@ -20,6 +20,8 @@ from . import reductions
 from .analytique import _Nuage
 from .imperfections import DefautEnArc
 from .modele import ModeleStructure, ParametresBarre, ReglagesEC3
+from .pieces_continues import Piece, Pieces
+from .pieces_continues import fleche as fleche_de_piece
 from .resultats import ResultatAnalyse
 
 ETAT_IMPOSSIBLE = "Impossible"
@@ -138,7 +140,8 @@ def _position_des_charges(v: ParametresBarre, s: ec.Section) -> tuple[float | No
     return {"ame": s.c.e_cisaillement + s.d["tw"] / 2, "gravite": eg, "cisaillement": 0.0}[v.ligne_charge], 0.0 if v.ligne_charge == "gravite" else GAMMA_POIDS * 78.5e-6 * s.c.A * (eg - (0.0 if v.ligne_charge == "cisaillement" else s.c.e_cisaillement + s.d["tw"] / 2))
 
 
-def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, treillis: bool = False) -> ec.Parametres:
+def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, treillis: bool = False, libre: str = "") -> ec.Parametres:
+    """libre : bout que rien ne tient dans le modèle, quand l'utilisateur n'a rien dit du déversement."""
     h = s.d.get("h") or s.d.get("d") or 0.0
     haut, bas, axe = h / 2, -h / 2, 0.0  # depuis le centre de cisaillement
     if s.forme == "PRS" and not s.bisymetrique:
@@ -148,13 +151,35 @@ def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, t
     dev = None if v.deversement == "empeche" else Conditions(
         debut={"debut_libre": "libre", "fin_libre": "encastre", "encastree": "encastre"}.get(v.deversement, "fourche"),
         fin={"fin_libre": "libre", "debut_libre": "encastre", "encastree": "encastre"}.get(v.deversement, "fourche"),
-        maintiens=[Maintien(min(t.x, L) * 1e3, tenue[t.position], t.position == "section") for t in v.maintiens if 1e-3 < t.x < L - 1e-3])
+        maintiens=[] if libre else [Maintien(min(t.x, L) * 1e3, tenue[t.position], t.position == "section") for t in v.maintiens if 1e-3 < t.x < L - 1e-3])
+    if dev and libre:  # encastrement où la section reste libre de gauchir, côté sûr
+        dev = Conditions("libre", "encastre_gauchi") if libre == "debut" else Conditions("encastre_gauchi", "libre")
     mm = lambda x: (x or L) * 1e3  # noqa: E731
     return ec.Parametres(L * 1e3, mm(v.Lcr_y), mm(v.Lcr_z), v.Lcr_T * 1e3 if v.Lcr_T else None, v.deplacable_y, v.deplacable_z, dev,
                          {"haut": haut, "centre": axe, "bas": bas}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons, v.maintien_bouts, v.origine_maintien, treillis, *_position_des_charges(v, s))
 
 
-def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: float) -> tuple[list[ec.Controle], list[str]]:
+def _longueurs(v: ParametresBarre, pc: Piece, L: float, saisi: bool, sur_deforme: bool) -> tuple[ParametresBarre, float, str, list[str]]:
+    """Longueurs laissées vides : celles de la pièce entre points tenus, doublées pour une console. Rend (paramètres complétés, longueur de déversement, bout libre, ce qu'il faut en dire).
+
+    sur_deforme : analyse au second ordre avec défaut d'aplomb ; le balancement est alors dans les efforts (5.2.2(7)b)."""
+    neuf, dits = {}, []
+    nb = lambda x: f"{x:.2f}".replace(".", ",")  # noqa: E731
+    for champ, t, plan in (("Lcr_y", pc.y, "fort"), ("Lcr_z", pc.z, "faible")):
+        if getattr(v, champ) or champ == "Lcr_z" and saisi and not (t.L > L * (1 + 1e-9) or t.libre):
+            continue
+        neuf[champ] = t.L * (2.0 if t.libre and not sur_deforme else 1.0)
+        if t.libre:
+            dits.append(f"Bout {t.points[0] if t.libre == 'debut' else t.points[1]} tenu par rien dans le modèle : console de {nb(t.L)} m, {champ.replace('_', ',')} = {nb(neuf[champ])} m. Saisissez la longueur si un ouvrage non représenté la tient.")
+        elif t.L > L * (1 + 1e-9):
+            dits.append(f"Pièce en {len(t.morceaux)} barres ou plus : rien ne tient les nœuds intermédiaires dans le plan {plan}. {champ.replace('_', ',')} = {nb(t.L)} m, de {t.points[0]} à {t.points[1]}.")
+    if len(neuf) and not dits:
+        dits.append(f"Longueurs de flambement non saisies ({' et '.join(k.replace('_', ',') for k in neuf)}) : longueur entre points tenus par un appui ou par une autre barre, supposés fixes" + (", y compris hors du plan de l'analyse." if pc.hors_plan else "."))
+    LT, libre = (L, "") if saisi else (pc.z.L, pc.z.libre)
+    return v.model_copy(update=neuf), LT, libre, dits
+
+
+def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: float, piece: Piece | None = None) -> tuple[list[ec.Controle], list[str]]:
     els = r.sources("ELS")
     if not (v.fleche_z or v.fleche_y):
         return [], ["Aucune limite de flèche fixée : flèche non vérifiée."]
@@ -166,6 +191,13 @@ def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: floa
     console = v.deversement in ("debut_libre", "fin_libre")
     for axe, lim in (("z", v.fleche_z), ("y", v.fleche_y)):
         if not lim:
+            continue
+        t = None if piece is None or console else piece.y if axe == "z" else piece.z
+        if t and (len(t.morceaux) > 1 or t.libre):  # pièce en plusieurs barres, ou bout que rien ne tient : la corde de la barre ne dit rien
+            R = r.rotation[r._t[v.barre][0], "yz".index(axe) + 1]
+            f, src = max(((fleche_de_piece(r, t, q, R), q) for q in els), key=lambda z: z[0])
+            cs.append(ec.Controle(f"fleche_{axe}", f"Flèche {axe}" + (" du bout libre" if t.libre else " entre points tenus"), v.origine_fleche, f / (t.L / lim), src, None,
+                                  f"f / (L/{lim:g})", {"f": (f * 1e3, "mm"), "limite": (t.L * 1e3 / lim, "mm"), "L": (t.L, "m")}))
             continue
         if console:  # déplacement du bout libre par rapport au bout tenu
             k = "yz".index(axe) + 1
@@ -204,6 +236,8 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     k = ec.Coefficients(g.gamma_m0, g.gamma_m1, g.gamma_m2, g.origine, g.courbes_lt, facteur_f=g.facteur_f)
     second = bool(r.complements.get("second_ordre"))
     arcs = DefautEnArc(m, r) if imperfections else None
+    pieces = Pieces(m, r, profils)
+    penche = bool(m.options.defaut_aplomb) or any(c.categorie == "Défaut d'aplomb" for c in m.cas)
     cache: dict = {}
     memoires: dict = {}
     sortie = {}
@@ -241,23 +275,35 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             cle = (b.profil, b.materiau)
             s, a = section_de(b)
             x.domaine = "barre" if s.forme in ("I", "IPN", "RHS", "CHS") or s.forme == "PRS" and s.bisymetrique else "barre_hors_reference"
-            p = _parametres(v, L, s, boulons.get(b.id, 0) if s.forme == "L" else 0, b.id in treillis)
             red = reductions.etudier(m, r, b.id, v.reduction) if v.reduction else None
             vu = reductions.vue(m, r, red) if red and red.permise else r
-            ef = [_efforts(vu, b.id, c, 2.0 if v.semelle_seule else 1.0) for c in elu if b.id not in par_barre or c in par_barre[b.id]]
+            elus = [c for c in elu if b.id not in par_barre or c in par_barre[b.id]]
+            k_mz = 2.0 if v.semelle_seule else 1.0
+            bl, tr = boulons.get(b.id, 0) if s.forme == "L" else 0, b.id in treillis
+            saisi = v.deversement != "fourches" or v.maintiens or v.Lcr_z  # l'utilisateur a dit comment la barre est tenue en travers
+            pc = pieces.chercher(b) if not saisi or not v.Lcr_y or v.fleche_z or v.fleche_y else None
+            w, LT, libre, dits = v, L, "", []
+            if pc:
+                w, LT, libre, dits = _longueurs(v, pc, L, saisi, second and penche)
+            p = _parametres(w, LT, s, bl, tr, libre)
+            if LT > L * (1 + 1e-9) and not pieces.homogene(b, pc.z):
+                raise DonneesInvalides(f"La pièce se prolonge au-delà du nœud, que rien ne tient, par une barre d'un autre profilé ou d'une autre orientation ({', '.join(z[0] for z in pc.z.morceaux[:6])}). Saisissez Lcr,z et les conditions de déversement de cette barre.")
+            if LT > L * (1 + 1e-9):
+                ef = [ec.Efforts(c, *pieces.assembler(b, pc.z, lambda i, c=c: _efforts(vu, i, c, k_mz))) for c in elus]
+                p.L = LT * 1e3
+            else:
+                ef = [_efforts(vu, b.id, c, k_mz) for c in elus]
             e = ec.verifier(s, a, k, p, ef, memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}))
         except ErreurCharpente as exc:
             x.etat, x.motif = ETAT_IMPOSSIBLE, str(exc)
             continue
-        fl, notes = _fleches(m, r, v, L)
+        fl, notes = _fleches(m, r, v, L, pc)
         arc = [arcs.controler(b, s, a, ef, {"y": v.Lcr_y, "z": v.Lcr_z})] if arcs else []
         x.controles, x.classe = [*ordonner([*e.controles, *arc]), *fl], e.classe
-        x.reserves = [*e.reserves, *notes]
+        x.reserves = [*e.reserves, *dits, *notes]
         if red:
             x.reserves.append(("Charges d'exploitation réduites : " if red.permise else "Réduction demandée, charges entières gardées. ") + red.texte + ".")
         if not second:
-            if not (v.Lcr_y and v.Lcr_z):
-                x.reserves.append("Longueurs de flambement non saisies : prises égales à la longueur de la barre, ce qui suppose des extrémités qui ne se déplacent pas.")
             x.reserves.append("Analyse au premier ordre : vérifiez que αcr est au moins égal à 10 (5.2.1), ou utilisez l'analyse au second ordre.")
         if v.semelle_seule:
             x.reserves.append("Moment Mz compté deux fois : l'effort horizontal est supposé repris par la semelle supérieure seule. Torsion, pression des galets et fatigue non traitées.")

@@ -997,7 +997,8 @@ def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list
     if p.deversement is None:
         res.append("Déversement supposé empêché sur toute la longueur.")
     elif "libre" in (p.deversement.debut, p.deversement.fin) and s.deversable:
-        res.append("Console : ni rotation, ni déplacement en travers, ni gauchissement à l'encastrement, supposés empêchés par l'assemblage et son support. Un gauchissement libre peut réduire Mcr de 40 %.")
+        res.append("Console : rotation et déplacement en travers supposés empêchés à l'encastrement, gauchissement libre." if "encastre_gauchi" in (p.deversement.debut, p.deversement.fin) else
+                   "Console : rotation, déplacement en travers et gauchissement supposés empêchés à l'encastrement par l'assemblage et son support. Un gauchissement libre peut réduire Mcr de 40 %.")
     if p.Lcr_T is None and p.Lcr_z < p.L * (1 - 1e-6) and s.forme in ("I", "IPN", "PRS", "U", "UPN"):
         res.append("Longueur de flambement par torsion non saisie : toute la longueur de la barre, car un maintien latéral n'empêche pas la rotation.")
     if p.aire_nette is None and any(e.N.max(initial=0) > 2e-3 * s.c.A * a.fy for e in efforts):

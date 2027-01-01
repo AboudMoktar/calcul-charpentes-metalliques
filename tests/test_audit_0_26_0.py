@@ -186,3 +186,82 @@ def test_maturite_selon_la_section():
     u = poutre("UPN200", 3.0, -4.0, deversement="empeche", ligne_charge="tenue", origine_ligne="Bac vissé", fleche_z=250, origine_fleche="Exigence")
     a, b = verifier(m)["P1"], verifier_modele(u, analyser(u, PU, M), PU, M)["P1"]
     assert a.etat == b.etat == "Contrôles satisfaits" and str(a.qualification.statut) == "Validé sur cas de référence" and str(b.qualification.statut) == "Implémenté, non validé"
+
+
+# ------------------------------------------------ pièces saisies en plusieurs barres
+
+
+FX = ["dx", "dy", "dz", "rx", "ry", "rz"]
+HEA = P | {x["cle"]: x["caracteristiques"] for x in bib.lignes(["HEA"])}
+
+
+def _structure(points, barres, appuis, noeuds=(), charges=(), second=False, **v):
+    m = ModeleStructure(type_analyse="espace", points=[Point(id=i, x=c[0], y=c[1], z=c[2]) for i, c in points.items()], barres=[Barre(id=b[0], i=b[1], j=b[2], profil=b[3], materiau="S235", **(b[4] if len(b) > 4 else {})) for b in barres],
+                        appuis=[Appui(point=p, bloques=b) for p, b in appuis.items()], cas=[CasCharge(id="G")], charges_points=[ChargePoint(cas="G", **c) for c in noeuds], charges_barres=[ChargeBarre(cas="G", barre=b, q1=q) for b, q in charges],
+                        combinaisons=[Combinaison(id="U", facteurs={"G": 1.0}, origine="Essai"), Combinaison(id="S", type="ELS", facteurs={"G": 1.0}, origine="Essai")], options=OptionsAnalyse(second_ordre=second))
+    m.verifications = [ParametresBarre(barre=b[0], **v) for b in barres] if v else []
+    return m
+
+
+def _verif(m):
+    return verifier_modele(m, analyser(m, HEA, M), HEA, M)
+
+
+@pytest.mark.parametrize("second", [False, True])
+def test_poteau_en_deux_morceaux(second):
+    """HEA 200, 8 m, 420 kN, articulé aux deux bouts. Saisi en deux barres, il flambait sur 4 m : 0,53 au lieu de 1,30."""
+    tete, pied = ["dx", "dy", "rz"], ["dx", "dy", "dz"]
+    un = _verif(_structure({"A": (0, 0, 0), "B": (0, 0, 8)}, [("P", "A", "B", "HEA200")], {"A": pied, "B": tete}, [dict(point="B", fz=-420)], second=second))["P"]
+    for sens in (("M", "B"), ("B", "M")):  # second morceau saisi dans un sens, puis dans l'autre
+        d = _verif(_structure({"A": (0, 0, 0), "M": (0, 0, 4), "B": (0, 0, 8)}, [("P1", "A", "M", "HEA200"), ("P2", *sens, "HEA200")], {"A": pied, "B": tete}, [dict(point="B", fz=-420)], second=second))
+        for x in d.values():
+            assert x.taux == pytest.approx(un.taux, rel=5e-3) and x.taux > 1.2 and x.etat == "Non satisfait" and any("rien ne tient les nœuds intermédiaires" in t for t in x.reserves)
+
+
+def test_poutre_en_quatre_morceaux():
+    """IPE 300, 8 m, chargée : déversement et flèche sur la portée entière, comme saisie d'un seul tenant."""
+    f = ["dx", "dy", "dz", "rx"]
+    un = _verif(_structure({"A": (0, 0, 0), "E": (8, 0, 0)}, [("P", "A", "E", "IPE300")], {"A": f, "E": f[1:]}, charges=[("P", -5.0)], fleche_z=250, origine_fleche="Essai"))["P"]
+    pts = {n: (2.0 * i, 0, 0) for i, n in enumerate("ABCDE")}
+    q = _verif(_structure(pts, [(a + b, a, b, "IPE300") for a, b in zip("ABCD", "BCDE", strict=True)], {"A": f, "E": f[1:]}, charges=[(a + b, -5.0) for a, b in zip("ABCD", "BCDE", strict=True)], fleche_z=250, origine_fleche="Essai"))
+    a = {c.code: c for c in un.controles}
+    for x in q.values():
+        c = {z.code: z for z in x.controles}
+        assert c["deversement"].taux == pytest.approx(a["deversement"].taux, rel=5e-3) and c["fleche_z"].taux == pytest.approx(a["fleche_z"].taux, rel=5e-3)
+
+
+def test_noeud_tenu_par_une_autre_barre():
+    """Un nœud tenu en travers par une poutre arrête la pièce dans cette direction, pas dans l'autre. Une console ne tient rien."""
+    pied, tete = ["dx", "dy", "dz"], ["dx", "dy", "rz"]
+    from charpente.structure.pieces_continues import Pieces
+
+    def longueurs(reste, appuis, dernier="C"):
+        pts = {"A": (0, 0, 0), "M": (0, 0, 4), "B": (0, 0, 8), "C": (0, 5, 4), "D": (5, 0, 4)}
+        m = _structure({k: pts[k] for k in ("A", "M", "B", dernier)}, [("P1", "A", "M", "HEA200"), ("P2", "M", "B", "HEA200"), *reste], {"A": pied, "B": tete, **appuis}, [dict(point="B", fz=-100)])
+        r = analyser(m, HEA, M)
+        p = Pieces(m, r, HEA).chercher(m.barre("P1"))
+        return p.y.L, p.z.L
+
+    # l'axe z local d'un poteau est selon -X, l'axe y selon Y ; l'IPE 100 est bien moins raide que le poteau
+    assert longueurs([("T", "M", "C", "IPE100")], {"C": ["dx", "dy", "dz"]}) == pytest.approx((8, 4))
+    assert longueurs([("T", "M", "D", "IPE100")], {"D": ["dx", "dy", "dz"]}, "D") == pytest.approx((4, 8))
+    assert longueurs([("T", "M", "C", "IPE100")], {}) == pytest.approx((8, 8))
+
+
+def test_console_reconnue():
+    """HEA 200, 5 m, encastré au pied, libre en tête, 250 kN : Lcr = 2·L. La barre était vérifiée comme si sa tête était tenue."""
+    x = _verif(_structure({"A": (0, 0, 0), "B": (0, 0, 5)}, [("P", "A", "B", "HEA200")], {"A": FX}, [dict(point="B", fz=-250)]))["P"]
+    c = {z.code: z for z in x.controles}
+    assert c["flambement_z"].valeurs["Ncr,z"][0] == pytest.approx(math.pi**2 * 210000 * HEA["HEA200"]["Iz"]["valeur"] * 1e4 / 10000**2 / 1e3, rel=5e-3)
+    assert any("console de 5,00 m" in t for t in x.reserves)
+    h = _verif(_structure({"A": (0, 0, 0), "B": (3, 0, 0)}, [("P", "A", "B", "IPE300")], {"A": FX}, [dict(point="B", fz=-40)]))["P"]
+    d = {z.code: z for z in h.controles}["deversement"].valeurs["Mcr"][0]
+    i = IPE300.c
+    xs = np.linspace(0, 3000, 31)
+    att = dv.facteur_critique(3000.0, 210000 * i.Iz, 210000 * i.Iw, 210000 / 2.6 * i.It, xs, -(3000 - xs), np.ones(31), 150.0, dv.Conditions("encastre_gauchi", "libre")) * 3000 / 1e6
+    assert d == pytest.approx(att, rel=0.01) and d < 0.9 * dv.facteur_critique(3000.0, 210000 * i.Iz, 210000 * i.Iw, 210000 / 2.6 * i.It, xs, -(3000 - xs), np.ones(31), 150.0, dv.Conditions("encastre", "libre")) * 3000 / 1e6
+
+
+def test_longueur_saisie_respectee():
+    x = _verif(_structure({"A": (0, 0, 0), "M": (0, 0, 4), "B": (0, 0, 8)}, [("P1", "A", "M", "HEA200"), ("P2", "M", "B", "HEA200")], {"A": ["dx", "dy", "dz"], "B": ["dx", "dy", "rz"]}, [dict(point="B", fz=-420)], Lcr_y=4, Lcr_z=4, Lcr_T=4))["P1"]
+    assert x.taux < 0.6 and not any("rien ne tient" in t for t in x.reserves)
