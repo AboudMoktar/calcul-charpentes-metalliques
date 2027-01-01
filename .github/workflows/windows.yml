@@ -17,7 +17,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       PYTHONUTF8: "1"
     steps:
@@ -63,6 +63,12 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python outils/validation/performances.py 1000 5000 10000 --sortie packaging/sortie/performances.txt
+      - name: Bâtiments à étages au second ordre (mesures, aucun seuil)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python outils/validation/mesure_batiment.py packaging/sortie/batiment.txt 500 3000 --ordre 2 --limite 2700
+          Get-Content packaging/sortie/batiment.txt
       - uses: actions/upload-artifact@v4
         with:
           name: CalculCharpentes-installation

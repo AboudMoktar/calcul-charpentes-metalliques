@@ -7,8 +7,8 @@ Chaque taille tourne dans un processus neuf. Une étape qui dépasse la limite e
 import argparse
 import json
 import math
+import os
 import platform
-import resource
 import subprocess
 import sys
 import tempfile
@@ -37,6 +37,7 @@ def cotes(cible: int) -> tuple[int, int, int]:
 
 def une_taille(cible: int, ordre: int, sortie: Path) -> None:
     import batiment_etages as ref
+    from performances import memoire_maximale
 
     from charpente.donnees.catalogues import ApercuImport
     from charpente.noyau import Noyau
@@ -53,7 +54,7 @@ def une_taille(cible: int, ordre: int, sortie: Path) -> None:
         t = time.perf_counter()
         x = f()
         r["secondes"][nom] = round(time.perf_counter() - t, 2)
-        r["memoire_mo"][nom] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
+        r["memoire_mo"][nom] = round(memoire_maximale())
         r.pop("en_cours")
         sortie.write_text(json.dumps(r, ensure_ascii=False))
         return x
@@ -93,9 +94,11 @@ def main() -> None:
     a = p.parse_args()
     if a.une:
         return une_taille(a.tailles[0], a.ordre, a.sortie)
-    tout = {"machine": f"{platform.platform()}, Python {platform.python_version()}", "tailles": []}
+    tout = {"machine": f"{platform.platform()}, {os.cpu_count()} processeurs logiques, Python {platform.python_version()}", "tailles": []}
     for t in a.tailles:
-        x = Path(tempfile.mkstemp()[1])
+        f, x = tempfile.mkstemp()
+        os.close(f)
+        x = Path(x)
         try:
             c = subprocess.run([sys.executable, __file__, str(x), str(t), "--ordre", str(a.ordre), "--une"], timeout=a.limite, capture_output=True, text=True)
             fin = "terminé" if c.returncode == 0 else f"arrêt, code {c.returncode} : {c.stderr.strip().splitlines()[-1] if c.stderr.strip() else 'sans message (mémoire ?)'}"

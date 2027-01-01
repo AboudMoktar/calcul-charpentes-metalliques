@@ -38,6 +38,24 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 
 ## Étapes
 
+### Étape 17 : solveur, second ordre des grandes structures, charges industrielles, variantes, version 0.25.0 candidate (01/01/2027)
+
+- **Demande** : mission « 0.25.0 et suivantes », phases 1 à 6. Branche `v6/solveur-industriel`, partie de la 0.24.0. `main` et la 0.17.1 ne changent pas.
+- **Rectification** : le rapport de la 0.24.0 disait « couplage flexion-torsion non calculé ». Signalé par le propriétaire : l'option « grands déplacements » le calcule depuis la 0.18.0. La phrase n'était vraie que du second ordre P-Δ. [Qui calcule quoi](VALIDATION_SOLVEUR.md#flexion-torsion-et-stabilité-qui-calcule-quoi).
+- **Cause des trois cas sans équilibre** : des poutres se renversent dans le modèle corotationnel d'OpenSees. Le second ordre du logiciel n'a pas de défaut à cet endroit. Poutres tenues, les six cas ont leur équilibre. [Détail et limites](VALIDATION_SOLVEUR.md#bâtiments-à-étages).
+- **Ajouté** : avertissement de barre renversée, et message de charge limite qui nomme le déversement ; états du second ordre gardés sur le disque sans arrondi ; ponts roulants, machines, cuves, tuyauteries, bibliothèque ; permanentes d'origines distinctes ; réductions αA et αn ; variantes ; deux écrans. [Détail](CHARGES_INDUSTRIELLES.md), [sécurité du dépôt](SECURITE_DEPOT.md).
+- **Trouvé par les essais ou en relisant** :
+  1. la barre renversée n'était jamais signalée en grands déplacements : l'appel était dans la mauvaise branche ;
+  2. les efforts transversaux d'un pont allaient pour la plus petite part à la poutre la plus chargée, **du côté non sûr**. Les essais d'équilibre ne le voyaient pas. Trouvé en relisant la norme, corrigé, essai ajouté ;
+  3. à 16 positions par travée, le moment d'une poutre continue était sous-estimé de 0,6 % : une seconde recherche resserre les places ;
+  4. les états retenus passaient à 348 pour trois travées, un par abscisse ; suivis par travée, 49 ;
+  5. avec un pont, du vent et de la neige, la génération des combinaisons était refusée à l'écran (plus de mille) : elles sont triées d'office ;
+  6. une variante de géométrie ramenait les profilés du premier jour : elle part maintenant de ceux du modèle.
+- **Échec au premier passage Windows**, n° 53135527517 (commit `a174fd2`) : 1209 réussis, 2 échecs, 32 non exécutés. Windows n'efface pas un fichier encore ouvert : les fichiers de travail d'une analyse temporaire seraient restés sur le disque. Ils sont maintenant repris à l'analyse suivante, à la fermeture, et les orphelins purgés à l'ouverture.
+- **Essais antérieurs modifiés** : `test_analyse_trop_grande_refusee_avant_de_commencer` (la limite a changé de nature : place sur le disque, mémoire d'une seule combinaison) ; `test_d64_option_eteinte_ne_perime_aucun_ancien_projet` (champs nouveaux retirés du projet reconstitué, même valeur figée) ; deux listes de tableaux de la descente de charges, qui en a un de plus ; nombre d'écrans. Leurs autres exigences restent les mêmes. Aucun essai supprimé.
+- **Base inchangée, schéma 8.** Une analyse gardée sur le disque n'est ni sauvegardée, ni exportée : elle se refait.
+- **Non fait** : phases 7 à 9 de la mission. Plans vers modèle 3D, assemblages et fondations dans l'enchaînement, qualification par un tiers.
+
 ### Étape 16 : générateur de bâtiments à étages, version 0.24.0 candidate (31/12/2026)
 
 - **Demande** : même mission, phase 5 et début de la phase 6. Branche `v6/batiments-etages`, partie de la 0.23.0. La phase 4, charges industrielles, passe après : elle a besoin de planchers et de niveaux pour poser cuves et machines, et la mission demande le générateur juste après l'audit.
