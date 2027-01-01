@@ -11,6 +11,11 @@ La rigidité tangente est obtenue par différences finies des efforts. Elle ne s
 
 Un about articulé, semi-rigide ou glissant a ses propres mouvements, liés à ceux du nœud par des ressorts ; un bras rigide tourne avec son nœud.
 Les charges gardent leur direction. Non traité : plasticité, gauchissement, charges suiveuses, vibrations des câbles.
+
+Inconnues : six par nœud (trois translations, une rotation finie), plus celles des abouts articulés ou glissants. Ni septième degré de liberté (gauchissement), ni décalage du centre de cisaillement.
+Ce que l'élément voit, essai à l'appui (tests/test_flexion_torsion.py) : torsion uniforme, couplage de la flexion et de la torsion, déversement élastique sans gauchissement.
+Ce qu'il ne voit pas : le flambement par torsion, ou par flexion et torsion, sous effort normal. L'effort normal n'y réduit pas la raideur de torsion (terme N·i0² de Wagner).
+Un moment concentré garde son axe dans l'espace : il n'est pas conservatif, et la stabilité n'est alors jugée que sur la partie symétrique de la rigidité.
 """
 
 from __future__ import annotations
@@ -557,6 +562,8 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, traction: set[str], cables
                 d = np.linalg.norm(forme[: 6 * n].reshape(-1, 6)[:, :3], axis=1)
                 noeuds = [int(i) for i in np.argsort(-d)[:4] if d[i] > 0.5 * d.max() > 0]
             ou = " en " + ", ".join(a.points[i] for i in noeuds) if noeuds else ""
+            if noeuds and quoi == "charge" and _tourne(a, forme[: 6 * n].reshape(-1, 6), noeuds[0]):
+                ou += " (la barre y tourne sur elle-même : déversement. Tenez sa semelle comprimée, ou choisissez un profil plus raide en torsion)"
             part = f"{100 * fait:.0f} %"
             if quoi == "pose":
                 raise ChargeLimite(f"La tension de pose des câbles n'est pas équilibrée au-delà de {part}{ou} : la structure qui les retient cède ou bouge librement.", noeuds, part=0.0)
@@ -570,6 +577,12 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, traction: set[str], cables
         etat, tours = _parcourir(s, etat, ref, True, echec("pose"))
     etat, n_ = _parcourir(s, etat, ref, False, echec("charge"))
     return _rendre(s, etat, tours + n_, ref)
+
+
+def _tourne(a: Analytique, forme: np.ndarray, noeud: int) -> bool:
+    """Dans cette forme instable, la barre qui passe par ce nœud tourne-t-elle sur son axe ? Un flambement par flexion ne la tourne pas ; un déversement la tourne d'un angle de l'ordre du déplacement divisé par la portée."""
+    t = np.nonzero((a.connexion == noeud).any(axis=1))[0]
+    return bool(len(t)) and max(abs(a.rotation[i, 0] @ forme[noeud, 3:]) for i in t) > 0.1 * float(np.linalg.norm(forme[noeud, :3]))  # rad par mètre
 
 
 def _rendre(s: Systeme, etat, tours: int, ref: float) -> nl.Etat:

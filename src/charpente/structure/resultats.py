@@ -595,6 +595,26 @@ INEXPLOITABLE = "Résultat inexploitable"
 GRAND_DEPLACEMENT = 0.05  # part de la dimension de la structure au-delà de laquelle l'hypothèse des petits déplacements ne tient plus
 
 
+RENVERSEE = 0.5  # rad : une barre qui tourne autant sur elle-même s'est déversée
+
+
+def _renversees(r: ResultatAnalyse, combinaisons) -> list[str]:
+    """Grands déplacements : un équilibre élastique existe parfois au-delà du déversement, barre renversée. Il est exact, et sans valeur pour une charpente."""
+    pires: dict[str, tuple[float, str]] = {}
+    for s in combinaisons:
+        w = r.deplacement_noeuds(s)[:, 3:]
+        tour = np.abs(np.einsum("tk,tnk->tn", r.rotation[:, 0], w[r.connexion])).max(axis=1)
+        for t in np.nonzero(tour > RENVERSEE)[0]:
+            b = r.barres[t]
+            if tour[t] > pires.get(b, (0.0, ""))[0]:
+                pires[b] = (float(tour[t]), s)
+    if not pires:
+        return []
+    b, (a, s) = max(pires.items(), key=lambda x: x[1][0])
+    return [f"{INEXPLOITABLE} : {b} tourne de {np.degrees(a):.0f}° sur elle-même sous {s}" + (f", et {len(pires) - 1} autres barres avec elle" if len(pires) > 1 else "")
+            + ". Elle s'est déversée : tenez sa semelle comprimée, ou choisissez un profil plus raide en torsion."]
+
+
 def _deplacements_excessifs(r: ResultatAnalyse) -> list[str]:
     taille = float(np.ptp(r.noeuds, axis=0).max())
     pire, tous = (0.0, "", ""), np.arange(len(r.longueur))
@@ -712,7 +732,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         r.complements["detendues"] = {i: e.inactives for i, e in etats.items() if e.inactives}
         if grands:
             r.hypotheses[0] = ("Combinaisons : analyse élastique en grands déplacements, équilibre écrit sur la structure déformée, rotations finies, charge appliquée par pas et stabilité contrôlée à chaque pas. "
-                               "Sans gauchissement ni défaut de rectitude des barres. Les charges gardent leur direction. Cas de charge isolés : premier ordre" + (", câbles comptés comme des barres : à titre indicatif seulement" if cables else ""))
+                               "Comprend le couplage de la flexion et de la torsion, donc le déversement élastique, sans la raideur de gauchissement. Sans flambement par torsion sous effort normal, ni défaut de rectitude, ni plasticité : la vérification au flambement et au déversement de l'EN 1993-1-1, 6.3, reste nécessaire. Les charges gardent leur direction. Cas de charge isolés : premier ordre" + (", câbles comptés comme des barres : à titre indicatif seulement" if cables else ""))
             r.non_traite = [x for x in non_traite if x != "effets du second ordre"] + (["résistance des câbles et de leurs ancrages", "vibrations des câbles"] if cables else [])
             r.complements["second_ordre"] = r.complements["grands_deplacements"] = True
             if cables:
@@ -761,5 +781,5 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
 
         r.avertissements += grandes_fleches(m, r)
     if not grands:  # l'hypothèse des petits déplacements n'est plus faite
-        r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
+        r.avertissements = [*(_renversees(r, combis) if grands else []), *_deplacements_excessifs(r), *r.avertissements]
     return r
