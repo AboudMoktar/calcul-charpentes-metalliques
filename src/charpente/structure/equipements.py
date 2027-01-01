@@ -392,11 +392,10 @@ def _tuyauterie(m: ModeleStructure, e: Equipement, d: dict) -> Resultat:
     bas = lambda R: np.outer(R, [0, 0, -1.0])  # noqa: E731
     RG = f(G, _pieces(d["pieces"]))
     cas("G", "tuyau, isolation et pièces", "Permanente", bas(RG), famille="Réseaux", source_distincte=True)
-    plein = ""
     if Q or E:
         r.groupes.append(GroupeCharges(nom=f"{e.id} contenu", mode="un_seul", distincte=True))
     if Q:
-        plein = cas("Q", "fluide", "Exploitation", bas(f(Q)), categorie="E : stockage", groupe=f"{e.id} contenu")
+        cas("Q", "fluide", "Exploitation", bas(f(Q)), categorie="E : stockage", groupe=f"{e.id} contenu")
     if E:
         cas("E", "épreuve à l'eau", "Exploitation", bas(f(E)), categorie="E : stockage", groupe=f"{e.id} contenu")
     u = (P[-1] - P[0]) / np.linalg.norm(P[-1] - P[0])

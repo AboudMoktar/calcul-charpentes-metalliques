@@ -43,7 +43,8 @@ def _champs():
         "lache": Champ("Part de la charge qui peut se décrocher d'un coup", "%", mini=0, maxi=100, aide="Grappin ou aimant : donne φ3 (groupe 2). Vide : groupe 2 non étudié."), "prehension": Champ("Organe de préhension", genre="choix", choix=(("", "Crochet"), ("grappin", "Grappin"), ("aimant", "Aimant"))),
         "phi4": Champ("φ4, roulement", mini=1, maxi=2, aide="1,0 si les tolérances de voie de l'EN 1993-6 sont respectées."), "phi5": Champ("φ5, effort d'entraînement", mini=1, maxi=3, aide="Tableau 2.6 : 1,0 à 1,5 si l'effort varie sans à-coup, 1,5 à 2,0 avec à-coups, 3,0 avec un jeu important."),
         "K": Champ("Effort d'entraînement K, donné par le constructeur", "kN", mini=0, aide="Remplace le calcul par le frottement."), "moteurs": Champ("Galets moteurs, à commande individuelle", mini=1, maxi=4, aide="Nombre sur les deux files."), "mu": Champ("Frottement galet sur rail", mini=0, maxi=0.5, aide="0,2 acier sur acier, 0,5 acier sur caoutchouc (2.7.3)."),
-        "guidage": Champ("Guidage", genre="choix", choix=(("", "Crabe donné par le constructeur, ou non étudié"), ("galets", "Galets de guidage"), ("boudins", "Boudins des galets"))), "systeme": Champ("Système des galets (figure 2.8)", genre="choix", choix=(("", "Non donné"), ("IFF", "IFF"), ("CFF", "CFF"), ("IFM", "IFM"), ("CFM", "CFM"))),
+        "guidage": Champ("Guidage", genre="choix", choix=(("", "Crabe donné par le constructeur, ou non étudié"), ("boudins", "Boudins, ou guide au droit du premier essieu")), aide="Guide placé ailleurs qu'au droit du premier essieu : donnez S et les efforts des galets."), "systeme": Champ("Système des galets (figure 2.8)", genre="choix", choix=(("", "Non donné"), ("IFF", "IFF"), ("CFF", "CFF"), ("IFM", "IFM"), ("CFM", "CFM"))),
+        "file_fixe": Champ("File aux galets fixes latéralement", genre="choix", choix=(("", "Non donnée"), ("1", "Première"), ("2", "Seconde")), aide="Demandée pour les systèmes IFM et CFM : l'autre file ne retient rien en travers."),
         "file_guidee": Champ("File guidée", genre="choix", choix=(("", "Les deux, tour à tour"), ("1", "Première"), ("2", "Seconde"))), "angle": Champ("Angle de crabe α", "mrad", mini=0, maxi=15, aide="Au plus 15 mrad (2.7.4). Somme du jeu, de l'usure et des tolérances, donnée par le constructeur ou calculée par 2.12."),
         "S": Champ("Effort de guidage S donné par le constructeur", "kN", mini=0), "HS": Champ("Efforts de crabe des galets donnés par le constructeur", "kN", genre="texte", aide="File 1, du premier au dernier galet, puis file 2, séparés par des points-virgules. Leur somme vaut S."),
         "vitesse_tampon": Champ("Vitesse de translation du pont", "m/s", mini=0, maxi=10, aide="Choc sur les butées (2.11.1) : demandé avec la raideur des tampons."), "raideur_tampon": Champ("Raideur des tampons", "kN/m", mini=0), "xi_tampon": Champ("ξb, forme du tampon", mini=0, maxi=1),
@@ -70,6 +71,8 @@ def defauts(d: dict, exige) -> list[str]:
         pb.append("Efforts de crabe : S et les efforts des galets vont ensemble")
     if d.get("guidage") and not val("S"):
         exige(True, "systeme", "angle")
+        if str(d.get("systeme") or "").endswith("M"):
+            exige(True, "file_fixe")
     if val("vitesse_tampon") or val("raideur_tampon"):
         exige(True, "vitesse_tampon", "raideur_tampon", "xi_tampon")
     return pb
@@ -132,7 +135,7 @@ def actions(d: dict, portee: float) -> dict:
     r["ls"] = (r["xi1"] - 0.5) * portee
     a = x[-1]
     M = r["K"] * r["ls"]
-    r["HL"], r["HT1"], r["HT2"] = d["phi5"] * r["K"] / 2, d["phi5"] * r["xi2"] * M / a, d["phi5"] * r["xi1"] * M / a  # (2.2) à (2.4), efforts d'entraînement compris dans φ5
+    r["HL"], r["HT1"], r["HT2"] = d["phi5"] * r["K"] / 2, d["phi5"] * r["xi2"] * M / a, d["phi5"] * r["xi1"] * M / a  # (2.2) à (2.4). Le rail 1 de la norme est le moins chargé, à ξ1·ℓ du centre de gravité ; le rail 2, côté chariot, reçoit la plus grande part
     r["HT3"] = 0.1 * (d["levage"] + d["chariot"])  # 2.7.5 et 2.11.2, charge libre de se balancer
     if d["S"]:
         from .equipements import suite
@@ -142,22 +145,23 @@ def actions(d: dict, portee: float) -> dict:
             raise DonneesInvalides(f"Efforts de crabe : {2 * n} valeurs, dont la somme vaut S.")
         r["S"], r["HS_T"], r["HS_L"], r["S_origine"] = d["S"], np.array(H).reshape(2, n), np.zeros((2, n)), "constructeur"
     elif d["guidage"]:
-        r |= crabe(d["systeme"], x, portee, r["xi1"], r["Qr"], d["angle"] / 1000)
+        r |= crabe(d["systeme"], x, portee, (r["xi1"], r["xi2"]), r["Qr"], d["angle"] / 1000, 0)
         r["S_origine"] = f"2.7.4, système {d['systeme']}"
     return r
 
 
-def crabe(systeme: str, x: np.ndarray, portee: float, xi1: float, Qr: float, alpha: float) -> dict:
-    """Marche en crabe (2.7.4), guide au droit du premier essieu. Galets fixes ou mobiles latéralement (F, M), couplés ou indépendants (C, I). Files : chariot, puis l'autre."""
-    n, xi2 = len(x), 1 - xi1
+def crabe(systeme: str, x: np.ndarray, portee: float, parts: tuple[float, float], Qr: float, alpha: float, fixe: int = 0) -> dict:
+    """Marche en crabe (2.7.4), guide au droit du premier essieu. Galets fixes ou mobiles latéralement sur la seconde file (F, M), couplés ou indépendants (C, I). parts : part du poids total sur chaque file.
+
+    Le frottement d'un galet suit sa charge : chaque file reçoit en travers sa part du poids. C'est ce que disent les λ du tableau 2.9, écrits avec ξ2 pour le rail le moins chargé et ξ1 pour l'autre. fixe : file qui retient en travers, pour les systèmes M."""
+    n, w = len(x), np.array(parts, float)
     f = min(0.3, 0.3 * (1 - math.exp(-250 * alpha)))
     m = n if systeme[0] == "C" else 0  # paires de galets couplés
-    fixe = systeme[2] == "F"
-    h = (m * (xi1 * xi2 if fixe else xi1) * portee**2 + float((x**2).sum())) / float(x.sum())
-    lam = 1 - float(x.sum()) / (n * h)
-    T = np.array([xi2 / n * (1 - x / h), xi1 / n * (1 - x / h) if fixe else np.zeros(n)])
-    L = np.array([np.full(n, 1.0), np.full(n, -1.0)]) * (xi1 * xi2 * portee / (n * h) if m else 0.0)
-    return {"f": f, "h": h, "alpha": alpha, "S": f * (lam if fixe else xi2 * lam) * Qr, "HS_T": f * T * Qr, "HS_L": f * L * Qr}
+    tenu = np.ones(2) if systeme[2] == "F" else np.eye(2)[fixe]
+    h = (m * w[0] * w[1] / float(w @ tenu) * portee**2 + float((x**2).sum())) / float(x.sum())  # tableau 2.8
+    T = np.outer(w * tenu, (1 - x / h) / n)
+    L = np.array([np.full(n, 1.0), np.full(n, -1.0)]) * (w[0] * w[1] * portee / (n * h) if m else 0.0)
+    return {"f": f, "h": h, "alpha": alpha, "S": f * float(T.sum()) * Qr, "HS_T": f * T * Qr, "HS_L": f * L * Qr}
 
 
 def etats(d: dict, portee: float, r: dict | None = None) -> list[Etat]:
@@ -174,7 +178,7 @@ def etats(d: dict, portee: float, r: dict | None = None) -> list[Etat]:
         tourne = (lambda A: A) if cote == 0 else (lambda A: A[::-1])
         c, h = tourne(np.outer(r["Qc"], un)), tourne(np.outer(r["Qh"], un))
         ou = f"chariot côté file {cote + 1}"
-        marche = tourne(np.array([r["HT1"] * T1, r["HT2"] * T1]))
+        marche = tourne(np.array([r["HT2"] * T1, r["HT1"] * T1]))  # file du chariot d'abord
         poids = [(1, f"φ1 = {fr(r['phi1'])}", r["phi1"] * c + r["phi2"] * h), *([(1, f"φ1 = {fr(2 - r['phi1'])}", (2 - r["phi1"]) * c + r["phi2"] * h)] if r["phi1"] != 1 else []),
                  *([(2, "charge décrochée", r["phi1"] * c + r["phi3"] * h)] if "phi3" in r else []), (3, "à vide", c), (4, "en roulage", r["phi4"] * (c + h))]
         for g, t, V in poids:
@@ -183,13 +187,14 @@ def etats(d: dict, portee: float, r: dict | None = None) -> list[Etat]:
         if r["HT3"]:
             sortie += [Etat(6, f"groupe 6, freinage du chariot {'+' if s > 0 else '-'}, {ou}", r["phi4"] * (c + h), np.full((2, n), s * r["HT3"] / (2 * n)), Z) for s in (1, -1)]
         if "S" in r:
+            k = r if d["S"] else crabe(d["systeme"], r["x"], portee, (r["xi1"], r["xi2"]) if cote == 0 else (r["xi2"], r["xi1"]), r["Qr"], d["angle"] / 1000, int(d.get("file_fixe") or 1) - 1)
             for file in (0, 1) if not d.get("file_guidee") else (int(d["file_guidee"]) - 1,):
                 for s, avant in itertools.product((1, -1), (True, False)):
-                    T, L = tourne(r["HS_T"]).copy(), tourne(r["HS_L"]).copy()
+                    T, L = (tourne(k["HS_T"]).copy(), tourne(k["HS_L"]).copy()) if d["S"] else (k["HS_T"].copy(), k["HS_L"].copy())
                     if not avant:
                         T, L = T[:, ::-1].copy(), -L[:, ::-1]
                     T = s * T
-                    T[file, 0 if avant else -1] -= s * r["S"]  # le guide, au droit du premier essieu, équilibre les galets
+                    T[file, 0 if avant else -1] -= s * k["S"]  # le guide, au droit du premier essieu, équilibre les galets
                     sortie.append(Etat(5, f"groupe 5, crabe {'+' if s > 0 else '-'} guidé par la file {file + 1}, marche {'avant' if avant else 'arrière'}, {ou}", r["phi4"] * (c + h), T, s * L))
     return sortie
 

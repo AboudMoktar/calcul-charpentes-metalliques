@@ -19,7 +19,7 @@ EN 1991-3:2006. **L'édition de mars 2026, qui la remplacera, n'est pas programm
 | Réactions des galets | 2.6 | Poids du pont, du chariot et de la charge, chariot au plus près de chaque file |
 | φ1 à φ5 | Tableaux 2.4 à 2.6 | φ1 dans ses deux valeurs, φ et 2 − φ ; φ2 par la classe de levage et la vitesse, ou donné ; φ3 si une part de la charge peut se décrocher ; φ4 et φ5 saisis |
 | Accélération, HL et HT | 2.7.2, 2.7.3 | Effort d'entraînement par le frottement, ou donné ; couple dû à l'excentrement du chariot |
-| Marche en crabe | 2.7.4, tableaux 2.7 à 2.9 | Systèmes IFF, CFF, IFM, CFM ; ou efforts du constructeur |
+| Marche en crabe | 2.7.4, tableaux 2.7 à 2.9 | Systèmes IFF, CFF, IFM, CFM, **guide au droit du premier essieu seulement** ; ailleurs, efforts du constructeur |
 | Freinage du chariot | 2.7.5, 2.11.2 | 10 % de la charge et du chariot |
 | Choc sur les butées | 2.11.1 | Cas accidentels, si vitesse et raideur des tampons sont données |
 | Groupes 1 à 6 | Tableau 2.2 | Chaque groupe est une seule action |
@@ -43,11 +43,14 @@ L'enveloppe affichée donne les extrêmes sous le pont seul. Elle vient d'états
 |---|---|---|
 | Réactions, φ2, K, ξ1, ls, HL | À la main | Arrondi |
 | Couples d'accélération ; crabe, quatre systèmes, deux et quatre galets | Équilibre des efforts et des moments, qui fixe h et les λ des tableaux 2.8 et 2.9 | 1e-9 |
+| Part de chaque file en travers | λ des tableaux 2.8 et 2.9 recopiés ; fiche de pont de 10 t publiée par Dlubal (001566) : 10,5 kN du côté chargé, 3,1 kN de l'autre | Ordre confirmé ; ses données ne permettent pas de refaire les valeurs |
 | Deux galets sur une travée | Mmax = P(L − a/2)²/2L ; effort tranchant à l'appui | 1e-6 |
 | Deux galets sur une poutre continue à deux travées inégales | Équation des trois moments, balayée au centimètre, écrite sans le solveur | 0,5 % au plus. Avant le resserrement : 0,6 %, du côté non sûr |
 | Tous les états, à d'autres positions, posés comme de vraies charges | Aucun effort au-delà de l'extrême trouvé | 0,5 % au plus |
 | Deux ponts | Énumération de toutes les paires de positions | 1e-9 |
 | Cas générés, calculés par l'analyse ordinaire | Extrêmes annoncés | 3 % au plus, la tolérance |
+
+**Erreur trouvée en relisant, avant toute livraison** : la norme appelle rail 1 le moins chargé. La première écriture donnait la plus petite part des efforts transversaux à la poutre la plus chargée, donc du côté non sûr. Les essais d'équilibre ne la voyaient pas : échanger les deux files garde l'équilibre. Un essai la surveille maintenant.
 
 Ce sont des contrôles de la mécanique et des formules. **Aucun exemple publié complet de pont roulant n'a été rejoué**, et aucun constructeur n'a fourni de fiche.
 

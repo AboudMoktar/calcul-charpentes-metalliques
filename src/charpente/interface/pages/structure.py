@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ...rapports.donnees import nombre_fr
 from ...structure import climat, explication, generateurs, parties, selection, transformations
-from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, generer, reglages
+from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, reglages
 from ...structure.modele import (APPUIS_USUELS, DDL, SAISIE, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, FAMILLES, Appui, Barre, CasCharge,
                                  ChargeBarre, ChargePanneau, ChargePoint, Combinaison, DeplacementImpose, ModeleStructure, Panneau, Phase, Point)
 from ...structure.panneaux import en_tournant
@@ -1627,11 +1627,7 @@ class PageStructure(Page):
             if not r.origine:
                 raise DonneesInvalides("L'origine des coefficients est obligatoire.")
             m = self.copie()
-            c = generer(m, r)
-            gardees = [] if remp.isChecked() else [y for y in m.combinaisons if y.id not in {x.id for x in c}]
-            m.combinaisons = c
-            selection.tracer(m, "complete", len(c), reglages=r)
-            m.combinaisons = [*gardees, *c]
+            selection.creer(m, *self.n.structure.catalogues(m), r, tri.isChecked(), [] if remp.isChecked() else m.combinaisons)
             self.changer(m)
 
         f = self._former("Combinaisons EN 1990", ok, action="Générer", largeur=620,
@@ -1654,6 +1650,9 @@ class PageStructure(Page):
         fr, qp = f.ajouter("", QCheckBox("ELS fréquentes")), f.ajouter("", QCheckBox("ELS quasi permanentes"))
         elu.setChecked(True)
         car.setChecked(True)
+        tri = f.ajouter("", QCheckBox("Ne garder que celles qui peuvent gouverner"))
+        tri.setToolTip("Toutes les combinaisons sont générées et analysées au premier ordre, puis seules sont gardées celles qui peuvent commander une barre, un assemblage ou un appui. Conseillé avec un pont roulant.")
+        tri.setChecked(selection.a_trier(self.m))
         acc, dam = QCheckBox("Situations accidentelles (6.11b)"), QCheckBox("Exploitation en damier : chaque cas présent ou absent")
         acc.setChecked(True)
         dam.setToolTip("Sans cette option, tous les cas d'exploitation sont pris ensemble. En damier, chaque travée ou niveau chargé par son propre cas peut l'être seul : c'est souvent plus sévère pour une poutre continue.")

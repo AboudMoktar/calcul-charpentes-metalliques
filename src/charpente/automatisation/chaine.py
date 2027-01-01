@@ -26,7 +26,7 @@ from .. import __version__
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente, Interrompu
 from ..donnees.base import EtapeFaite, Journal
 from ..structure import doublons, selection
-from ..structure.combinaisons import categorie_probable, generer, reglages
+from ..structure.combinaisons import categorie_probable, reglages
 from ..structure.modele import ModeleStructure
 
 A_JOUR, A_REFAIRE, A_FAIRE, EN_ERREUR, EN_ATTENTE, A_COMPLETER = "À jour", "À refaire", "À faire", "En erreur", "En attente", "À compléter"
@@ -277,9 +277,8 @@ class ServiceAutomatisation:
                 return Sortie(f"{len(m.combinaisons)} combinaisons, à jour.", details=self._damiers(m))
             t = selection.regenerer(m, *self.structure.catalogues(m))
         else:
-            m.combinaisons = generer(m, r := reglages(m))
-            selection.tracer(m, "complete", len(m.combinaisons), reglages=r)
-            t = f"{len(m.combinaisons)} combinaisons générées. {r.origine}"
+            r = reglages(m)
+            t = f"{selection.creer(m, *self.structure.catalogues(m), r)}. {r.origine}"
         self.structure.enregistrer(pid, m, "Combinaisons générées par l'enchaînement automatique")
         return Sortie(t + ".", details=self._damiers(m))
 

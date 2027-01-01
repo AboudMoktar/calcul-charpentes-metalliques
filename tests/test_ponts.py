@@ -69,15 +69,45 @@ def test_acceleration_en_equilibre():
 def test_crabe_en_equilibre(systeme, x):
     """Le guide et le frottement des galets forment un système en équilibre : efforts, et moments autour du guide. C'est ce qui fixe h et les λ des tableaux 2.8 et 2.9."""
     x = np.array(x)
-    c = ponts.crabe(systeme, x, 15.0, 0.78, 170.0, 0.010)
+    c = ponts.crabe(systeme, x, 15.0, (0.78, 0.22), 170.0, 0.010)
     assert c["f"] == pytest.approx(0.3 * (1 - math.exp(-2.5)))
     assert c["HS_T"].sum() == pytest.approx(c["S"]) and c["HS_L"].sum() == pytest.approx(0, abs=1e-9)
-    bras = np.array([(1 - 0.78) * 15, -0.78 * 15])  # chaque file au centre de gravité
+    assert (c["HS_T"] * x).sum() == pytest.approx(abs(c["HS_L"][0].sum()) * 15.0, abs=1e-9)  # autour du guide : les efforts en long des galets couplés équilibrent les efforts en travers
+    # tableaux 2.8 et 2.9, recopiés : ξ1 = 0,78 est la part du rail 2, le plus chargé
+    n, xi1, xi2, e, e2 = len(x), 0.78, 0.22, x.sum(), (x**2).sum()
+    h = {"CFF": (n * xi1 * xi2 * 225 + e2) / e, "IFF": e2 / e}.get(systeme) or ((n * xi1 * xi2 / 0.78 * 225 if systeme[0] == "C" else 0) + e2) / e
+    assert c["h"] == pytest.approx(h)
     if systeme[2] == "F":
-        assert (c["HS_T"] * x).sum() - abs((c["HS_L"] * bras[:, None]).sum()) == pytest.approx(0, abs=1e-9) or systeme[0] == "I" and (c["HS_T"] * x).sum() == pytest.approx(0, abs=1e-9)
-    if systeme[0] == "I":
-        assert (c["HS_T"] * x).sum() == pytest.approx(0, abs=1e-9)
+        assert c["HS_T"] == pytest.approx(c["f"] * 170 * np.array([xi1 / n * (1 - x / h), xi2 / n * (1 - x / h)])) and c["S"] == pytest.approx(c["f"] * 170 * (1 - e / (n * h)))
+    else:
+        assert not c["HS_T"][1].any()
+        assert ponts.crabe(systeme, x, 15.0, (0.78, 0.22), 170.0, 0.010, 1)["HS_T"][0].any() == False  # noqa: E712
 
+
+def test_la_file_la_plus_chargee_recoit_le_plus_en_travers():
+    """Le rail 1 de la norme est le moins chargé. Une première écriture l'avait pris pour celui du chariot : la poutre la plus chargée recevait alors la plus petite part. Ordre confirmé par la fiche de pont de 10 t publiée par Dlubal (article 001566) : 10,50 kN côté chargé, 3,10 kN de l'autre, et S = 12,80 kN, leur somme avec l'autre essieu."""
+    assert 10.50 + 3.10 - 0.60 - 0.20 == pytest.approx(12.80)
+    d = eq.lire(avec_pont(halle()).equipements[0])
+    a = ponts.actions(d, 15.0)
+    for z in ponts.etats(d, 15.0, a):
+        lourd = 0 if z.V[0, 0] > z.V[1, 0] else 1
+        if z.groupe in (1, 2, 3, 4):
+            T = np.abs(z.T).max(axis=1)
+            assert T[lourd] == pytest.approx(a["HT2"]) and T[1 - lourd] == pytest.approx(a["HT1"]) and a["HT2"] > a["HT1"]
+        elif z.groupe == 5:  # deux essieux, guide au premier : la file sans guide reçoit f fois sa part du poids, l'autre la même force en retour
+            libre = 1 if "guidé par la file 1" in z.nom else 0
+            part = a["xi1"] if libre == lourd else a["xi2"]
+            assert np.abs(z.T[libre]).max() == pytest.approx(a["f"] * part * 170) and np.abs(z.T[1 - libre]).max() == pytest.approx(a["f"] * part * 170)
+
+
+def test_systeme_a_galets_mobiles():
+    """IFM : la file mobile ne reçoit aucun effort en travers, quel que soit le côté du chariot."""
+    d = eq.lire(avec_pont(halle(), systeme="IFM", file_fixe="2", file_guidee="2", galets=3).equipements[0])
+    for z in ponts.etats(d, 15.0):
+        if z.groupe == 5:
+            assert not z.T[0].any() and z.T[1].any() and abs(z.T.sum()) < 1e-9
+    with pytest.raises(DonneesInvalides, match="File aux galets fixes"):
+        eq.lire(avec_pont(halle(), systeme="CFM").equipements[0])
 
 def test_chaque_etat_porte_tout_le_pont():
     d = eq.lire(avec_pont(halle(), lache=50.0, prehension="grappin").equipements[0])
@@ -321,3 +351,26 @@ def test_charge_mobile_sur_poutre_continue_contre_les_trois_moments():
     for k, v in enumerate(maxi, 1):
         assert env[f"My de R1, travée {k}"][1] == pytest.approx(v, rel=0.005)
         assert env[f"My de R1, travée {k}"][1] <= v * 1.001  # jamais plus que le vrai maximum
+
+
+def test_pont_vent_et_neige_sans_explosion():
+    """Plus de mille dispositions : toutes étudiées, les plus sévères gardées, et les mêmes taux qu'avec toutes."""
+    from charpente.structure import selection
+    from charpente.structure.combinaisons import Reglages
+    from charpente.structure.modele import ChargePoint
+    from charpente.structure.verification import verifier_modele
+
+    m = avec_pont(halle(travees=2))
+    eq.generer(m, "PR1", P, M)
+    m.cas += [*(CasCharge(id=f"W{i}", nature="Vent") for i in (1, 2, 3, 4)), CasCharge(id="S", nature="Neige", categorie="Neige, altitude ≤ 1000 m")]
+    tetes = [p.id for p in m.points if p.id[0] == "H"]
+    m.charges_points += [ChargePoint(cas=f"W{i}", point=p, fx=x, fy=y) for i, (x, y) in enumerate(((3, 0), (-3, 0), (0, 3), (0, -3)), 1) for p in tetes] + [ChargePoint(cas="S", point=p, fz=-20) for p in tetes]
+    with pytest.raises(DonneesInvalides, match="Plus de 1000"):
+        generer(m)
+    t = selection.creer(m, P, M, Reglages())
+    assert m.selection["genre"] == "determinantes" and m.selection["etudiees"] > 1000 > 2 * len(m.combinaisons) and "gardées" in t
+    x = m.model_copy(deep=True)
+    x.combinaisons = generer(x, Reglages(), limite=20000)
+    a, b = (verifier_modele(y, analyser(y, P, M), P, M) for y in (m, x))
+    for k in b:
+        assert a[k].taux == pytest.approx(b[k].taux, rel=1e-9), k

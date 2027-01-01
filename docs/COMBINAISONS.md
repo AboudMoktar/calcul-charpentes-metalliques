@@ -43,6 +43,8 @@ EN 1990:2002 et son amendement A1. La nouvelle génération (EN 1990:2023) a d'a
 | Cas liés | Seulement avec le cas dont ils dépendent | Freinage, poussée d'un liquide |
 | Incompatibles | Jamais ensemble | Votre déclaration |
 
+**Avec un pont roulant**, les dispositions se comptent par milliers. Elles sont toutes générées et analysées au premier ordre, puis seules sont gardées celles qui peuvent commander une barre, un assemblage ou un appui (case « Ne garder que celles qui peuvent gouverner »). Essai : mêmes taux qu'avec toutes.
+
 **« Tous ensemble » n'est pas toujours le plus défavorable.** Une travée chargée seule fléchit davantage que toutes ensemble, et peut soulever un appui. Le bouton « Par travées » (écran Chargements) partage la charge et crée le groupe.
 
 **Travées alternées** : aucune, toutes, une sur deux dans les deux ordres, puis autour de chaque appui deux voisines et une sur deux, et la disposition contraire. Au plus 2n + 2 dispositions pour n travées. Comparé aux 2ⁿ dispositions possibles sur des poutres continues de 2 à 5 travées inégales : mêmes moments et mêmes réactions extrêmes. Pour un portique à étages, c'est l'usage, non une démonstration.

@@ -23,7 +23,7 @@ import numpy as np
 from ..domaine.erreurs import DonneesInvalides
 from .analytique import construire
 from ..normes.referentiels import Annexe
-from .combinaisons import APLOMB, Reglages, defaut_aplomb, generer
+from .combinaisons import APLOMB, PONT, Reglages, defaut_aplomb, generer
 from .modele import CasCharge, ChargePoint, Combinaison, ModeleStructure
 from .resultats import ResultatAnalyse, analyser
 from .solveur import resoudre
@@ -285,6 +285,27 @@ def tracer(m: ModeleStructure, genre: str, etudiees: int, aplomb: dict | None = 
 
 def perimee(m: ModeleStructure) -> bool:
     return bool(m.selection) and m.selection["empreinte"] != empreinte(m)
+
+
+def a_trier(m: ModeleStructure) -> bool:
+    """Un pont roulant multiplie les dispositions : toutes les garder coûterait des milliers d'analyses. Elles sont toutes étudiées, et les plus sévères gardées."""
+    return not m.panneaux and not any(b.cable for b in m.barres) and sum(c.categorie == PONT for c in m.cas) > 8
+
+
+def creer(m: ModeleStructure, P: dict, M: dict, r: Reglages, trier: bool | None = None, gardees: list[Combinaison] | None = None) -> str:
+    """Premières combinaisons d'un modèle. trier : ne garder que celles qui peuvent gouverner une barre, un assemblage ou un appui ; d'office avec un pont roulant. gardees : ajoutées à la main."""
+    gardees = gardees or []
+    if a_trier(m) if trier is None else trier:
+        m.combinaisons = []
+        tracer(m, "determinantes", 0, reglages=r)
+        m.combinaisons = gardees
+        return regenerer(m, P, M)
+    m.combinaisons = generer(m, r)
+    n = len(m.combinaisons)
+    tracer(m, "complete", n, reglages=r)
+    siennes = {c.id for c in m.combinaisons}
+    m.combinaisons = [*(c for c in gardees if c.id not in siennes), *m.combinaisons]
+    return f"{n} combinaisons générées"
 
 
 def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None, avance=None) -> str:
