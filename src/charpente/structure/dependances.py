@@ -10,7 +10,7 @@ import json
 
 from .modele import ModeleStructure
 
-_NOTES = {"programme", "conception", "selection", "groupes_charges", "incompatibles", "independances", "batiment", "equipements"}  # comptes rendus, et réglages qui n'agissent que par les combinaisons
+_NOTES = {"programme", "conception", "selection", "groupes_charges", "incompatibles", "independances", "batiment", "equipements", "variantes"}  # comptes rendus, et réglages qui n'agissent que par les combinaisons
 _CHARGES = {"cas", "charges_points", "charges_barres", "charges_panneaux", "surfaces", "deplacements_imposes", "combinaisons", "seisme"}
 EXCLUS: dict[str, set[str]] = {
     "barres": _NOTES | {"assemblages", "fondations", "sols", "approche_sol", "phases"},  # seuls y sont lus les boulons des cornières et αcr : ils sont ajoutés à la clé

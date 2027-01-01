@@ -543,3 +543,58 @@ def frequences(m: ModeleStructure, r) -> list[str]:
         p = min(vals, key=lambda v: abs(v - f))
         sortie.append(f"{e.id} : excitation à {nombre(f)} Hz ; mode propre le plus proche {nombre(p)} Hz, soit {nombre(100 * (p / f - 1), 0)} %. {len(vals)} modes calculés, le dernier à {nombre(max(vals))} Hz. L'amplitude des vibrations n'est pas calculée.")
     return sortie
+
+
+# ------------------------------------------------------------------ bibliothèque
+
+
+BIBLIOTHEQUE = "bibliotheque_equipements"  # paramètre du logiciel, dans la base : sauvegardé avec elle, vide à l'installation
+
+
+def statut(verifie: str) -> str:
+    return f"Vérifié par {verifie}" if verifie else "À vérifier"
+
+
+def empreinte_donnees(genre: str, donnees: dict, origine: str) -> str:
+    utiles = {k: v for k, v in donnees.items() if v not in (None, "", False)}
+    return hashlib.sha256(json.dumps([genre, utiles, origine.strip()], sort_keys=True).encode()).hexdigest()[:16]
+
+
+def ranger(biblio: dict, e: Equipement, code: str, auteur: str, date: str) -> dict:
+    """Bibliothèque avec la fiche de cet équipement. Une fiche changée garde ses indices précédents : rien n'est écrasé."""
+    code = code.strip()
+    if not code:
+        raise DonneesInvalides("Donnez un nom à la fiche.")
+    lire(e)
+    f = {"genre": e.genre, "nom": e.nom, "donnees": {k: v for k, v in e.donnees.items() if v not in (None, "", False)}, "origine": e.origine, "verifie": e.verifie, "auteur": auteur, "date": date, "empreinte": empreinte_donnees(e.genre, e.donnees, e.origine)}
+    vieilles = biblio.get(code, [])
+    if vieilles and vieilles[-1]["genre"] != e.genre:
+        raise DonneesInvalides(f"« {code} » est déjà une fiche de genre {GENRES[vieilles[-1]['genre']].lower()}.")
+    if vieilles and vieilles[-1]["empreinte"] == f["empreinte"] and vieilles[-1]["verifie"] == f["verifie"]:
+        raise DonneesInvalides(f"La fiche « {code} » contient déjà ces données.")
+    return {**biblio, code: [*vieilles, f]}
+
+
+def depuis_fiche(biblio: dict, code: str, ident: str) -> Equipement:
+    """Équipement neuf, sans appuis ni charges. Les parts et les supports propres à un autre projet ne sont pas repris."""
+    f = biblio[code][-1]
+    d = {k: v for k, v in f["donnees"].items() if k not in ("parts", "abscisses")}
+    return Equipement(id=ident, genre=f["genre"], nom=f["nom"], donnees=d, origine=f["origine"], verifie=f["verifie"], fiche=f"{code}, indice {len(biblio[code])}")
+
+
+def ecart_fiche(biblio: dict, e: Equipement) -> str:
+    """Ce qui sépare un équipement du dernier indice de sa fiche. Vide : rien, ou pas de fiche."""
+    code, _, indice = e.fiche.rpartition(", indice ")
+    if not code:
+        return ""
+    if code not in biblio:
+        return f"fiche « {code} » absente de ce poste"
+    f, t = biblio[code][-1], []
+    if str(len(biblio[code])) != indice:
+        t.append(f"la fiche est maintenant à l'indice {len(biblio[code])}")
+    C = champs(e.genre)
+    utile = lambda d: {k: v for k, v in d.items() if v not in (None, "", False) and k not in ("parts", "abscisses")}  # noqa: E731
+    a, b = utile(e.donnees), utile(f["donnees"])
+    if x := [C[k].nom for k in C if a.get(k) != b.get(k)]:
+        t.append("données différentes : " + ", ".join(x))
+    return " ; ".join(t)

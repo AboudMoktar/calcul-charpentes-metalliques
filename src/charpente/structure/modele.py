@@ -501,6 +501,7 @@ class ModeleStructure(_M):
     surfaces: list[Surface] = Field(default_factory=list)
     groupes_charges: list[GroupeCharges] = Field(default_factory=list)
     equipements: list[Equipement] = Field(default_factory=list)
+    variantes: list[dict] = Field(default_factory=list)  # définitions et derniers résultats (structure.variantes) ; aucun calcul du modèle ne les lit
     incompatibles: list[list[str]] = Field(default_factory=list)  # paires de groupes ou de cas qui n'agissent jamais ensemble
     independances: list[Independance] = Field(default_factory=list)
     combinaisons: list[Combinaison] = Field(default_factory=list)
@@ -564,7 +565,7 @@ class ModeleStructure(_M):
             if not b.get("cable"):
                 for k in ("cable", "tension_pose", "surlongueur"):
                     b.pop(k, None)
-        for k in ("seisme", "phases", "panneaux", "charges_panneaux", "surfaces", "groupes_charges", "incompatibles", "independances", "batiment", "equipements"):
+        for k in ("seisme", "phases", "panneaux", "charges_panneaux", "surfaces", "groupes_charges", "incompatibles", "independances", "batiment", "equipements", "variantes"):
             if not d.get(k):
                 d.pop(k, None)
         for c in d.get("cas", ()):
@@ -628,7 +629,7 @@ class ModeleStructure(_M):
 
     def empreinte_analyse(self) -> str:
         """Ce dont dépendent les efforts : les réglages de vérification n'en font pas partie."""
-        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons", "seisme", "independances", "groupes_charges", "incompatibles", "batiment", "equipements"})
+        d = self.model_dump(mode="json", exclude={"reglages", "verifications", "assemblages", "programme", "annexe", "conception", "selection", "sols", "fondations", "approche_sol", "bracons", "seisme", "independances", "groupes_charges", "incompatibles", "batiment", "equipements", "variantes"})
         if self._sans_neuf(d)["options"].get("defaut_arc"):  # e0 vient de l'annexe nationale
             d["e0"] = [self.annexe.v(f"e0_{c}") for c in COURBES]
         if self.fondations:  # les combinaisons gardées dépendent des appuis à justifier

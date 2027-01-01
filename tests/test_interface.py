@@ -46,7 +46,7 @@ def fenetre(app, noyau, messages):
 
 
 def test_tous_les_ecrans_sans_projet(app, fenetre, messages):
-    assert len(fenetre.boutons) == 23
+    assert len(fenetre.boutons) == 25
     for nom in fenetre.boutons:
         fenetre.aller(nom)
         app.processEvents()
@@ -1180,7 +1180,7 @@ def test_chargements_puis_automatisation_a_l_ecran(app, fenetre, noyau, messages
     assert a.etats["hypotheses"].statut == "Visé" and not messages
     fenetre.aller("Chargements")
     p.descendre()
-    assert p.onglets.currentIndex() == 1 and [p.td.tabText(i) for i in range(p.td.count())] == ["Équilibre par cas", "Surfaces", "Poteaux", "Appuis", "Équilibre EQU", "Trajet des surfaces"] and not messages
+    assert p.onglets.currentIndex() == 1 and [p.td.tabText(i) for i in range(p.td.count())] == ["Équilibre par cas", "Charges permanentes par origine", "Surfaces", "Poteaux", "Appuis", "Équilibre EQU", "Trajet des surfaces"] and not messages
     p.t.selectionner("S2")
     p._montrer("S2")
     p.supprimer()
@@ -1419,3 +1419,138 @@ def test_formulaire_plus_haut_que_l_ecran(app, grand_projet):
     s.options()
     ecran = app.primaryScreen().availableGeometry().height()
     assert vu["zone"] and vu["bouton"] < vu["haut"] <= ecran and 0.25 in s.m.options.masses.values()
+
+
+def test_equipements_a_l_ecran(app, fenetre, noyau, messages, monkeypatch):
+    """Un pont roulant saisi, refusé tant qu'il manque une donnée, généré, vérifié, rangé en bibliothèque, puis repris dans un autre projet."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QMessageBox
+    from test_ponts import PONT10, halle, voies
+
+    from charpente.donnees.catalogues import ApercuImport
+    from charpente.interface.pages import equipements as ecran
+    from charpente.sections import bibliotheque as bib
+
+    monkeypatch.setattr(ecran, "confirmer", lambda *a, **k: True)
+    noyau.catalogues.importer("profil", ApercuImport(bib.lignes()), bib.SOURCE)
+    noyau.catalogues.importer("materiau", ApercuImport(bib.lignes_aciers()), bib.SOURCE_ACIERS)
+    noyau.definir_parametre("utilisateur", "Ingénieur")
+    m = halle()
+    for b in m.barres:
+        b.profil = "HEB300"
+    pid = noyau.projets.creer(reference="PR", designation="Halle").id
+    noyau.structure.enregistrer(pid, m)
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Équipements")
+    p = fenetre.page("Équipements")
+    p.vue.choisir([b for f in voies(m) for b in f])
+
+    def remplir(valeurs):
+        def go():
+            d = app.activeModalWidget()
+            for k, v in valeurs.items():
+                w = d.champs[k]
+                if hasattr(w, "setPlainText"):
+                    w.setPlainText(v)
+                elif hasattr(w, "setText"):
+                    w.setText(str(v).replace(".", ","))
+                else:
+                    w.setCurrentIndex(w.findData(v))
+            d._valider()
+        QTimer.singleShot(50, go)
+
+    remplir({"levage": 100.0, "origine": "Fiche 12, indice B"})
+    p.ajouter()
+    e = noyau.structure.charger(pid).equipements[0]
+    assert e.voies == voies(m) and "Il manque encore" in messages[-1] and "Empattement" in messages[-1]
+    p.generer()
+    attendre(app)
+    assert "données manquantes" in messages[-1] and len(noyau.structure.charger(pid).cas) == 1
+    remplir({**PONT10, "nom": "Pont 10 t"})
+    p.modifier()
+    p.generer()
+    attendre(app)
+    assert "états gardés" in messages[-1]
+    m = noyau.structure.charger(pid)
+    assert len(m.cas) > 10 and p.te.modele.rowCount() == len(m.cas) - 1 and p.tv.modele.rowCount() > 10 and "φ2 = 1,134" in p.cr.toPlainText()
+    p.verifier()
+    assert noyau.structure.charger(pid).equipements[0].verifie.startswith("Ingénieur le ")
+    remplir({"code": "ABC 10 t"})
+    p.ranger()
+    assert noyau.structure.charger(pid).equipements[0].fiche == "ABC 10 t, indice 1" and "identique" in p.cr.toPlainText()
+    remplir({"levage": 120.0})
+    p.modifier()
+    x = noyau.structure.charger(pid).equipements[0]
+    assert x.verifie == "" and "données différentes : Charge levée" in p.cr.toPlainText() and "analyse est bloquée" in p.cr.toPlainText()
+    autre = noyau.projets.creer(reference="PR2", designation="Autre").id
+    noyau.structure.enregistrer(autre, halle())
+    fenetre.ouvrir_projet(autre, aller=False)
+    fenetre.aller("Équipements")
+    remplir({"choix": "ABC 10 t"})
+    p.prendre()
+    y = noyau.structure.charger(autre).equipements[0]
+    assert y.donnees["levage"] == 100.0 and y.verifie and not y.voies
+    p.supprimer()
+    assert noyau.structure.charger(autre).equipements == []
+
+
+def test_variantes_a_l_ecran(app, fenetre, noyau, messages, monkeypatch, tmp_path):
+    """Deux variantes définies, calculées, comparées avec et sans poids, exportées ; l'une est retenue par l'utilisateur, jamais par le logiciel."""
+    from openpyxl import load_workbook
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QFileDialog
+    from test_etages import TUBE, batiment
+
+    from charpente.donnees.catalogues import ApercuImport
+    from charpente.interface.pages import variantes as ecran
+    from charpente.sections import bibliotheque as bib
+    from charpente.structure import etages
+    from charpente.structure.modele import ModeleStructure
+
+    monkeypatch.setattr(ecran, "confirmer", lambda *a, **k: True)
+    noyau.catalogues.importer("profil", ApercuImport(bib.lignes()), bib.SOURCE)
+    noyau.catalogues.importer("materiau", ApercuImport(bib.lignes_aciers()), bib.SOURCE_ACIERS)
+    m, _ = etages.generer(ModeleStructure(), batiment(travees_x=[6, 6], travees_y=[5], hauteurs=[3.5], zones=[], tremies=[], maintien="Essai", contreventement=TUBE))
+    etages.preparer(m, *noyau.structure.catalogues(m))
+    m.options.second_ordre = False
+    pid = noyau.projets.creer(reference="VA", designation="Variantes").id
+    noyau.structure.enregistrer(pid, m)
+    fenetre.ouvrir_projet(pid, aller=False)
+    fenetre.aller("Variantes")
+    p = fenetre.page("Variantes")
+
+    def remplir(valeurs):
+        def go():
+            d = app.activeModalWidget()
+            for k, v in valeurs.items():
+                w = next(x for c, x in d.champs.items() if c.startswith(k))
+                w.setText(v) if hasattr(w, "setText") else w.setCurrentIndex(w.findData(v))
+            d._valider()
+        QTimer.singleShot(50, go)
+
+    remplir({"nom": "Trois travées", "travees_x": "3 x 4"})
+    p.ajouter()
+    remplir({"nom": "Poteaux forts", "Poteau": "HEB300"})
+    p.ajouter()
+    assert [d["id"] for d in noyau.structure.charger(pid).variantes] == ["V1", "V2"] and not messages
+    p.calculer()
+    attendre(app)
+    assert "3 modèles calculés" in messages[-1] and p.tc.modele.columnCount() == 5
+    assert not any("Note" in p.tc.modele.item(r, 0).text() for r in range(p.tc.modele.rowCount()))
+    remplir({"masse": "1", "pieces": "2"})
+    p.poids()
+    assert any("Note" in p.tc.modele.item(r, 0).text() for r in range(p.tc.modele.rowCount()))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(tmp_path / "v.xlsx"), ""))
+    p.exporter()
+    wb = load_workbook(tmp_path / "v.xlsx")
+    assert wb.sheetnames == ["Comparaison", "Définitions", "Réserves", "Poids et prix"] and wb["Comparaison"].max_column == 5
+    remplir({"kg": "2", "devise": "€", "origine": "Essai"})
+    p.prix()
+    assert p.etats == {"V1": "périmée", "V2": "périmée", "ACTUELLE": "périmée"}  # un prix change le coût de toutes
+    p.calculer()
+    attendre(app)
+    assert any("Coût estimé" in p.tc.modele.item(r, 0).text() for r in range(p.tc.modele.rowCount()))
+    p.t.selectionner("V2")
+    p.retenir()
+    m = noyau.structure.charger(pid)
+    assert all(b.profil == "HEB300" for b in m.barres if b.nature == "Poteau") and p.etats["V1"] == "périmée"

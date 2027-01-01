@@ -135,7 +135,7 @@ def test_descente_de_charges_equilibree():
     assert sum(n[f"P{x}1"].N["Q"] for x in "ABCD") == pytest.approx(144) and sum(n[f"P{x}2"].N["Q"] for x in "ABCD") == pytest.approx(72) and n["PA1"].N["Q"] == pytest.approx(36)  # symétrie
     assert n["PA1"].elu == (pytest.approx(1.35 * 30 + 1.5 * 36, abs=1e-3), "ELU1") and d.extremes["A0"]["ELU"][2] == pytest.approx(n["PA1"].elu[0], abs=1e-6)
     t = descente.tableaux(d)
-    assert set(t) == {"Équilibre par cas", "Surfaces", "Poteaux", "Appuis", "Équilibre EQU", "Trajet des surfaces"} and d.equilibre.pire.taux == 0 and all(len(l) == len(c) for c, ls in t.values() for l in ls)
+    assert set(t) == {"Équilibre par cas", "Charges permanentes par origine", "Surfaces", "Poteaux", "Appuis", "Équilibre EQU", "Trajet des surfaces"} and d.equilibre.pire.taux == 0 and all(len(l) == len(c) for c, ls in t.values() for l in ls)
 
 
 def test_les_charges_suivent_la_geometrie():

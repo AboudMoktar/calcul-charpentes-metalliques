@@ -412,11 +412,11 @@ class Tableau(QTableView):
     def cle(self):
         p = self.selectionModel().selection()
         r = min((x.top() for x in p), default=None)
-        return self.modele.cles[self.filtre.ordre[r]] if r is not None and r < len(self.filtre.ordre) else None
+        return self.modele.cles[self.filtre.ordre[r]] if r is not None and r < len(self.filtre.ordre) and self.filtre.ordre[r] < len(self.modele.cles) else None
 
     def cles(self) -> list:
         """Clés choisies, dans l'ordre du tableau."""
-        return [self.modele.cles[self.filtre.ordre[r]] for p in sorted(self.selectionModel().selection(), key=lambda p: p.top()) for r in range(p.top(), p.bottom() + 1)] if self.filtre.ordre else []
+        return [self.modele.cles[self.filtre.ordre[r]] for p in sorted(self.selectionModel().selection(), key=lambda p: p.top()) for r in range(p.top(), p.bottom() + 1) if r < len(self.filtre.ordre) and self.filtre.ordre[r] < len(self.modele.cles)]
 
     def selectionner(self, cle) -> None:
         self.selectionner_tous([cle])

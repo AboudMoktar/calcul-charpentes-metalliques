@@ -162,6 +162,8 @@ def crabe(systeme: str, x: np.ndarray, portee: float, xi1: float, Qr: float, alp
 
 def etats(d: dict, portee: float, r: dict | None = None) -> list[Etat]:
     """Tous les états des groupes 1 à 6, chariot d'un côté puis de l'autre, dans tous les sens des efforts horizontaux. L'accélération des groupes 1 à 4 et le crabe du groupe 5 ne se cumulent pas."""
+    from .equipements import nombre as fr
+
     r = r or actions(d, portee)
     n = r["n"]
     Z, un = np.zeros((2, n)), np.ones(n)
@@ -173,7 +175,7 @@ def etats(d: dict, portee: float, r: dict | None = None) -> list[Etat]:
         c, h = tourne(np.outer(r["Qc"], un)), tourne(np.outer(r["Qh"], un))
         ou = f"chariot côté file {cote + 1}"
         marche = tourne(np.array([r["HT1"] * T1, r["HT2"] * T1]))
-        poids = [(1, f"φ1 = {r['phi1']:g}", r["phi1"] * c + r["phi2"] * h), *([(1, f"φ1 = {2 - r['phi1']:g}", (2 - r["phi1"]) * c + r["phi2"] * h)] if r["phi1"] != 1 else []),
+        poids = [(1, f"φ1 = {fr(r['phi1'])}", r["phi1"] * c + r["phi2"] * h), *([(1, f"φ1 = {fr(2 - r['phi1'])}", (2 - r["phi1"]) * c + r["phi2"] * h)] if r["phi1"] != 1 else []),
                  *([(2, "charge décrochée", r["phi1"] * c + r["phi3"] * h)] if "phi3" in r else []), (3, "à vide", c), (4, "en roulage", r["phi4"] * (c + h))]
         for g, t, V in poids:
             for sl, st in itertools.product((1, -1), (1, -1)):

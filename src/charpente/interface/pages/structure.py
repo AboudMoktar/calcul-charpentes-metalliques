@@ -14,7 +14,7 @@ from ...domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ...rapports.donnees import nombre_fr
 from ...structure import climat, explication, generateurs, parties, selection, transformations
 from ...structure.combinaisons import PSI, Reglages, categorie_probable, defaut_aplomb, generer, reglages
-from ...structure.modele import (APPUIS_USUELS, DDL, SAISIE, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, Appui, Barre, CasCharge,
+from ...structure.modele import (APPUIS_USUELS, DDL, SAISIE, LIAISONS_USUELLES, NATURES_CAS, TYPES_COMBINAISON, FAMILLES, Appui, Barre, CasCharge,
                                  ChargeBarre, ChargePanneau, ChargePoint, Combinaison, DeplacementImpose, ModeleStructure, Panneau, Phase, Point)
 from ...structure.panneaux import en_tournant
 from ...structure.phases import absentes
@@ -1193,7 +1193,7 @@ class PageStructure(Page):
         def ok():
             m = self.copie()
             ident = code.text().strip()
-            x = CasCharge(id=ident, nom=nom.text().strip(), nature=nature.currentData(), poids_propre=pp.isChecked(), origine=origine.text().strip(), categorie=cat.currentData(), groupe=gr.currentData() or "", avec=av.currentData() or "")
+            x = CasCharge(id=ident, nom=nom.text().strip(), nature=nature.currentData(), poids_propre=pp.isChecked(), origine=origine.text().strip(), categorie=cat.currentData(), groupe=gr.currentData() or "", avec=av.currentData() or "", famille=fam.currentData() or "", source_distincte=dist.isChecked() and nature.currentData() == "Permanente")
             if c:
                 m.renommer("cas", c.id, ident)
                 m.cas = [x if y.id == ident else y for y in m.cas]
@@ -1213,6 +1213,11 @@ class PageStructure(Page):
         pp.setChecked(bool(c and c.poids_propre))
         origine = f.ajouter("Origine des valeurs", QLineEdit(c.origine if c else ""))
         gr = f.ajouter("Groupe de charges", _aide(liste([("Règle habituelle de sa nature", ""), *((g.nom, g.nom) for g in self.m.groupes_charges)], c.groupe if c else ""), "Les groupes se créent dans l'écran Chargements."))
+        fam = f.ajouter("Origine, si permanente", liste([("Non classée", ""), *((x, x) for x in FAMILLES)], c.famille if c else ""))
+        fam.setToolTip("Sert au tableau des charges permanentes par origine, dans la descente de charges.")
+        dist = f.ajouter("", QCheckBox("Origine distincte du poids de l'ouvrage : favorable ou défavorable à part"))
+        dist.setToolTip("EN 1990, tableau A1.2(B), note 3 : les permanentes d'une même origine prennent toutes le même coefficient. Cochée, cette origine prend à son tour le coefficient contraire des autres.")
+        dist.setChecked(bool(c and c.source_distincte))
         av = f.ajouter("N'existe qu'avec", _aide(liste([("Indépendant", ""), *((x.id, x.id) for x in self.m.cas if x.nature not in ("Permanente", "Accidentelle") and x is not c)], c.avec if c else ""),
                                                  "Freinage d'un pont, poussée d'un liquide : ce cas n'est combiné qu'en présence de l'autre."))
         f.exec()

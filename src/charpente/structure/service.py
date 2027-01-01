@@ -9,7 +9,7 @@ import shutil
 from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
-from ..domaine.erreurs import DonneesInvalides, IntegriteCompromise
+from ..domaine.erreurs import DonneesInvalides, ErreurCharpente, IntegriteCompromise
 from ..domaine.unites import convertir
 from ..donnees.base import AnalyseEnregistree, Journal, Materiau, ModeleEnregistre, Profil, nouvel_id
 from . import dependances, selection
@@ -327,6 +327,72 @@ class ServiceStructure:
         self.enregistrer(pid, m, f"Rigidités des assemblages reprises dans l'analyse : {n} semi-rigide(s) sur {len(rig)}")
         self.analyser(pid)
         return {"rigidites": rig, "refus": refus}
+
+    # -- variantes
+
+    def evaluer_variantes(self, pid: str, ids: list[str] | None = None, prix: dict | None = None, progres=None) -> dict[str, dict]:
+        """Recalcule en entier le modèle actuel et les variantes demandées (toutes par défaut), et garde leurs résultats avec leur empreinte. Ceux qui sont encore à jour ne sont pas refaits."""
+        from . import variantes as va
+
+        m = self.charger(pid)
+        sortie, faits = {}, []
+        liste = [None, *(d for d in m.variantes if d["id"] != va.BASE and (ids is None or d["id"] in ids))]
+        anciens = {d["id"]: d.get("resultat") for d in m.variantes}
+        for n, d in enumerate(liste):
+            ident = d["id"] if d else va.BASE
+            try:
+                x, P, M = self.modele_variante(m, d)
+                k = va.cle(x, P, M) + json.dumps(prix or {}, sort_keys=True)
+                r = anciens.get(ident)
+                if not r or r.get("cle") != k:
+                    r = {**va.evaluer(x, P, M, prix, (lambda i, _, n=n: progres(4 * n + i, 4 * len(liste))) if progres else None), "cle": k}
+                    r["reserves"] = [*va.reserves(m, d), *r["reserves"]]
+                    faits.append(ident)
+            except ErreurCharpente as e:
+                r = {"valeurs": {}, "ou": {}, "reserves": [str(e)], "etat": "Impossible", "dominant": "", "cle": ""}
+            sortie[ident] = r
+        m = self.charger(pid)
+        m.variantes = [*({**d, "resultat": sortie.get(d["id"], d.get("resultat"))} for d in m.variantes if d["id"] != va.BASE), {"id": va.BASE, "nom": "Modèle actuel", "hypotheses": "", "change": {}, "resultat": sortie[va.BASE]}]
+        self.enregistrer(pid, m, f"Variantes calculées : {', '.join(faits) or 'toutes étaient à jour'}")
+        return sortie
+
+    def modele_variante(self, m: ModeleStructure, d: dict | None) -> tuple[ModeleStructure, dict, dict]:
+        """Modèle d'une variante et catalogues dont il a besoin."""
+        from . import variantes as va
+
+        P, M = self.catalogues(m)
+        c = (d or {}).get("change", {})
+        cles = {*c.get("profils", {}).values(), *((b or {}).get(k) or "" for b in (m.batiment, c.get("batiment")) for k in va.ROLES)} - set(P)
+        aciers = {c.get("batiment", {}).get(k) or "" for k in ("materiau", "membrane_materiau")} - set(M)
+        with self._s() as s:
+            P |= {x.cle: x.caracteristiques for x in s.scalars(select(Profil).where(Profil.cle.in_(cles)))}
+            M |= {x.cle: x.caracteristiques for x in s.scalars(select(Materiau).where(Materiau.cle.in_(aciers)))}
+        if r := c.get("revision"):
+            P, M = self.catalogues(self.charger(r["projet"], r["revision"]))
+        return va.appliquer(m, d, P, M, self.charger), P, M
+
+    def etat_variante(self, m: ModeleStructure, d: dict, prix: dict | None = None) -> str:
+        """« à calculer », « à jour », « périmée » ou « impossible »."""
+        from . import variantes as va
+
+        r = d.get("resultat")
+        if not r:
+            return "à calculer"
+        try:
+            k = va.cle(*self.modele_variante(m, d if d["id"] != va.BASE else None))
+        except ErreurCharpente:
+            return "impossible"
+        return "à jour" if r.get("cle") == k + json.dumps(prix or {}, sort_keys=True) else "périmée"
+
+    def retenir_variante(self, pid: str, ident: str) -> int:
+        """Le modèle de la variante devient celui du projet, dans une nouvelle révision. Les autres variantes restent, à recalculer par rapport à lui."""
+        m = self.charger(pid)
+        d = next((d for d in m.variantes if d["id"] == ident), None)
+        if d is None:
+            raise DonneesInvalides(f"Variante introuvable : {ident}.")
+        x, _, _ = self.modele_variante(m, d)
+        x.variantes = [y for y in m.variantes if y["id"] != ident]
+        return self.enregistrer(pid, x, f"Variante {ident} retenue par {self._auteur() or 'l’utilisateur'} : {d['nom']}")
 
     def descente(self, pid: str):
         """Descente de charges de l'analyse à jour."""

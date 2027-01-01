@@ -9,6 +9,7 @@ from ...domaine.erreurs import DonneesInvalides
 from ...normes.ec3_barres import NON_TRAITE, NORME
 from ...rapports.donnees import nombre_fr
 from ...structure.modele import MaintienLateral, ParametresBarre, ReglagesEC3
+from ...structure import reductions
 from ...structure.verification import bilan
 from ..composants import Formulaire, Page, Tableau, bouton, ecrire_nombre, information, libelle, ligne, lire_nombre, liste, recherche, tenter
 
@@ -65,7 +66,7 @@ class PageVerifications(Page):
         self.corps_l.addWidget(s, 1)
         self.resume = libelle("", "info")
         self.corps_l.addWidget(self.resume)
-        self.corps_l.addLayout(ligne(bouton("Paramètres des barres choisies", self.parametres, aide="Longueurs de flambement, maintiens, flèche admissible")))
+        self.corps_l.addLayout(ligne(bouton("Paramètres des barres choisies", self.parametres, aide="Longueurs de flambement, maintiens, flèche admissible"), bouton("Réductions αA et αn", self.reductions, aide="Ce que l'EN 1991-1-1 permet pour les barres choisies, et pourquoi elle le refuse")))
         self.v = {}
 
     @tenter
@@ -158,7 +159,7 @@ class PageVerifications(Page):
                 raise DonneesInvalides("Indiquez l'origine de la limite de flèche (norme, annexe nationale, cahier des charges).")
             d = dict(exclue=exclue.isChecked(), Lcr_y=num(ly, "Lcr,y"), Lcr_z=num(lz, "Lcr,z"), Lcr_T=num(lt, "Lcr,T"), deplacable_y=dy.isChecked(), deplacable_z=dz.isChecked(),
                      deversement=dev.currentData(), maintiens=lire_maintiens(mt.text()), charge=ch.currentData(), aire_nette=num(an, "Aire nette"),
-                     flexion_negligee=fn.text().strip(), maintien_bouts=mb.currentData(), origine_maintien=om.text().strip(), fleche_z=num(flz, "Flèche z"), fleche_y=num(fly, "Flèche y"), origine_fleche=ofl.text().strip())
+                     flexion_negligee=fn.text().strip(), maintien_bouts=mb.currentData(), origine_maintien=om.text().strip(), fleche_z=num(flz, "Flèche z"), fleche_y=num(fly, "Flèche y"), origine_fleche=ofl.text().strip(), reduction=red.currentData() or "")
             if d["maintien_bouts"] == "etabli" and not d["origine_maintien"]:
                 raise DonneesInvalides("Maintien des bouts établi : indiquez sur quoi il repose (détail d'exécution, calcul de rigidité, essai).")
             if any(x is not None and x <= 0 for x in (d["Lcr_y"], d["Lcr_z"], d["Lcr_T"], d["aire_nette"], d["fleche_z"], d["fleche_y"])):
@@ -184,6 +185,8 @@ class PageVerifications(Page):
         om = w("Justification de ce maintien", v.origine_maintien, "Obligatoire si la rotation est empêchée")
         flz, fly = w("Flèche z limitée à L /", v.fleche_z, "Exemple : 200"), w("Flèche y limitée à L /", v.fleche_y)
         ofl = w("Origine de la limite", v.origine_fleche)
+        red = f.ajouter("Charges d'exploitation", liste([("Entières", ""), ("Réduites par αA, selon l'aire chargée (poutre)", "alpha_A"), ("Réduites par αn, selon le nombre d'étages (poteau)", "alpha_n")], v.reduction))
+        red.setToolTip("EN 1991-1-1, 6.3.1.2. La valeur est calculée à chaque vérification. Hors de son domaine, elle est refusée avec sa raison et les charges entières sont gardées.")
         roul = f.ajouter("Poutre de roulement", QCheckBox("Mz repris par la semelle supérieure seule : compté deux fois"))
         roul.setToolTip("Effort horizontal des galets appliqué en haut du rail : à cocher pour une poutre de roulement. Décochée, Mz est réparti sur toute la section, ce qui est moins sévère.\n"
                         "À demi cochée : les barres choisies n'ont pas toutes le même réglage, et chacune garde le sien.")
@@ -193,6 +196,24 @@ class PageVerifications(Page):
         exclue = f.ajouter("", QCheckBox("Exclure de la vérification"))
         exclue.setChecked(v.exclue)
         f.exec()
+
+    @tenter
+    def reductions(self):
+        n, pid = self.n.structure, self.pid
+        n.verifier_pret(pid)
+        m, r, ids = n.charger(pid), n.derniere(pid)[1], set(self.t.cles())
+        x = [k for k in reductions.possibles(m, r) if not ids or k.barre in ids]
+        if not x:
+            raise DonneesInvalides("Choisissez des poutres ou des poteaux.")
+        oui = [k for k in x if k.permise]
+        refus: dict[str, list[str]] = {}
+        for k in x:
+            if not k.permise:
+                refus.setdefault(k.motif, []).append(k.barre)
+        L = [f"{len(oui)} barre(s) sur {len(x)} peuvent recevoir une réduction. Rien n'est appliqué sans votre choix : Paramètres des barres choisies, Charges d'exploitation.", ""]
+        L += [f"{k.barre} : {k.texte}" for k in oui[:25]] + (["…"] if len(oui) > 25 else [])
+        L += ["", *(f"Refusé pour {', '.join(b[:12])}{'…' if len(b) > 12 else ''} : {t}." for t, b in refus.items())]
+        information(self, "\n".join(L), "Réductions αA et αn")
 
     @tenter
     def limites(self):
