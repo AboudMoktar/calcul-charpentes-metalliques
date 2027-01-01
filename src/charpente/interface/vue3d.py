@@ -806,7 +806,7 @@ class Vue3D(QWidget):
                 p = A + u * min(c.a, lg)
                 p1, p0 = self.ecran(p)[0], self.ecran(p - v * math.copysign(44, c.q1) / self.echelle)[0]
                 self._fleche(g, p0, p1)
-                g.drawText(QPointF(p0[0] + 4, p0[1] - 4), f"{nombre_fr(c.q1)} kN" + (".m" if c.genre == "moment" else ""))
+                g.drawText(QPointF(p0[0] + 4, p0[1] - 4), f"{nombre_fr(c.q1, 4)} kN" + (".m" if c.genre == "moment" else ""))
         for c in cp:
             p = P[ind[c.point]]
             for k, (val, u) in enumerate(zip(c.vecteur, ["kN"] * 3 + ["kN.m"] * 3, strict=True)):

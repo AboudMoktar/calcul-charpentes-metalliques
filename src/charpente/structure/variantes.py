@@ -11,7 +11,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
@@ -290,12 +289,15 @@ def tableau(lignes: dict[str, dict], noms: dict[str, str], poids: dict[str, floa
         if any(v is not None for v in vals):
             L.append([c.nom, c.unite, *(None if v is None else round(v, c.decimales) + 0.0 for v in vals)])
     L.append(["Contrôle dominant", "", *(f"{lignes[i]['dominant']} ({lignes[i]['ou'].get('taux', '')})" if lignes[i]["dominant"] else "" for i in ids)])
+    if any(not lignes[i]["etat"].startswith("Admissible") for i in ids):
+        L.insert(1, ["Pourquoi non admissible", "", *("" if lignes[i]["etat"].startswith("Admissible") else _motif(lignes[i]) for i in ids)])
     L.append(["Battue sur tous les critères par", "", *(noms.get(b[i], b[i]) if i in b else "" for i in ids)])
     if n:
         L.append(["Note selon vos poids", "/ 100", *(round(n[i], 1) if i in n else None for i in ids)])
     return ["Critère", "Unité", *(noms.get(i, i) for i in ids)], L
 
 
-def evolution(base: dict, r: dict, code: str) -> float | None:
-    a, b = base["valeurs"].get(code), r["valeurs"].get(code)
-    return None if not a or b is None or not math.isfinite(a) else 100 * (b / a - 1)
+def _motif(r: dict) -> str:
+    if n := r["valeurs"].get("refusees"):
+        return f"{n:.0f} barre(s) ne passent pas"
+    return next((t for t in r["reserves"] if "αcr" in t), r["reserves"][0] if r["reserves"] else "")
