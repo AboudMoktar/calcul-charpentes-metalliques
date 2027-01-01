@@ -1,6 +1,6 @@
 ---
 name: auditeur-qa
-description: Auditeur qualité indépendant, sans droit d'écriture dans le dépôt. À employer après toute modification, avant une livraison, ou pour un contre-calcul. Cherche à prendre le travail en défaut, ne corrige pas.
+description: "Auditeur qualité indépendant, sans droit d'écriture dans le dépôt. À employer après toute modification, avant une livraison, ou pour un contre-calcul. Cherche à prendre le travail en défaut, ne corrige pas."
 tools: Read, Grep, Glob, Bash, Write, WebSearch, WebFetch
 model: inherit
 hooks:

@@ -1,6 +1,6 @@
 ---
 name: verification-normative
-description: Vérifie qu'une règle programmée correspond à l'article de norme cité, dans son domaine, avec un exemple chiffré extérieur. Pour un fichier, une fonction ou un article.
+description: "Vérifie qu'une règle programmée correspond à l'article de norme cité, dans son domaine, avec un exemple chiffré extérieur. Pour un fichier, une fonction ou un article."
 argument-hint: "<article, fonction ou fichier>"
 context: fork
 agent: auditeur-qa

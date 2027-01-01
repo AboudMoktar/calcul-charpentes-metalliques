@@ -1,6 +1,6 @@
 ---
 name: audit-solveur
-description: Contrôle le solveur : premier ordre, second ordre, grands déplacements, instabilités, convergence, comparaison à OpenSees.
+description: "Contrôle le solveur : premier ordre, second ordre, grands déplacements, instabilités, convergence, comparaison à OpenSees."
 argument-hint: "[branche, commit ou méthode]"
 context: fork
 agent: auditeur-qa

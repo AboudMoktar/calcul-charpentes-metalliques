@@ -1,6 +1,6 @@
 ---
 name: audit-chargements
-description: Contrôle les charges et les combinaisons d'un modèle ou d'une modification : doubles comptages, descente, oublis, simultanéité, coefficients.
+description: "Contrôle les charges et les combinaisons d'un modèle ou d'une modification : doubles comptages, descente, oublis, simultanéité, coefficients."
 argument-hint: "[modèle, branche ou modification]"
 context: fork
 agent: auditeur-qa

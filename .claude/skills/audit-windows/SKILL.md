@@ -1,6 +1,6 @@
 ---
 name: audit-windows
-description: Relève et contrôle l'essai Windows d'une branche : commit essayé, tests, installation, mise à jour, empreinte de l'installateur.
+description: "Relève et contrôle l'essai Windows d'une branche : commit essayé, tests, installation, mise à jour, empreinte de l'installateur."
 argument-hint: "<branche ou numéro>"
 context: fork
 agent: auditeur-qa

@@ -1,6 +1,6 @@
 ---
 name: cao-bim-fabrication
-description: CAO, BIM et fabrication : dessin, plans PDF DXF DWG, reconnaissance de plans, IFC, STEP, NC1 DSTV, nomenclatures. À employer pour tout dessin, import, export ou plan.
+description: "CAO, BIM et fabrication : dessin, plans PDF DXF DWG, reconnaissance de plans, IFC, STEP, NC1 DSTV, nomenclatures. À employer pour tout dessin, import, export ou plan."
 tools: Read, Grep, Glob, Bash, Edit, Write, WebSearch, WebFetch, Skill
 model: inherit
 hooks:
@@ -9,6 +9,12 @@ hooks:
       hooks:
         - type: command
           command: python3 "${CLAUDE_PROJECT_DIR}"/.claude/hooks/garde.py fichier cao-bim-fabrication
+          timeout: 60
+          onFailure: block
+    - matcher: "Bash|PowerShell|Monitor"
+      hooks:
+        - type: command
+          command: python3 "${CLAUDE_PROJECT_DIR}"/.claude/hooks/garde.py ecriture cao-bim-fabrication
           timeout: 60
           onFailure: block
 ---
@@ -25,7 +31,7 @@ Géométrie des solides (OpenCASCADE), DXF, DWG, IFC, STEP, DSTV NC1, cotation, 
 
 ## Périmètre
 
-Vous lisez tout le dépôt. Vous ne modifiez que les fichiers de la liste « cao-bim-fabrication » de `.claude/hooks/perimetres.json` : CAO, import de plans, détails, exports, et leurs essais. Un contrôle refuse les autres ; décrivez alors la modification voulue dans votre rapport.
+Vous lisez tout le dépôt. Vous ne modifiez que les fichiers de la liste « cao-bim-fabrication » de `.claude/hooks/perimetres.json` : CAO, import de plans, détails, exports, et leurs essais. Un contrôle arrête les autres écritures visibles ; il ne lit pas un programme que vous lancez, et cela ne vous autorise rien. Pour un autre fichier, décrivez la modification voulue dans votre rapport.
 
 ## Interdictions
 

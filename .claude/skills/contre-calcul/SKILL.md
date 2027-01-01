@@ -1,6 +1,6 @@
 ---
 name: contre-calcul
-description: Refait un résultat du logiciel par une voie indépendante : formule exacte, calcul à la main, OpenSees ou PyNite. Pour douter d'une valeur précise.
+description: "Refait un résultat du logiciel par une voie indépendante : formule exacte, calcul à la main, OpenSees ou PyNite. Pour douter d'une valeur précise."
 argument-hint: "<résultat, barre et combinaison>"
 context: fork
 agent: auditeur-qa

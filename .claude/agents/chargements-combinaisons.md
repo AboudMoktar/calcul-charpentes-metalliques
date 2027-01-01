@@ -1,6 +1,6 @@
 ---
 name: chargements-combinaisons
-description: Charges et combinaisons : permanentes, exploitation, neige, vent, séisme, groupes de charges, doubles comptages, EN 1990 et EN 1991. À employer pour toute charge ou combinaison.
+description: "Charges et combinaisons : permanentes, exploitation, neige, vent, séisme, groupes de charges, doubles comptages, EN 1990 et EN 1991. À employer pour toute charge ou combinaison."
 tools: Read, Grep, Glob, Bash, Edit, Write, WebSearch, WebFetch, Skill
 model: inherit
 hooks:
@@ -9,6 +9,12 @@ hooks:
       hooks:
         - type: command
           command: python3 "${CLAUDE_PROJECT_DIR}"/.claude/hooks/garde.py fichier chargements-combinaisons
+          timeout: 60
+          onFailure: block
+    - matcher: "Bash|PowerShell|Monitor"
+      hooks:
+        - type: command
+          command: python3 "${CLAUDE_PROJECT_DIR}"/.claude/hooks/garde.py ecriture chargements-combinaisons
           timeout: 60
           onFailure: block
 ---
@@ -25,7 +31,7 @@ EN 1990 (6.10, 6.10a, 6.10b, 6.11, 6.12, EQU, STR, GEO), EN 1991-1-1, 1-3, 1-4 e
 
 ## Périmètre
 
-Vous lisez tout le dépôt. Vous ne modifiez que les fichiers de la liste « chargements-combinaisons » de `.claude/hooks/perimetres.json` : combinaisons, descente, surfaces, climat, séisme, doubles comptages, et leurs essais. Un contrôle refuse les autres ; décrivez alors la modification voulue dans votre rapport.
+Vous lisez tout le dépôt. Vous ne modifiez que les fichiers de la liste « chargements-combinaisons » de `.claude/hooks/perimetres.json` : combinaisons, descente, surfaces, climat, séisme, doubles comptages, et leurs essais. Un contrôle arrête les autres écritures visibles ; il ne lit pas un programme que vous lancez, et cela ne vous autorise rien. Pour un autre fichier, décrivez la modification voulue dans votre rapport.
 
 ## Interdictions
 

@@ -1,6 +1,6 @@
 ---
 name: assemblages
-description: Assemblages métalliques : boulons, soudures, platines, goussets, pieds de poteau, rigidité, EN 1993-1-8. À employer pour toute vérification ou création d'assemblage.
+description: "Assemblages métalliques : boulons, soudures, platines, goussets, pieds de poteau, rigidité, EN 1993-1-8. À employer pour toute vérification ou création d'assemblage."
 tools: Read, Grep, Glob, Bash, Edit, Write, WebSearch, WebFetch, Skill
 model: inherit
 hooks:
@@ -9,6 +9,12 @@ hooks:
       hooks:
         - type: command
           command: python3 "${CLAUDE_PROJECT_DIR}"/.claude/hooks/garde.py fichier assemblages
+          timeout: 60
+          onFailure: block
+    - matcher: "Bash|PowerShell|Monitor"
+      hooks:
+        - type: command
+          command: python3 "${CLAUDE_PROJECT_DIR}"/.claude/hooks/garde.py ecriture assemblages
           timeout: 60
           onFailure: block
 ---
@@ -25,7 +31,7 @@ EN 1993-1-8 : méthode des composants, tronçons en T, groupes de boulons, soudu
 
 ## Périmètre
 
-Vous lisez tout le dépôt. Vous ne modifiez que les fichiers de la liste « assemblages » de `.claude/hooks/perimetres.json` : assemblages, attaches, bracons, platines, et leurs essais. Un contrôle refuse les autres ; décrivez alors la modification voulue dans votre rapport.
+Vous lisez tout le dépôt. Vous ne modifiez que les fichiers de la liste « assemblages » de `.claude/hooks/perimetres.json` : assemblages, attaches, bracons, platines, et leurs essais. Un contrôle arrête les autres écritures visibles ; il ne lit pas un programme que vous lancez, et cela ne vous autorise rien. Pour un autre fichier, décrivez la modification voulue dans votre rapport.
 
 ## Interdictions
 

@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-PROTEGEES = json.loads((Path(__file__).resolve().parent / "politique.json").read_text("utf-8"))["branches_protegees"]
+ATTENDUS = json.loads((Path(__file__).resolve().parent / "politique.json").read_text("utf-8"))["branches_protegees"]
 
 
 def defauts(ou: Path, complet: bool = False) -> list[str]:
@@ -22,11 +22,14 @@ def defauts(ou: Path, complet: bool = False) -> list[str]:
     b = g("symbolic-ref", "--short", "-q", "HEAD")
     if not b:
         r.append("aucune branche active")
-    if b in PROTEGEES:
+    if b in ATTENDUS:
         r.append(f"la branche « {b} » est protégée")
     if g("status", "--porcelain"):
         r.append("des modifications ne sont pas enregistrées : l'essai porterait sur un autre code que celui-ci")
-    if b and g("rev-parse", "HEAD") != g("rev-parse", "-q", "--verify", f"refs/remotes/origin/{b}"):
+    distant = {y.removeprefix("refs/heads/"): x for x, _, y in (z.partition("\t") for z in g("ls-remote", "--heads", "origin").splitlines())}  # demandé à GitHub : la copie locale peut ne suivre que main
+    if not distant:
+        r.append("GitHub ne répond pas : impossible de savoir ce qui y est")
+    elif b and distant.get(b) != g("rev-parse", "HEAD"):
         r.append("le dernier commit n'est pas sur GitHub : poussez la branche d'abord")
     v = re.search(r'__version__ = "([^"]+)"', (racine / "src/charpente/__init__.py").read_text("utf-8")).group(1)
     for nom in ("README.md", "docs/ETAT.md", "docs/JOURNAL.md"):
@@ -36,6 +39,7 @@ def defauts(ou: Path, complet: bool = False) -> list[str]:
     if interdits:
         r.append("fichiers confidentiels suivis par Git : " + ", ".join(interdits[:5]))
     if complet:
+        r += [f"la branche protégée « {x} » n'est plus au commit attendu {y[:10]} (.claude/hooks/politique.json)" for x, y in ATTENDUS.items() if distant and distant.get(x) != y]
         ligne = next((x for x in (racine / "docs/JOURNAL.md").read_text("utf-8").splitlines() if x.startswith(f"| {v}")), "")
         if not ligne:
             r.append(f"docs/JOURNAL.md n'a pas de ligne d'essais pour la {v}")

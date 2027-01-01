@@ -1,6 +1,6 @@
 ---
 name: performance-securite
-description: Performance, mémoire et sécurité : durées, mémoire, calcul parallèle, sauvegardes, isolement, secrets, confidentialité. À employer pour une lenteur, un manque de mémoire ou un contrôle de sécurité.
+description: "Performance, mémoire et sécurité : durées, mémoire, calcul parallèle, sauvegardes, isolement, secrets, confidentialité. À employer pour une lenteur, un manque de mémoire ou un contrôle de sécurité."
 tools: Read, Grep, Glob, Bash, Edit, Write, WebSearch, WebFetch, Skill
 model: inherit
 hooks:
@@ -9,6 +9,12 @@ hooks:
       hooks:
         - type: command
           command: python3 "${CLAUDE_PROJECT_DIR}"/.claude/hooks/garde.py fichier performance-securite
+          timeout: 60
+          onFailure: block
+    - matcher: "Bash|PowerShell|Monitor"
+      hooks:
+        - type: command
+          command: python3 "${CLAUDE_PROJECT_DIR}"/.claude/hooks/garde.py ecriture performance-securite
           timeout: 60
           onFailure: block
 ---
@@ -25,7 +31,7 @@ Profilage, mémoire, matrices creuses, processus parallèles, SQLite, sauvegarde
 
 ## Périmètre
 
-Vous lisez tout le dépôt. Vous ne modifiez que les fichiers de la liste « performance-securite » de `.claude/hooks/perimetres.json` : sécurité, parallélisme, sauvegardes, bancs de mesure, et leurs essais. Un contrôle refuse les autres ; décrivez alors la modification voulue dans votre rapport.
+Vous lisez tout le dépôt. Vous ne modifiez que les fichiers de la liste « performance-securite » de `.claude/hooks/perimetres.json` : sécurité, parallélisme, sauvegardes, bancs de mesure, et leurs essais. Un contrôle arrête les autres écritures visibles ; il ne lit pas un programme que vous lancez, et cela ne vous autorise rien. Pour un autre fichier, décrivez la modification voulue dans votre rapport.
 
 ## Interdictions
 

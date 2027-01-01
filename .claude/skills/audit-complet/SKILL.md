@@ -1,6 +1,6 @@
 ---
 name: audit-complet
-description: Audit de tout le logiciel par les agents spécialisés en parallèle, puis consolidation. Long et coûteux : à lancer sur demande seulement.
+description: "Audit de tout le logiciel par les agents spécialisés en parallèle, puis consolidation. Long et coûteux : à lancer sur demande seulement."
 argument-hint: "[branche ou commit]"
 disable-model-invocation: true
 ---
@@ -22,7 +22,7 @@ Cible : $ARGUMENTS (à défaut, la branche actuelle).
 
 - Chaque affirmation de `docs/ETAT.md` marquée comparée ou contrôlée a un essai qui existe et réussit.
 - Aucun classeur, projet ou base suivi par Git : `git ls-files | grep -iE '\.(xlsx?|xlsm|xlsb|ccproj|db)$'` ne rend rien.
-- `main` et la branche de la 0.17.1 n'ont pas bougé : `git ls-remote origin`.
+- `main` et la branche de la 0.17.1 n'ont pas bougé : `git ls-remote --heads origin`, comparé à `.claude/hooks/politique.json`.
 
 ## Critère de réussite
 
