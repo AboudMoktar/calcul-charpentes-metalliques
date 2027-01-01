@@ -268,23 +268,26 @@ def test_grandes_ossatures_a_croix_de_tirants(nx, ny, nz, tours):
     assert all(abs(N[b]) < 1e-5 * grand for b in e.inactives) and all(N[b] > -1e-5 * grand for b in s)
 
 
-def test_analyse_trop_grande_refusee_avant_de_commencer(monkeypatch):
-    """5 106 barres et 330 combinaisons au second ordre arrêtaient un poste de 8 Go au bout de huit minutes : le refus vient maintenant avant le calcul, et dit quoi faire."""
+def test_analyse_trop_grande_refusee_avant_de_commencer(monkeypatch, tmp_path):
+    """Sans place sur le disque ou sans mémoire pour une seule combinaison, le refus vient avant le calcul et dit quoi faire."""
     from types import SimpleNamespace
 
-    from charpente.structure import resultats
+    from charpente.structure import gros_resultats, resultats
 
-    a = SimpleNamespace(noeuds=np.zeros((17000, 3)), longueur=np.zeros(20500))
+    a = SimpleNamespace(noeuds=np.zeros((17000, 3)), longueur=np.zeros(20500), bloque=np.zeros((17000, 6), bool))
     monkeypatch.setattr(resultats, "memoire_disponible", lambda: 7300.0)
-    with pytest.raises(DonneesInvalides, match="Analyse non lancée : ses résultats occuperaient environ 1,1 Go"):
-        resultats._capacite(a, 480)
-    monkeypatch.setattr(resultats, "memoire_disponible", lambda: 2000.0)
-    with pytest.raises(DonneesInvalides, match="partagez la structure"):
-        resultats._capacite(a, 200)
+    monkeypatch.setattr(gros_resultats, "place_libre", lambda d: 5e10)
+    assert resultats._capacite(a, 480, tmp_path) and not resultats._capacite(a, 20, tmp_path)  # gros : sur le disque ; petit : comme avant
+    monkeypatch.setattr(gros_resultats, "place_libre", lambda d: 3e9)
+    with pytest.raises(DonneesInvalides, match="occuperaient 2,2 Go sur le disque, et 3,0 Go sont libres"):
+        resultats._capacite(a, 480, tmp_path)
+    monkeypatch.setattr(gros_resultats, "place_libre", lambda d: 5e10)
+    monkeypatch.setattr(resultats, "memoire_disponible", lambda: 900.0)
+    with pytest.raises(DonneesInvalides, match="une seule combinaison demande environ 1,3 Go"):
+        resultats._capacite(a, 480, tmp_path)
     monkeypatch.setattr(resultats, "memoire_disponible", lambda: None)
-    resultats._capacite(a, 200)  # mémoire inconnue : on ne refuse pas sans raison
-    monkeypatch.setattr(resultats, "memoire_disponible", lambda: 1.0)
-    resultats._capacite(a, 40)
+    assert resultats._capacite(a, 480, tmp_path)  # mémoire inconnue : on ne refuse pas sans raison
+
 
 
 def test_un_plan_par_plancher():

@@ -8,13 +8,19 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import os
+import shutil
+import tempfile
+import weakref
 import zlib
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 
-from ..domaine.erreurs import DonneesInvalides
+from ..domaine.erreurs import DonneesInvalides, IntegriteCompromise
+from . import gros_resultats
 from .analytique import Analytique
 from .modele import ModeleStructure
 from ..parallele import memoire_disponible, repartir
@@ -84,6 +90,8 @@ class ResultatAnalyse:
     mailles: np.ndarray | None = None  # (q, 4) nœuds
     mailles_prop: np.ndarray | None = None  # (q, 3) épaisseur (m), E (kN/m²), ν
     mailles_axes: np.ndarray | None = None  # (q, 3, 3) axes du panneau, en lignes
+    fichiers: dict | None = None  # états gardés sur le disque : {grandeur: forme, empreinte} (structure.gros_resultats)
+    _dossier: str = ""
 
     def __post_init__(self):
         if self.excentre is None:  # analyses enregistrées avant le solveur 1.3
@@ -124,8 +132,11 @@ class ResultatAnalyse:
     def controler_memoires(self) -> None:
         """Avant une vérification : si les tableaux ne sont plus ceux d'où viennent les grandeurs gardées, tout est oublié. Dernier filet, au cas où le verrou aurait été levé puis remis."""
         h = hashlib.blake2b(digest_size=16)
-        for t in (self.extremites, self.q, self.deplacements):
-            h.update(np.ascontiguousarray(t).data)
+        if self.fichiers:  # fichiers ouverts en lecture seule, contrôlés à l'ouverture
+            h.update(repr(self.fichiers).encode())
+        else:
+            for t in (self.extremites, self.q, self.deplacements):
+                h.update(np.ascontiguousarray(t).data)
         h.update(repr((self.cas, [(k, v["facteurs"]) for k, v in self.combinaisons.items()])).encode())
         e = h.hexdigest()
         if self.__dict__.get("_empreinte") != e:
@@ -134,10 +145,13 @@ class ResultatAnalyse:
 
     def __getstate__(self) -> dict:
         """Envoi à un processus de calcul : sans les grandeurs gardées en mémoire, longues à transmettre et refaites là-bas."""
-        return {k: v for k, v in self.__dict__.items() if k not in ("_memoires", "_empreinte")}
+        dehors = ("_memoires", "_empreinte", *(self.fichiers or ()))  # les états sur le disque y sont relus, non transmis
+        return {k: v for k, v in self.__dict__.items() if k not in dehors}
 
     def __setstate__(self, d: dict) -> None:
         self.__dict__.update(d)
+        if self.fichiers:
+            self.__dict__.update(gros_resultats.lire(self._dossier, self.fichiers, controler=False))
         self.oublier()
         for nom in _TABLEAUX:  # le verrou ne traverse pas la transmission
             t = self.__dict__.get(nom)
@@ -147,19 +161,26 @@ class ResultatAnalyse:
     # -- stockage exact (aucun arrondi)
 
     def en_json(self) -> dict:
-        d = {k: v for k, v in self.__dict__.items() if k not in (*_TABLEAUX, *_MAILLES) and k != "formes" and not k.startswith("_")}
+        d = {k: v for k, v in self.__dict__.items() if k not in (*_TABLEAUX, *_MAILLES) and k != "formes" and not k.startswith("_") and not (k == "fichiers" and v is None)}
         d["formes"] = {k: _coder(v) for k, v in self.formes.items()}
-        return {**d, "format": 1, "tableaux": {k: _coder(getattr(self, k)) for k in (*_TABLEAUX, *(_MAILLES if self.mailles is not None else ()))}}
+        return {**d, "format": 1, "tableaux": {k: _coder(getattr(self, k)) for k in (*(x for x in _TABLEAUX if x not in (self.fichiers or ())), *(_MAILLES if self.mailles is not None else ()))}}
 
     @classmethod
-    def depuis_json(cls, d: dict) -> ResultatAnalyse:
+    def depuis_json(cls, d: dict, dossier: Path | None = None) -> ResultatAnalyse:
+        """dossier : celui des états gardés sur le disque, s'il y en a. Erreur s'ils manquent ou ont changé."""
         d = dict(d)
+        if d.get("fichiers"):
+            if dossier is None:
+                raise IntegriteCompromise("Les résultats complets de cette analyse ne sont plus sur ce poste : relancez l'analyse.")
+            d |= {"_dossier": str(dossier), **gros_resultats.lire(dossier, d["fichiers"])}
         d.pop("format")
         d["formes"] = {k: _decoder(v) for k, v in d.get("formes", {}).items()}
         return cls(**{k: _decoder(v) for k, v in d.pop("tableaux").items()}, **d)
 
     def memoire_par_copie(self) -> float:
         """Mo que demande chaque processus à qui ces résultats sont remis : leur copie, sa forme transmise, et ses propres calculs."""
+        if self.fichiers:  # lus sur le disque par tous, sans copie
+            return 350.0
         return 150 + 2.2 * sum(getattr(self, k).nbytes for k in ("q", "deplacements", "reactions", "extremites")) / 2**20
 
     # -- superposition
@@ -206,7 +227,9 @@ class ResultatAnalyse:
         return tuple(u[self.connexion[t, k], :3] + np.cross(u[self.connexion[t, k], 3:], self.excentre[t]) for k in (0, 1))
 
     def reactions_noeuds(self, source: str) -> np.ndarray:
-        return np.tensordot(self.facteurs(source), self.reactions, 1)
+        f = self.facteurs(source)
+        i = np.nonzero(f)[0]
+        return self.reactions[i[0]].copy() if len(i) == 1 and f[i[0]] == 1.0 else np.tensordot(f, self.reactions, 1)
 
     # -- panneaux
 
@@ -450,25 +473,81 @@ def _memoire_second(ddl: int) -> float:
     return 550.0 * (ddl / 1.02e5) ** 1.35
 
 
-BLOC_MAX = 1e9  # octets : plus grande valeur que SQLite enregistre
-MEMOIRE = 5.0  # mémoire demandée au plus fort, note comprise, rapportée à la taille des résultats. Mesuré : 4,9 (2 550 barres, 336 combinaisons)
-
-
-def _capacite(a, combinaisons: int) -> None:
-    """Refuse avant de commencer un calcul dont les résultats ne tiendraient ni en mémoire, ni dans la base : sans ce contrôle, le poste s'arrête après de longues minutes.
-
-    Mesuré avec 5 106 barres et 40 combinaisons calculées à part : 275 Mo de tableaux, 133 Mo une fois compressés et écrits, 1 240 Mo au plus fort."""
-    octets = 8.0 * combinaisons * (12 * len(a.noeuds) + 18 * len(a.longueur))
-    if octets < 2e8:
-        return
-    libre, go = memoire_disponible(), lambda x: f"{x:.1f}".replace(".", ",")
-    if octets * 0.48 > BLOC_MAX:
-        cause = f"ses résultats occuperaient environ {go(octets * 0.48 / 1e9)} Go, plus que la base ne peut enregistrer"
-    elif libre is not None and MEMOIRE * octets / 2**20 > libre:
-        cause = f"elle demande environ {go(MEMOIRE * octets / 2**30)} Go de mémoire, et {go(libre / 1024)} Go sont libres"
+def _capacite(a, etats: int, dossier: Path) -> bool:
+    """Vrai si les états des combinaisons doivent aller sur le disque. Refuse avant de commencer un calcul pour lequel la place ou la mémoire manque : le poste s'arrêterait après de longues minutes."""
+    octets = gros_resultats.octets(len(a.noeuds), len(a.longueur), etats)
+    if octets < gros_resultats.SEUIL:
+        return False
+    go = lambda x: f"{x:.1f}".replace(".", ",")  # noqa: E731
+    place, libre, une = gros_resultats.place_libre(dossier), memoire_disponible(), 1.5 * _memoire_second(int((~a.bloque).sum())) + 500
+    if 1.1 * octets + 1e9 > place:
+        cause = f"ses résultats occuperaient {go(octets / 1e9)} Go sur le disque, et {go(place / 1e9)} Go sont libres"
+    elif libre is not None and une > libre:
+        cause = f"une seule combinaison demande environ {go(une / 1024)} Go de mémoire, et {go(libre / 1024)} Go sont libres"
     else:
+        return True
+    raise DonneesInvalides(f"Analyse non lancée : {cause}. Chacune des {etats} combinaisons est calculée et gardée à part, à cause du second ordre, des grands déplacements ou des barres en traction seule. Libérez de la place, réduisez le nombre de combinaisons, ou partagez la structure.")
+
+
+class _Depot:
+    """Recueille les états des combinaisons, dans l'ordre : en mémoire, ou sur le disque au fur et à mesure."""
+
+    def __init__(self, r: ResultatAnalyse, dossier: Path | None):
+        self.r, self.ecriture = r, gros_resultats.Ecriture(dossier) if dossier else None
+        self.etats: dict = {}
+        self._cas()
+
+    def _cas(self) -> None:
+        if self.ecriture:
+            for nom in gros_resultats.GRANDEURS:
+                self.ecriture.ajouter(nom, getattr(self.r, nom))
+
+    def reprendre(self) -> None:
+        """Le calcul réparti a échoué en route : tout est refait sur place."""
+        self.etats.clear()
+        if self.ecriture:
+            self.ecriture.commencer()
+            self._cas()
+
+    def poser(self, nom: str, e) -> None:
+        self.etats[nom] = e
+        if self.ecriture:
+            for g in gros_resultats.GRANDEURS:
+                self.ecriture.ajouter(g, getattr(e, g)[None])
+                setattr(e, g, None)
+
+    def finir(self) -> dict:
+        r = self.r
+        if self.ecriture:
+            fichiers = self.ecriture.finir()
+            r._dossier = str(self.ecriture.dossier)
+            for g, t in gros_resultats.lire(self.ecriture.dossier, fichiers, controler=False).items():
+                setattr(r, g, t)
+            r.fichiers = fichiers
+            return self.etats
+        for nom in gros_resultats.GRANDEURS:  # chaque état est rendu dès qu'il est copié : la mémoire ne sert qu'une fois
+            t = getattr(r, nom)
+            tout = np.empty((len(t) + len(self.etats), *t.shape[1:]))
+            tout[:len(t)] = t
+            for k, e in enumerate(self.etats.values(), len(t)):
+                tout[k] = getattr(e, nom)
+                setattr(e, nom, None)
+            setattr(r, nom, tout)
+        return self.etats
+
+
+LOT = 8  # combinaisons par lot, quand les états vont sur le disque
+
+
+def _faire(fonction, taches: list, args: tuple, recevoir, depot: _Depot, parallele: bool, avance, memoire: float) -> None:
+    """Calcule les tâches, réparties ou sur place, et remet chaque résultat à recevoir(tâche, résultat), dans l'ordre."""
+    lot = LOT if depot.ecriture else None
+    prendre = lambda debut, l: [recevoir(t, e) for t, e in zip(taches[debut:debut + len(l)], l, strict=True)]  # noqa: E731
+    if parallele and repartir(fonction, taches, *args, avance=avance, memoire=memoire, lot=lot, recevoir=prendre) is not None:
         return
-    raise DonneesInvalides(f"Analyse non lancée : {cause}. Chacune des {combinaisons} combinaisons est calculée et gardée à part, à cause du second ordre, des grands déplacements ou des barres en traction seule. Réduisez le nombre de combinaisons, ou partagez la structure.")
+    depot.reprendre()
+    for i in range(0, len(taches), lot or len(taches)):
+        prendre(i, fonction(taches[i:i + (lot or len(taches))], *args, (lambda k, i=i: avance(i + k)) if avance else None))
 
 
 def _second_ordre(taches: list, a, souples: set[str], phi: float, direction: str, arcs=None, avance=None) -> list:
@@ -637,11 +716,12 @@ def _evaluer(p: np.ndarray, x: np.ndarray) -> np.ndarray:
     return ((p[..., 3:4] * x + p[..., 2:3]) * x + p[..., 1:2]) * x + p[..., 0:1]
 
 
-def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) -> ResultatAnalyse:
+def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None, dossier: Path | None = None) -> ResultatAnalyse:
     """Construit le modèle analytique, le résout et rend un résultat autonome.
 
     Au second ordre ou avec des barres en traction seule, chaque combinaison devient un cas à part, nommé « =ELU1 », que la combinaison ELU1 reprend avec le
     coefficient 1 : enveloppes, diagrammes, moteurs et rapports lisent les résultats de la même façon. progres(fait, total), appelé entre deux combinaisons, peut interrompre : rien n'est alors rendu.
+    dossier : où garder les états des combinaisons s'ils sont trop gros pour la mémoire ; à défaut, un dossier temporaire, effacé avec le résultat.
     """
     from . import grands_deplacements as gd
     from . import nonlineaire as nl
@@ -691,41 +771,52 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
     facteurs = {c.id: r.facteurs(c.id) for c in m.combinaisons}
     total = len(facteurs) * (int(second or grands) + int(o.charge_critique)) + (len(facteurs) + len(m.phases) if montage and souples else 0)  # étapes longues : une par combinaison et par calcul
     if separe and not montage:
-        _capacite(a, len(facteurs))
-        etats = {} if second or grands else nl.premier_ordre(a, facteurs, souples)
-        if grands:
-            taches = list(facteurs.items())
-            avance = (lambda k: progres(k, total)) if progres else None
-            pose = {i: b.tension_pose / a.proprietes[a.troncons[i][0], 0] if b.tension_pose else 1 / (1 + b.surlongueur / 100) - 1 for i, b in cables.items()}
-            args = (a, souples, pose, o.defaut_aplomb, o.direction_aplomb)
-            faits = repartir(_grands, taches, *args, avance=avance, memoire=_memoire_second(int((~a.bloque).sum()))) if len(taches) * len(a.longueur) > SEUIL_PARALLELE / 40 else None
-            for (i, _), e in zip(taches, faits or _grands(taches, *args, avance), strict=True):
-                if isinstance(e, tuple):
-                    raise e[0](e[1], *e[2])
-                etats[i] = e
-        if second:
-            taches = list(facteurs.items())
-            avance = (lambda k: progres(k, total)) if progres else None
-            arcs = Introduction(m, sections, materiaux) if o.defaut_arc else None
-            introduits: dict[str, dict] = {}
-            faits = repartir(_second_ordre, taches, a, souples, o.defaut_aplomb, o.direction_aplomb, arcs, avance=avance, memoire=_memoire_second(int((~a.bloque).sum()))) if len(taches) * len(a.longueur) > SEUIL_PARALLELE else None
-            for (i, _), e in zip(taches, faits or _second_ordre(taches, a, souples, o.defaut_aplomb, o.direction_aplomb, arcs, avance), strict=True):
-                if isinstance(e, tuple):
-                    raise e[0](f"Combinaison {i} : {e[1]}", *e[2])
-                etats[i] = e[0]
-                if e[2]:
-                    introduits[i] = e[2]
-                for nom, z in e[1].items():
-                    etats[f"{i}, {nom}"] = z
+        ici = Path(dossier or tempfile.gettempdir()) / (f"charpente-{os.getpid()}-{id(r)}" if dossier is None else "")
+        depot = _Depot(r, ici if _capacite(a, len(facteurs), ici) else None)
+        if depot.ecriture and dossier is None:
+            weakref.finalize(r, shutil.rmtree, ici, True)
+        taches = list(facteurs.items())
+        avance = (lambda k: progres(k, total)) if progres else None
+        charge = _memoire_second(int((~a.bloque).sum()))
+        introduits: dict[str, dict] = {}
+        try:
+            if grands:
+                pose = {i: b.tension_pose / a.proprietes[a.troncons[i][0], 0] if b.tension_pose else 1 / (1 + b.surlongueur / 100) - 1 for i, b in cables.items()}
+
+                def recevoir(t, e):
+                    if isinstance(e, tuple):
+                        raise e[0](e[1], *e[2])
+                    depot.poser(t[0], e)
+
+                _faire(_grands, taches, (a, souples, pose, o.defaut_aplomb, o.direction_aplomb), recevoir, depot, len(taches) * len(a.longueur) > SEUIL_PARALLELE / 40, avance, charge)
+            elif second:
+                arcs = Introduction(m, sections, materiaux) if o.defaut_arc else None
+                variantes = []
+
+                def recevoir(t, e):
+                    i = t[0]
+                    if isinstance(e, tuple):
+                        raise e[0](f"Combinaison {i} : {e[1]}", *e[2])
+                    depot.poser(i, e[0])
+                    if e[2]:
+                        introduits[i] = e[2]
+                    for nom, z in e[1].items():
+                        depot.poser(f"{i}, {nom}", z)
+                        variantes.append((i, nom))
+
+                _faire(_second_ordre, taches, (a, souples, o.defaut_aplomb, o.direction_aplomb, arcs), recevoir, depot, len(taches) * len(a.longueur) > SEUIL_PARALLELE, avance, charge)
+                for i, nom in dict.fromkeys(variantes):
                     combis[f"{i}, {nom}"] = {**combis[i], "nom": f"{combis[i]['nom'] or i}, {nom}", "base": i}
-        for nom in ("deplacements", "reactions", "extremites", "q"):  # chaque état est rendu dès qu'il est copié : la mémoire ne sert qu'une fois
-            t = getattr(r, nom)
-            tout = np.empty((len(t) + len(etats), *t.shape[1:]))
-            tout[:len(t)] = t
-            for k, e in enumerate(etats.values(), len(t)):
-                tout[k] = getattr(e, nom)
-                setattr(e, nom, None)
-            setattr(r, nom, tout)
+            else:
+                pas = 4 * LOT if depot.ecriture else max(1, len(taches))
+                for k in range(0, len(taches), pas):
+                    for i, e in nl.premier_ordre(a, dict(taches[k:k + pas]), souples).items():
+                        depot.poser(i, e)
+            etats = depot.finir()
+        except BaseException:
+            if depot.ecriture:
+                depot.ecriture.abandonner()
+            raise
         r.cas = [*r.cas, *(f"={i}" for i in etats)]
         r.combinaisons = {i: {**d, "facteurs": {f"={i}": 1.0}, "facteurs_origine": d["facteurs"]} for i, d in combis.items()}
         r.qualite["equilibre"] = max(r.qualite["equilibre"], *(e.equilibre for e in etats.values()))
@@ -761,7 +852,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
         for rang, i in enumerate(facteurs):
             if progres:
                 progres(total - len(facteurs) + rang, total)
-            e = np.tensordot(r.facteurs(i), r.extremites, 1)[en_place]
+            e = r._combiner(i)[1][en_place]
             lam, forme = critique((e[:, 6] - e[:, 0]) / 2)
             r.complements.setdefault("alpha_cr", {})[i] = float(lam[0]) if np.isfinite(lam[0]) else None
             r.formes[f"Flambement {i}"] = forme[0]
@@ -781,5 +872,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None) 
 
         r.avertissements += grandes_fleches(m, r)
     if not grands:  # l'hypothèse des petits déplacements n'est plus faite
-        r.avertissements = [*(_renversees(r, combis) if grands else []), *_deplacements_excessifs(r), *r.avertissements]
+        r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
+    else:
+        r.avertissements = [*_renversees(r, combis), *r.avertissements]
     return r

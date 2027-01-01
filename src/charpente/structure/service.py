@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
-from ..domaine.erreurs import DonneesInvalides
+from ..domaine.erreurs import DonneesInvalides, IntegriteCompromise
 from ..domaine.unites import convertir
 from ..donnees.base import AnalyseEnregistree, Journal, Materiau, ModeleEnregistre, Profil, nouvel_id
 from . import dependances, selection
@@ -87,18 +88,25 @@ class ServiceStructure:
         if selection.perimee(m):
             bilan = selection.regenerer(m, *self.catalogues(m))
             self.enregistrer(pid, m, f"Combinaisons refaites après modification du modèle : {bilan}")
+        ident = nouvel_id()
         try:
-            r = analyser(m, *self.catalogues(m), progres=progres)
+            r = analyser(m, *self.catalogues(m), progres=progres, dossier=self._dossier(pid) / ident)
         except MemoryError:
             raise DonneesInvalides("Mémoire insuffisante pour analyser cette structure sur ce poste : aucun résultat n'est rendu. Fermez d'autres logiciels, calculez au premier ordre, ou partagez la structure.") from None
-        ident, rev = nouvel_id(), self.revision(pid)
+        rev = self.revision(pid)
         with self._s.begin() as s:
             s.add(AnalyseEnregistree(id=ident, projet_id=pid, revision=rev, empreinte=self._empreinte(m), solveur=r.solveur,
                                      resultat=r.en_json(), auteur=self._auteur()))
             s.add(Journal(auteur=self._auteur(), projet_id=pid, categorie="Structure", action=f"Analyse de la révision {rev}",
                           detail={"solveur": r.solveur, **r.qualite}))
         self._cache = (ident, r)
+        for d in self._dossier(pid).glob("*"):  # états d'une analyse remplacée : la base en garde la révision, les combinaisons et l'empreinte
+            if d.name != ident:
+                shutil.rmtree(d, ignore_errors=True)  # un fichier encore ouvert sous Windows sera repris à l'analyse suivante
         return r
+
+    def _dossier(self, pid: str):
+        return self.projets.emp.resultats / pid
 
     def derniere(self, pid: str) -> tuple[AnalyseEnregistree, ResultatAnalyse] | None:
         with self._s() as s:
@@ -106,7 +114,10 @@ class ServiceStructure:
         if x is None:
             return None
         if self._cache is None or self._cache[0] != x.id:
-            self._cache = (x.id, ResultatAnalyse.depuis_json(x.resultat))
+            try:
+                self._cache = (x.id, ResultatAnalyse.depuis_json(x.resultat, self._dossier(pid) / x.id))
+            except IntegriteCompromise:  # gros résultats absents (autre poste, sauvegarde restaurée) ou altérés : l'analyse est à relancer
+                return None
         return x, self._cache[1]
 
     def etat(self, pid: str) -> str:

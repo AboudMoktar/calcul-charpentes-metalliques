@@ -68,11 +68,12 @@ def fermer() -> None:
         _bassin = None
 
 
-def repartir(fonction: Callable, elements: Sequence, *contexte, avance: Callable[[int], None] | None = None, memoire: float = 0.0) -> list | None:
+def repartir(fonction: Callable, elements: Sequence, *contexte, avance: Callable[[int], None] | None = None, memoire: float = 0.0, lot: int | None = None, recevoir: Callable[[int, list], None] | None = None) -> list | None:
     """fonction(tranche, *contexte) → liste de résultats, un par élément. Rend tous les résultats dans l'ordre, ou None si le calcul doit se faire sur place.
 
     `fonction` est au niveau d'un module, et une erreur qu'elle lève ressort ici comme dans un calcul ordinaire. avance(n) : éléments faits ; elle peut interrompre.
-    memoire : ce que demande chaque processus, en Mo. S'il n'y en a pas assez pour tous, le calcul se fait sur place."""
+    memoire : ce que demande chaque processus, en Mo. S'il n'y en a pas assez pour tous, le calcul se fait sur place.
+    lot : éléments par tranche. recevoir(rang, résultats) : reçoit chaque tranche dans l'ordre ; rien n'est alors gardé ici, peu de tranches attendent à la fois, et la liste rendue est vide. Si None est rendu, tout est à refaire, même ce qui a été reçu."""
     global _bassin, _hors_service
     n = ouvriers()
     if n < 2 or len(elements) < 2 * n:
@@ -83,16 +84,27 @@ def repartir(fonction: Callable, elements: Sequence, *contexte, avance: Callable
         if _bassin is None:
             _bassin = ProcessPoolExecutor(n, mp_context=mp.get_context("spawn"), initializer=_preparer)
             atexit.register(fermer)
-        pas = max(1, len(elements) // (4 * n))
-        taches = [_bassin.submit(fonction, elements[i:i + pas], *contexte) for i in range(0, len(elements), pas)]
-        r: list = []
+        pas = lot or max(1, len(elements) // (4 * n))
+        debuts, taches, r, faits = list(range(0, len(elements), pas)), [], [], 0
+        attente = len(debuts) if recevoir is None else n + 1  # tranches calculées d'avance
+        lancer = lambda i: taches.append(_bassin.submit(fonction, elements[i:i + pas], *contexte))  # noqa: E731
         try:
-            for t in taches:
-                r += t.result()
+            for i in debuts[:attente]:
+                lancer(i)
+            for k, i in enumerate(debuts):
+                x, taches[k] = taches[k].result(), None
+                if k + attente < len(debuts):
+                    lancer(debuts[k + attente])
+                if recevoir is None:
+                    r += x
+                else:
+                    recevoir(i, x)
+                faits += len(x)
+                del x
                 if avance:
-                    avance(len(r))
+                    avance(faits)
         except BaseException:
-            for t in taches:
+            for t in filter(None, taches):
                 t.cancel()
             raise
         return r

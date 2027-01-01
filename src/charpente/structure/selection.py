@@ -189,6 +189,7 @@ def _extremites(r: ResultatAnalyse, sources: list[str]) -> tuple[np.ndarray, np.
     cas = {c: k for k, c in enumerate(r.cas)}
     if sources and "=" + sources[0] in cas:
         k = np.array([cas["=" + s] for s in sources])
+        k = slice(int(k[0]), int(k[-1]) + 1) if (np.diff(k) == 1).all() else k  # à la suite : une vue, sans copie
         return r.extremites[k], r.q[k]
     F = np.array([r.facteurs(s) for s in sources])
     return np.tensordot(F, r.extremites, 1), np.tensordot(F, r.q, 1)

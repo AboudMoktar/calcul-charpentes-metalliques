@@ -158,6 +158,7 @@ class ServiceProjets:
             s.execute(delete(AnalyseEnregistree).where(AnalyseEnregistree.projet_id == pid))
             self._trace(s, f"Projet {ref} supprimé définitivement")
         shutil.rmtree(self.dossier(pid), ignore_errors=True)
+        shutil.rmtree(self.emp.resultats / pid, ignore_errors=True)
 
     def dossier(self, pid: str) -> Path:
         return self.emp.projets / pid

@@ -5,6 +5,7 @@
   projets/       plans importés et rapports, un dossier par projet
   moteurs/       définitions des moteurs — CONFIDENTIEL, jamais exporté avec un projet
   sauvegardes/   sauvegardes automatiques et manuelles
+  resultats/     états complets des grosses analyses, qui se refont ; ni sauvegardés, ni exportés
   journaux/      journaux techniques (sans formule ni valeur confidentielle)
 """
 
@@ -38,6 +39,11 @@ class Emplacements:
     @property
     def sauvegardes(self) -> Path:
         return self.racine / "sauvegardes"
+
+    @property
+    def resultats(self) -> Path:
+        """États complets des grosses analyses, un dossier par projet. Ils se refont : ni sauvegardés, ni exportés."""
+        return self.racine / "resultats"
 
     @property
     def journaux(self) -> Path:
