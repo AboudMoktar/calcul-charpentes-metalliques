@@ -1,0 +1,37 @@
+{
+  "calcul-structures": [
+    "src/charpente/structure/analytique.py", "src/charpente/structure/solveur.py", "src/charpente/structure/nonlineaire.py", "src/charpente/structure/grands_deplacements.py", "src/charpente/structure/resultats.py",
+    "src/charpente/structure/phases.py", "src/charpente/structure/parties.py", "src/charpente/structure/panneaux.py", "src/charpente/structure/plaques.py", "src/charpente/structure/seisme_modal.py",
+    "src/charpente/structure/imperfections.py", "src/charpente/structure/rigidites.py", "src/charpente/structure/stabilisation.py", "src/charpente/structure/transformations.py", "src/charpente/structure/generateurs.py", "src/charpente/structure/etages.py",
+    "outils/validation/*_opensees.py", "outils/validation/batiment_etages.py", "outils/validation/hangar_grands_deplacements.py", "outils/validation/modeles_independants.py",
+    "tests/test_structure.py", "tests/test_solveur_etendu.py", "tests/test_analyses_avancees.py", "tests/test_grands_deplacements.py", "tests/test_phases.py", "tests/test_panneaux.py", "tests/test_plaques.py", "tests/test_seisme_modal.py", "tests/test_etages.py", "tests/test_rigidites_analyse.py", "tests/test_transformations.py",
+    "docs/VALIDATION_SOLVEUR.md"
+  ],
+  "normes-eurocodes": [
+    "src/charpente/normes/ec3_barres.py", "src/charpente/normes/deversement.py", "src/charpente/normes/referentiels.py", "src/charpente/structure/verification.py",
+    "outils/validation/campagne_analytique.py", "tests/test_eurocode3.py", "tests/test_verification.py",
+    "docs/MATRICE_NORMATIVE.md", "docs/MATRICE_V3.md", "docs/BIBLIOTHEQUE_REFERENCES.md", "docs/VALIDATION_PAROIS.md"
+  ],
+  "chargements-combinaisons": [
+    "src/charpente/structure/combinaisons.py", "src/charpente/structure/descente.py", "src/charpente/structure/surfaces.py", "src/charpente/structure/doublons.py", "src/charpente/structure/explication.py", "src/charpente/structure/zones.py",
+    "src/charpente/structure/climat.py", "src/charpente/structure/equilibre.py", "src/charpente/structure/seisme.py", "src/charpente/structure/bilan.py", "src/charpente/normes/ec1_climat.py", "src/charpente/conception/charges.py",
+    "tests/test_groupes_charges.py", "tests/test_doublons.py", "tests/test_surfaces.py", "tests/test_climat.py", "tests/test_equilibre.py", "tests/test_seisme.py", "docs/COMBINAISONS.md"
+  ],
+  "assemblages": [
+    "src/charpente/structure/assemblages.py", "src/charpente/structure/bracons.py", "src/charpente/normes/ec3_assemblages.py", "src/charpente/normes/ec3_rigidite.py", "src/charpente/normes/platine_contact.py", "src/charpente/normes/pied_biaxial.py", "src/charpente/conception/attaches.py",
+    "outils/etude_pied_poteau.py", "outils/validation/d23_equilibre.py", "outils/validation/protocole_d23.py",
+    "tests/test_assemblages.py", "tests/test_attaches_support.py", "tests/test_bracons.py", "tests/test_excentricites.py", "tests/test_rigidite.py", "tests/test_pied_contact.py", "docs/VALIDATION_ASSEMBLAGES.md", "docs/VALIDATION_D23.md"
+  ],
+  "fondations-geotechnique": [
+    "src/charpente/structure/fondations.py", "src/charpente/normes/ec7_fondations.py", "src/charpente/normes/ancrages_beton.py", "src/charpente/detail/plans_fondations.py", "tests/test_fondations.py", "tests/test_semelle.py", "tests/test_ancrages.py"
+  ],
+  "cao-bim-fabrication": [
+    "src/charpente/cao/*", "src/charpente/plans/*", "src/charpente/detail/*", "!src/charpente/detail/plans_fondations.py", "outils/validation/relecture_exports.py",
+    "tests/test_cao.py", "tests/test_cao_commandes.py", "tests/test_detail.py", "tests/test_disposition.py", "tests/test_dstv.py", "tests/test_fond.py", "tests/test_plans_execution.py", "tests/test_ocr.py"
+  ],
+  "performance-securite": [
+    "src/charpente/securite/*", "src/charpente/parallele.py", "src/charpente/repartition/*", "src/charpente/donnees/sauvegardes.py", "outils/mesurer_performances.py", "outils/validation/performances.py", "outils/validation/mesure_*.py",
+    "tests/test_isolement.py", "tests/test_parallele.py", "tests/test_confidentialite.py", "docs/PERFORMANCES.md", "docs/mesures/*", "docs/SAUVEGARDE.md"
+  ],
+  "auditeur-qa": []
+}

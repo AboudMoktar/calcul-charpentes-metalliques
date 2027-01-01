@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "worktree": { "baseRef": "head" },
+  "permissions": {
+    "allow": [
+      "Bash(git status *)", "Bash(git log *)", "Bash(git diff *)", "Bash(git show *)", "Bash(git ls-files *)", "Bash(git worktree list)",
+      "Bash(python -m pytest *)", "Bash(python3 -m pytest *)", "Bash(ruff check --select *)", "Bash(python3 .claude/hooks/livraison.py *)", "Bash(python3 .claude/hooks/perimetres.py *)", "Bash(python3 .claude/hooks/essais.py)"
+    ],
+    "deny": [
+      "Bash(git push --force *)", "Bash(git push -f *)", "Bash(git push --mirror *)", "Bash(gh release create *)", "Bash(gh pr merge *)", "Bash(gh repo delete *)",
+      "Read(**/references_excel/**)", "Read(**/donnees_locales/**)", "Read(**/*.xls)", "Read(**/*.xlsx)", "Read(**/*.xlsm)", "Read(**/*.xlsb)", "Read(**/*.ccmoteurs)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash|PowerShell|Monitor", "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/garde.py commande", "timeout": 60, "onFailure": "block" }] },
+      { "matcher": "Edit|Write|NotebookEdit", "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/garde.py fichier", "timeout": 60, "onFailure": "block" }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/controle.py", "timeout": 90 }] },
+      { "matcher": "Bash|PowerShell", "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/journal.py", "timeout": 20 }] }
+    ]
+  }
+}
