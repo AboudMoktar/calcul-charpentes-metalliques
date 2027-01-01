@@ -14,6 +14,7 @@ from ..normes import ec3_barres as ec
 from ..parallele import repartir
 from ..normes.deversement import Conditions, Maintien
 from ..sections.geometrie import FORMES
+from . import reductions
 from .analytique import _Nuage
 from .imperfections import DefautEnArc
 from .modele import ModeleStructure, ParametresBarre, ReglagesEC3
@@ -209,7 +210,9 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             cle = (b.profil, b.materiau)
             s, a = section_de(b)
             p = _parametres(v, L, s, boulons.get(b.id, 0) if s.forme == "L" else 0, b.id in treillis)
-            ef = [_efforts(r, b.id, c, 2.0 if v.semelle_seule else 1.0) for c in elu if b.id not in par_barre or c in par_barre[b.id]]
+            red = reductions.etudier(m, r, b.id, v.reduction) if v.reduction else None
+            vu = reductions.vue(m, r, red) if red and red.permise else r
+            ef = [_efforts(vu, b.id, c, 2.0 if v.semelle_seule else 1.0) for c in elu if b.id not in par_barre or c in par_barre[b.id]]
             e = ec.verifier(s, a, k, p, ef, memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}))
         except ErreurCharpente as exc:
             x.etat, x.motif = ETAT_IMPOSSIBLE, str(exc)
@@ -218,6 +221,8 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         arc = [arcs.controler(b, s, a, ef, {"y": v.Lcr_y, "z": v.Lcr_z})] if arcs else []
         x.controles, x.classe = [*ordonner([*e.controles, *arc]), *fl], e.classe
         x.reserves = [*e.reserves, *notes]
+        if red:
+            x.reserves.append(("Charges d'exploitation réduites : " if red.permise else "Réduction demandée, charges entières gardées. ") + red.texte + ".")
         if not second:
             if not (v.Lcr_y and v.Lcr_z):
                 x.reserves.append("Longueurs de flambement non saisies : prises égales à la longueur de la barre, ce qui suppose des extrémités qui ne se déplacent pas.")

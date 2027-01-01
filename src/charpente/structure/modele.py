@@ -275,6 +275,7 @@ class ParametresBarre(_M):
     maintien_bouts: Literal["inconnu", "etabli", "insuffisant"] = "inconnu"  # cornière attachée par une aile : les pièces d'appui et les attaches s'opposent-elles à la rotation des bouts (EN 1993-1-1, BB.1.2(1)B) ?
     origine_maintien: str = ""  # sur quoi repose cette affirmation ; obligatoire si « etabli »
     semelle_seule: bool = False  # poutre de roulement : l'effort horizontal est repris par la semelle supérieure seule, Mz est compté deux fois
+    reduction: Literal["", "alpha_A", "alpha_n"] = ""  # réduction des charges d'exploitation demandée (structure.reductions) ; sa valeur est recalculée, jamais saisie
     fleche_z: float | None = Field(None, gt=0)  # limite L/valeur
     fleche_y: float | None = Field(None, gt=0)
     origine_fleche: str = ""
@@ -575,6 +576,9 @@ class ModeleStructure(_M):
                 for x in ("libelle", "origine", "source"):
                     if not c.get(x):
                         c.pop(x, None)
+        for v in d.get("verifications", ()):
+            if not v.get("reduction"):
+                v.pop("reduction", None)
         for p in d.get("panneaux", ()):
             if not p.get("membrane"):
                 p.pop("membrane", None)
