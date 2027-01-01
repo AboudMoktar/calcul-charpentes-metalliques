@@ -30,6 +30,20 @@ Les deux premières tailles ont été mesurées pendant que d'autres calculs occ
 
 **Ce que ces chiffres ne disent pas.** Un calcul terminé n'est pas un bâtiment qualifié : chaque projet reste « non vérifié », et la note le dit. Les deux processus de calcul demandent chacun de la mémoire en plus (0,6 Go environ à 5 106 barres). Ossatures régulières à portiques, sans tirants, qui demandent plus de tours. Non mesuré au-delà de 9 720 barres, ni sur une machine physique.
 
+**Sous Windows**, même outil, serveur d'essai Windows Server 2025 à 4 processeurs logiques, machine virtuelle : [valeurs brutes](mesures/batiment_etages_0.25.0_windows.json).
+
+| | 681 barres, croix de tirants | 3 078 barres, portiques |
+|---|---|---|
+| Combinaisons | 297 | 334 |
+| Analyse au second ordre, s | 130 | 194 |
+| Vérification EC3, s | 37 | 211 |
+| Plans, s | 8,9 | 21 |
+| Note, s | 48 | 177 |
+| Total, du premier clic à la note | 4 min | 11 min |
+| Mémoire maximale du processus principal, Mo | 1 329 | 1 343 |
+
+Les tailles de 5 000 à 10 000 barres n'ont pas été mesurées sous Windows.
+
 **Ce qui limite désormais** : le temps. À 9 720 barres, l'analyse prend 35 minutes, la vérification 14, la note 14. Une reprise après un changement de flèche refait toute la vérification.
 
 ## Bâtiment à étages généré, 0.24.0
