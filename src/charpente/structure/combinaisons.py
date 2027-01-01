@@ -98,14 +98,25 @@ def _avec_compagnons(options: list[tuple[str, ...]], m: ModeleStructure, limite:
         suite[porteur] = [_options(v, modes.get(g, "ensemble"), limite) for g, v in lots.items()]
     if not suite:
         return options
-    r: list[tuple[str, ...]] = []
-    for o in options:
-        pile = [o]
-        for i in o:
+
+    def suivre(choix: tuple[str, ...]) -> list[tuple[str, ...]]:
+        """Ce choix, avec chaque suite possible de ses cas ; un cas lié peut en porter d'autres à son tour. Les boucles sont refusées avant."""
+        pile = [choix]
+        for i in choix:
             for lot in suite.get(i, ()):
-                pile = [(*p, *q) for p in pile for q in lot]
-        r += pile
-    return list(dict.fromkeys(r))
+                prolonges = [w for q in lot for w in suivre(q)]
+                pile = [(*p, *w) for p in pile for w in prolonges]
+        return pile
+
+    return list(dict.fromkeys(x for o in options for x in suivre(o)))
+
+
+def nature_de(c: CasCharge) -> str:
+    """Nature qui règle le cumul. Un cas « Autre » rangé dans une catégorie de vent, de neige ou de température suit cette catégorie : deux vents n'agissent jamais ensemble."""
+    if c.nature != "Autre":
+        return c.nature
+    cat = categorie_probable(c)
+    return "Vent" if cat.startswith("Vent") else "Neige" if cat.startswith("Neige") else "Thermique" if cat.startswith("Temp") else c.nature
 
 
 def _groupes(m: ModeleStructure, r: Reglages, limite: int) -> list[tuple[str, list[tuple[str, ...]]]]:
@@ -116,21 +127,21 @@ def _groupes(m: ModeleStructure, r: Reglages, limite: int) -> list[tuple[str, li
     if perdus := sorted({c.groupe for c in m.cas if c.groupe and c.groupe not in connus}):
         raise DonneesInvalides(f"Groupe de charges non défini : {', '.join(perdus)}.")
     libres = [c for c in var if not c.groupe]
-    exploit = [c for c in libres if c.nature in ("Exploitation", "Autre")]
+    exploit = [c for c in libres if nature_de(c) in ("Exploitation", "Autre")]
     g: list[tuple[str, list[tuple[str, ...]]]] = []
     if x := [c.id for c in exploit if cat[c.id] not in (TOITS, PONT)]:
         g.append((EXPLOITATION, _options(x, "independants" if r.damiers else "ensemble", limite)))
     for nom, d in connus.items():
         x = [c for c in var if c.groupe == nom]
         if x:
-            commun = not d.distincte and all(c.nature in ("Exploitation", "Autre") and cat[c.id] not in (TOITS, PONT) for c in x)
+            commun = not d.distincte and all(nature_de(c) in ("Exploitation", "Autre") and cat[c.id] not in (TOITS, PONT) for c in x)
             g.append((EXPLOITATION if commun else f"groupe {nom}", _options([c.id for c in x], d.mode, limite)))
     if x := [c.id for c in exploit if cat[c.id] == TOITS]:
         g.append((TOITS, _options(x, "ensemble", limite)))
     if x := [c.id for c in exploit if cat[c.id] == PONT]:  # une seule position du pont à la fois
         g.append((PONT, _options(x, "un_seul", limite)))
     for nature in ("Neige", "Vent", "Thermique"):
-        if x := [c.id for c in libres if c.nature == nature]:
+        if x := [c.id for c in libres if nature_de(c) == nature]:
             g.append((nature, _options(x, "un_seul", limite)))
     return [(a, _avec_compagnons(o, m, limite)) for a, o in g]
 
@@ -138,7 +149,7 @@ def _groupes(m: ModeleStructure, r: Reglages, limite: int) -> list[tuple[str, li
 def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE) -> list[Combinaison]:
     """Neiges, vents et températures : un seul cas de chaque nature à la fois. Charges d'exploitation : ensemble ou absentes, ou selon leurs groupes.
 
-    Ponts roulants : une position à la fois. Entretien des toitures : jamais avec la neige ou le vent. Un cas « avec » un autre n'apparaît qu'en sa présence."""
+    Ponts roulants : une position à la fois, groupe par groupe ; les ponts de deux nefs, ou de deux voies, ont chacun leur groupe et agissent ensemble. Entretien des toitures : jamais avec la neige ou le vent. Un cas « avec » un autre n'apparaît qu'en sa présence."""
     r = r or reglages(m)
     G = [c.id for c in m.cas if c.nature == "Permanente"]
     var = [c for c in m.cas if c.nature not in ("Permanente", "Accidentelle") and c.categorie not in (APLOMB, STABILISATION, SEISME)]
@@ -150,10 +161,15 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
     ids = {c.id for c in m.cas}
     if perdus := [f"{c.id} (avec {c.avec})" for c in m.cas if c.avec and (c.avec not in {v.id for v in var} or c.avec == c.id)]:
         raise DonneesInvalides("Cas liés à un cas qui n'est pas une action variable du modèle : " + ", ".join(perdus) + ".")
+    porteurs = {c.id: c.avec for c in m.cas if c.avec}
+    for i in porteurs:
+        vus = [i]
+        while (suivant := porteurs.get(vus[-1])) and suivant not in vus:
+            vus.append(suivant)
+        if suivant:
+            raise DonneesInvalides(f"Cas liés en boucle, qu'aucune combinaison ne prendrait jamais : {', '.join(vus)}.")
     psi = {c.id: r.psi[categorie_probable(c)] for c in var}
-    exploitation = tuple(c.id for c in var if c.nature in ("Exploitation", "Autre") and categorie_probable(c) != PONT and not c.avec)
-    ponts = [c.id for c in var if categorie_probable(c) == PONT and not c.avec]
-    toits, climat = {c.id for c in var if categorie_probable(c) == TOITS}, {c.id for c in var if c.nature in ("Neige", "Vent")}
+    toits, climat = {c.id for c in var if categorie_probable(c) == TOITS}, {c.id for c in var if nature_de(c) in ("Neige", "Vent")}
     de_groupe = {c.id: c.groupe for c in m.cas}
     paires = [tuple({n} if n in ids else {c for c, g in de_groupe.items() if g == n} for n in x) for x in m.incompatibles if len(x) == 2]
     gq = {c.id: r.gamma_pont if categorie_probable(c) == PONT else r.gamma_q for c in var}
@@ -191,7 +207,7 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
                 for tete in meneurs:
                     f = poids(xi) | {k: q[k] * (1.0 if g == tete else psi[k][0]) for g in actifs for k in g}
                     ajouter(type_, f, f"{nom_g} sauf {a}" + (f", {' + '.join(tete)} dominant" if tete else ""), f"{texte}, (6.10{'b' if ab else ''}), tableau A1.2(B), note 3")
-            if ab and defavorable:  # (6.10a) avec G favorable n'apporte rien : tout ce qu'elle donne est compris entre des combinaisons (6.10b)
+            if ab and (defavorable or ab == "6.10ab" and len(actifs) > 1):  # (6.10a) avec G favorable : utile quand deux exploitations à ψ0 différents s'opposent
                 f = dict.fromkeys(G, gg)
                 if ab == "6.10ab":
                     f |= {k: q[k] * psi[k][0] for g in actifs for k in g}
@@ -235,22 +251,43 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
                         for q in g:
                             f[q] = (1.0 if a is None else psi[q][a]) if g == tete else psi[q][b]
                     ajouter("ELS", f, titre.capitalize() + (f", {' + '.join(tete)} dominant" if tete else ""), article)
-    return [*_avec_aplomb(m, list(sorties.values())), *_sismiques(m, G, exploitation + tuple(ponts[:1]), psi)]
+    return [*_avec_aplomb(m, list(sorties.values())), *_sismiques(m, G, _accompagnements_sismiques(groupes, paires, psi), psi)]
 
 
-def _sismiques(m: ModeleStructure, G: list[str], exploitation: tuple[str, ...], psi: dict) -> list[Combinaison]:
-    """G + Σψ2·Q ± E (EN 1990, (6.12b)), E = ±EX ± 0,3·EY et ±0,3·EX ± EY (EN 1998-1, 4.3.3.5.1). Neige : son ψ2, s'il n'est pas nul. Une seule position de pont. Imperfections dans le sens de E."""
+SITUATIONS_SISMIQUES = 48  # au-delà, les positions des ponts et les neiges ne sont plus croisées entre elles : chacune paraît au moins une fois
+
+
+def _accompagnements_sismiques(groupes, paires, psi) -> list[tuple[str, ...]]:
+    """Charges variables présentes pendant un séisme, à ψ2. Chaque groupe y est au complet ; d'un groupe dont un seul cas agit à la fois (positions d'un pont, cuve en service ou en épreuve, neiges), chaque cas à son tour."""
+    listes = []
+    for _, options in groupes:
+        utiles = list(dict.fromkeys(tuple(i for i in o if psi[i][2]) for o in options))
+        pleins = [o for o in utiles if o and not any(set(o) < set(q) for q in utiles)]
+        if pleins:
+            listes.append(pleins)
+    if math.prod(len(x) for x in listes) <= SITUATIONS_SISMIQUES:
+        r = [tuple(i for o in c for i in o) for c in itertools.product(*listes)]
+    else:
+        r = [tuple(i for x in listes for i in x[k % len(x)]) for k in range(max(len(x) for x in listes))]
+    for x, y in paires:  # incompatibles : l'un, puis l'autre
+        r = [z for o in r for z in ([tuple(i for i in o if i not in x), tuple(i for i in o if i not in y)] if set(o) & set(x) and set(o) & set(y) else [o])]
+    return list(dict.fromkeys(r)) or [()]
+
+
+def _sismiques(m: ModeleStructure, G: list[str], accompagnements: list[tuple[str, ...]], psi: dict) -> list[Combinaison]:
+    """G + Σψ2·Q ± E (EN 1990, (6.12b)), E = ±EX ± 0,3·EY et ±0,3·EX ± EY (EN 1998-1, 4.3.3.5.1). Imperfections dans le sens de E."""
     ids = {c.id for c in m.cas if c.categorie == SEISME}
     vecteurs = [v for v in (m.seisme or {}).get("vecteurs", []) if set(v) <= ids]
     if not vecteurs and not {"SX", "SY"} <= ids:
         return []
     aplomb, stab = {c.id for c in m.cas if c.categorie == APLOMB}, [c.id for c in m.cas if c.categorie == STABILISATION]
-    neige = max(((c.id, psi[c.id][2]) for c in m.cas if c.nature == "Neige"), key=lambda x: x[1], default=None)
-    base = {**dict.fromkeys(G, 1.0), **{q: psi[q][2] for q in exploitation if psi[q][2]}, **({neige[0]: neige[1]} if neige and neige[1] else {})}
+    bases = [{**dict.fromkeys(G, 1.0), **{q: psi[q][2] for q in o}} for o in accompagnements]
     r = []
     if vecteurs:
-        return _modales(m, vecteurs, base, aplomb, stab)
-    for x, y in ((1, 0.3), (0.3, 1)):
+        for base in bases:
+            r += _modales(m, vecteurs, base, aplomb, stab, len(r))
+        return r
+    for base, (x, y) in itertools.product(bases, ((1, 0.3), (0.3, 1))):
         for sx in (1, -1):
             for sy in (1, -1):
                 f = {**base, "SX": x * sx, "SY": y * sy}
@@ -265,7 +302,7 @@ def _sismiques(m: ModeleStructure, G: list[str], exploitation: tuple[str, ...], 
     return r
 
 
-def _modales(m: ModeleStructure, vecteurs: list[dict[str, float]], base: dict[str, float], aplomb: set[str], stab: list[str]) -> list[Combinaison]:
+def _modales(m: ModeleStructure, vecteurs: list[dict[str, float]], base: dict[str, float], aplomb: set[str], stab: list[str], rang: int = 0) -> list[Combinaison]:
     """G + Σψ2·Q ± chaque répartition de l'analyse modale (structure.seisme_modal). Imperfections dans le sens de la plus forte résultante horizontale."""
     H: dict[str, list[float]] = {}
     for c in m.charges_points:
@@ -278,7 +315,7 @@ def _modales(m: ModeleStructure, vecteurs: list[dict[str, float]], base: dict[st
         for s in (1, -1):
             sens = float(s if h["XY".index(axe)] >= 0 else -s)
             f = {**base, **{q: s * k for q, k in v.items()}, **{f"{q}_A{axe}": k * sens for q, k in base.items() if f"{q}_A{axe}" in aplomb}, **dict.fromkeys(stab, sens)}
-            r.append(Combinaison(id=f"SIS{len(r) + 1}", type="ELU", nom=f"Séisme modal, répartition {n}, sens {'+' if s > 0 else '-'}", facteurs={q: round(k, 6) for q, k in f.items()},
+            r.append(Combinaison(id=f"SIS{rang + len(r) + 1}", type="ELU", nom=f"Séisme modal, répartition {n}, sens {'+' if s > 0 else '-'}", facteurs={q: round(k, 6) for q, k in f.items()},
                                  origine="EN 1990:2002, (6.12b) ; EN 1998-1:2004, 4.3.3.3 et 4.3.3.5"))
     return r
 

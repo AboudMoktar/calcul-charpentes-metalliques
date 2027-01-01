@@ -107,7 +107,7 @@ def ouvrir(page) -> None:
                             longeron=d("longeron"), contreventement=d("contreventement"), systeme=d("systeme"), pied=d("pied"), entraxe_solives=n("entraxe"), palees=d("palees"), position_palees=d("position"), plancher=d("plancher"),
                             membrane_epaisseur=n("me"), membrane_materiau=d("mm"), membrane_justification=t("mj"), couches=lire_couches(w["couches"].toPlainText()), couches_toiture=lire_couches(w["couches_toiture"].toPlainText()),
                             q=n("q"), categorie=d("categorie"), origine_q=t("oq"), q_toiture=n("qt"), origine_q_toiture=t("oqt"), damier=w["damier"].isChecked(), tremies=lire_tremies(w["tremies"].toPlainText()), zones=lire_zones(w["zones"].toPlainText()),
-                            maintien=t("maintien"), fleche=n("fleche"), origine_fleche=t("ofl"), sk=n("sk"), altitude_haute=w["alt"].isChecked(), vb=n("vb"), terrain=d("terrain"), origine_climat=t("oc"))
+                            maintien=t("maintien"), fleche=n("fleche"), origine_fleche=t("ofl"), sk=n("sk"), altitude_haute=w["alt"].isChecked(), vb=n("vb"), terrain=d("terrain"), origine_climat=t("oc"), c0=n("c0") or 1.0)
         neuf, compte = etages.generer(m, b)
         page.changer(neuf)
         fait.append(compte)
@@ -161,6 +161,7 @@ def ouvrir(page) -> None:
     champ("terrain", "Terrain (tableau 4.1)", liste(list(ec1.TERRAINS), a.terrain if a else list(ec1.TERRAINS)[2]))
     champ("sk", "Neige au sol sk (kN/m²)", QLineEdit(v("sk")))
     champ("alt", "", QCheckBox("Altitude supérieure à 1000 m")).setChecked(bool(a and a.altitude_haute))
+    champ("c0", "Orographie c0", QLineEdit(v("c0") if a else "1"), "1 en terrain plat ; plus sur une crête ou une falaise (4.3.3)")
     champ("oc", "Origine de vb et sk", QLineEdit(a.origine_climat if a else ""), "Carte, annexe nationale, étude")
     if a:
         for k, x in (("materiau", a.materiau), ("mm", a.membrane_materiau), *((q, getattr(a, q)) for q in ("poteau", "poutre", "solive", "longeron", "contreventement"))):

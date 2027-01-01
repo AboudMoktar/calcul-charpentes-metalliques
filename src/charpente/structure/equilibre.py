@@ -210,7 +210,11 @@ def controler(m: ModeleStructure, poids: dict[str, float], plaques: dict[str, fl
         libres += un.values()
         net = lambda c, dst=dst, st=st, plus=plus: float((dst - st)[masques[c.id]].sum()) + plus(c.id)  # noqa: E731
         entiers = []
-        for choix in ([c for c in var if categorie_probable(c) == PONT], [c for c in var if c.nature == "Neige"], [c for c in var if c.nature == "Vent"]):
+        ponts: dict[str, list] = {}
+        for c in var:
+            if categorie_probable(c) == PONT:
+                ponts.setdefault(c.groupe, []).append(c)  # une position à la fois dans chaque groupe ; deux voies agissent ensemble
+        for choix in (*ponts.values(), [c for c in var if c.nature == "Neige"], [c for c in var if c.nature == "Vent"]):
             if pire := max(((net(c), c) for c in choix), key=lambda x: x[0], default=None):
                 entiers.append((pire[1].id, pire[0], categorie_probable(pire[1])))
         meilleur = (0.0, "")
@@ -261,8 +265,11 @@ def _glissements(m, r, lignes, points, var, suite, gsup, ginf) -> list[Glissemen
             if (cat[c.id] == PONT if nature == "Pont" else c.nature == nature):
                 continue
             autres = [x for x in var if (cat[x.id] == PONT if nature == "Pont" else x.nature == nature) and S.get(x.id, z)[2] > 1e-6]
-            if autres:
-                x = max(autres, key=lambda x: S[x.id][2])
+            lots: dict[str, list] = {}
+            for x in autres:
+                lots.setdefault(x.groupe if nature == "Pont" else "", []).append(x)
+            for lot in lots.values():
+                x = max(lot, key=lambda x: S[x.id][2])
                 k = gq(x.id) * r.psi[cat[x.id]][0]
                 T = T + k * S[x.id]
                 det.append(f"{k:g} {x.id}")

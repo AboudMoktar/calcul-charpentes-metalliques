@@ -33,6 +33,7 @@ class Batiment:
     poteaux: list[tuple[str, int, float]]  # barre, côté (-1, 1), y
     arbaletriers: list[tuple[str, float]]
     pannes: list[tuple[str, float]]  # barre, x
+    sans_vent: list[str] = field(default_factory=list)  # poteaux de long pan hors d'un portique : la façade portée par les portiques ne les charge pas
 
 
 def batiment(m: ModeleStructure, longueur: float | None = None, entraxe: float | None = None) -> Batiment:
@@ -74,12 +75,13 @@ def batiment(m: ModeleStructure, longueur: float | None = None, entraxe: float |
         c = [y0, *((a + b) / 2 for a, b in zip(ys, ys[1:], strict=False)), y1]
         bandes = {y: (c[k], c[k + 1]) for k, y in enumerate(ys)}
     facade = [(b.id, -1 if abs(i[0] - x0) < TOL else 1, round(i[1], 4)) for b, i, _ in pot if min(abs(i[0] - x0), abs(i[0] - x1)) < TOL and round(i[1], 4) in bandes]
+    hors = [b.id for b, i, _ in pot if min(abs(i[0] - x0), abs(i[0] - x1)) < TOL and round(i[1], 4) not in bandes and len(ys) > 1]
     pa = []
     for b in m.barres:
         i, j = P[b.i], P[b.j]
         if b.nature == "Panne" and abs(i[0] - j[0]) < TOL and abs(i[2] - j[2]) < TOL and abs(i[2] - toit(i[0])) < 0.05:
             pa.append((b.id, round(i[0], 4)))
-    return Batiment(x0, x1, xf, y0, y1, sol, he - sol, zf - sol, math.degrees(math.atan2(zf - he, xf - x0)), bandes, facade, [(b.id, round(i[1], 4)) for b, i, _ in arb], pa)
+    return Batiment(x0, x1, xf, y0, y1, sol, he - sol, zf - sol, math.degrees(math.atan2(zf - he, xf - x0)), bandes, facade, [(b.id, round(i[1], 4)) for b, i, _ in arb], pa, hors)
 
 
 @dataclass
@@ -164,8 +166,30 @@ class _Pose:
             xs = sorted({x for _, x in B.pannes})
             if abs(xs[0] - B.x0) > 0.01 or abs(xs[-1] - B.x1) > 0.01:
                 raise DonneesInvalides("Des pannes sont attendues jusqu'aux deux égouts.")
-            c = [B.x0, *((a + b) / 2 for a, b in zip(xs, xs[1:], strict=False)), B.x1]
-            self.bande_x = {x: (c[k], c[k + 1]) for k, x in enumerate(xs)}
+            self.bandes = self._largeurs()
+            couvert, entier = sum((t - s) * (d - g) for v in self.bandes.values() for s, t, g, d in v), (B.x1 - B.x0) * (B.y1 - B.y0)
+            if abs(couvert - entier) > 1e-3 * entier:
+                raise DonneesInvalides(f"Les pannes ne portent que {couvert:.1f} m² des {entier:.1f} m² de la toiture, vus en plan : une partie de la neige et du vent serait perdue. Prolongez les pannes jusqu'aux pignons, ou choisissez les arbalétriers.")
+
+    def _largeurs(self) -> dict[str, list[tuple[float, float, float, float]]]:
+        """Bande portée par chaque panne : (y début, y fin, x gauche, x droite), à mi-distance des pannes présentes à cet endroit. Deux travées peuvent avoir des pannes différentes, et une trémie en interrompre."""
+        B = self.B
+        pa = [(b, x, *sorted(self.P[k][1] for k in (self.m.barre(b).i, self.m.barre(b).j))) for b, x in B.pannes]
+        coupes = sorted({round(y, 6) for _, _, a, z in pa for y in (a, z)})
+        rang, r = {y: k for k, y in enumerate(coupes)}, {b: [] for b, *_ in pa}
+        for k, (a, z) in enumerate(zip(coupes, coupes[1:], strict=False)):
+            ici = sorted((x, b) for b, x, u, v in pa if rang[round(u, 6)] <= k < rang[round(v, 6)])
+            xs = sorted({x for x, _ in ici})
+            c = [B.x0, *((u + v) / 2 for u, v in zip(xs, xs[1:], strict=False)), B.x1]
+            for x, b in ici:
+                q, n = xs.index(x), sum(x == w for w, _ in ici)  # deux pannes confondues se partagent la bande
+                g, d = c[q], c[q + 1]
+                g, d = (g, d) if n == 1 else (x + (g - x) / n, x + (d - x) / n)
+                if r[b] and abs(r[b][-1][1] - a) < 1e-9 and r[b][-1][2:] == (g, d):
+                    r[b][-1] = (r[b][-1][0], z, g, d)
+                else:
+                    r[b].append((a, z, g, d))
+        return r
 
     def _reparties(self, cas, barre, morceaux, axe, vecteur):
         """morceaux : (t0, t1, intensité) en coordonnée globale `axe` ; vecteur : composantes par unité d'intensité."""
@@ -186,11 +210,11 @@ class _Pose:
         for cote, a0, a1 in ((-1, B.x0, B.xf), (1, B.xf, B.x1)):
             v = (-cote * math.sin(al), 0.0, -math.cos(al))  # vers l'intérieur
             if self.porteurs == "pannes":
-                for b, x in B.pannes:
-                    b0, b1 = (max(self.bande_x[x][0], a0), min(self.bande_x[x][1], a1))
-                    if b1 - b0 > 1e-6:
-                        y = sorted(self.P[k][1] for k in (self.m.barre(b).i, self.m.barre(b).j))
-                        self._reparties(cas, b, [(s, t, c / math.cos(al)) for s, t, c in _moyennes(rects, 1, *y, b0, b1)], 1, v)
+                for b, _ in B.pannes:
+                    for y0, y1, g, d in self.bandes[b]:
+                        b0, b1 = max(g, a0), min(d, a1)
+                        if b1 - b0 > 1e-6:
+                            self._reparties(cas, b, [(s, t, c / math.cos(al)) for s, t, c in _moyennes(rects, 1, y0, y1, b0, b1)], 1, v)
             else:
                 for b, y in B.arbaletriers:
                     x = sorted(self.P[k][0] for k in (self.m.barre(b).i, self.m.barre(b).j))
@@ -211,10 +235,13 @@ class _Pose:
             if not s:
                 continue
             if self.porteurs == "pannes":
-                for b, x in B.pannes:
-                    e = min(self.bande_x[x][1], a1) - max(self.bande_x[x][0], a0)
-                    if e > 1e-6:
-                        self.charges.append(ChargeBarre(source="Climat", cas=cas, barre=b, direction="z", q1=round(-s * e, 6)))
+                for b, _ in B.pannes:
+                    morceaux = [(y0, y1, min(d, a1) - max(g, a0)) for y0, y1, g, d in self.bandes[b]]
+                    if len(morceaux) == 1:
+                        if morceaux[0][2] > 1e-6:
+                            self.charges.append(ChargeBarre(source="Climat", cas=cas, barre=b, direction="z", q1=round(-s * morceaux[0][2], 6)))
+                    else:
+                        self._reparties(cas, b, [(y0, y1, s * e) for y0, y1, e in morceaux if e > 1e-6], 1, (0.0, 0.0, -1.0))
             else:
                 for b, y in B.arbaletriers:
                     i, j = (self.P[k] for k in (self.m.barre(b).i, self.m.barre(b).j))
@@ -293,6 +320,8 @@ def generer(m: ModeleStructure, r: Reglages, remplacer: bool = True) -> Resultat
             detail = " ; ".join(", ".join(f"{z} {v:+.2f}".replace(".", ",") for z, v in j.items()) for j in jeux)
             t = ", ".join(f"{z} {mu[z]:+.2f}".replace(".", ",") for z in ("DE" if enx else "ABC"))
             notes.append(f"Vent {dr} : e = {fr(e)} m ; cpe,10 de toiture {detail} ; murs {t}.")
+        if B.sans_vent:
+            notes.append(f"Poteaux de façade entre deux portiques, NON CHARGÉS : {', '.join(B.sans_vent[:12])}{'…' if len(B.sans_vent) > 12 else ''}. Les portiques reprennent tout le vent de la façade ; ajoutez à ces poteaux la part de bardage qu'ils portent.")
         if any(x.endswith("Y") for x in r.directions):
             pignon = d * (B.he + B.hf) / 2
             mu = ec1.murs(B.hf, L)

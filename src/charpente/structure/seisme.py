@@ -99,8 +99,10 @@ class Seisme:
 
 
 def participations(m: ModeleStructure) -> dict[str, float]:
-    """Part de chaque cas comptée comme masse : G entier, ψ2·Q ((3.17), φ = 1, côté sûr)."""
-    from .combinaisons import categorie_probable
+    """Part de chaque cas comptée comme masse : G entier, ψ2·Q ((3.17), φ = 1, côté sûr).
+
+    Positions d'un pont roulant : une seule masse, partagée également entre elles. Autre groupe dont un seul cas agit à la fois, et neiges : le cas le plus lourd."""
+    from .combinaisons import PONT, categorie_probable, nature_de
 
     r = reglages(m)
     p = {}
@@ -109,7 +111,46 @@ def participations(m: ModeleStructure) -> dict[str, float]:
             p[c.id] = 1.0
         elif c.nature in ("Exploitation", "Neige", "Autre") and categorie_probable(c) in r.psi and r.psi[categorie_probable(c)][2]:
             p[c.id] = r.psi[categorie_probable(c)][2]
+    seuls = {g.nom for g in m.groupes_charges if g.mode == "un_seul"}
+    lots: dict[str, list] = {}
+    for c in m.cas:
+        if c.id in p and c.nature != "Permanente":
+            if nature_de(c) == "Neige" and not c.groupe:
+                lots.setdefault("\0neige", []).append(c)
+            elif c.groupe in seuls:
+                lots.setdefault(c.groupe, []).append(c)
+            elif categorie_probable(c) == PONT and not c.groupe:
+                lots.setdefault("\0pont", []).append(c)
+    poids: dict[str, float] = {}
+    if any(len(x) > 1 for x in lots.values()):
+        poids = _poids_des_cas(m)
+    for lot in lots.values():
+        if len(lot) < 2:
+            continue
+        if all(categorie_probable(c) == PONT for c in lot):
+            for c in lot:
+                p[c.id] /= len(lot)
+        else:
+            garde = max(lot, key=lambda c: p[c.id] * poids.get(c.id, 0.0))
+            for c in lot:
+                if c is not garde:
+                    del p[c.id]
     return p
+
+
+def _poids_des_cas(m: ModeleStructure) -> dict[str, float]:
+    """Charge verticale vers le bas de chaque cas, kN."""
+    r: dict[str, float] = {}
+    for c in m.charges_points:
+        r[c.cas] = r.get(c.cas, 0.0) - c.fz
+    L = {b.id: m.longueur(b) for b in m.barres}
+    for c in m.charges_effectives:
+        if c.direction != "z":
+            continue
+        q2 = c.q1 if c.q2 is None else c.q2
+        F = c.q1 if c.genre == "ponctuelle" else (c.q1 + q2) / 2 * ((L[c.barre] if c.b is None else c.b) - c.a)
+        r[c.cas] = r.get(c.cas, 0.0) - F
+    return r
 
 
 def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, origine: str, regulier: bool) -> Seisme:

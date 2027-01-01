@@ -10,7 +10,7 @@ import math
 from ..domaine.erreurs import DonneesInvalides
 from ..normes import ec1_climat as ec1
 from ..structure.combinaisons import PONT, TOITS
-from ..structure.modele import CasCharge, ChargeBarre, ModeleStructure
+from ..structure.modele import CasCharge, ChargeBarre, GroupeCharges, ModeleStructure
 from .batiment import Ouvrage, Panneau
 from .programme import Programme
 
@@ -334,6 +334,11 @@ def ponts(c: _Charges) -> None:
     p, Y = c.p, c.p.portees
     e = p.entraxe
     num = 0
+    nefs = sorted({q.nef for q in p.ponts})
+    if len(nefs) > 1:  # les ponts de deux nefs peuvent charger ensemble leur file commune
+        c.m.groupes_charges += [GroupeCharges(nom=f"Ponts de la nef {n}", mode="un_seul", distincte=True) for n in nefs if f"Ponts de la nef {n}" not in {g.nom for g in c.m.groupes_charges}]
+    if len(p.ponts) > len(nefs):
+        c.o.notes.append("Deux ponts dans une même nef : ils ne sont jamais chargés ensemble ici. Étudiez-les avec le module Équipements, qui les rapproche.")
     for k, q in enumerate(p.ponts):
         n = p.portiques - 1
         t = max(1, (n + 1) // 2)
@@ -347,7 +352,7 @@ def ponts(c: _Charges) -> None:
                 for h in (1, -1) if q.transversal else (0,):
                     num += 1
                     i = c.cas(f"P{num}", f"Pont {k + 1} {ou}, chariot à {'gauche' if cote == 0 else 'droite'}" + (f", effort transversal {'+' if h > 0 else '-'}X" if h else ""),
-                              "Exploitation", q.origine, PONT)
+                              "Exploitation", q.origine, PONT, groupe=f"Ponts de la nef {q.nef}" if len(nefs) > 1 else "")
                     for s in (0, 1):
                         for g in range(q.galets):
                             y = min(max(y0 + g * pas, 0.0), p.longueur - 1e-6)

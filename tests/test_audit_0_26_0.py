@@ -265,3 +265,189 @@ def test_console_reconnue():
 def test_longueur_saisie_respectee():
     x = _verif(_structure({"A": (0, 0, 0), "M": (0, 0, 4), "B": (0, 0, 8)}, [("P1", "A", "M", "HEA200"), ("P2", "M", "B", "HEA200")], {"A": ["dx", "dy", "dz"], "B": ["dx", "dy", "rz"]}, [dict(point="B", fz=-420)], Lcr_y=4, Lcr_z=4, Lcr_T=4))["P1"]
     assert x.taux < 0.6 and not any("rien ne tient" in t for t in x.reserves)
+
+
+# ------------------------------------------------ neige et vent
+
+
+def _halle(pas, Ly=6.0, larg=12.0, he=5.0, pente=0.1):
+    """Un pas de panne par travée."""
+    m = ModeleStructure(type_analyse="espace", cas=[CasCharge(id="G")])
+    for k in range(len(pas) + 1):
+        for i, x, z in (("A", 0, 0), ("B", 0, he), ("F", larg / 2, he + pente * larg / 2), ("C", larg, he), ("D", larg, 0)):
+            m.points.append(Point(id=f"{i}{k}", x=x, y=k * Ly, z=z))
+        for a, b, nat in (("A", "B", "Poteau"), ("B", "F", "Arbalétrier"), ("F", "C", "Arbalétrier"), ("D", "C", "Poteau")):
+            m.barres.append(Barre(id=f"{a}{b}{k}", i=f"{a}{k}", j=f"{b}{k}", profil="IPE300", materiau="S235", nature=nat))
+    for t, p in enumerate(pas):
+        for r in range(round(larg / p) + 1):
+            x, ids = r * p, []
+            z = he + pente * min(x, larg - x)
+            for y in (t * Ly, (t + 1) * Ly):
+                e = next((q.id for q in m.points if abs(q.x - x) + abs(q.y - y) + abs(q.z - z) < 1e-6), None) or f"N{len(m.points)}"
+                if all(q.id != e for q in m.points):
+                    m.points.append(Point(id=e, x=x, y=y, z=z))
+                ids.append(e)
+            m.barres.append(Barre(id=f"PA{t}_{r}", i=ids[0], j=ids[1], profil="IPE140", materiau="S235", nature="Panne"))
+    return m
+
+
+def test_pannes_irregulieres_gardent_toute_la_charge():
+    """Pannes tous les 1,5 m en rive, 3 m ailleurs : 115 kN de neige au lieu de 172,8, et rien ne le disait."""
+    from charpente.structure import climat
+
+    regl = lambda p: climat.Reglages(vb=26, sk=1.0, porteurs=p, origine="Essai")  # noqa: E731
+    a, b = (climat.generer(_halle(p), regl("pannes")) for p in ([1.5, 3, 3], [3, 3, 3]))
+    for c in a.cas:
+        assert climat.resultante(a.modele, c.id) == pytest.approx(climat.resultante(b.modele, c.id), abs=2e-3), c.nom
+    assert climat.resultante(a.modele, "N1")[2] == pytest.approx(-0.8 * 12 * 18)
+    q = {c.barre: c.q1 for c in a.modele.charges_barres if c.cas == "N1"}
+    assert q["PA1_1"] == pytest.approx(-2.4) and q["PA0_2"] == pytest.approx(-1.2)
+    m = _halle([3, 3, 3])
+    m.barres = [x for x in m.barres if not x.id.startswith("PA1_")]  # aucune panne dans la travée du milieu
+    with pytest.raises(ec.DonneesInvalides, match="une partie de la neige et du vent serait perdue"):
+        climat.generer(m, regl("pannes"))
+
+
+def test_tremie_en_toiture_et_orographie():
+    """Une trémie de 4 m² ôtait 24 % du soulèvement, 66 % sur une solive d'une autre travée. L'orographie n'était ni demandée, ni signalée."""
+    from test_etages import _simple
+
+    from charpente.structure import climat, etages
+
+    def cas(tremies=(), c0=1.0):
+        m, compte = etages.generer(ModeleStructure(), _simple(travees_x=[6, 6], travees_y=[5, 5, 5], vb=26, sk=0, origine_climat="Essai", tremies=list(tremies), c0=c0))
+        return m, {c.id: climat.resultante(m, c.id) for c in m.cas if c.nature == "Vent"}, compte
+
+    _, sans, notes = cas()
+    _, avec, _ = cas([etages.Tremie([2], 1, 1, 1.5, 3.5, 1.0, 3.0)])
+    assert all(avec[i] == pytest.approx(v, abs=2e-2) for i, v in sans.items())
+    _, crete, _ = cas(c0=1.15)
+    assert crete["V1"][2] / sans["V1"][2] == pytest.approx(1.23, abs=0.02)  # qp = (1 + 7·Iv)·½ρ·vm², vm × 1,15 et Iv / 1,15
+    assert any("Orographie" in n for n in notes.notes)
+
+
+def test_poteau_de_facade_hors_portique_signale():
+    from charpente.structure import climat
+
+    m = _halle([3, 3])
+    m.points += [Point(id="X0", x=0, y=3, z=0), Point(id="X1", x=0, y=3, z=5)]
+    m.barres.append(Barre(id="POT", i="X0", j="X1", profil="IPE140", materiau="S235", nature="Poteau"))
+    r = climat.generer(m, climat.Reglages(vb=26, origine="Essai"))
+    assert any("NON CHARGÉS : POT" in n for n in r.notes)
+
+
+# ------------------------------------------------ combinaisons
+
+
+def _cas(*cs, groupes=(), **k):
+    return ModeleStructure(cas=[CasCharge(id="G", nature="Permanente"), *(CasCharge(**c) for c in cs)], groupes_charges=list(groupes), **k)
+
+
+PSI_PONT = "Ponts roulants"
+
+
+def test_ponts_de_deux_nefs_ensemble():
+    """192,6 kN au lieu de 306,9 dans le poteau commun : les ponts de deux nefs passaient pour deux positions d'un seul."""
+    from test_conception import ouvrage
+
+    from charpente.conception import charges
+    from charpente.conception.programme import PontRoulant
+    from charpente.structure import combinaisons as cb
+
+    k = dict(niveau_rail=6, galet_max=60, galet_min=15, transversal=6, origine="Essai")
+    m, _ = charges.charger(ouvrage("deux nefs", nefs=[20, 20], hauteur=8, vb=0, sk=0, ponts=[PontRoulant(nef=1, **k), PontRoulant(nef=2, **k)]))
+    un, deux = ({c.id for c in m.cas if c.groupe == f"Ponts de la nef {n}"} for n in (1, 2))
+    combis = cb.generer(m)
+    assert un and deux and any(un & set(c.facteurs) and deux & set(c.facteurs) for c in combis if c.type == "ELU")
+    assert all(len(un & set(c.facteurs)) <= 1 and len(deux & set(c.facteurs)) <= 1 for c in combis)
+    b = next(c for c in combis if c.type == "ELU" and un & set(c.facteurs) and deux & set(c.facteurs))
+    assert {b.facteurs[i] for i in (un | deux) & set(b.facteurs)} == {1.35}  # γQ = 1,35 et ψ0 = 1 (EN 1991-3, annexe A)
+
+
+def _psi2(cat):
+    from charpente.structure.combinaisons import Reglages
+
+    return Reglages().psi[cat][2]
+
+
+def test_seisme_reprend_chaque_position_et_chaque_voie():
+    from charpente.structure import combinaisons as cb
+    from charpente.structure.modele import GroupeCharges
+
+    pont = lambda i, g: dict(id=i, nature="Exploitation", categorie=cb.PONT, groupe=g)  # noqa: E731
+    m = _cas(pont("A1", "A"), pont("A2", "A"), pont("B1", "B"), pont("B2", "B"), dict(id="SX", nature="Accidentelle", categorie=cb.SEISME), dict(id="SY", nature="Accidentelle", categorie=cb.SEISME),
+             groupes=[GroupeCharges(nom=g, mode="un_seul", distincte=True) for g in "AB"])
+    sis = [set(c.facteurs) - {"G", "SX", "SY"} for c in cb.generer(m) if c.id.startswith("SIS")]
+    assert {frozenset(s) for s in sis} == {frozenset(x) for x in (("A1", "B1"), ("A1", "B2"), ("A2", "B1"), ("A2", "B2"))} and len(sis) == 4 * 8
+
+
+def test_seisme_cuve_en_service_ou_en_epreuve():
+    """Les deux entraient ensemble, à 0,8 chacune. Et un cas lié (poussée du contenu) était omis."""
+    from charpente.structure import combinaisons as cb
+    from charpente.structure import seisme
+    from charpente.structure.modele import GroupeCharges
+
+    st = next(k for k in cb.Reglages().psi if k.startswith("E"))
+    m = _cas(dict(id="Q", nature="Exploitation", categorie=st, groupe="Cuve"), dict(id="E", nature="Exploitation", categorie=st, groupe="Cuve"), dict(id="H", nature="Exploitation", categorie=st, avec="Q"),
+             dict(id="SX", nature="Accidentelle", categorie=cb.SEISME), dict(id="SY", nature="Accidentelle", categorie=cb.SEISME), groupes=[GroupeCharges(nom="Cuve", mode="un_seul")])
+    m.points = [Point(id="P", x=0)]
+    m.charges_points = [ChargePoint(cas="Q", point="P", fz=-150), ChargePoint(cas="E", point="P", fz=-180)]
+    sis = {frozenset(set(c.facteurs) - {"G", "SX", "SY"}) for c in cb.generer(m) if c.id.startswith("SIS")}
+    assert sis == {frozenset("QH"), frozenset("E")}
+    p = seisme.participations(m)
+    assert "Q" not in p and p["E"] == pytest.approx(_psi2(st))  # une seule masse : la plus lourde
+
+
+def test_masse_d_un_pont_comptee_une_fois():
+    """Huit positions donnaient huit ponts : 172 t au lieu de 76."""
+    from charpente.structure import combinaisons as cb
+    from charpente.structure import seisme
+
+    m = _cas(*(dict(id=f"P{k}", nature="Exploitation", categorie=cb.PONT) for k in range(8)))
+    assert sum(v for k, v in seisme.participations(m).items() if k != "G") == pytest.approx(_psi2(cb.PONT))
+
+
+def test_cas_lies_en_chaine():
+    from charpente.structure import combinaisons as cb
+
+    c = next(k for k in cb.Reglages().psi if k.startswith("E"))
+    m = _cas(dict(id="P", nature="Exploitation", categorie=c), dict(id="F", nature="Exploitation", categorie=c, avec="P"), dict(id="K", nature="Exploitation", categorie=c, avec="F"))
+    f = [set(x.facteurs) for x in cb.generer(m)]
+    assert any({"P", "F", "K"} <= x for x in f) and not any("K" in x and "F" not in x or "F" in x and "P" not in x for x in f)
+    m.cas[1].avec = "K"
+    with pytest.raises(ec.DonneesInvalides):
+        cb.generer(m)
+
+
+def test_deux_vents_de_nature_autre_ne_se_cumulent_pas():
+    from charpente.structure import combinaisons as cb
+
+    m = _cas(dict(id="W1", nature="Autre", categorie="Vent"), dict(id="W2", nature="Autre", categorie="Vent"), dict(id="W3", nature="Vent"))
+    assert all(len({"W1", "W2", "W3"} & set(c.facteurs)) <= 1 for c in cb.generer(m))
+
+
+def test_6_10a_avec_g_favorable():
+    """Bureaux (ψ0 = 0,7) contre stockage (ψ0 = 1) : l'effet le plus fort vient de (6.10a) avec G à son coefficient favorable. Énumération écrite à part."""
+    from charpente.structure import combinaisons as cb
+    from charpente.structure.modele import GroupeCharges
+
+    cats = [next(k for k in cb.Reglages().psi if k.startswith(x)) for x in ("B", "E")]
+    m = _cas(dict(id="A", nature="Exploitation", categorie=cats[0], groupe="a"), dict(id="S", nature="Exploitation", categorie=cats[1], groupe="s"), groupes=[GroupeCharges(nom="a", distincte=True), GroupeCharges(nom="s", distincte=True)])
+    r = cb.Reglages(expression="6.10ab")
+    effets = [c.facteurs for c in cb.generer(m, r) if c.type == "ELU"]
+    assert any(f.get("G") == pytest.approx(r.gamma_g_inf) and f.get("A") == pytest.approx(1.5 * 0.7) and f.get("S") == pytest.approx(1.5 * 1.0) for f in effets)
+
+
+def test_equilibre_avec_les_ponts_de_deux_voies():
+    from charpente.structure import combinaisons as cb
+    from charpente.structure import equilibre
+    from charpente.structure.modele import GroupeCharges
+
+    pts = [Point(id=f"{a}{z}", x=x, y=y, z=z * 5) for a, x, y in (("A", 0, 0), ("B", 6, 0), ("C", 6, 6), ("D", 0, 6)) for z in (0, 1)] + [Point(id="P", x=-3, y=0, z=5), Point(id="Q", x=-3, y=6, z=5)]
+    m = ModeleStructure(type_analyse="espace", points=pts, barres=[Barre(id=a, i=a + "0", j=a + "1", profil="IPE300", materiau="S235") for a in "ABCD"] + [Barre(id="c1", i="A1", j="P", profil="IPE300", materiau="S235"), Barre(id="c2", i="D1", j="Q", profil="IPE300", materiau="S235")],
+                        appuis=[Appui(point=a + "0", bloques=["dx", "dy", "dz"]) for a in "ABCD"], cas=[CasCharge(id="G"), *(CasCharge(id=i, nature="Exploitation", categorie=cb.PONT, groupe=i[0]) for i in ("1a", "1b", "2a"))],
+                        groupes_charges=[GroupeCharges(nom=g, mode="un_seul", distincte=True) for g in "12"],
+                        charges_points=[ChargePoint(cas="1a", point="P", fz=-50), ChargePoint(cas="1b", point="P", fz=-30), ChargePoint(cas="2a", point="Q", fz=-50)])
+    e = equilibre.controler(m, {b.id: 0.5 for b in m.barres})
+    pire = max(e.aretes, key=lambda a: a.renversant)
+    assert "1a" in pire.detail and "2a" in pire.detail and "1b" not in pire.detail

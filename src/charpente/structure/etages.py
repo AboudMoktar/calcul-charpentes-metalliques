@@ -100,6 +100,7 @@ class Batiment:
     terrain: str = "II : herbe, obstacles isolés"
     cpi: tuple[float, ...] = (0.2, -0.3)
     origine_climat: str = ""
+    c0: float = 1.0  # coefficient orographique (EN 1991-1-4, 4.3.3) : 1 en terrain plat, plus sur une crête, une falaise ou une colline
 
     def en_dict(self) -> dict:
         return asdict(self)
@@ -183,6 +184,8 @@ def controler_donnees(b: Batiment) -> None:
             pb.append(f"Zone « {z.libelle} » : niveau ou travées inexistants. La toiture n'en reçoit pas.")
     if (b.vb or b.sk) and not b.origine_climat.strip():
         pb.append("Indiquez d'où viennent vb et sk : carte, annexe nationale, étude.")
+    if b.c0 <= 0:
+        pb.append("Le coefficient orographique c0 est positif : 1 en terrain plat.")
     if b.fleche and not b.origine_fleche.strip():
         pb.append("Indiquez l'origine de la limite de flèche.")
     if pb:
@@ -425,7 +428,7 @@ def _vent(m, b: Batiment, X, Y, Z) -> list[str]:
     from .climat import _Pose, zones_toiture
 
     h, Lx, Ly = Z[-1], X[-1], Y[-1]
-    p = ec1.pression(b.vb, b.terrain, h, m.annexe.v("rho"), 1.0, m.annexe.v("kl"))
+    p = ec1.pression(b.vb, b.terrain, h, m.annexe.v("rho"), b.c0, m.annexe.v("kl"))
     o = f"{ec1.NORME_VENT}, 7.2 ; vb = {b.vb:g} m/s ({b.origine_climat}), terrain {b.terrain.split(' ')[0]}, qp({h:g} m) = {p.qp:.3f} kN/m²"
     n = len(Z) - 1
     pts = {q.id: q for q in m.points}
@@ -463,6 +466,7 @@ def _vent(m, b: Batiment, X, Y, Z) -> list[str]:
                                     charges.append(ChargeBarre(cas=i, barre=f"PO-{lettre}{c + 1}-{k}", direction=face[0], q1=round(sens * q * p.qp, 6), libelle="Vent sur façade", origine=o, source=SOURCE))
     m.charges_barres = [*m.charges_barres, *charges, *(c.model_copy(update={"source": SOURCE, "libelle": "Vent sur toiture", "origine": o}) for c in pose.charges)]
     r = [f"Vent : qp = {p.qp:.3f} kN/m² à {h:g} m, pris sur toute la hauteur, côté sûr (EN 1991-1-4, 7.2.2). Les façades portent d'un poteau à l'autre ; lisses et bardage ne sont pas modélisés.".replace(".", ",", 1),
+         "Orographie : " + ("c0 = 1, terrain plat. Sur une crête, une falaise ou une colline, saisissez le coefficient de 4.3.3 : 1,15 augmente déjà la pression d'environ un quart." if b.c0 == 1 else f"c0 = {b.c0:g}, donné par l'utilisateur ({b.origine_climat}).".replace(".", ",", 1)),
          "Vent non traité : frottement, acrotères, ouvertures dominantes, défaut de corrélation des façades (non déduit, côté sûr), forme du bâtiment autre que rectangulaire."]
     if h >= 15:
         r.append("Hauteur de 15 m ou plus : le coefficient structural cscd = 1 est à justifier (EN 1991-1-4, section 6).")
