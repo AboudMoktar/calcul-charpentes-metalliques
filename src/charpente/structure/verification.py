@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -140,13 +140,16 @@ def _position_des_charges(v: ParametresBarre, s: ec.Section) -> tuple[float | No
     return {"ame": s.c.e_cisaillement + s.d["tw"] / 2, "gravite": eg, "cisaillement": 0.0}[v.ligne_charge], 0.0 if v.ligne_charge == "gravite" else GAMMA_POIDS * 78.5e-6 * s.c.A * (eg - (0.0 if v.ligne_charge == "cisaillement" else s.c.e_cisaillement + s.d["tw"] / 2))
 
 
-def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, treillis: bool = False, libre: str = "") -> ec.Parametres:
-    """libre : bout que rien ne tient dans le modèle, quand l'utilisateur n'a rien dit du déversement."""
+def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, treillis: bool = False, libre: str = "", retourne: bool = False) -> ec.Parametres:
+    """retourne : l'axe z de la barre descend ; les mots « supérieure » et « inférieure » désignent toujours la semelle physique du haut et du bas. libre : bout que rien ne tient dans le modèle, quand l'utilisateur n'a rien dit du déversement."""
     h = s.d.get("h") or s.d.get("d") or 0.0
     haut, bas, axe = h / 2, -h / 2, 0.0  # depuis le centre de cisaillement
     if s.forme == "PRS" and not s.bisymetrique:
         zc = s.dissymetrie[0]
         haut, bas, axe = h - zc, -zc, s.c.zs - zc
+    milieu = (haut + bas) / 2
+    if retourne:
+        haut, bas = bas, haut
     tenue = {"superieure": haut, "inferieure": bas, "axe": axe, "section": 0.0}
     dev = None if v.deversement == "empeche" else Conditions(
         debut={"debut_libre": "libre", "fin_libre": "encastre", "encastree": "encastre"}.get(v.deversement, "fourche"),
@@ -156,7 +159,7 @@ def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, t
         dev = Conditions("libre", "encastre_gauchi") if libre == "debut" else Conditions("encastre_gauchi", "libre")
     mm = lambda x: (x or L) * 1e3  # noqa: E731
     return ec.Parametres(L * 1e3, mm(v.Lcr_y), mm(v.Lcr_z), v.Lcr_T * 1e3 if v.Lcr_T else None, v.deplacable_y, v.deplacable_z, dev,
-                         {"haut": haut, "centre": axe, "bas": bas}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons, v.maintien_bouts, v.origine_maintien, treillis, *_position_des_charges(v, s))
+                         {"haut": haut, "centre": milieu, "bas": bas}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons, v.maintien_bouts, v.origine_maintien, treillis, *_position_des_charges(v, s))
 
 
 def _longueurs(v: ParametresBarre, pc: Piece, L: float, saisi: bool, sur_deforme: bool) -> tuple[ParametresBarre, float, str, list[str]]:
@@ -285,14 +288,20 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             w, LT, libre, dits = v, L, "", []
             if pc:
                 w, LT, libre, dits = _longueurs(v, pc, L, saisi, second and penche)
-            p = _parametres(w, LT, s, bl, tr, libre)
+            p = _parametres(w, LT, s, bl, tr, libre, retourne=float(r.rotation[r._t[b.id][0], 2, 2]) < -1e-9)
             if LT > L * (1 + 1e-9) and not pieces.homogene(b, pc.z):
                 raise DonneesInvalides(f"La pièce se prolonge au-delà du nœud, que rien ne tient, par une barre d'un autre profilé ou d'une autre orientation ({', '.join(z[0] for z in pc.z.morceaux[:6])}). Saisissez Lcr,z et les conditions de déversement de cette barre.")
+            lire = lambda i, c: _efforts(vu, i, c, k_mz)  # noqa: E731, B023
+            if vu is not r and v.reduction == "alpha_n":  # αn vise la charge des étages : les moments, qui viennent surtout d'un seul plancher, restent entiers
+
+                def lire(i, c, vu=vu, k_mz=k_mz):
+                    return replace(_efforts(r, i, c, k_mz), N=_efforts(vu, i, c, k_mz).N)
+
             if LT > L * (1 + 1e-9):
-                ef = [ec.Efforts(c, *pieces.assembler(b, pc.z, lambda i, c=c: _efforts(vu, i, c, k_mz))) for c in elus]
+                ef = [ec.Efforts(c, *pieces.assembler(b, pc.z, lambda i, c=c, lire=lire: lire(i, c))) for c in elus]
                 p.L = LT * 1e3
             else:
-                ef = [_efforts(vu, b.id, c, k_mz) for c in elus]
+                ef = [lire(b.id, c) for c in elus]
             e = ec.verifier(s, a, k, p, ef, memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}))
         except ErreurCharpente as exc:
             x.etat, x.motif = ETAT_IMPOSSIBLE, str(exc)

@@ -144,6 +144,14 @@ class _Chemin:
         if barre in self._en_cours:
             return []
         self._en_cours.append(barre)
+        try:
+            sortie = self._charges(barre)
+        finally:  # même refusée, l'étude d'une barre ne doit rien laisser derrière elle : la réponse pour une autre en dépendrait
+            self._en_cours.pop()
+        self._faits[barre] = sortie
+        return sortie
+
+    def _charges(self, barre: str) -> list[tuple[float, float]]:
         appuis = self.appuis(barre)
         sortie = []
         for w in self.largeurs.get(barre, ()):
@@ -159,8 +167,6 @@ class _Chemin:
                 for autre, G in self.sur[n]:
                     if autre != barre and G > self.seuil:
                         sortie.append((x, -F / porteurs * self.reaction(autre, n)))
-        self._en_cours.pop()
-        self._faits[barre] = sortie
         return sortie
 
     def reaction(self, barre: str, noeud: int) -> float:
@@ -195,17 +201,21 @@ class _Indetermine(Exception):
     pass
 
 
+ETAGE_MIN = 2.0  # m : deux planchers plus proches que cela sont les deux parts d'un même étage (marche, décalage entre travées)
+
+
 def _chemin(m: ModeleStructure, r: ResultatAnalyse, cas: list[str]) -> _Chemin:
     memoire = r.memoire("aires")
     cle = (tuple(sorted(cas)), tuple(s.model_dump_json() for s in m.surfaces))
     if cle not in memoire:
-        memoire.clear()
+        while len(memoire) >= 12:  # quelques ensembles de cas à la fois : un par disposition des charges
+            memoire.pop(next(iter(memoire)))
         memoire[cle] = _Chemin(m, r, cas)
     return memoire[cle]
 
 
 def _etages(m: ModeleStructure, r: ResultatAnalyse, barre: str, cas: list[str]) -> list[float]:
-    """Charge que chaque étage chargé par ces cas apporte à la file du poteau, de bas en haut, kN."""
+    """Charge que chaque étage chargé par ces cas apporte à la file du poteau, de bas en haut, kN. Lève _Indetermine si la barre traverse elle-même un étage : αn n'est pas le même dans ses deux parts."""
     z = {p.id: p.z for p in m.points}
     niveaux = {round(z[p], 2) for f in m.surfaces if any(c.cas in cas for c in f.charges) for i in f.barres for p in (m.barre(i).i, m.barre(i).j)}
     v, _ = _verticales(r, cas)
@@ -222,10 +232,20 @@ def _etages(m: ModeleStructure, r: ResultatAnalyse, barre: str, cas: list[str]) 
         _, haut, N = monte[n]
         F = N - (monte[haut][2] if haut in monte else 0.0)
         if any(abs(Z[haut] - x) < 0.02 for x in niveaux):
-            sortie.append(F)
+            sortie.append((float(Z[haut]), F))
         n = haut
-    plus = max(sortie, default=0.0)
-    return [F for F in sortie if F > PART_NEGLIGEABLE * plus and F > 1e-6]
+    plus = max((F for _, F in sortie), default=0.0)
+    sortie = [(z_, F) for z_, F in sortie if F > PART_NEGLIGEABLE * plus and F > 1e-6]
+    tete = max(float(Z[n]) for t in ids for n in r.connexion[t])
+    if any(z_ < tete - 1e-3 for z_, _ in sortie):
+        raise _Indetermine("ce poteau est saisi d'un seul tenant à travers un étage chargé : αn change d'un étage à l'autre, et celui du pied serait trop favorable en haut. Saisissez une barre par étage")
+    reunis: list[list[float]] = []
+    for z_, F in sortie:
+        if reunis and z_ - reunis[-1][0] < ETAGE_MIN:
+            reunis[-1][1] += F
+        else:
+            reunis.append([z_, F])
+    return [F for _, F in reunis]
 
 
 def _n(v: float, d: int = 3) -> str:
@@ -255,19 +275,6 @@ def etudier(m: ModeleStructure, r: ResultatAnalyse, barre: str, genre: str) -> R
         if len(cats) > 1:
             return _refus(barre, genre, "cette barre porte plusieurs catégories d'usage")
         cat = cats.pop()
-        try:
-            travees = _chemin(m, r, siens).travees(barre)
-        except _Indetermine as e:
-            return _refus(barre, genre, str(e))
-        if not travees:
-            return _refus(barre, genre, "l'aire portée par cette poutre n'a pas pu être établie")
-        aire = min(travees)
-        k, A0 = a.valeurs.get("alpha_A_k", 5 / 7), a.v("alpha_A_0")
-        alpha = k * psi0(cat) + A0 / aire
-        bas = a.v("alpha_A_min") if _lettre(cat) in "CD" else 0.0
-        alpha = min(1.0, max(bas, alpha))
-        texte = f"αA = {_n(k)} × {_n(psi0(cat))} + {_n(A0)}/{_n(aire, 1)} = {_n(alpha)}{', valeur minimale' if alpha == bas else ''}, aire chargée {_n(aire, 1)} m²{f' (la plus petite de ses {len(travees)} travées)' if len(travees) > 1 else ''}, catégorie {_lettre(cat)}"
-        grandeur = aire
     else:
         if pente < 0.98:
             return _refus(barre, genre, "αn vaut pour un poteau ou un voile, non pour une poutre")
@@ -283,37 +290,65 @@ def etudier(m: ModeleStructure, r: ResultatAnalyse, barre: str, genre: str) -> R
         if len(cats) != 1:
             return _refus(barre, genre, "les étages au-dessus n'ont pas tous la même catégorie d'usage" if cats else "aucune charge d'exploitation au m² de catégorie A à D n'arrive sur ce poteau")
         cat = cats.pop()
+    try:
+        alpha, grandeur, texte = _valeur(m, r, barre, genre, siens, cat)
+    except _Indetermine as e:
+        return _refus(barre, genre, str(e))
+    if genre == "alpha_n" and entiers:
+        texte += f" ; {', '.join(entiers)}, d'un autre usage, gardé entier"
+    if alpha >= 1:
+        return Reduction(barre, genre, 1.0, "la formule donne 1 : rien à réduire", siens, grandeur, cat, texte)
+    return Reduction(barre, genre, alpha, "", siens, grandeur, cat, texte + f" ; retenu {_n(alpha, 2)} ({ARTICLES[genre]}, {a.intitule}), sur la charge dominante seulement"
+                     + (", et recalculé pour chaque combinaison d'après les charges qu'elle contient" if len(siens) > 1 else "") + (". Seul l'effort normal est réduit ; les moments gardent leur valeur entière" if genre == "alpha_n" else ""))
+
+
+def _valeur(m: ModeleStructure, r: ResultatAnalyse, barre: str, genre: str, siens: list[str], cat: str) -> tuple[float, float, str]:
+    """(α arrondi vers le haut, aire ou nombre d'étages, explication) quand ces cas seuls sont présents. Lève _Indetermine hors du domaine."""
+    a = m.annexe
+    psi0 = lambda cat: reglages(m).psi[next(k for k in reglages(m).psi if _lettre(k) == _lettre(cat))][0]  # noqa: E731
+    if genre == "alpha_A":
+        travees = _chemin(m, r, siens).travees(barre)
+        if not travees:
+            raise _Indetermine("l'aire portée par cette poutre n'a pas pu être établie")
+        aire = min(travees)
+        k, A0 = a.valeurs.get("alpha_A_k", 5 / 7), a.v("alpha_A_0")
+        alpha = k * psi0(cat) + A0 / aire
+        bas = a.v("alpha_A_min") if _lettre(cat) in "CD" else 0.0
+        alpha = min(1.0, max(bas, alpha))
+        texte = f"αA = {_n(k)} × {_n(psi0(cat))} + {_n(A0)}/{_n(aire, 1)} = {_n(alpha)}{', valeur minimale' if alpha == bas else ''}, aire chargée {_n(aire, 1)} m²{f' (la plus petite de ses {len(travees)} travées)' if len(travees) > 1 else ''}, catégorie {_lettre(cat)}"
+        grandeur = aire
+    else:
         F = _etages(m, r, barre, siens)
         n = len(F)
         if n <= 2:
-            return _refus(barre, genre, f"{n} étage(s) de même catégorie chargent ce poteau au-dessus : il en faut plus de deux")
+            raise _Indetermine(f"{n} étage(s) de même catégorie chargent ce poteau au-dessus : il en faut plus de deux")
         egaux = sum(F) / max(F)  # autant d'étages égaux au plus chargé
         egaux = float(n) if egaux > n * (1 - 1e-4) else egaux
         if egaux <= 2:
-            return _refus(barre, genre, f"{n} étages au-dessus, si inégaux qu'ils n'en valent que {_n(egaux, 2)} : il en faut plus de deux")
+            raise _Indetermine(f"{n} étages au-dessus, si inégaux qu'ils n'en valent que {_n(egaux, 2)} : il en faut plus de deux")
         p0 = psi0(cat)
         ca, cb = a.valeurs.get("alpha_n_a", p0), a.valeurs.get("alpha_n_b", 2 * (1 - p0))
         alpha = min(1.0, ca + cb / egaux)
-        texte = f"αn = {_n(ca)} + {_n(cb)}/{_n(egaux, 2)} = {_n(alpha)}, {n} étages de catégorie {_lettre(cat)} au-dessus" + (f", inégaux, qui en valent {_n(egaux, 2)}" if egaux < n else "") + (f" ; {', '.join(entiers)}, d'un autre usage, gardé entier" if entiers else "")
+        texte = f"αn = {_n(ca)} + {_n(cb)}/{_n(egaux, 2)} = {_n(alpha)}, {n} étages de catégorie {_lettre(cat)} au-dessus" + (f", inégaux, qui en valent {_n(egaux, 2)}" if egaux < n else "")
         grandeur = egaux
-    alpha = min(1.0, math.ceil(alpha * 100 - 1e-9) / 100)  # arrondi vers le haut
-    if alpha >= 1:
-        return Reduction(barre, genre, 1.0, "la formule donne 1 : rien à réduire", siens, grandeur, cat, texte)
-    return Reduction(barre, genre, alpha, "", siens, grandeur, cat, texte + f" ; retenu {_n(alpha, 2)} ({ARTICLES[genre]}, {a.intitule}), sur la charge dominante seulement")
+    return min(1.0, math.ceil(alpha * 100 - 1e-9) / 100), grandeur, texte  # arrondi vers le haut
 
 
 def vue(m: ModeleStructure, r: ResultatAnalyse, x: Reduction) -> ResultatAnalyse:
-    """Les mêmes résultats, où ces cas portent α dans les combinaisons ELU dont ils sont la charge dominante."""
+    """Les mêmes résultats, où ces cas portent α dans les combinaisons ELU dont ils sont la charge dominante. α est celui des seuls cas présents dans chaque combinaison : deux cas qui n'agissent jamais ensemble n'additionnent pas leurs aires, et un étage vide ne compte pas."""
     memoire = r.memoire("réductions")
-    cle = (x.alpha, tuple(sorted(x.cas)))
+    gq, siens = reglages(m).gamma_q, set(x.cas)
+    dominants = {i: tuple(sorted(k for k, v in c["facteurs"].items() if k in siens and abs(v - gq) < 1e-9)) for i, c in r.combinaisons.items() if c["type"] == "ELU"}
+    alphas = {(): 1.0, tuple(sorted(siens)): x.alpha}
+    for d in dominants.values():
+        if d not in alphas:
+            try:
+                alphas[d] = _valeur(m, r, x.barre, x.genre, list(d), x.categorie)[0]
+            except _Indetermine:
+                alphas[d] = 1.0
+    cle = tuple(sorted(alphas.items()))
     if cle not in memoire:
-        gq, siens = reglages(m).gamma_q, set(x.cas)
-        combis = {}
-        for i, c in r.combinaisons.items():
-            f = c["facteurs"]
-            if c["type"] == "ELU" and any(k in siens and abs(v - gq) < 1e-9 for k, v in f.items()):
-                f = {k: v * x.alpha if k in siens and abs(v - gq) < 1e-9 else v for k, v in f.items()}
-            combis[i] = {**c, "facteurs": f}
+        combis = {i: {**c, "facteurs": {k: v * alphas[dominants[i]] if k in dominants.get(i, ()) else v for k, v in c["facteurs"].items()}} for i, c in r.combinaisons.items()}
         v = object.__new__(ResultatAnalyse)
         v.__dict__.update({k: y for k, y in r.__dict__.items() if k not in ("_memoires", "_empreinte")})
         v.__dict__["combinaisons"] = combis

@@ -318,7 +318,7 @@ def chi(lam: float, alpha: float, l0: float = 0.2, beta: float = 1.0) -> float:
 
 def courbe_lt(s: Section, methode: str) -> str:
     if s.forme in ("I", "IPN", "PRS"):
-        elance = s.d["h"] / s.d["b"] > 2
+        elance = s.d["h"] / min(s.d["b"], s.d.get("b2") or s.d["b"]) > 2  # semelles inégales : la plus étroite, lecture prudente d'un tableau qui ne les prévoit pas
         if methode == "laminee":  # tableau 6.5
             return ("d" if elance else "c") if s.forme == "PRS" else ("c" if elance else "b")
         return ("d" if elance else "c") if s.forme == "PRS" else ("b" if elance else "a")  # tableau 6.4

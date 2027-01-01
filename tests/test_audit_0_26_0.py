@@ -451,3 +451,101 @@ def test_equilibre_avec_les_ponts_de_deux_voies():
     e = equilibre.controler(m, {b.id: 0.5 for b in m.barres})
     pire = max(e.aretes, key=lambda a: a.renversant)
     assert "1a" in pire.detail and "2a" in pire.detail and "1b" not in pire.detail
+
+
+# ------------------------------------------------ réductions αA et αn
+
+
+def test_etages_trop_proches_reunis(monkeypatch):
+    """5 cm d'écart entre les planchers des deux côtés d'un poteau doublaient le nombre d'étages. Deux planchers à moins de 2 m l'un de l'autre sont les deux parts d'un même étage : leurs charges s'ajoutent, leur nombre n'augmente pas."""
+    from test_reductions import immeuble
+
+    from charpente.structure import reductions
+
+    assert 0.5 < reductions.ETAGE_MIN <= 2.2
+    m, r = immeuble(5)
+    un = reductions._etages(m, r, "P10", ["Q"])
+    monkeypatch.setattr(reductions, "ETAGE_MIN", 4.5)  # les étages de 3 m se réunissent alors deux par deux
+    deux = reductions._etages(m, r, "P10", ["Q"])
+    assert len(un) == 5 and len(deux) == 3 and sum(deux) == pytest.approx(sum(un))
+
+
+def test_reduction_selon_les_charges_presentes():
+    """Un cas par étage : la combinaison où deux étages seulement sont chargés n'a pas droit à αn, et celle où trois le sont n'a pas celui de cinq."""
+    from test_reductions import immeuble
+
+    from charpente.structure import reductions
+    from charpente.structure.combinaisons import generer
+    from charpente.structure.modele import GroupeCharges
+
+    m, _ = immeuble(5)
+    m.cas = [c for c in m.cas if c.id != "Q"] + [CasCharge(id=f"Q{k}", nature="Exploitation", categorie="B : bureaux", groupe="Étages") for k in range(1, 6)]
+    m.groupes_charges = [GroupeCharges(nom="Étages", mode="independants")]
+    for k, f in enumerate(m.surfaces, 1):
+        f.charges[1].cas = f"Q{k}"
+    m.combinaisons = generer(m)
+    r = analyser(m, P | {"HEB300": next(x["caracteristiques"] for x in bib.lignes(["HEB"]) if x["cle"] == "HEB300")}, M)
+    x = reductions.etudier(m, r, "P10", "alpha_n")
+    assert x.alpha == pytest.approx(0.82)
+    v = reductions.vue(m, r, x)
+    vus = set()
+    for i, c in r.combinaisons.items():
+        if c["type"] == "ELU":
+            pris = [k for k, f in c["facteurs"].items() if k.startswith("Q") and f == 1.5]
+            for k in pris:
+                vus.add((len(pris), round(v.combinaisons[i]["facteurs"][k] / 1.5, 6)))
+    assert vus == {(1, 1.0), (2, 1.0), (3, 0.9), (4, 0.85), (5, 0.82)}
+
+
+def test_refus_sans_laisser_de_trace():
+    """La réponse pour une poutre ne dépend pas des barres étudiées avant elle : l'étude refusée d'une solive laissait une aire vide derrière elle."""
+    from test_reductions import immeuble
+
+    from charpente.structure import reductions
+
+    m, r = immeuble(3)
+    c = reductions._chemin(m, r, ["Q"])
+    c._charges = lambda barre: (_ for _ in ()).throw(reductions._Indetermine("essai"))
+    with pytest.raises(reductions._Indetermine):
+        c.charges("S1")
+    assert c._en_cours == [] and "S1" not in c._faits
+
+
+# ------------------------------------------------ profil retourné, semelles inégales
+
+
+def test_semelle_superieure_est_celle_du_haut():
+    """Poutre tournée de 180° : la charge posée « sur la semelle supérieure » était comptée sous la barre. Mcr 88,7 au lieu de 58,0 kN.m."""
+    f = ["dx", "dy", "dz", "rx"]
+    t = []
+    for angle, charge in ((0, "haut"), (180, "haut"), (0, "bas"), (180, "bas")):
+        m = _structure({"A": (0, 0, 0), "B": (8, 0, 0)}, [("P", "A", "B", "IPE300", {"angle": angle})], {"A": f, "B": f[1:]}, charges=[("P", -6.0)], charge=charge, maintiens=[])
+        t.append({z.code: z for z in _verif(m)["P"].controles}["deversement"].valeurs["Mcr"][0])
+    assert t[0] == pytest.approx(t[1], rel=1e-6) and t[2] == pytest.approx(t[3], rel=1e-6) and t[0] < 0.8 * t[2]
+
+
+def test_courbe_de_deversement_des_semelles_inegales():
+    a, b = (ec.courbe_lt(ec.Section.creer("x", "PRS", {"h": 300, "b": x, "tf": 12, "tw": 8, "b2": y, "tf2": 12}), "generale") for x, y in ((200, 100), (100, 200)))
+    assert a == b == "d"
+
+
+def test_pont_perime_quand_la_structure_change():
+    """Des poutres de roulement rendues continues après la génération : 27 % de l'effort tranchant manquait, sans message."""
+    from test_ponts import P as PP
+    from test_ponts import avec_pont, halle
+
+    from charpente.structure import equipements as eq
+
+    m = halle(2)
+    avec_pont(m)
+    eq.generer(m, "PR1", PP, M)
+    e = m.equipements[0]
+    assert not eq.perime(m, e) and not any("profilés" in t for _, t in eq.constats(m))
+    vieux = [list(b.relache_i) for b in m.barres]
+    b = next(b for b in m.barres if b.relache_i)
+    b.relache_i = []
+    assert eq.perime(m, e)
+    for b, v in zip(m.barres, vieux, strict=True):
+        b.relache_i = v
+    m.barres[0].profil = "HEB240" if m.barres[0].profil != "HEB240" else "HEB300"
+    assert not eq.perime(m, e) and any("profilés ou les charges permanentes ont changé" in t for _, t in eq.constats(m))

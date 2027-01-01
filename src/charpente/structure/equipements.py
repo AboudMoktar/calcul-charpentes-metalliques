@@ -438,6 +438,14 @@ def _ferme(m: ModeleStructure, e: Equipement) -> str:
     return hashlib.sha256(json.dumps([liens, lieux, charges], sort_keys=True).encode()).hexdigest()
 
 
+def ossature(m: ModeleStructure) -> dict[str, str]:
+    """Empreintes de ce qui a servi à choisir les positions d'un pont : « liaisons » (points, barres, appuis, abouts) et « profils » (sections, nuances, charges permanentes)."""
+    h = lambda x: hashlib.sha256(json.dumps(x, sort_keys=True).encode()).hexdigest()  # noqa: E731
+    perm = {c.id for c in m.cas if c.nature == "Permanente"}
+    return {"liaisons": h([sorted([p.id, *map(float, p.xyz)] for p in m.points), sorted([b.id, b.i, b.j, b.angle, b.relache_i, b.relache_j, b.raideur_i, b.raideur_j, b.traction_seule, b.cable] for b in m.barres), sorted([a.point, a.bloques, a.ressorts] for a in m.appuis)]),
+            "profils": h([sorted([b.id, b.profil, b.materiau] for b in m.barres), sorted(json.dumps(c.model_dump(mode="json", exclude={"libelle", "origine", "source"}), sort_keys=True) for c in [*m.charges_points, *m.charges_barres] if c.cas in perm)])}
+
+
 def compagnons(m: ModeleStructure, e: Equipement) -> list[Equipement]:
     """Ponts de la même voie : leurs positions sont cherchées ensemble."""
     return [x for x in m.equipements if x.genre == "pont" and {*map(tuple, x.voies)} == {*map(tuple, e.voies)}] if e.genre == "pont" else [e]
@@ -449,7 +457,8 @@ def sources(m: ModeleStructure, e: Equipement) -> set[str]:
 
 def perime(m: ModeleStructure, e: Equipement) -> bool:
     try:
-        return not e.empreinte or e.empreinte != _ferme(m, e)
+        o = e.rapport.get("ossature")
+        return not e.empreinte or e.empreinte != _ferme(m, e) or bool(o) and o["liaisons"] != ossature(m)["liaisons"]
     except DonneesInvalides:
         return True
 
@@ -459,8 +468,10 @@ def constats(m: ModeleStructure) -> list[tuple[str, str]]:
     r = []
     for e in m.equipements:
         if perime(m, e):
-            r.append(("bloquant", f"Équipement {e.id} : " + ("ses charges ne sont pas encore générées." if not e.empreinte else "ses données, ses appuis ou ses charges ont changé depuis leur génération.") + " Générez-les dans l'écran Équipements."))
+            r.append(("bloquant", f"Équipement {e.id} : " + ("ses charges ne sont pas encore générées." if not e.empreinte else "ses données, ses charges, les barres ou les appuis de la structure ont changé depuis leur génération." if e.genre == "pont" else "ses données, ses appuis ou ses charges ont changé depuis leur génération.") + " Générez-les dans l'écran Équipements."))
             continue
+        if e.genre == "pont" and (o := e.rapport.get("ossature", {})).get("profils") != ossature(m)["profils"]:
+            r.append(("avertissement", f"Équipement {e.id} : " + ("les profilés ou les charges permanentes ont changé depuis que les positions du pont ont été choisies." if o else "les positions du pont viennent d'une version antérieure, qui n'enregistrait pas la structure employée.") + " Dans une ossature hyperstatique, un effort plus fort peut manquer. Générez de nouveau ses charges une fois les profilés arrêtés."))
         if e.genre == "pont" and not e.rapport.get("second_ordre", {}).get("etudie") and (m.options.second_ordre or m.options.grands_deplacements or any(b.traction_seule for b in m.barres)):
             pourquoi = e.rapport.get("second_ordre", {}).get("pourquoi")
             r.append(("avertissement", f"Équipement {e.id} : les positions du pont ont été choisies au premier ordre, sans les options d'analyse actuelles (second ordre, barres en traction seule). Un effort plus fort peut manquer. " + (f"Motif : {pourquoi}." if pourquoi else "Générez de nouveau ses charges dans l'écran Équipements.")))
@@ -514,7 +525,7 @@ def generer(m: ModeleStructure, ident: str, sections: dict | None = None, materi
     m.groupes_charges = [*m.groupes_charges, *(g for g in r.groupes if g.nom not in connus and g.nom in utiles)]
     m.charges_points = [*m.charges_points, *r.points]
     m.charges_barres = [*m.charges_barres, *r.barres]
-    r.rapport |= {"cas": [c.id for c in r.cas], "groupes": [g.nom for g in r.groupes]}
+    r.rapport |= {"cas": [c.id for c in r.cas], "groupes": [g.nom for g in r.groupes], **({"ossature": ossature(m)} if e.genre == "pont" else {})}
     for x in compagnons(m, e):
         x.rapport = r.rapport
         x.empreinte = ""

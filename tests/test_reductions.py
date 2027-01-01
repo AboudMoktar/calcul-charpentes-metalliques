@@ -279,12 +279,12 @@ def test_mezzanine_ne_compte_pas_pour_un_etage():
 
 
 def test_poteau_d_un_seul_tenant():
-    """Un poteau saisi d'un seul trait sur cinq étages compte les mêmes étages qu'un poteau par étage."""
+    """Poteau saisi d'un seul trait sur cinq étages. Jusqu'à la 0.25.1, l'αn du pied (0,82) valait aussi pour le dernier étage, qui n'en porte qu'un : 0,952 au lieu de 1,057 sur un cas. Refusé depuis, avec sa raison."""
     m, _ = immeuble(5)
     m.barres = [b for b in m.barres if not (b.nature == "Poteau" and b.id.endswith("0"))]
     m.barres.append(barre("HAUT", "N00", "N50", "Poteau"))
     x = reductions.etudier(m, analyser(m, P, M), "HAUT", "alpha_n")
-    assert x.grandeur == 5 and x.alpha == pytest.approx(0.82)
+    assert not x.permise and x.alpha == 1 and "une barre par étage" in x.motif
 
 
 @pytest.mark.parametrize("expression", ["6.10", "6.10ab"])
