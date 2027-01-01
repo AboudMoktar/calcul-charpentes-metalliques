@@ -45,7 +45,8 @@ Sept structures décrites séparément pour le logiciel et pour OpenSees 3.8, à
 
 | Sujet | Effet de l'absence | Quand s'en méfier |
 |---|---|---|
-| Flexion-torsion, gauchissement | Second ordre et αcr sans déversement ; 13 à 51 % d'écart sur des barres très élancées, contre un calcul corotationnel | Pannes et arbalétriers non maintenus. Le déversement est vérifié à part (6.3.2) |
+| Flexion et torsion couplées | Le second ordre P-Δ et αcr ne les couplent pas : 13 à 51 % d'écart sur des barres très élancées, contre un calcul corotationnel. **L'option « grands déplacements » les couple**, [ci-dessous](#flexion-torsion-et-stabilité-qui-calcule-quoi) | Pannes et arbalétriers non maintenus. Le déversement réglementaire est vérifié à part (6.3.2) |
+| Gauchissement, flambement par torsion | Dans aucune analyse de structure. Pris en compte barre par barre, dans Mcr, Ncr,T et Ncr,TF | Profils ouverts minces, sections en croix, barres comprimées dont la torsion n'est pas tenue |
 | Grandes rotations, sans l'option | Câbles, structures très souples | Déplacement de plus de 1/20 de la portée. **Depuis la 0.18.0, sur option**, [ci-dessous](#câbles-et-grands-déplacements) |
 | Défaut en arc, sans l'option | Moments sous-estimés si 5.3.2(6) le demande | Barre « Incomplet » (D64), [ci-dessous](#défaut-en-arc-calcul-à-la-main) |
 | Plasticité | Pas de redistribution ; résultat prudent | Classe 1 seulement |
@@ -53,6 +54,42 @@ Sept structures décrites séparément pour le logiciel et pour OpenSees 3.8, à
 | Contact, appuis à un seul sens | Soulèvement non suivi | Réaction de traction sur un appui simple |
 | Coques courbes | Panneaux plans seulement, au premier ordre, [ci-dessous](#panneaux-reliés-aux-barres) | Silos, tubes de grand diamètre |
 | Dynamique temporelle | Modes, forces latérales et analyse modale spectrale seulement | Machines, foules |
+
+### Flexion, torsion et stabilité : qui calcule quoi
+
+> **Rectification (0.25.0).** Ce document et le rapport de la 0.24.0 disaient « couplage flexion-torsion non calculé ». C'est vrai du second ordre P-Δ, seul visé par la comparaison d'alors. C'est faux du logiciel dans son ensemble : l'option « grands déplacements », présente depuis la 0.18.0, calcule ce couplage. Les résultats chiffrés ne changent pas.
+
+Trois moyens distincts, qui ne se remplacent pas :
+
+| | Second ordre P-Δ/P-δ | Grands déplacements | Vérification EN 1993-1-1, 6.3 |
+|---|---|---|---|
+| Module | `structure/nonlineaire.py` | `structure/grands_deplacements.py` | `normes/ec3_barres.py`, `normes/deversement.py` |
+| Formulation | Rigidité géométrique des efforts normaux, quatre tronçons par barre | Élément corotationnel à deux nœuds (Crisfield ; Battini et Pacoste), rotations finies composées, seize tronçons par barre, Newton par pas de charge | Mcr par l'énergie de Vlassov sur le diagramme réel ; Ncr,y, Ncr,z, Ncr,T, Ncr,TF ; courbes χ et χLT |
+| Inconnues par nœud | 3 translations, 3 rotations petites | 3 translations, 1 rotation finie (3 paramètres). **Pas de septième inconnue de gauchissement** | Barre isolée, appuis et maintiens déclarés |
+| Torsion | Saint-Venant, linéaire | Saint-Venant, rotations quelconques | Saint-Venant et gauchissement |
+| Flexion et torsion couplées | **Non** | **Oui** | Oui, dans Mcr et Ncr,TF |
+| Déversement élastique | Non vu | **Vu**, sans gauchissement : la charge critique trouvée est donc trop faible | Oui, avec gauchissement, défauts et plasticité : **seule vérification réglementaire** |
+| Flambement par flexion | P-Δ, P-δ, αcr | Oui | Oui |
+| Flambement par torsion sous effort normal | Non | **Non** : le terme de Wagner N·i0² manque | Ncr,T, Ncr,TF pour I, IPN, PRS, U, UPN |
+| Centre de cisaillement hors du centre de gravité | Non | Non | U : oui, dans Mcr et Ncr,TF |
+| Ce qui suit la perte de stabilité | Non | Refusé, avec la part de charge atteinte | Sans objet |
+
+Essais du moteur de grands déplacements, un par phénomène (`tests/test_flexion_torsion.py`, `outils/validation/flexion_torsion_opensees.py`) :
+
+| Phénomène | Comparé à | Résultat |
+|---|---|---|
+| Torsion uniforme seule, jusqu'à 2,5 rad | θ = Mt·L/GIt | 1e-10 |
+| Déversement élastique : moment uniforme, charge répartie, charge ponctuelle, console | Formules fermées sans gauchissement (Timoshenko et Gere) | 0,4 % au plus |
+| Console plate, flèche et rotation avant le déversement | OpenSees corotationnel | 0,03 % à 50 % de la charge critique, 0,3 % à 90 % |
+| La même au-delà de sa charge critique | OpenSees suit la barre renversée (1,3 m) | Le logiciel **refuse**, à 94, 86 et 72 % pour 1,0, 1,1 et 1,3 fois Pcr |
+| Console en L : flexion d'un bras, torsion de l'autre | OpenSees | 0,001 et 0,007 %. Le second ordre P-Δ s'en écarte de 3,2 et 7,3 % |
+| Coude de 45° dans l'espace | Simo et Vu-Quoc, valeurs publiées | 0,9 % au plus |
+| Flambement par torsion d'une section en croix | Formule fermée | **Non vu** : déclarée stable à 2,67 fois sa charge critique. L'essai garde cette limite |
+| Gauchissement négligé | Mcr de la vérification : IPE400 sur 6 m, 230 kN.m ; IPE270 sur 5 m, 80,8 ; HEB220 sur 4 m, 608 ; IPE600 sur 12 m, 292 | 183, 69,7, 595 et 261 kN.m : 21, 14, 2 et 11 % de moins |
+
+Pour lever les limites qui restent, il faudrait une septième inconnue par nœud (le gauchissement) avec EIw et ses liaisons aux assemblages, le terme de Wagner, et le décalage du centre de cisaillement. Rien de cela n'est commencé. **Aucune de ces capacités n'est validée par un tiers** ; l'accord avec OpenSees ne vaut que pour la résolution.
+
+Une barre qui tourne de plus de 0,5 rad sur elle-même rend désormais l'analyse inexploitable, avec son nom : un équilibre peut exister après le renversement, ce n'est pas un état de service.
 
 ### Câbles et grands déplacements
 
@@ -76,7 +113,7 @@ Depuis la 0.18.0, sur option (`structure/grands_deplacements.py`). Élément de 
 
 **Limites.**
 
-- Ni plasticité, ni gauchissement, ni défaut en arc, ni charge suiveuse. αcr et modes propres refusés s'il y a des câbles.
+- Ni plasticité, ni gauchissement, ni flambement par torsion sous effort normal, ni défaut en arc, ni charge suiveuse. αcr et modes propres refusés s'il y a des câbles.
 - Seize tronçons par barre : 1,5 % d'erreur sur les déplacements de l'ossature à αcr = 1,9, 0,3 % sous 70 % de sa charge.
 - Un tirant est un seul tronçon. La tension que fait naître son propre poids, bouts bloqués, est sous-estimée : 3,3 kN au lieu de 4,2 pour une cornière de 7 m. Tendu à 5 kN par la structure, l'écart est nul.
 - **Résistance des câbles et de leurs ancrages non vérifiée** (EN 1993-1-11) : un câble est toujours « Incomplet ».
@@ -246,7 +283,22 @@ Depuis la 0.21.0 (`structure/surfaces.py`, `descente.py`).
 
 `python outils/validation/batiment_etages.py`, puis `ossature_opensees.py`. OpenSees refait la résolution, pas la modélisation, ni les charges, ni les normes.
 
-**Écart connu.** Avec la transformation corotationnelle, OpenSees s'écarte de 2 % sur les déplacements des portiques, du double sur une combinaison du bâtiment contreventé, où une diagonale seule fléchit, et ne trouve pas d'équilibre dans trois cas sur six. Le logiciel ne calcule pas ce couplage de la flexion avec la torsion : le déversement est vérifié à part, barre par barre.
+**Écart connu, et sa cause.** Avec la transformation corotationnelle et dix pas de charge, OpenSees s'écarte de 2 % sur les déplacements des portiques, du double sur une combinaison du bâtiment contreventé, et ne trouve pas d'équilibre dans trois cas sur six. Établi depuis (0.25.0) : ce ne sont pas des défauts du second ordre du logiciel. Des poutres et des solives s'y **renversent** (déversement élastique, rotations propres de 0,8 à 1,4 rad), et l'équilibre trouvé ou manqué dépend alors du nombre de pas et du maillage ; quand les tronçons sont redécoupés, des diagonales détendues, qui ne portent rien, flambent sous leur propre poids et arrêtent le calcul.
+
+`outils/validation/corotationnel_batiments.py` le montre : la rotation propre des poutres est bloquée à leurs 259 nœuds intermédiaires, les diagonales détendues gardent leur direction, et rien d'autre ne change.
+
+| Cas | αcr | Libre : part de la charge atteinte, et plus forte rotation (1 élément ; 4 éléments) | Tenu, 4 éléments | Plus grand déplacement, OpenSees tenu | Second ordre du logiciel |
+|---|---|---|---|---|---|
+| Contreventé, ELU265 × 1,00 | 2,28 | 56 %, 0,01 rad ; 15 % | 100 % | 50,28 mm | 50,28 mm |
+| Contreventé, ELU235 × 1,09 | 3,26 | 87 %, 0,84 rad ; 14 % | 100 % | 54,65 mm | 54,65 mm |
+| Contreventé, ELU12 × 8,53 | 25,60 | 45 %, 1,26 rad ; 1 % | 100 % | 100,16 mm | 100,14 mm |
+| Portiques, ELU191 × 1,00 | 2,60 | 100 %, 1,32 rad ; 97 % | 100 % | 39,66 mm | 39,65 mm |
+| Portiques, ELU235 × 1,03 | 3,10 | 54 %, 0,03 rad ; 100 %, 1,31 rad | 100 % | 181,06 mm | 181,71 mm |
+| Portiques, ELU20 × 2,64 | 7,91 | 94 %, 0,86 rad ; 100 %, 1,38 rad | 100 % | 451,48 mm | 458,63 mm |
+
+Composante par composante, l'écart horizontal reste sous 3,0 % du plus grand déplacement. L'abaissement des nœuds quand les poteaux s'inclinent, lui, n'est pas dans le second ordre P-Δ : 23 mm au pire, pour 459 mm de dévers. Les échecs d'OpenSees sont gardés dans la référence (`tests/opensees/BATIMENT-corotationnel.json`).
+
+**Ce que cela veut dire pour le projet.** Ces bâtiments ne tiennent que si leurs solives sont maintenues. La vérification EN 1993-1-1 du logiciel le disait déjà : SO1-8 et SO1-9 (IPE270), M = 151 kN.m pour Mcr = 70 kN.m, taux 2,54 ; PX-C2-1, taux 1,61. L'option « grands déplacements » refuse ces mêmes combinaisons à 55, 50, 29, 53 et 93 % de leur charge, et rend pour la sixième un équilibre où une solive est renversée, qu'elle signale comme inexploitable.
 
 **Limites.** Aucun bâtiment réel n'a été comparé. Les défauts d'aplomb suivent X et Y, jamais une diagonale. Une seule méthode de poutre au vent par plancher.
 
@@ -363,7 +415,7 @@ Seule la résolution est comparée : nœuds, barres, liaisons, charges et propri
 
 Fréquences des six premiers modes : 0,0002 %, 0,0001 % et 0,019 %.
 
-**Limite mesurée.** Avec la transformation corotationnelle, qui couple la flexion et la torsion en grands déplacements, OpenSees s'écarte de 13 à 51 % sur les déplacements, dans les lisses et pannes fléchies dans les deux sens (et de 0,4 à 17 % sur les moments), et ne trouve pas d'équilibre dans un cas sur neuf. Le logiciel ne calcule pas ce couplage : il vérifie le déversement à part, par l'EN 1993-1-1, 6.3.2 et 6.3.3. Avec la seule influence des efforts normaux (`PDelta`), les deux logiciels s'accordent à 0,07 %.
+**Limite mesurée.** Avec la transformation corotationnelle, qui couple la flexion et la torsion en grands déplacements, OpenSees s'écarte de 13 à 51 % sur les déplacements, dans les lisses et pannes fléchies dans les deux sens (et de 0,4 à 17 % sur les moments), et ne trouve pas d'équilibre dans un cas sur neuf. Le second ordre P-Δ du logiciel ne calcule pas ce couplage ; son option « grands déplacements » le calcule, et ramène l'écart à 2,3 % au plus sur le hangar EXEMPLE-1. Le déversement réglementaire reste vérifié à part, par l'EN 1993-1-1, 6.3.2 et 6.3.3. Avec la seule influence des efforts normaux (`PDelta`), les deux logiciels s'accordent à 0,07 %.
 
 ### Exports relus par d'autres lecteurs (`outils/validation/relecture_exports.py`)
 

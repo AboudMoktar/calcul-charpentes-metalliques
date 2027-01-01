@@ -249,6 +249,29 @@ def test_batiment_entier_contre_opensees(systeme, tmp_path):
     assert vus == 3 and np.abs(z["freq"][:4] / np.array(d["Hz"][:4]) - 1).max() < 1e-3
 
 
+@pytest.mark.parametrize("systeme", ["contrevente", "portiques"])
+def test_batiment_corotationnel_poutres_tenues(systeme, tmp_path):
+    """Les six cas d'OpenSees corotationnel, dont trois sans équilibre tant que les poutres peuvent se renverser : tenues, tous ont leur équilibre, et les déplacements du second ordre du logiciel s'y retrouvent jusqu'à 460 mm : le plus grand à 2 % près, chaque composante horizontale à 3,1 % du plus grand.
+
+    L'abaissement des nœuds quand les poteaux s'inclinent (23 mm pour 459 mm de dévers) est un effet de grand déplacement : le second ordre P-Δ ne l'a pas.
+
+    La référence garde les échecs : ce sont eux qui montrent le déversement (rotations propres de 0,9 à 1,4 rad), que le second ordre P-Δ ne voit pas."""
+    d = json.loads((R / "tests" / "opensees" / "BATIMENT-corotationnel.json").read_text("utf-8"))["cas"]
+    siens = {k.split(" | ")[1]: v for k, v in d.items() if k.startswith(systeme)}
+    assert len(siens) == 3 and len([1 for v in d.values() if min(v["libre"]["part"], v["libre, 4"]["part"]) < 1]) >= 3
+    m, _ = etages.generer(ModeleStructure(), batiment(systeme))
+    etages.preparer(m, P, M)
+    f = tmp_path / "b.modele.json.gz"
+    f.write_bytes(gzip.compress(json.dumps({"modele": m.model_dump(mode="json")}).encode()))
+    z = _outil("ossature_opensees").exporter(f, None)
+    for c in (x[:-4] for x in z if x.endswith("_nom") and int(z[f"{x[:-4]}_ordre"]) == 2):
+        o = siens[str(z[f"{c}_nom"])]
+        assert o["tenu, 1"]["part"] == o["tenu, 4"]["part"] == 1
+        u, v = 1e3 * z[f"{c}_u"][:, :3], np.array(o["u_mm"])
+        grand = np.abs(v).max()
+        assert abs(np.abs(u).max() / grand - 1) < 0.02 and np.abs(u - v)[:, :2].max() < 0.031 * grand and np.abs(u - v)[:, 2].max() < 0.06 * grand, str(z[f"{c}_nom"])
+
+
 @pytest.mark.parametrize("nx, ny, nz, tours", [(8, 5, 3, 30), (12, 8, 6, 20)])
 def test_grandes_ossatures_a_croix_de_tirants(nx, ny, nz, tours):
     """681 et 2 874 barres sous leur poids. La recherche des tirants détendus changeait une barre par tour, 80 au plus : la première demandait 58 tours, la seconde était refusée alors qu'elle convergeait. L'état rendu est contrôlé barre par barre."""
