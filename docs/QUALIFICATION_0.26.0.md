@@ -53,6 +53,7 @@ Les essais sont dans `tests/test_audit_0_26_0.py`, `test_torsion.py`, `test_gran
 | ◆ **Poteau peu chargé qui retient seul l'ossature** : au premier ordre, ses moments n'étaient pas amplifiés. 0,87 « satisfait », 3,78 au second ordre (αcr = 1,29) | **Non sûr** | Corrigé par l'auteur, **non relu** : efforts × 1/(1 - 1/αcr) si αcr ≥ 3 (5.2.2(5)B), sinon « Incomplet » |
 | ◆ Le tri des combinaisons ignore l'Ncr propre à chacune : au pire -7 % sur un taux, 3 barres sur 3 418, aucun verdict changé | **Non sûr**, faible | **Ouvert** |
 | ◆ Les mêmes : fermes courantes refusées (12,5 au lieu de 0,79) ; 28 poteaux sur 64 d'un immeuble contreventé « Incomplet » alors que la formule (5.2) donne 11,5 et plus | Refus à tort | Corrigé |
+| **Poutres liées seulement entre elles** : longueur de déversement prise entre des pannes que rien ne tient. 0,97 « satisfait », pour un moment presque trois fois supérieur au moment critique de l'ensemble | **Non sûr** | Corrigé : « Incomplet », trouvé pendant la clôture |
 | ◆ Cornière fléchie : contrainte prise au milieu de l'épaisseur, 12 à 16 % trop faible au pire. Régression de la 0.26.0 | **Non sûr** | Corrigé : aux sommets |
 | ◆ Couple posé sur un profilé ouvert : partagé entre les appuis comme si le gauchissement était libre, 16 % de moins | **Non sûr** | Corrigé : le partage suit les bouts ; 0,904 contre 0,904 par une intégration à part |
 | ◆ État « Partiel » absent de la conclusion de la note | Muet | Corrigé |
@@ -95,7 +96,10 @@ Les essais sont dans `tests/test_audit_0_26_0.py`, `test_torsion.py`, `test_gran
 | Tiges cisaillées dans un mortier épais : l'EN 1992-4 compte un bras de levier, l'EN 1993-1-8 non | **Non sûr selon la première** | **Bloqué** : « Partiel » au-delà de la valeur de l'EN 1992-4. Décision d'un ingénieur |
 | Moment d'un pied de poteau : le tableau 6.7 donne jusqu'à 27 % de moins que l'exemple du JRC, suivi ici | **Non sûr selon le premier** | **Bloqué** : « Partiel » entre les deux valeurs. Décision d'un ingénieur |
 | Rangée de boulons et âme comprimée au bout du poteau ; arrachement de bloc des semelles d’une éclisse | **Non sûr** | Corrigé |
-| Joint de 0,8·n·Fv,Rd, excentricité d'un U attaché par l'âme, frottement déduit avant le béton | Soupçonné | **Ouvert, à instruire** |
+| Platine articulée : le guide SCI P358 limite l'effort à 0,8·n·Fv,Rd, l'exemple du JRC non, l'EN 1993-1-8 n'en dit rien | Sources en désaccord | **Bloqué** : « Partiel » entre 0,8 et 1 |
+| Profilé en U attaché par l'âme : le moment dû à l'excentricité n'était ni calculé ni dit | **Non sûr** | Corrigé : « Incomplet » |
+| Pied de poteau : béton contrôlé avec l'effort tranchant réduit du frottement, que l'EN 1992-4 ne compte pas | **Non sûr** | Corrigé : tout l'effort, dès que les tiges en reprennent une part |
+| Assemblage ou semelle contrôlé avec des efforts du premier ordre quand l'ossature flambe d'ensemble sous 10 | **Non sûr** | Corrigé : « Incomplet » |
 
 ### Données et sécurité
 
@@ -112,8 +116,8 @@ Les essais sont dans `tests/test_audit_0_26_0.py`, `test_torsion.py`, `test_gran
 | Horloge du poste reculée | Nouvelle analyse toujours « périmée » | Corrigé : ordre d'enregistrement |
 | Écran Structure ouvert pendant une restauration | L'ancien modèle écrasait le nouveau | Corrigé |
 | Fichiers NC1, IFC et STEP sans révision | Un fichier périmé ne se distinguait pas d'un bon | Corrigé : révision, empreinte et version dans le fichier |
-| Programmes que vous intégrez (Python, C++, Excel) | Ils tournent avec vos droits | **Ouvert**, annoncé |
-| PySide6 6.8.3 : failles publiées CVE-2025-5455 et CVE-2025-3512 dans Qt | Le logiciel ne lit ni page Web, ni adresse extérieure. Portée réelle non étudiée | **Ouvert** : changer de version de Qt demande de refaire tous les essais d'interface |
+| Programmes que vous intégrez (Python, C++, Excel) | Ils tournent avec vos droits, sauf les exécutables, isolés sous Windows : [détail](SECURITE_DEPOT.md#programmes-que-vous-ajoutez) | **Ouvert**, annoncé |
+| PySide6 6.8.3 : failles publiées CVE-2025-5455 et CVE-2025-3512 dans Qt | Étudiées : [sécurité](SECURITE_DEPOT.md#failles-connues-de-qt). Le code vulnérable est embarqué mais n'est pas appelé | **Ouvert**, exposition faible. Changer de version de Qt demande de refaire tous les essais d'interface |
 
 ### Stabilité en grands déplacements
 

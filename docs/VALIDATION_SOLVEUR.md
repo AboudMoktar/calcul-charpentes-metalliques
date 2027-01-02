@@ -184,15 +184,31 @@ Au second ordre, le balancement est dans les efforts pour la direction du défau
 | Poteau HEB200 tenu à 5 m, qui dépasse de 3 m | αcr = 1,278 (à la main, poutre à deux travées) | 1,211 |
 | Arc de 20 m en huit barres, sans maintien latéral | αcr = 0,137 | Taux de 6,8, soit 1/0,147 |
 | 2 176 ossatures tirées au hasard, αcr < 10, **points non fixes** | αcr de l'ossature entière, autre module | **Jamais au-dessus** (1,000 au plus) |
-| 957 ossatures tirées au hasard, αcr < 10, **points dits fixes** (α ≥ 10) | De même | 5 au-dessus de 1,01, toutes à αcr ≥ 9,1 ; au pire 1,57 à αcr = 9,14 |
+| 957 ossatures tirées au hasard, αcr < 10, **points dits fixes** (α ≥ 10) | De même | 5 au-dessus de 1,01, à αcr de 8,1 à 9,4 ; au pire 1,57 à αcr = 9,14. Étude ci-dessous |
 
 Tirages : huit graines (2, 7, 11, 12, 13, 21, 22, 23), 80 structures par famille, avec `outils/validation/points_tenus.py`. Cadres, étages contreventés, files à lisses, treillis, halls, écrits par un relecteur séparé. Rapport médian à la valeur exacte : 1,00 pour les halls, les lisses et les étages contreventés, 0,80 pour les cadres, 0,77 pour les treillis.
 
-**Ce que le seuil de 10 coûte.** Pour des points dits fixes, l'effet du déplacement est négligé, comme l'EN 1993-1-1 le permet. Ncr peut alors être trop grand : 1,57 fois au pire ci-dessus, pour une ossature qui ne flambe qu'à 9 fois ses charges. Sur la résistance, l'écart est bien moindre, parce que la barre est loin de flamber.
+**Ce que le seuil de 10 coûte.** Pour des points dits fixes, l'effet du déplacement est négligé, comme l'EN 1993-1-1 le permet. Ncr peut alors être trop grand.
 
-**Barres qui retiennent l'ossature.** Au premier ordre, si α < 10, leurs efforts sont multipliés par 1/(1 - 1/αcr) (5.2.2(5)B). Le taux obtenu compte s'il est d'au plus 1 et si αcr ≥ 3 ; sinon la barre est « Incomplet » et le second ordre est demandé. Sur un poteau encastré qui retient cinq bielles, αcr de 3,7 à 9 : taux amplifié de 0,728 à 0,596, contre 0,725 à 0,593 au second ordre. Assemblages et fondations ne sont pas amplifiés : le bilan dit seulement que le premier ordre n'est pas justifié.
+Les cinq dépassements, un par un (`outils/validation/depassements_points_fixes.py`, essai `tests/test_points_fixes.py`). αcr refait par OpenSees, poutres corotationnelles, six éléments par barre, signe des valeurs propres de la rigidité tangente :
 
-**Limites.** Ce n'est **pas une borne démontrée** : le mode réel diffère de celui des bielles. Le résultat peut être bien trop bas, jusqu'à cinq fois pour un treillis mal tenu : refus à tort possible. La référence est le αcr du logiciel lui-même, par un autre module ; seuls quelques cas sont recoupés à la main. La méthode ne dit rien du déversement d'ensemble d'une poutre et de ses pannes. Les combinaisons gardées par le tri ne sont pas choisies pour la stabilité d'ensemble : une combinaison écartée peut faire flamber l'ossature un peu plus tôt. La règle qui dit où une pièce est attachée (appui, barre à 60° au plus, barre au moins aussi raide) reste un choix de l'auteur, à faire relire.
+| Ossature | αcr du logiciel | αcr d'OpenSees | Ncr/N retenu | Taux de flambement | Le même avec l'αcr d'OpenSees |
+|---|---|---|---|---|---|
+| Cadre plan, graine 2 | 9,378 | 9,396 | 9,883 | 0,225 | 0,230 |
+| File à lisses, graine 2 | 9,323 | 9,351 | 9,763 | 0,195 | 0,257 |
+| Cadre 3D, graine 12 | 9,135 | 9,218 | 14,365 | 0,228 | 0,261 |
+| File à lisses, graine 12 | 8,102 | 8,269 | 10,166 | 0,142 | 0,213 |
+| Cadre plan, graine 13 | 9,112 | 9,203 | 11,500 | 0,278 | 0,296 |
+
+- **Origine.** L'ossature se déplace à un multiplicateur α un peu supérieur à 10, sans le flambement propre des poteaux ; avec lui, αcr passe sous 10. Le logiciel s'arrête au premier, comme la formule (5.2).
+- **Risque.** Dans ces cinq cas, aucun : la barre est au tiers de sa résistance au plus. De 8 à 12 % de charge en plus suffisent pour que α passe sous 10 et que le logiciel réponde « Incomplet », bien avant que le taux exact n'approche 1.
+- **Pire cas possible.** Il faudrait un poteau trapu, chargé à sa pleine résistance, avec l'écart de 1,57 : le calcul à la main (courbe c, λ̄ de 0,27 à 0,33) donne 4 % sur le taux. Le logiciel peut donc dire 0,97 pour 1,01. C'est l'approximation que l'EN 1993-1-1 admet à αcr = 10 ; elle n'est pas supprimée, elle est dite.
+
+**Barres qui retiennent l'ossature.** Au premier ordre, si α < 10, leurs efforts sont multipliés par 1/(1 - 1/αcr) (5.2.2(5)B). Le taux obtenu compte s'il est d'au plus 1 et si αcr ≥ 3 ; sinon la barre est « Incomplet » et le second ordre est demandé. Sur un poteau encastré qui retient cinq bielles, αcr de 3,7 à 9 : taux amplifié de 0,728 à 0,596, contre 0,725 à 0,593 au second ordre. Un assemblage ou une fondation relié à une barre concernée est « Incomplet » : ses efforts ne sont pas amplifiés.
+
+**Déversement d'ensemble, poutre et pannes.** Entre deux points supposés tenus, une poutre fléchie verse aussi si ces points se déplacent ensemble en travers. L'énergie du moment, -Σ Δv·(Mj·θj - Mi·θi)/L, est ajoutée à celle des efforts normaux ; sous un multiplicateur de 10, la barre est « Incomplet ». Deux IPE 300 de 12 m liés par trois pannes, sans contreventement : multiplicateur 0,364, contre 0,360 à la main (moment critique de la poutre de 12 m sans gauchissement, C1 = 1,15). Ils étaient dits satisfaits à 0,97 ; avec des diagonales, ils le restent. La hauteur des charges au-dessus de l'axe est négligée, du côté non sûr. Ce contrôle interdit de conclure ; il ne calcule pas la résistance de l'ensemble.
+
+**Limites.** Ce n'est **pas une borne démontrée** : le mode réel diffère de celui des bielles. Le résultat peut être bien trop bas, jusqu'à cinq fois pour un treillis mal tenu : refus à tort possible. La référence est le αcr du logiciel lui-même, par un autre module ; seuls quelques cas sont recoupés à la main. Les combinaisons gardées par le tri ne sont pas choisies pour la stabilité d'ensemble : une combinaison écartée peut faire flamber l'ossature un peu plus tôt. La règle qui dit où une pièce est attachée (appui, barre à 60° au plus, barre au moins aussi raide) reste un choix de l'auteur, à faire relire.
 
 ### Câbles et grands déplacements
 

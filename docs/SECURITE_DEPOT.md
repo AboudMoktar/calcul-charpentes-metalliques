@@ -43,6 +43,31 @@ Aucune connexion au réseau, aucune télémétrie, aucune mise à jour automatiq
 - **Restauration** coupée en route : terminée au démarrage suivant, et annoncée.
 - **Qt 6.8.3** porte deux failles publiées (CVE-2025-5455, CVE-2025-3512). Le logiciel n'ouvre ni page Web ni adresse extérieure ; leur portée ici n'a pas été étudiée plus loin.
 
+## Failles connues de Qt
+
+Versions embarquées : PySide6-Essentials, Shiboken et Qt 6.8.3, construction de diffusion (`isDebugBuild` faux). Les deux failles touchent la 6.8.3 ; la correction est dans Qt 6.8.4 et 6.9.1. La 6.8.4 n'existe pas sur PyPI : la première version corrigée disponible est la 6.9.1.
+
+| | CVE-2025-3512 | CVE-2025-5455 |
+|---|---|---|
+| Composant | `QTextMarkdownImporter`, dans QtGui | `qDecodeDataUrl()`, dans QtCore, appelé par `QTextDocument` et le module réseau |
+| Effet | Débordement de tampon à la lecture d'un Markdown mal formé | Arrêt du programme, seulement si Qt est construit avec ses assertions |
+| Chemin dans le logiciel | Aucun : Markdown jamais lu ni affiché. Un essai interdit d'en ajouter | Pages HTML de détail. Les textes des projets y sont échappés. Qt réseau et moteur Web exclus de l'installateur |
+| Essai fait | Recherche dans tout le code | Cinq adresses « data: » mal formées affichées avec la bibliothèque embarquée sous Linux : aucun arrêt |
+| Exposition | Faible : aucun chemin trouvé | Faible : effet absent de cette construction, et aucun chemin trouvé |
+
+**Mesure prise** : garde automatique (`tests/test_confidentialite.py`). **Mesure à décider** : passer à Qt 6.9.1 ou plus, sur une branche à part, avec tous les essais d'interface, Linux et Windows. Ce n'est pas une preuve d'absence de risque : la bibliothèque vulnérable reste dans l'installateur, et les infobulles de Qt acceptent le HTML.
+
+## Programmes que vous ajoutez
+
+| Genre | Comment il tourne | Ce qu'il peut faire |
+|---|---|---|
+| Programme exécutable | Windows : conteneur d'application sans réseau ni accès à vos fichiers, mémoire et durée limitées ; refusé si Windows ne peut pas l'isoler | Rien hors de son dossier de travail. Essayé sur Windows Server |
+| Module Python, bibliothèque C ou C++ | **Dans le logiciel, avec vos droits** | **Tout ce que vous pouvez faire** : lire, effacer, envoyer |
+| Classeur Excel exécuté par Excel | Copie temporaire ; macros coupées, sauf accord donné à l'intégration | Avec les macros : tout ce que vous pouvez faire |
+| Convertisseur DWG choisi par vous | Avec vos droits | Tout ce que vous pouvez faire |
+
+Un module n'est lancé qu'après votre accord à l'import, et son empreinte est contrôlée : modifié, il est refusé. **Cet accord n'est pas une protection contre un module malveillant.** N'intégrez que ce que vous avez écrit ou ce dont vous connaissez l'auteur.
+
 ## Limites de ce contrôle
 
 Il n'a pas porté sur le compte GitHub lui-même (double authentification, appareils connectés, applications autorisées), ni sur les copies déjà faites. Les versions des dépendances de l'installateur sont figées (`packaging/requirements-windows.txt`), mais leurs empreintes ne sont pas contrôlées au téléchargement, et leur code n'a pas été audité.

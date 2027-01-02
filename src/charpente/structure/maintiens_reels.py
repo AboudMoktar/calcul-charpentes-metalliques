@@ -289,16 +289,17 @@ def deversements(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils
     fl = [k for k, cle in enumerate(cordes) if cle in axes]
     if not fl:
         return {}
-    Mb = np.zeros((len(sources), len(fl), 2))  # moments aux deux bouts, dans les axes de la barre vérifiée
+    ou = np.zeros((len(fl), 2), int), np.zeros((len(fl), 2)), np.zeros((len(fl), 2))  # élément de calcul, abscisse sur lui, sens de l'axe z, à chaque bout
     for q, k in enumerate(fl):
         t = liste[k].troncon
         for bout, x in enumerate((t.debut, t.fin)):
             i, a0, b0, sx = min(t.morceaux, key=lambda z, x=x: max(z[1] - x, x - z[2], 0.0))
-            s_ = min(max(x - a0 if sx > 0 else b0 - x, 0.0), b0 - a0)  # abscisse sur cette barre
-            tr = r._t[i]
-            e = tr[int(np.clip(np.searchsorted(r.debut[tr], s_, "right") - 1, 0, len(tr) - 1))]
-            for c, s in enumerate(sources):
-                Mb[c, q, bout] = t.signes.get(i, (1.0, 1.0))[1] * float(r._polynomes(s, np.array([e]))[4][0] @ (s_ - r.debut[e]) ** np.arange(4))
+            x_ = min(max(x - a0 if sx > 0 else b0 - x, 0.0), b0 - a0)  # abscisse sur cette barre
+            tr = np.asarray(r._t[i])
+            e = tr[int(np.clip(np.searchsorted(r.debut[tr], x_, "right") - 1, 0, len(tr) - 1))]
+            ou[0][q, bout], ou[1][q, bout], ou[2][q, bout] = e, x_ - r.debut[e], t.signes.get(i, (1.0, 1.0))[1]
+    puis = ou[1].ravel()[:, None] ** np.arange(4)
+    Mb = np.stack([((r._polynomes(s, ou[0].ravel())[4] * puis).sum(1) * ou[2].ravel()).reshape(-1, 2) for s in sources])  # moments aux deux bouts, dans les axes de la barre vérifiée
     M0 = np.abs(Mb).max(axis=2)
     M0[M0 < 1e-3 * M0.max(initial=0.0)] = 0.0
     if not M0.any():
