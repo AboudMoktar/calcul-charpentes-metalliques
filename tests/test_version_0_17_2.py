@@ -173,6 +173,7 @@ def test_d64_option_eteinte_ne_perime_aucun_ancien_projet():
     assert [d["cas"][0].pop(k) for k in ("groupe", "avec")] == ["", ""] and [d["charges_points"][0].pop(k) for k in ("libelle", "origine", "source")] == ["", "", ""]
     assert d.pop("batiment") is None  # et d'avant la 0.24.0
     assert d.pop("equipements") == d.pop("variantes") == [] and [d["cas"][0].pop(k) for k in ("famille", "source_distincte")] == ["", False]  # et d'avant la 0.25.0
+    assert d["cas"][0].pop("genere") == ""  # et d'avant la 0.26.0
     for b in d["barres"]:
         for k in ("cable", "tension_pose", "surlongueur"):
             b.pop(k)

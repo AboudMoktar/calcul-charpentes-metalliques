@@ -275,9 +275,9 @@ def _points_souples(b, v: ParametresBarre, w: ParametresBarre, L: float, s: ec.S
     return {c: tuple(z) for c, z in par.items()}, dits, cs
 
 
-def _amplifies(q: dict[str, float], ef: list[ec.Efforts], verifier) -> ec.Controle:
+def _amplifies(q: dict[str, float], ef: list[ec.Efforts], verifier) -> ec.Controle | None:
     """Barre qui retient une ossature prête à flamber d'ensemble, analysée au premier ordre (5.2.1). q : combinaison → αcr. Tous ses efforts sont multipliés par 1 / (1 - 1/αcr), ceux de la pesanteur compris : c'est le côté sûr. Au-dessus de 1, le taux
-    ne prouve donc pas un défaut : la vérification est incomplète, et non refusée."""
+    ne prouve donc pas un défaut : la vérification est incomplète, et non refusée. Rien si la barre n'a aucun effort à amplifier."""
     nb = lambda x: f"{x:.2f}".replace(".", ",")  # noqa: E731
     al, pire = min((x, s) for s, x in q.items())
     nom, debut = "Stabilité d'ensemble : efforts amplifiés", f"l'ossature flambe d'ensemble vers {nb(al)} fois les charges ELU sous {pire}, et cette barre la retient"
@@ -285,7 +285,9 @@ def _amplifies(q: dict[str, float], ef: list[ec.Efforts], verifier) -> ec.Contro
     if al < AMPLIFIABLE:
         return ec.Controle("second_ordre", nom, "5.2.2(5)B", None, source=pire, motif=f"{debut}. Sous αcr = 3, le premier ordre ne donne pas ses efforts. {suite}")
     k = {s: 1 / (1 - 1 / x) for s, x in q.items()}
-    c = max((c for c in verifier([replace(e, **{n: getattr(e, n) * k[e.source] for n in ("N", "Vy", "Vz", "Mt", "My", "Mz")}) for e in ef if e.source in k]).controles if c.taux is not None), key=lambda c: c.taux)
+    c = max((c for c in verifier([replace(e, **{n: getattr(e, n) * k[e.source] for n in ("N", "Vy", "Vz", "Mt", "My", "Mz")}) for e in ef if e.source in k]).controles if c.taux is not None), key=lambda c: c.taux, default=None)
+    if c is None:
+        return None
     f = k[c.source] if c.source in k else max(k.values())
     if not c.taux <= 1:
         return ec.Controle("second_ordre", nom, "5.2.2(5)B", None, source=c.source, motif=f"{debut}. Ses efforts, multipliés par {nb(f)}, donnent un taux de {nb(c.taux)} ({c.libelle}) : le premier ordre ne permet pas de conclure. {suite}")
@@ -434,7 +436,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             verifier = lambda ef, s=s, a=a, p=p, memoire=memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}): ec.verifier(s, a, k, p, ef, memoire)  # noqa: E731
             e = verifier(ef)
             if q and imperfections and (sous := [x for x in ef if x.source in q]):
-                e.controles.append(_amplifies(q, sous, verifier))
+                e.controles += [c for c in [_amplifies(q, sous, verifier)] if c]
         except ErreurCharpente as exc:
             x.etat, x.motif = ETAT_IMPOSSIBLE, str(exc)
             continue

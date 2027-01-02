@@ -121,6 +121,7 @@ Les essais sont dans `tests/test_audit_0_26_0.py`, `test_torsion.py`, `test_gran
 |---|---|---|
 | ◆ Claquage sauté : poutre cintrée rendue, sans alerte, à 2,1 fois sa charge limite | **Non sûr** | Corrigé : 1 cas sur 114 passe encore sans blocage, avec l'alerte « peu de marge », contre 20. Limite d'OpenSees retrouvée à 2 % quelle que soit la charge |
 | ◆ Deux parties sans lien : la seconde cachait le seuil franchi par la première, 29 cas sur 45 | **Non sûr** | Corrigé : les modes proches du plus faible sont suivis, de 3 à 24. Au-delà de 3 % d'excentricité, le seuil peut encore être annoncé trop haut, avec l'alerte |
+| ◆ Plusieurs éléments presque identiques : pourcentage du seuil annoncé jusqu'à 6 % trop tôt, et nom d'une barre voisine, selon l'arrondi du poste. Le franchissement est bien détecté | Imprécis, côté sûr | **Ouvert** |
 | ◆ Barre très déformée dès le départ : aucun seuil à annoncer | Muet | Dit : « se déplace de … m » |
 | Poutre cintrée sans claquage en théorie, mais dont la rigidité tombe à moins de 10 % : bloquée | Refus à tort | **Ouvert**. Le message donne la rigidité restante |
 

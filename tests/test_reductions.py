@@ -105,7 +105,9 @@ def test_travees_en_plusieurs_cas():
 
 
 def test_effet_sur_la_verification(cinq):
-    """Poteau vérifié avec αn : même taux qu'un modèle refait où seule la charge dominante est réduite. Les autres barres ne changent pas."""
+    """Poteau vérifié avec αn : même taux qu'un modèle refait où seule la charge dominante est réduite. Les autres barres ne changent pas.
+
+    Le αcr d'ensemble reste celui des charges entières, un peu plus sévère que dans le modèle refait : 0,03 % de plus, du côté sûr."""
     m, r = cinq[0].model_copy(deep=True), cinq[1]
     avant = verifier_modele(m, r, P, M)
     m.verifications = [ParametresBarre(barre="P10", reduction="alpha_n"), ParametresBarre(barre="R10", reduction="alpha_n")]
@@ -116,7 +118,7 @@ def test_effet_sur_la_verification(cinq):
         if c.type == "ELU" and c.facteurs.get("Q") == 1.5:
             c.facteurs["Q"] = 1.5 * a
     refait = verifier_modele(x, analyser(x, P, M), P, M)
-    assert apres["P10"].taux == pytest.approx(refait["P10"].taux, rel=1e-9) and apres["P10"].taux < avant["P10"].taux
+    assert refait["P10"].taux * (1 - 1e-9) <= apres["P10"].taux <= 1.001 * refait["P10"].taux and apres["P10"].taux < avant["P10"].taux
     assert apres["P20"].taux == avant["P20"].taux and apres["R10"].taux == avant["R10"].taux
     assert any("réduites" in t and "étages" in t for t in apres["P10"].reserves) and any("charges entières gardées" in t for t in apres["R10"].reserves)
 

@@ -1671,3 +1671,10 @@ def test_efforts_amplifies_contre_le_second_ordre(N, H):
     acr = 3 * 210e6 * HEA["HEB240"]["Iy"]["valeur"] * 1e-8 / 25 / (5.04 * N)
     assert x.etat == "Contrôles satisfaits" and c.valeurs["αcr"][0] == pytest.approx(acr, rel=0.05) and c.valeurs["αcr"][0] < acr
     assert y.taux <= c.taux <= 1.06 * y.taux, (c.taux, y.taux)
+
+
+def test_barre_sans_effort_dans_une_ossature_souple():
+    """Traverse sans aucun effort d'un cadre dont αcr est entre 3 et 10 : rien à amplifier. La vérification de tout le modèle s'arrêtait sur une erreur."""
+    m = _portique((100, 100, 0))
+    v = _verif(m)
+    assert set(v) == {"P1", "T", "P2"} and all(c.code != "second_ordre" for c in v["T"].controles) and any("flambe vers" in t for t in v["P1"].reserves)
