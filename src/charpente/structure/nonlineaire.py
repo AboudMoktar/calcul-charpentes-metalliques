@@ -354,7 +354,7 @@ class ChargeCritique:
         t = np.array([b in traction for b in a.barre_du_troncon], bool)
         k[np.ix_(t, [0, 6], [0, 6])] *= 0.5
         self.P, lien = _elimination(a, k)
-        k = self.P.transpose(0, 2, 1) @ k @ self.P + lien
+        k = self.k = self.P.transpose(0, 2, 1) @ k @ self.P + lien
         K = _ressorts(a, _systeme(a, k))
         K = K + sv._rotations_libres(a, K, np.zeros((1, K.shape[0])), self.libre, [])
         self.K, self.lu = K[self.libre][:, self.libre].tocsc(), []

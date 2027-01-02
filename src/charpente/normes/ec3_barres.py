@@ -1022,6 +1022,9 @@ def verifier(s: Section, a: Acier, k: Coefficients, p: Parametres, efforts: list
     if s.t_max > 80:
         garder(Controle("epaisseur", "Épaisseur supérieure à 80 mm", "tableau 3.1", None, motif="limite d'élasticité non définie au tableau 3.1"))
     res = [f"Longueurs de flambement utilisées : Lcr,y = {p.Lcr_y / 1000:.2f} m, Lcr,z = {p.Lcr_z / 1000:.2f} m.".replace(".", ",", 2)]
+    if p.par_combinaison:
+        y, z = (max(x[i] for x in p.par_combinaison.values()) / 1000 for i in (0, 1))
+        res[0] = res[0][:-1] + f" ; plus longues, jusqu'à {y:.2f} m et {z:.2f} m, sous {len(p.par_combinaison)} combinaison{'s' if len(p.par_combinaison) > 1 else ''} où l'ossature se déplace.".replace(".", ",", 2)
     if p.deversement is None:
         res.append("Déversement supposé empêché sur toute la longueur.")
     elif "libre" in (p.deversement.debut, p.deversement.fin) and s.deversable:

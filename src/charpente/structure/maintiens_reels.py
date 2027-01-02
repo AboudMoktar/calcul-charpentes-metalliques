@@ -54,6 +54,7 @@ class Fixite:
     tenus: set[tuple[str, str]] = field(default_factory=set)  # contrôlés : l'ossature n'a aucun mode sous la limite
     calmes: set[tuple[str, str]] = field(default_factory=set)  # contrôlés : de tels modes existent, mais la barre, peu chargée ou peu déplacée, n'y prend pas part
     manquent: set[tuple[str, str]] = field(default_factory=set)  # non contrôlés : rigidité inexploitable, ou trop de modes
+    retiennent: dict[str, dict[str, float]] = field(default_factory=dict)  # barre → combinaison → αcr : sans y flamber, elle retient l'ossature par sa flexion ou son effort normal. Ses efforts grandissent au second ordre
 
 
 @dataclass
@@ -94,7 +95,7 @@ class _Ossature:
 
         self.a = a = construire(m, profils, materiaux, 1)
         cc = ChargeCritique(a, frozenset(b.id for b in m.barres if b.traction_seule or b.cable))
-        self.libre, n, k = cc.libre, len(a.noeuds), len(cordes)
+        self.libre, n, k, self.k = cc.libre, len(a.noeuds), len(cordes), cc.k
         i0, i1 = (np.array([a.noeud_du_point[c.troncon.points[q]] for c in cordes]) for q in (0, 1))
         D = np.array([c.d / np.sqrt(c.L) for c in cordes])
         X = a.noeuds[i1] - a.noeuds[i0]
@@ -154,6 +155,11 @@ class _Ossature:
             r.append((float(mu[j]), np.maximum(n, 0.0) * np.asarray(self.B.T @ V[:, j]) ** 2, u.reshape(self.n, 6)))
         return r
 
+    def retenue(self, u: np.ndarray) -> np.ndarray:
+        """Énergie de déformation de chaque barre du modèle dans un mode."""
+        e = u[self.a.connexion].reshape(-1, 12)
+        return np.einsum("ti,tij,tj->t", e, self.k, e) / 2
+
     def courbure(self, u: np.ndarray) -> np.ndarray:
         """Énergie de flexion de chaque corde dans un mode, d'après la rotation de ses bouts par rapport à la ligne qui les joint."""
         psi = ((u[self.bouts[1], :3] - u[self.bouts[0], :3]) * self.dir).sum(1) / self.L
@@ -163,8 +169,10 @@ class _Ossature:
         return 2 * self.EI / self.L * (a * a + a * b + b * b)
 
 
-def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: dict, materiaux: dict, sources: list[str], penchees: tuple[np.ndarray, ...] = ()) -> Fixite:
-    """penchees : directions où l'analyse au second ordre porte un défaut d'aplomb. Le balancement des étages y est déjà dans les efforts (5.2.2(7)b) ; seul compte alors le flambement d'une pièce entière entre ses bouts. Dans les autres directions, rien n'a fait pencher l'ossature, et tous les modes comptent."""
+def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: dict, materiaux: dict, sources: list[str], penchees: tuple[np.ndarray, ...] = (), second: bool = False) -> Fixite:
+    """second : l'analyse est au second ordre ; les efforts des barres qui retiennent l'ossature sont alors déjà amplifiés.
+
+    penchees : directions où l'analyse au second ordre porte un défaut d'aplomb. Le balancement des étages y est déjà dans les efforts (5.2.2(7)b) ; seul compte alors le flambement d'une pièce entière entre ses bouts. Dans les autres directions, rien n'a fait pencher l'ossature, et tous les modes comptent."""
     limite = m.annexe.v("alpha_cr")
     noms, N = compressions(r, sources)
     rang = {b: k for k, b in enumerate(noms)}
@@ -216,13 +224,18 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
                 return Fixite(tenus=cles)
     except (ErreurCharpente, RuntimeError, np.linalg.LinAlgError):  # ArpackError en est une
         return Fixite(manquent=cles)
-    sortie, bougent, p0 = {}, set(), np.array([c.propre for c in liste])
+    sortie, bougent, tiennent, p0 = {}, set(), {}, np.array([c.propre for c in liste])
     for s, n, modes in lus:
         for mu, w, u in modes:
             avec = np.nonzero(w >= PART * w.max())[0]
             e = o.courbure(u)
             propre = float((np.maximum(n, 0.0) * p0) @ e / e.sum()) if e.sum() > 0 else max(n[c] * p0[c] for c in avec)
             alpha = 1 / (mu + propre)
+            if not second:
+                E, siennes = o.retenue(u), {i for c in avec for i, _ in liste[c].barres}
+                for i in {o.a.barre_du_troncon[t] for t in np.nonzero(E >= PART * E.max())[0]} - siennes:
+                    vus = tiennent.setdefault(i, {})
+                    vus[s] = min(float(alpha), vus.get(s, np.inf))
             for c in avec:
                 x = liste[c]
                 bougent |= set(x.barres)
@@ -233,7 +246,7 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
                     if s not in vus or alpha < vus[s].alpha:
                         vus[s] = Appel(float(alpha), float(alpha * n[c]), x.troncon.points, _ventre(pieces, x, u, o.a, pts), s)
     restent = cles - bougent
-    return Fixite(sortie, calmes=restent) if plein else Fixite(sortie, manquent=restent)
+    return Fixite(sortie, calmes=restent, retiennent=tiennent) if plein else Fixite(sortie, manquent=restent, retiennent=tiennent)
 
 
 def _articule(pieces: Pieces, t: Troncon, moment: str) -> tuple[bool, bool]:

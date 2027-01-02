@@ -32,6 +32,7 @@ ETAT_IMPOSSIBLE = "Impossible"
 SATISFAIT = "Contrôles satisfaits"
 CALCULES = "Contrôles calculés satisfaits, vérification incomplète"
 CONVIENT = (SATISFAIT, CALCULES)
+AMPLIFIABLE = 3.0  # αcr sous lequel l'amplification 1 / (1 - 1/αcr) n'est plus admise (EN 1993-1-1, 5.2.2(5)B)
 HORS_PROGRAMME = {"galets", "torsion_rail", "maintien_lateral"}  # contrôles exigés et non programmés, ou faute de données : ils rendent la barre « Incomplet », et changer de profilé n'y ferait rien
 
 
@@ -236,7 +237,7 @@ def _longueurs(v: ParametresBarre, pc: Piece, L: float, saisi: bool, penche: tup
     if sur := [k for k in entre if k[-1] in tenus]:
         dits.append(f"Longueurs de flambement non saisies ({noms(sur)}) : longueur entre points tenus par un appui ou par une autre barre, que l'ossature tient assez (aucun flambement d'ensemble de ces points sous 10 fois les charges ELU, 5.2.1).")
     if peu := [k for k in entre if k[-1] in calmes and k not in sur]:
-        dits.append(f"Longueurs de flambement non saisies ({noms(peu)}) : longueur entre points tenus par un appui ou par une autre barre. L'ossature a un flambement d'ensemble sous 10 fois les charges ELU, mais cette barre n'y compte presque pas : il est dit sur les barres qui le causent.")
+        dits.append(f"Longueurs de flambement non saisies ({noms(peu)}) : longueur entre points tenus par un appui ou par une autre barre. L'ossature a un flambement d'ensemble sous 10 fois les charges ELU, dont cette barre n'est pas la cause, faute d'un effort normal notable : il est dit sur les barres qui le causent.")
     if non := [k for k in entre if k not in sur and k not in peu]:
         dits.append(f"Longueurs de flambement non saisies ({noms(non)}) : longueur entre points tenus par un appui ou par une autre barre, supposés fixes" + (", y compris hors du plan de l'analyse." if pc.hors_plan else "."))
     LT, libre = (L, "") if saisi else (pc.z.L, pc.z.libre)
@@ -272,6 +273,23 @@ def _points_souples(b, v: ParametresBarre, w: ParametresBarre, L: float, s: ec.S
         if plan == "z" and v.deversement == "fourches" and not v.maintiens and s.forme not in ("RHS", "CHS"):
             cs.append(ec.Controle("maintien_lateral", "Déversement : points latéraux", "6.3.5.2", None, motif=f"les points {x.points[0]} et {x.points[1]} ne sont pas fixes en travers : la longueur de déversement entre eux n'est pas justifiée. Contreventez-les, ou décrivez les maintiens réels"))
     return {c: tuple(z) for c, z in par.items()}, dits, cs
+
+
+def _amplifies(q: dict[str, float], ef: list[ec.Efforts], verifier) -> ec.Controle:
+    """Barre qui retient une ossature prête à flamber d'ensemble, analysée au premier ordre (5.2.1). q : combinaison → αcr. Tous ses efforts sont multipliés par 1 / (1 - 1/αcr), ceux de la pesanteur compris : c'est le côté sûr. Au-dessus de 1, le taux
+    ne prouve donc pas un défaut : la vérification est incomplète, et non refusée."""
+    nb = lambda x: f"{x:.2f}".replace(".", ",")  # noqa: E731
+    al, pire = min((x, s) for s, x in q.items())
+    nom, debut = "Stabilité d'ensemble : efforts amplifiés", f"l'ossature flambe d'ensemble vers {nb(al)} fois les charges ELU sous {pire}, et cette barre la retient"
+    suite = "Écran Structure, options d'analyse : cochez « Second ordre », avec un défaut d'aplomb"
+    if al < AMPLIFIABLE:
+        return ec.Controle("second_ordre", nom, "5.2.2(5)B", None, source=pire, motif=f"{debut}. Sous αcr = 3, le premier ordre ne donne pas ses efforts. {suite}")
+    k = {s: 1 / (1 - 1 / x) for s, x in q.items()}
+    c = max((c for c in verifier([replace(e, **{n: getattr(e, n) * k[e.source] for n in ("N", "Vy", "Vz", "Mt", "My", "Mz")}) for e in ef if e.source in k]).controles if c.taux is not None), key=lambda c: c.taux)
+    f = k[c.source] if c.source in k else max(k.values())
+    if not c.taux <= 1:
+        return ec.Controle("second_ordre", nom, "5.2.2(5)B", None, source=c.source, motif=f"{debut}. Ses efforts, multipliés par {nb(f)}, donnent un taux de {nb(c.taux)} ({c.libelle}) : le premier ordre ne permet pas de conclure. {suite}")
+    return replace(c, code="second_ordre", libelle=f"{nom} ({c.libelle})", article=f"5.2.2(5)B ; {c.article}", valeurs={**c.valeurs, "αcr": (al, ""), "1/(1 - 1/αcr)": (f, "")})
 
 
 def _aplombs(m: ModeleStructure) -> tuple[np.ndarray, ...]:
@@ -346,7 +364,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     penche = bool(m.options.defaut_aplomb) or any(c.categorie == "Défaut d'aplomb" for c in m.cas)
     penchees = _aplombs(m) if second and penche else ()
     if souples is None:
-        souples = maintiens_reels.chercher(m, r, pieces, profils, materiaux, elu, penchees)
+        souples = maintiens_reels.chercher(m, r, pieces, profils, materiaux, elu, penchees, second)
     cache: dict = {}
     memoires: dict = {}
     sortie = {}
@@ -386,7 +404,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             x.domaine = "barre" if s.forme in ("I", "IPN", "RHS", "CHS") or s.forme == "PRS" and s.bisymetrique else "barre_hors_reference"
             red = reductions.etudier(m, r, b.id, v.reduction) if v.reduction else None
             vu = reductions.vue(m, r, red) if red and red.permise else r
-            pires = {min(souples.appels[b.id, plan].values(), key=lambda q: q.alpha).source for plan in "yz" if (b.id, plan) in souples.appels}  # combinaison où l'ensemble flambe le plus tôt : le tri par barre ne la connaît pas
+            pires = {min(souples.appels[b.id, plan].values(), key=lambda q: q.alpha).source for plan in "yz" if (b.id, plan) in souples.appels} | ({min(q, key=q.get)} if (q := souples.retiennent.get(b.id)) else set())  # combinaison où l'ensemble flambe le plus tôt : le tri par barre ne la connaît pas
             elus = [c for c in elu if b.id not in par_barre or c in par_barre[b.id] or c in pires]
             k_mz = 2.0 if v.semelle_seule else 1.0
             bl, tr = boulons.get(b.id, 0) if s.forme == "L" else 0, b.id in treillis
@@ -413,7 +431,10 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
                 p.L = LT * 1e3
             else:
                 ef = [lire(b.id, c) for c in elus]
-            e = ec.verifier(s, a, k, p, ef, memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}))
+            verifier = lambda ef, s=s, a=a, p=p, memoire=memoires.setdefault((cle, repr((round(p.L, 3), p.zg, p.deversement))), {}): ec.verifier(s, a, k, p, ef, memoire)  # noqa: E731
+            e = verifier(ef)
+            if q and imperfections and (sous := [x for x in ef if x.source in q]):
+                e.controles.append(_amplifies(q, sous, verifier))
         except ErreurCharpente as exc:
             x.etat, x.motif = ETAT_IMPOSSIBLE, str(exc)
             continue

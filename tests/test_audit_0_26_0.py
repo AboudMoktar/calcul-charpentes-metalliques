@@ -1621,7 +1621,7 @@ def test_poteau_peu_charge_ne_dit_pas_que_l_ossature_tient():
     """Cadre qui balance à 1,9 fois ses charges : du poteau presque sans charge, on lisait que « leur flambement d'ensemble dépasse 10 fois les charges »."""
     x = _verif(_portique((400, 4, 0)))
     dits = [t for t in x["P2"].reserves if "non saisies" in t]
-    assert any("flambe vers" in t for t in x["P1"].reserves) and not any("plan fort" in t or "Lcr,y" in t and "tient assez" in t for t in x["P2"].reserves) and any("n'y compte presque pas" in t for t in dits)
+    assert any("flambe vers" in t for t in x["P1"].reserves) and not any("plan fort" in t or "Lcr,y" in t and "tient assez" in t for t in x["P2"].reserves) and any("n'est pas la cause" in t for t in dits)
 
 
 def test_compte_des_modes_par_l_inertie():
@@ -1645,3 +1645,29 @@ def test_compte_des_modes_par_l_inertie():
     for s in (0.5 * (exacts[0] + exacts[1]), 0.5 * (exacts[2] + exacts[3]), 0.5 * (exacts[6] + exacts[7]), 2 * exacts[0]):
         trouves = [x[0] for x in o.modes(n, s)]
         assert o.plein and trouves == pytest.approx(list(exacts[exacts > s]), rel=1e-4)
+
+
+def _poteau_et_bielles(N, second=False, H=40.0, n=5, N0=20.0):
+    """Un poteau encastré, peu chargé, tient seul n poteaux articulés qui portent chacun N. Chaque bielle le pousse de N·Δ/h : αcr exact (poteau de raideur K en tête, effort négligé) = K·h / (n·N)."""
+    pts = {f"{k}{i}": (6.0 * i, 0, 5.0 * (k == "B")) for i in range(n + 1) for k in "AB"}
+    b = [("P0", "A0", "B0", "HEB240"), *((f"P{i}", f"A{i}", f"B{i}", "HEB200", _ART) for i in range(1, n + 1)), *((f"T{i}", f"B{i - 1}", f"B{i}", "HEA160", _ART) for i in range(1, n + 1))]
+    a = {"A0": FX, **{f"A{i}": [*_B3, "rz"] for i in range(1, n + 1)}, **{f"B{i}": ["dy"] for i in range(n + 1)}}
+    return _structure(pts, b, a, [dict(point="B0", fz=-N0, fx=H), *(dict(point=f"B{i}", fz=-N) for i in range(1, n + 1))], second=second)
+
+
+def test_poteau_peu_charge_qui_retient_l_ossature():
+    """Son effort normal est faible : il gardait ses moments du premier ordre, sans amplification. αcr = 1,29 : 0,874 « Contrôles satisfaits » au premier ordre, 3,78 au second."""
+    x, y = (_verif(_poteau_et_bielles(430.0, second=s))["P0"] for s in (False, True))
+    c = next(c for c in x.controles if c.code == "second_ordre")
+    assert x.etat == "Incomplet" and c.taux is None and "Second ordre" in c.motif and y.etat == "Non satisfait" and y.taux > 3
+    assert all(c.code != "second_ordre" for c in y.controles)
+
+
+@pytest.mark.parametrize("N, H", [(100.0, 25.0), (150.0, 20.0)])
+def test_efforts_amplifies_contre_le_second_ordre(N, H):
+    """1 / (1 - 1/αcr) sur le poteau qui retient l'ossature, contre l'analyse au second ordre du même modèle. αcr contre K·h / ΣN, avec K = 3·E·Iy / h³."""
+    x, y = (_verif(_poteau_et_bielles(N, second=s, H=H, N0=0.04 * N))["P0"] for s in (False, True))
+    c = next(c for c in x.controles if c.code == "second_ordre")
+    acr = 3 * 210e6 * HEA["HEB240"]["Iy"]["valeur"] * 1e-8 / 25 / (5.04 * N)
+    assert x.etat == "Contrôles satisfaits" and c.valeurs["αcr"][0] == pytest.approx(acr, rel=0.05) and c.valeurs["αcr"][0] < acr
+    assert y.taux <= c.taux <= 1.06 * y.taux, (c.taux, y.taux)
