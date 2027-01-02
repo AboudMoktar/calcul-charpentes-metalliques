@@ -538,6 +538,7 @@ def test_ecran_fondations(app, fenetre, noyau, messages, monkeypatch):
     a = next(x for x in bib.lignes_aciers() if x["designation"].replace(" ", "") == "S235")
     noyau.catalogues.enregistrer("materiau", a["designation"], a["caracteristiques"], "bibliothèque")
     m = _modele()
+    m.options.second_ordre = True  # αcr = 2,96 : au premier ordre, la semelle est « Incomplet »
     m.fondations, m.sols = [], []
     pid = noyau.projets.creer(reference="F", designation="Fondations").id
     noyau.structure.enregistrer(pid, m)

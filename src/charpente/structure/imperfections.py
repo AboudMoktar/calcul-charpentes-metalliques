@@ -49,11 +49,14 @@ class DefautEnArc:
         self.bases = {q: d["base"] for q, d in getattr(r, "combinaisons", {}).items() if "base" in d}
         self.limite = m.annexe.v("alpha_cr")
         self.alphas = r.complements.get("alpha_cr") or {}
-        self.alpha_global = (m.selection or {}).get("alpha_cr") if not self.alphas else None
         self._pret = False
         self._axes: dict[str, np.ndarray] = {}
 
     # -- sensibilité au second ordre (5.2.1)
+
+    @property
+    def alpha_global(self) -> float | None:  # lu seulement quand il sert : les assemblages et les fondations n'en dépendent pas
+        return (self.m.selection or {}).get("alpha_cr") if not self.alphas else None
 
     def sensible(self, combinaison: str) -> bool:
         """Faux seulement si αcr est connu et suffisant. Inconnu, il ne permet pas d'écarter la clause."""

@@ -46,6 +46,11 @@ def _comparer(version):
             assert x[4] < y[4] < x[4] + (0.15 if "gauchissement" in y[6] else 0.05 if "torsion" in y[6] else 0.04), (x, y)
             voulus += 1
             x[4:9] = y[4:9] = []
+    for x, y in zip(avant["A"], apres["A"], strict=True):  # pied : béton contrôlé avec tout l'effort tranchant, sans déduire le frottement (EN 1992-4)
+        if x[0] == "Pied de poteau" and x[8] == y[8] == "Béton, traction et cisaillement ensemble":
+            assert x[6] < y[6] < x[6] + 0.003, (x, y)
+            voulus += 1
+            x[6] = y[6] = 0.0
     assert voulus
     return rj.separer(rj.ecarts({k: avant[k] for k in rj.CLES}, {k: apres[k] for k in rj.CLES}))[0]
 
