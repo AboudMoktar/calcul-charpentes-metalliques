@@ -18,6 +18,7 @@ from ..sections.bibliotheque import tubes_a_chaud
 from ..sections.geometrie import FORMES
 from . import reductions
 from .analytique import _Nuage
+from .combinaisons import PONT
 from .imperfections import DefautEnArc
 from .modele import ModeleStructure, ParametresBarre, ReglagesEC3
 from .pieces_continues import Piece, Pieces
@@ -25,6 +26,19 @@ from .pieces_continues import fleche as fleche_de_piece
 from .resultats import ResultatAnalyse
 
 ETAT_IMPOSSIBLE = "Impossible"
+
+
+HORS_PROGRAMME = {"galets", "torsion_rail"}  # contrôles exigés et non programmés, ou faute de données : ils rendent la barre « Incomplet »
+
+
+def _galets(m: ModeleStructure) -> dict[str, bool]:
+    """Poutres de roulement : celles qui portent les galets d'un pont. Vrai si un couple de torsion y est posé."""
+    cas = {c.id for c in m.cas if c.categorie == PONT}
+    r = {b: False for e in m.equipements if e.genre == "pont" for f in e.voies for b in f}
+    for c in m.charges_barres:
+        if c.cas in cas and c.genre in ("ponctuelle", "moment"):
+            r[c.barre] = r.get(c.barre, False) or c.genre == "moment"
+    return r
 
 
 @dataclass
@@ -38,6 +52,11 @@ class VerificationBarre:
     reserves: list[str] = field(default_factory=list)
     motif: str = ""
     domaine: str = "barre"  # « barre_hors_reference » : section pour laquelle aucun cas publié n'est rejoué
+
+    @property
+    def etat_calculable(self) -> str:
+        """État sans les contrôles que le logiciel ne sait pas faire, quel que soit le profilé (HORS_PROGRAMME). Sert à choisir un profilé, jamais à conclure : un profilé plus lourd n'y changerait rien."""
+        return self.etat if self.etat != "Incomplet" else etat_global(c for c in self.controles if c.code not in HORS_PROGRAMME)
 
     @property
     def qualification(self) -> Qualification:
@@ -240,6 +259,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     second = bool(r.complements.get("second_ordre"))
     arcs = DefautEnArc(m, r) if imperfections else None
     pieces = Pieces(m, r, profils)
+    roulent = _galets(m)
     penche = bool(m.options.defaut_aplomb) or any(c.categorie == "Défaut d'aplomb" for c in m.cas)
     cache: dict = {}
     memoires: dict = {}
@@ -315,7 +335,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
         if not second:
             x.reserves.append("Analyse au premier ordre : vérifiez que αcr est au moins égal à 10 (5.2.1), ou utilisez l'analyse au second ordre.")
         if v.semelle_seule:
-            x.reserves.append("Moment Mz compté deux fois : l'effort horizontal est supposé repris par la semelle supérieure seule. Torsion, pression des galets et fatigue non traitées.")
+            x.reserves.append("Moment Mz compté deux fois : l'effort horizontal est supposé repris par la semelle supérieure seule.")
         if s.forme == "L":
             x.reserves.append("Cornière : l'analyse néglige le couplage des flexions dû au produit d'inertie.")
         if s.forme in ("U", "UPN") and any(float(np.abs(y.Vz).max(initial=0.0)) > 1.0 for y in ef):
@@ -324,6 +344,10 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             x.reserves.append(f"Profil en U : son centre de cisaillement est à {s.c.e_cisaillement:.0f} mm de la face extérieure de l'âme, hors du profil. {ou}")
         if b.traction_seule and any(b.id in d for d in r.complements.get("detendues", {}).values()):
             x.reserves.append("Barre en traction seule, détendue dans certaines combinaisons.")
+        if b.id in roulent:
+            x.controles.append(ec.Controle("galets", "Pression locale des galets, et fatigue", "EN 1993-6, 5.7, 6.5 et 9", None, motif="pression du galet sur l'âme et la semelle, voilement local et fatigue ne sont pas calculés. À vérifier à part : ils gouvernent souvent une poutre de roulement"))
+            if not roulent[b.id]:
+                x.controles.append(ec.Controle("torsion_rail", "Torsion due au rail", "EN 1991-3, 2.5.2.1 ; EN 1993-6", None, motif="hauteur du rail et excentrement du galet non donnés : la torsion qu'ils créent n'est pas posée. Donnez-les dans l'écran Équipements"))
         x.taux = max((c.taux for c in x.controles if c.taux is not None), default=None)
         x.etat = etat_global(x.controles)
         if x.taux is not None and not math.isfinite(x.taux):

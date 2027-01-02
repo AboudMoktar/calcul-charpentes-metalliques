@@ -121,7 +121,7 @@ class Optimiseur:
             x = [v[i] for i in g.barres]
             t = [z.taux for z in x if z.taux is not None]
             taux[g.nom] = max(t) if t else None
-            e = {z.etat for z in x} - {"Exclue"}
+            e = {z.etat_calculable for z in x} - {"Exclue"}
             etats[g.nom] = SATISFAIT if e <= {SATISFAIT} and (taux[g.nom] or 0) <= self.limite else "Non satisfait" if "Non satisfait" in e or (taux[g.nom] or 0) > self.limite else next(iter(e - {SATISFAIT}))
         return Tour(n, dict(choix), masse, taux, etats, note), r, v
 
@@ -130,7 +130,7 @@ class Optimiseur:
         m = self.m.model_copy(update={"barres": [b.model_copy(update={"profil": candidat}) if b.id in ids else b for b in self.m.barres], "verifications": [
             v.model_copy(update={"fleche_z": None, "fleche_y": None}) if v.barre in ids else v for v in self.m.verifications]})
         v = verifier_modele(m, r, self.P, self.M, barres=ids)
-        return all(z.etat == SATISFAIT and (z.taux or 0) <= self.limite for z in v.values())
+        return all(z.etat_calculable == SATISFAIT and (z.taux or 0) <= self.limite for z in v.values())
 
     def _domine(self, a: str, b: str) -> bool:
         """Vrai si toutes les caractéristiques de a sont inférieures ou égales à celles de b : si b échoue, a échoue."""

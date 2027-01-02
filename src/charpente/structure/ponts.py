@@ -13,7 +13,10 @@ d'états, plus comprimés, est calculé par l'analyse elle-même avec les option
 Une enveloppe n'est pas une combinaison : les valeurs extrêmes trouvées ici viennent d'états différents, sous le pont seul. Elles ne servent qu'à choisir les états. Chaque état retenu est un vrai chargement, en équilibre,
 que les combinaisons de l'EN 1990 reprennent ensuite, un à la fois.
 
-Non traités, et écrits dans le compte rendu : fatigue, pression locale des galets, torsion due à la hauteur du rail, groupe 7 (vent hors service), groupe 8 (épreuve), basculement, ponts suspendus, et vent en service Fw* des groupes 1 à 5 : le vent du projet est combiné au pont par l'EN 1990, comme une autre action variable. L'édition 2026 de la norme n'est pas mise en œuvre ici."""
+Vent, épreuves et torsion des rails. Le texte de la norme n'a pas pu être lu sur ces points : aucun coefficient n'en est repris. Le logiciel ne fait que la statique de valeurs que vous donnez : vent en service Fw* (groupes 1 à 5 et 8),
+vent hors service sur le pont à vide (groupe 7), charges d'épreuve et φ6 (groupe 8), hauteur du rail et excentrement du galet (couples posés sur les rails). Un galet qui se soulève arrête tout : le pont basculerait.
+
+Non traités, et écrits dans le compte rendu : fatigue, pression locale des galets, choc d'un pont à charge guidée (force de basculement HTA), ponts suspendus. Une poutre de roulement n'est donc jamais dite satisfaisante (structure.verification). L'édition 2026 de la norme n'est pas mise en œuvre ici."""
 
 from __future__ import annotations
 
@@ -55,12 +58,19 @@ def _champs():
         "classe": Champ("Classe de levage", genre="choix", choix=(("", "Non donnée"), *((k, k) for k in HC))), "vitesse": Champ("Vitesse de levage", "m/s", mini=0, maxi=10),
         "phi1": Champ("φ1, poids propre levé du sol", mini=1, maxi=1.1, aide="Entre 1,0 et 1,1 (tableau 2.4). La valeur basse 2 − φ1 est étudiée aussi."), "phi2": Champ("φ2, donné par le constructeur", mini=1, maxi=3, aide="Remplace la classe et la vitesse de levage."),
         "lache": Champ("Part de la charge qui peut se décrocher d'un coup", "%", mini=0, maxi=100, aide="Grappin ou aimant : donne φ3 (groupe 2). Vide : groupe 2 non étudié."), "prehension": Champ("Organe de préhension", genre="choix", choix=(("", "Crochet"), ("grappin", "Grappin"), ("aimant", "Aimant"))),
+        "phi3": Champ("φ3, donné par le constructeur", maxi=1, mini=-1, aide="Charge qui se décroche (groupe 2). Remplace la part décrochée et l'organe de préhension."),
         "phi4": Champ("φ4, roulement", mini=1, maxi=2, aide="1,0 si les tolérances de voie de l'EN 1993-6 sont respectées."), "phi5": Champ("φ5, effort d'entraînement", mini=1, maxi=3, aide="Tableau 2.6 : 1,0 à 1,5 si l'effort varie sans à-coup, 1,5 à 2,0 avec à-coups, 3,0 avec un jeu important."),
         "K": Champ("Effort d'entraînement K, donné par le constructeur", "kN", mini=0, aide="Remplace le calcul par le frottement."), "moteurs": Champ("Galets moteurs, à commande individuelle", mini=1, maxi=4, aide="Nombre sur les deux files."), "mu": Champ("Frottement galet sur rail", mini=0, maxi=0.5, aide="0,2 acier sur acier, 0,5 acier sur caoutchouc (2.7.3)."),
         "guidage": Champ("Guidage", genre="choix", choix=(("", "Crabe donné par le constructeur, ou non étudié"), ("boudins", "Boudins, ou guide au droit du premier essieu")), aide="Guide placé ailleurs qu'au droit du premier essieu : donnez S et les efforts des galets."), "systeme": Champ("Système des galets (figure 2.8)", genre="choix", choix=(("", "Non donné"), ("IFF", "IFF"), ("CFF", "CFF"), ("IFM", "IFM"), ("CFM", "CFM"))),
         "file_fixe": Champ("File aux galets fixes latéralement", genre="choix", choix=(("", "Non donnée"), ("1", "Première"), ("2", "Seconde")), aide="Demandée pour les systèmes IFM et CFM : l'autre file ne retient rien en travers."),
         "file_guidee": Champ("File guidée", genre="choix", choix=(("", "Les deux, tour à tour"), ("1", "Première"), ("2", "Seconde"))), "angle": Champ("Angle de crabe α", "mrad", mini=0, maxi=15, aide="Au plus 15 mrad (2.7.4). Somme du jeu, de l'usure et des tolérances, donnée par le constructeur ou calculée par 2.12."),
         "S": Champ("Effort de guidage S donné par le constructeur", "kN", mini=0), "HS": Champ("Efforts de crabe des galets donnés par le constructeur", "kN", genre="texte", aide="File 1, du premier au dernier galet, puis file 2, séparés par des points-virgules. Leur somme vaut S."),
+        "hauteur_rail": Champ("Hauteur du rail au-dessus de la semelle", "mm", mini=0, maxi=500, aide="Avec l'excentrement du galet, donne la torsion des poutres de roulement. Vide : torsion non étudiée."),
+        "excentrement": Champ("Excentrement du galet sur le rail", "mm", mini=0, maxi=100, aide="Une fraction de la largeur du champignon du rail : EN 1991-3, 2.5.2.1(2), paramètre national. Lisez-la dans votre édition ; aucune valeur n'est proposée."),
+        "vent_t": Champ("Vent en service, effort en travers de la voie", "kN", mini=0, aide="Fw*, pont et charge ensemble (tableau 2.2, groupes 1 à 5 et 8). Donné par le constructeur ou votre note. Vide : non étudié."),
+        "vent_l": Champ("Vent en service, effort le long de la voie", "kN", mini=0), "vent_hs_t": Champ("Vent hors service, effort en travers de la voie", "kN", mini=0, aide="Sur le pont à vide, à l'arrêt (groupe 7)."),
+        "vent_hs_l": Champ("Vent hors service, effort le long de la voie", "kN", mini=0), "vent_h": Champ("Hauteur de la résultante du vent au-dessus du rail", "m", mini=-20, maxi=20, aide="Le vent charge une file, ou un essieu, et soulage l'autre."),
+        "essai_dyn": Champ("Charge d'épreuve dynamique", "kN", mini=0, aide="EN 1991-3, 2.10, et épreuves prévues par le constructeur (groupe 8)."), "phi6": Champ("φ6, épreuve dynamique", mini=1, maxi=3, aide="EN 1991-3, 2.10."), "essai_stat": Champ("Charge d'épreuve statique", "kN", mini=0, aide="Sans effort d'entraînement ni coefficient dynamique."),
         "vitesse_tampon": Champ("Vitesse de translation du pont", "m/s", mini=0, maxi=10, aide="Choc sur les butées (2.11.1) : demandé avec la raideur des tampons."), "raideur_tampon": Champ("Raideur des tampons", "kN/m", mini=0), "xi_tampon": Champ("ξb, forme du tampon", mini=0, maxi=1),
         "ponts_verticaux": Champ("Ponts à compter ensemble, efforts verticaux", mini=1, maxi=4, aide="Tableau 2.3 : 3 au plus sur une même voie."), "ponts_horizontaux": Champ("Ponts à compter ensemble, efforts horizontaux", mini=1, maxi=4, aide="Tableau 2.3 : 2 au plus."),
         "pas": Champ("Positions étudiées par travée", mini=4, maxi=40, aide="16 si rien n'est donné."), "tolerance": Champ("Perte admise sur un effort extrême", "%", mini=0, maxi=10, aide="3 si rien n'est donné. 0 : tous les états extrêmes sont gardés."), **_DIM}
@@ -87,6 +97,14 @@ def defauts(d: dict, exige) -> list[str]:
         exige(True, "systeme", "angle")
         if str(d.get("systeme") or "").endswith("M"):
             exige(True, "file_fixe")
+    if d.get("phi3") is not None and val("lache"):
+        pb.append("φ3 : donné par le constructeur, ou calculé d'après la part décrochée, pas les deux")
+    if d.get("hauteur_rail") is not None or d.get("excentrement") is not None:
+        exige(True, "hauteur_rail", "excentrement")
+    if any(val(k) for k in ("vent_t", "vent_l", "vent_hs_t", "vent_hs_l")):
+        exige(True, "vent_h")
+    if val("essai_dyn") or d.get("phi6") is not None:
+        exige(True, "essai_dyn", "phi6")
     if val("vitesse_tampon") or val("raideur_tampon"):
         exige(True, "vitesse_tampon", "raideur_tampon", "xi_tampon")
     return pb
@@ -137,7 +155,10 @@ def actions(d: dict, portee: float) -> dict:
     else:
         b2, mini = HC[d["classe"]]
         r["phi2"], r["phi2_origine"] = mini + b2 * d["vitesse"], f"tableau 2.5, {d['classe']}"
-    if d["lache"]:
+    if d["phi3"] is not None:
+        r["phi3"], r["phi3_origine"] = d["phi3"], "constructeur"
+    elif d["lache"]:
+        r["phi3_origine"] = "1 − (Δm/m)·(1 + β3)"
         r["phi3"] = 1 - d["lache"] / 100 * (1 + {"grappin": 0.5, "aimant": 1.0}[d["prehension"]])
     Qr = (Qc + Qh) * n
     r["xi1"], r["xi2"] = Qr / Qr.sum()
@@ -147,6 +168,7 @@ def actions(d: dict, portee: float) -> dict:
     else:  # 2.7.3 : galets moteurs à commande individuelle, pont non chargé, réaction la plus faible
         r["K"], r["K_origine"] = d["mu"] * d["moteurs"] * float(Qc.min()), f"μ × {d['moteurs']:g} galets × Qr,min"
     r["ls"] = (r["xi1"] - 0.5) * portee
+    r["essai"] = np.array([pres, loin]) / n  # part de la charge d'épreuve sur chaque galet, file du chariot d'abord
     a = x[-1]
     M = r["K"] * r["ls"]
     r["HL"], r["HT1"], r["HT2"] = d["phi5"] * r["K"] / 2, d["phi5"] * r["xi2"] * M / a, d["phi5"] * r["xi1"] * M / a  # (2.2) à (2.4). Le rail 1 de la norme est le moins chargé, à ξ1·ℓ du centre de gravité ; le rail 2, côté chariot, reçoit la plus grande part
@@ -179,7 +201,9 @@ def crabe(systeme: str, x: np.ndarray, portee: float, parts: tuple[float, float]
 
 
 def etats(d: dict, portee: float, r: dict | None = None) -> list[Etat]:
-    """Tous les états des groupes 1 à 6, chariot d'un côté puis de l'autre, dans tous les sens des efforts horizontaux. L'accélération des groupes 1 à 4 et le crabe du groupe 5 ne se cumulent pas."""
+    """Tous les états des groupes 1 à 6, chariot d'un côté puis de l'autre, dans tous les sens des efforts horizontaux. L'accélération des groupes 1 à 4 et le crabe du groupe 5 ne se cumulent pas.
+
+    Puis, si leurs valeurs sont données : épreuves (groupe 8), vent en service ajouté à chaque état des groupes 1 à 5 et 8 dynamique, vent hors service sur le pont à vide (groupe 7). Chaque état reste aussi sans vent, qui peut soulager."""
     from .equipements import nombre as fr
 
     r = r or actions(d, portee)
@@ -195,6 +219,8 @@ def etats(d: dict, portee: float, r: dict | None = None) -> list[Etat]:
         marche = tourne(np.array([r["HT2"] * T1, r["HT1"] * T1]))  # file du chariot d'abord
         poids = [(1, f"φ1 = {fr(r['phi1'])}", r["phi1"] * c + r["phi2"] * h), *([(1, f"φ1 = {fr(2 - r['phi1'])}", (2 - r["phi1"]) * c + r["phi2"] * h)] if r["phi1"] != 1 else []),
                  *([(2, "charge décrochée", r["phi1"] * c + r["phi3"] * h)] if "phi3" in r else []), (3, "à vide", c), (4, "en roulage", r["phi4"] * (c + h))]
+        if d["essai_dyn"]:
+            poids.append((8, "épreuve dynamique", r["phi1"] * c + d["phi6"] * d["essai_dyn"] * tourne(np.outer(r["essai"], un))))
         for g, t, V in poids:
             for sl, st in itertools.product((1, -1), (1, -1)):
                 sortie.append(Etat(g, f"groupe {g}, {t}, {ou}, marche {'+' if sl > 0 else '-'}, couple {'+' if st > 0 else '-'}", V, st * marche, np.full((2, n), sl * r["HL"] / n)))
@@ -210,6 +236,33 @@ def etats(d: dict, portee: float, r: dict | None = None) -> list[Etat]:
                     T = s * T
                     T[file, 0 if avant else -1] -= s * k["S"]  # le guide, au droit du premier essieu, équilibre les galets
                     sortie.append(Etat(5, f"groupe 5, crabe {'+' if s > 0 else '-'} guidé par la file {file + 1}, marche {'avant' if avant else 'arrière'}, {ou}", r["phi4"] * (c + h), T, s * L))
+        if d["essai_stat"]:
+            sortie.append(Etat(8, f"groupe 8, épreuve statique, {ou}", c + tourne(np.outer(r["essai"], un)) * d["essai_stat"], Z, Z))
+        for V, T, L, t in _vents(d, r, portee, "vent_hs"):
+            sortie.append(Etat(7, f"groupe 7, à vide, {t}, {ou}", c + V, T, L))
+    for z in [z for z in sortie if z.groupe in (1, 2, 3, 4, 5, 8) and "statique" not in z.nom]:
+        for V, T, L, t in _vents(d, r, portee, "vent"):
+            sortie.append(Etat(z.groupe, f"{z.nom}, {t}", z.V + V, z.T + T, z.L + L))
+    if leve := next((z for z in sortie if z.V.min() < -1e-9), None):
+        raise DonneesInvalides(f"Le pont basculerait : un galet se soulève de {fr(-float(leve.V.min()))} kN, {leve.nom}. Un rail ne retient pas un galet. Corrigez les données du vent, ou prévoyez l'ancrage du pont, que le logiciel ne calcule pas.")
+    return sortie
+
+
+def _vents(d: dict, r: dict, portee: float, cle: str) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, str]]:
+    """Efforts du vent sur les galets : (V, T, L, nom), dans les deux sens, en travers puis le long de la voie.
+
+    Effort horizontal partagé également entre les galets ; en travers, entre ceux de la file fixe seulement si l'autre ne retient rien. Hauteur de la résultante au-dessus du rail : couple repris par les deux files, ou par les essieux comme par un solide rigide."""
+    n, x = r["n"], r["x"]
+    sortie, tenu = [], np.ones(2)
+    if str(d.get("systeme") or "").endswith("M"):
+        tenu = np.eye(2)[int(d.get("file_fixe") or 1) - 1]
+    quand = "hors service" if cle == "vent_hs" else "en service"
+    for s in (1, -1):
+        if F := d[f"{cle}_t"]:
+            sortie.append((np.outer([-s, s], np.ones(n)) * F * d["vent_h"] / portee / n, s * F * np.outer(tenu / tenu.sum(), np.ones(n)) / n, np.zeros((2, n)), f"vent {quand} en travers {'+' if s > 0 else '-'}"))
+        if F := d[f"{cle}_l"]:
+            b = x - x.mean()
+            sortie.append((np.tile(s * F * d["vent_h"] * b / float(b @ b) / 2, (2, 1)), np.zeros((2, n)), np.full((2, n), s * F / (2 * n)), f"vent {quand} le long de la voie {'+' if s > 0 else '-'}"))
     return sortie
 
 
@@ -236,10 +289,15 @@ class Voie:
         x = min(max(s - b[k], 0.0), b[k + 1] - b[k])
         return self.files[file][k], b[k + 1] - b[k] - x if self.inverse[file][k] else x
 
-    def charges(self, cas: str, file: int, s: float, V: float, T: float, L: float, **quoi) -> list[ChargeBarre]:
+    def charges(self, cas: str, file: int, s: float, V: float, T: float, L: float, bras: tuple[float, float] | None = None, **quoi) -> list[ChargeBarre]:
+        """bras : du champignon du rail à l'axe de la poutre, m, et excentrement du galet, m. Donne le couple autour de l'axe de la poutre : effort en travers × hauteur, plus effort vertical × excentrement, pris du côté qui aggrave."""
         barre, x = self.ou(file, s)
         F = np.array([0.0, 0.0, -V]) + T * self.t + L * self.u
-        return [ChargeBarre(cas=cas, barre=barre, genre="ponctuelle", direction=k, q1=float(v), a=round(x, 9), **quoi) for k, v in zip("xyz", F, strict=True) if abs(v) > 1e-9]
+        r = [ChargeBarre(cas=cas, barre=barre, genre="ponctuelle", direction=k, q1=float(v), a=round(x, 9), **quoi) for k, v in zip("xyz", F, strict=True) if abs(v) > 1e-9]
+        if bras is not None:
+            C = (T * bras[0] + math.copysign(V * bras[1], T if abs(T) > 1e-9 else 1.0)) * np.cross([0.0, 0.0, 1.0], self.t)
+            r += [ChargeBarre(cas=cas, barre=barre, genre="moment", direction=k, q1=float(v), a=round(x, 9), **quoi) for k, v in zip("xyz", C, strict=True) if abs(v) > 1e-9]
+        return r
 
 
 def voie(m: ModeleStructure, files: list[list[str]], portee: float | None = None) -> Voie:
@@ -761,7 +819,8 @@ def _second(m: ModeleStructure, v: Voie, lot: list[Equipement], ponts: list[_Pon
         for ip, _, k in c:
             p, z = ponts[ip], ponts[ip].etats[k]
             for g, f in itertools.product(range(len(p.x)), (0, 1)):
-                x.charges_barres += v.charges(f"u{n}", f, float(places[n, ip] + p.x[g]), z.V[f, g], z.T[f, g], z.L[f, g])
+                s = float(places[n, ip] + p.x[g])
+                x.charges_barres += v.charges(f"u{n}", f, s, z.V[f, g], z.T[f, g], z.L[f, g], _bras(m, v, p.d, P, f, s))
     r = analyser(x, P, M, progres)
     lieu = _lieux(m, r)
     ordre = {b: k for k, b in enumerate(dict.fromkeys(lieu))}
@@ -851,7 +910,10 @@ def generer(m: ModeleStructure, lot: list[Equipement], P: dict, M: dict, progres
     non_lineaire = [t for t, k in (("second ordre", o.second_ordre or o.grands_deplacements), ("barres en traction seule", any(b.traction_seule for b in m.barres))) if k]
     if non_lineaire:
         candidats = list(dict.fromkeys([*candidats, *_vivier(ponts, suivi, H, utile, nv, nh)]))
+    bouts = _bouts_tordus(m, v, ponts, P)
+    candidats = list(dict.fromkeys([*candidats, *bouts.extremes()]))
     places = _espacer(ponts, v, candidats)
+    W = bouts.couples(candidats, places)
     suivi = lignes(sorted({round(float(places[n, ip] + x), 6) for n, c in enumerate(candidats) for ip, _, _ in c for x in ponts[ip].x}), suivi)
     V = _valeurs(ponts, suivi.I, candidats, places, suivi.rang)
     V = np.concatenate([V, -V], axis=1)[:, utile]
@@ -864,16 +926,16 @@ def generer(m: ModeleStructure, lot: list[Equipement], P: dict, M: dict, progres
             u2 = _fortes(s2, h2[:len(s2.noms)], h2[len(s2.noms):])
             V2, h2, n2 = V2[:, u2], h2[u2], [f"{t} {n}" for t in ("le plus fort", "le plus faible") for n in s2.noms]
             n2 = [n for n, u in zip(n2, u2, strict=True) if u]
-            premier = _couvrir(V, seuil)
+            premier = _couvrir(np.concatenate([V, W], axis=1), np.concatenate([seuil, W.max(axis=0) * (1 - tol)]))
             oubli = 1 - V2[premier].max(axis=0) / h2
             second = {"etudie": True, "pourquoi": ", ".join(non_lineaire), "candidats": len(candidats), "grandeurs": int(u2.sum()), "sans_cette_etape": round(float(oubli.max(initial=0.0)), 5), "sur": n2[int(oubli.argmax())] if len(n2) else ""}
         except Instabilite as e:
             second = {"etudie": False, "pourquoi": f"{', '.join(non_lineaire)} : l'analyse n'aboutit pas sous 1,35 G + 1,35 pont ({str(e)[:200]})"}
     if second["etudie"]:
-        pris = _couvrir(np.concatenate([V, V2], axis=1), np.concatenate([seuil, h2 * (1 - tol)]))
+        pris = _couvrir(np.concatenate([V, V2, W], axis=1), np.concatenate([seuil, h2 * (1 - tol), W.max(axis=0) * (1 - tol)]))
         second["perte"] = round(float(np.maximum(0.0, 1 - V2[pris].max(axis=0) / h2).max(initial=0.0)), 5)
     else:
-        pris = _couvrir(V, seuil)
+        pris = _couvrir(np.concatenate([V, W], axis=1), np.concatenate([seuil, W.max(axis=0) * (1 - tol)]))
     obtenu = V[pris].max(axis=0)
     perte = np.maximum(0.0, 1 - obtenu / H[utile])
     noms = [f"{t} {n}" for t, k in (("le plus fort", suivi.noms), ("le plus faible", suivi.noms)) for n in k]
@@ -895,7 +957,7 @@ def generer(m: ModeleStructure, lot: list[Equipement], P: dict, M: dict, progres
             for g in range(len(p.x)):
                 for f in (0, 1):
                     q = p.etats[z]
-                    r.barres += v.charges(i, f, float(ici + p.x[g]), q.V[f, g], q.T[f, g], q.L[f, g], libelle=f"{p.e.nom or p.e.id}, galet {g + 1} de la file {f + 1}", origine=p.e.origine, source=source(p.e))
+                    r.barres += v.charges(i, f, float(ici + p.x[g]), q.V[f, g], q.T[f, g], q.L[f, g], _bras(m, v, p.d, P, f, float(ici + p.x[g])), libelle=f"{p.e.nom or p.e.id}, galet {g + 1} de la file {f + 1}", origine=p.e.origine, source=source(p.e))
         r.cas.append(CasCharge(id=i, nom=" ; ".join(textes)[:400], nature="Exploitation", categorie=PONT, groupe=groupe[:40], origine=f"{NORME}, tableau 2.2 ; {lot[0].origine}"))
         pour = sorted(np.nonzero(gouverne == n)[0], key=lambda q: -float(H[utile][q] / max(1e-9, H[fam == fam[utile][q]].max())))[:4]
         fiche.append({"cas": i, "etat": " ; ".join(textes), "pour": [f"{noms[q]} : {nombre(float(obtenu[q]))}" for q in pour]})
@@ -913,9 +975,90 @@ def generer(m: ModeleStructure, lot: list[Equipement], P: dict, M: dict, progres
             f"Ponts comptés ensemble sur cette voie : {nv} pour les efforts verticaux, {nh} pour les efforts horizontaux ({NORME}, tableau 2.3, valeurs recommandées). Chaque pont est pris dans le groupe le plus défavorable. Ordre sur la voie, du début vers la fin : {', '.join(p.e.nom or p.e.id for p in ponts)}, celui de la saisie ; deux ponts ne se croisent pas, et l'ordre inverse donnerait d'autres efforts." if len(lot) > 1 else "Un seul pont sur cette voie.",
             *(["Marche en crabe (groupe 5) non étudiée : ni guidage, ni effort du constructeur."] if any("S" not in p.a for p in ponts) else []), *(["Décrochement de la charge (groupe 2) non étudié : aucune part donnée."] if any("phi3" not in p.a for p in ponts) else []),
             *(["Choc sur les butées non étudié : vitesse et raideur des tampons non données."] if any(not p.d["raideur_tampon"] for p in ponts) else []),
-            "Vent en service Fw* (tableau 2.2, groupes 1 à 5) : non ajouté aux groupes. Le vent du projet se combine au pont par l'EN 1990, comme une autre action variable.",
-            "Non traités : fatigue et pression locale des galets (EN 1993-6), torsion due à la hauteur du rail et à l'excentrement du galet, vent hors service (groupe 7), épreuve (groupe 8), basculement. Semelle supérieure seule sous Mz : option de la barre, à cocher par vous."],
+            *_dire_options(ponts),
+            "Non traités : fatigue et pression locale des galets (EN 1993-6), force de basculement d'un pont à charge guidée. Les poutres de roulement restent « Incomplet » pour cette raison. Semelle supérieure seule sous Mz : option de la barre, à cocher par vous."],
+        **({"torsion": [[b, m.barre(b).profil, m.barre(b).angle] for f in v.files for b in f]} if any(p.d["hauteur_rail"] is not None for p in ponts) else {}),
     }
+    return r
+
+
+def _bras(m: ModeleStructure, v: Voie, d: dict, P: dict, file: int, s: float) -> tuple[float, float] | None:
+    """Hauteur du champignon du rail au-dessus de l'axe de la poutre, et excentrement du galet, en m. None si le rail n'est pas décrit."""
+    from .verification import section_du_catalogue
+
+    if d["hauteur_rail"] is None:
+        return None
+    b = m.barre(v.ou(file, s)[0])
+    c = section_du_catalogue(b.profil, P[b.profil])
+    if c.forme not in ("I", "PRS") or min(abs(b.angle % 360 - k) for k in (0, 180, 360)) > 0.1:
+        raise DonneesInvalides(f"{b.id} : la torsion due au rail n'est posée que sur un profil en I ou reconstitué, âme verticale.")
+    bas = c.c.zs if c.forme == "PRS" else c.d["h"] / 2
+    haut = c.d["h"] - bas if min(b.angle % 360, 360 - b.angle % 360) < 90 else bas
+    return (haut + d["hauteur_rail"]) / 1000, d["excentrement"] / 1000
+
+
+@dataclass
+class _Tordus:
+    """Plus fort couple de torsion aux deux bouts de chaque travée de rail, tenue en torsion à ses bouts : ce que la recherche sur les efforts et les contraintes de flexion ne regarde pas."""
+
+    ponts: list[_Pont]
+    travees: list[tuple[int, float, float, list]]  # file, début, fin, bras de levier par pont
+
+    def _couple(self, ip: int, k: int, x: np.ndarray, travee) -> np.ndarray:
+        """Couples aux deux bouts, galets aux abscisses x (…, n)."""
+        f, g, h, bras = travee
+        if bras[ip] is None:
+            return np.zeros((2, *x.shape[:-1]))
+        z = self.ponts[ip].etats[k]
+        T = z.T[f]
+        C = np.where((x >= g - 1e-7) & (x <= h + 1e-7), T * bras[ip][0] + np.where(np.abs(T) > 1e-9, np.sign(T), 1.0) * z.V[f] * bras[ip][1], 0.0)
+        return np.abs(np.stack([(C * (h - x)).sum(-1), (C * (x - g)).sum(-1)])) / (h - g)
+
+    def extremes(self) -> list[tuple]:
+        r = []
+        for t in self.travees:
+            for bout in (0, 1):
+                pire = (1e-9, None)
+                for ip, p in enumerate(self.ponts):
+                    x = p.S[:, None] + p.x
+                    for k in range(len(p.etats)):
+                        c = np.where(p.limites, 0.0, self._couple(ip, k, x, t)[bout])
+                        if c.max() > pire[0] * (1 + 1e-9):
+                            pire = (float(c.max()), ((ip, int(c.argmax()), k),))
+                if pire[1]:
+                    r.append(pire[1])
+        return r
+
+    def couples(self, candidats: list[tuple], places: dict) -> np.ndarray:
+        """(candidats, 2 × travées)."""
+        W = np.zeros((len(candidats), 2 * len(self.travees)))
+        for n, c in enumerate(candidats):
+            for j, t in enumerate(self.travees):
+                W[n, 2 * j:2 * j + 2] = sum(self._couple(ip, k, places[n, ip] + self.ponts[ip].x, t) for ip, _, k in c)
+        return W[:, W.max(axis=0, initial=0.0) > 1e-9]
+
+
+def _bouts_tordus(m: ModeleStructure, v: Voie, ponts: list[_Pont], P: dict) -> _Tordus:
+    if all(p.d["hauteur_rail"] is None for p in ponts):
+        return _Tordus(ponts, [])
+    return _Tordus(ponts, [(t["file"], t["g"], t["h"], [_bras(m, v, p.d, P, t["file"], (t["g"] + t["h"]) / 2) for p in ponts]) for t in _troncs(v, None)])
+
+
+def _dire_options(ponts: list[_Pont]) -> list[str]:
+    """Ce qui est étudié, et ce qui ne l'est pas, faute de données."""
+    from .equipements import nombre
+
+    d = [p.d for p in ponts]
+    tous = lambda *k: all(any(x[i] not in (None, "", 0) for i in k) for x in d)  # noqa: E731
+    r = []
+    if any("phi3" in p.a and p.a["phi3_origine"] != "constructeur" for p in ponts):
+        r.append("φ3 : formule retrouvée dans l'EN 13001-2 et dans des publications qui citent l'EN 1991-3. Le texte de l'EN 1991-3 n'a pas été lu sur ce point : demandez φ3 au constructeur pour une valeur sûre.")
+    r.append("Vent en service Fw* : ajouté aux groupes 1 à 5 et à l'épreuve dynamique, tel que vous l'avez donné, dans un sens à la fois." if tous("vent_t", "vent_l") else "Vent en service Fw* (tableau 2.2, groupes 1 à 5) : non donné pour tous les ponts, donc non ajouté à leurs groupes. Un pont extérieur le demande.")
+    r.append("Vent hors service (groupe 7) : pont à vide, à l'arrêt, à toute position de la voie." if tous("vent_hs_t", "vent_hs_l") else "Vent hors service (groupe 7) : non donné pour tous les ponts, donc non étudié. Un pont extérieur le demande.")
+    r.append("Épreuves (groupe 8) : avec les charges que vous avez données, sous le coefficient 1,35 des autres groupes, faute d'avoir lu celui que la norme donne aux épreuves." if tous("essai_dyn", "essai_stat") else "Épreuves (groupe 8) : charges non données pour tous les ponts, donc non étudiées.")
+    r.append("Le vent du projet se combine en plus au pont par l'EN 1990, comme une autre action variable, sans limite de vitesse en service.")
+    r += [f"{p.e.nom or p.e.id} : couple de torsion de chaque galet posé sur la poutre, rail de {nombre(p.d['hauteur_rail'])} mm, excentrement de {nombre(p.d['excentrement'])} mm, du côté qui aggrave. Positions du plus fort couple aux bouts de chaque travée ajoutées, pont seul." if p.d["hauteur_rail"] is not None
+          else f"{p.e.nom or p.e.id} : torsion des poutres de roulement non étudiée, hauteur du rail et excentrement du galet non donnés." for p in ponts]
     return r
 
 

@@ -89,7 +89,7 @@ class Conception:
         if not self.abouti:
             return "Non satisfait"
         a = self.attaches
-        if not a or a.non_definis:
+        if not a or a.non_definis or any(x.etat == "Incomplet" for x in self.verification.values()):  # une poutre de roulement, par exemple : galets et fatigue ne sont pas calculés
             return "Incomplet"
         e = {x.etat for x in a.verification.values()}
         return SATISFAIT if e <= {SATISFAIT} else PARTIEL if e <= {SATISFAIT, PARTIEL} else "Incomplet"
@@ -421,7 +421,7 @@ class Dimensionneur:
         severes = {i: self.par_barre.get(i, set()) for i in ids} if self.des_barres else {}
         for cs in ([severes] if severes and all(severes.values()) else []) + [None]:
             v = verifier_modele(m, r, self.P, self.M, barres=list(ids), combinaisons=cs, imperfections=bool(r.complements.get("second_ordre")))
-            if not all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
+            if not all(z.etat_calculable == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
                 return False
         return True
 
@@ -540,7 +540,7 @@ class Dimensionneur:
         """Taux le plus élevé de chaque rôle, et barres non satisfaites."""
         taux = {}
         for role, ids in self.roles.items():
-            pire = max((v[i] for i in ids if i in v), key=lambda z: (z.etat != SATISFAIT, z.taux or 0))
+            pire = max((v[i] for i in ids if i in v), key=lambda z: (z.etat_calculable != SATISFAIT, z.taux or 0))
             taux[role] = (pire.taux, pire.barre, pire.dominant.libelle if pire.dominant else pire.etat)
         return taux, [f"{i} ({self.barres[i].groupe.lower()}, {z.profil}) : {z.etat.lower()}" + (f", {z.motif}" if z.motif else "") for i, z in v.items() if z.etat != SATISFAIT][:30]
 
@@ -551,7 +551,7 @@ class Dimensionneur:
         self._dire("Contrôle final de toutes les barres", len(self.etapes))
         self.final, self.verification = True, self._verifier(self.m, self.resultat)
         c.verification, (c.taux, c.anomalies) = self.verification, self._bilan(self.verification)
-        return all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in self.verification.values())
+        return all(z.etat_calculable == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in self.verification.values())
 
     def dimensionner(self, reprise: bool = False, final: bool = True) -> Conception:
         """reprise : les profilés de départ conviennent déjà, à un renfort près ; le contrôle complet commence tout de suite.
@@ -621,7 +621,7 @@ class Dimensionneur:
                 continue
             self.texte_bracons = self._bracons(self.m, r)
             v = self._verifier(self.m, r, None if complet else sorted(set().union(*sensibles.values())), vite=complet)
-            if complet and all(z.etat == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
+            if complet and all(z.etat_calculable == SATISFAIT and (z.taux or 0) <= self.p.taux_max for z in v.values()):
                 self.final = final
                 if final:
                     v = self._verifier(self.m, r)  # contrôle final : toutes les barres, toutes les combinaisons gardées
@@ -630,7 +630,7 @@ class Dimensionneur:
             for role in self.roles:
                 xs = [z for i, z in v.items() if self.barres[i].groupe == role]
                 taux[role] = max((z.taux for z in xs if z.taux is not None), default=None)
-                if any(z.etat != SATISFAIT or (z.taux or 0) > self.p.taux_max for z in xs):
+                if any(z.etat_calculable != SATISFAIT or (z.taux or 0) > self.p.taux_max for z in xs):
                     ko.add(role)
             besoin = {a: max(c.taux or 0 for c in crit if c.code.endswith(a)) for a in "XY"}
             s = self._souplesse(choix)

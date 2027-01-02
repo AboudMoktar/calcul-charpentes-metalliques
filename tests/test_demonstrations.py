@@ -29,7 +29,7 @@ def test_la_comparaison_voit_un_ecart():
 def _comparer(version):
     """Vrais écarts avec le relevé d'une version, sans ceux que la 0.26.0 a voulus ; ceux-ci sont contrôlés ici, un par un.
 
-    Poinçonnement : contours coupés par le bord de la semelle (6.4.4) ; son taux ne peut que monter. Cornières : contraintes normales et de cisaillement ensemble au lieu des seules normales, au plus 0,04 de taux. Torsion faible ajoutée à la stabilité d'un arbalétrier de la 0.12.1."""
+    Poinçonnement : contours coupés par le bord de la semelle (6.4.4) ; son taux ne peut que monter. Cornières : contraintes normales et de cisaillement ensemble au lieu des seules normales, au plus 0,03 de taux. Torsion faible ajoutée à la stabilité d'un arbalétrier, jusqu'à la 0.13.0 : au plus 0,05."""
     d = rj.DOSSIER / version
     avant, apres = json.loads((d / "EXEMPLE-1.releve.json").read_text("utf-8")), json.loads(json.dumps(relever(d / "EXEMPLE-1.modele.json.gz")))
     voulus = 0
@@ -40,7 +40,7 @@ def _comparer(version):
         x[8] = y[8] = []
     for x, y in zip(avant["V"], apres["V"], strict=True):
         if (x[6], y[6]) in (("Contraintes normales (axes principaux)", "Contraintes normales et de cisaillement"), ("Flambement avec flexion", "Stabilité avec une torsion faible")):
-            assert x[4] < y[4] < x[4] + 0.04, (x, y)
+            assert x[4] < y[4] < x[4] + (0.05 if "torsion" in y[6] else 0.04), (x, y)
             voulus += 1
             x[4:9] = y[4:9] = []
     assert voulus

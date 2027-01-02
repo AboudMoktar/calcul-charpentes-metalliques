@@ -458,7 +458,7 @@ def sources(m: ModeleStructure, e: Equipement) -> set[str]:
 def perime(m: ModeleStructure, e: Equipement) -> bool:
     try:
         o = e.rapport.get("ossature")
-        return not e.empreinte or e.empreinte != _ferme(m, e) or bool(o) and o["liaisons"] != ossature(m)["liaisons"]
+        return not e.empreinte or e.empreinte != _ferme(m, e) or bool(o) and o["liaisons"] != ossature(m)["liaisons"] or any([b, m.barre(b).profil, m.barre(b).angle] != [b, p, a] for b, p, a in e.rapport.get("torsion", ()))  # le bras de levier du rail dépend de la hauteur du profil
     except DonneesInvalides:
         return True
 

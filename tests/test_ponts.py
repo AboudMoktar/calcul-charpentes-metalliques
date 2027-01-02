@@ -572,3 +572,127 @@ def test_deux_ponts_tampon_contre_tampon():
             Ra = (F[:, None] * (12 - X)).sum(axis=0) / 12
             vrai = max(vrai, *((Ra * X[k] - (F[:, None] * np.maximum(X[k] - X, 0)).sum(axis=0)).max() for k in range(4)))
     assert env["My de R10"][1] == pytest.approx(vrai, rel=0.003) and env["My de R10"][1] <= vrai * 1.0005
+
+
+# ------------------------------------------------------------------ vent, épreuves, torsion des rails (0.26.0)
+
+DEHORS = {"vent_t": 12.0, "vent_l": 20.0, "vent_h": 1.5, "vent_hs_t": 30.0, "vent_hs_l": 45.0, "essai_dyn": 110.0, "phi6": 1.07, "essai_stat": 125.0}
+
+
+def _solide(z, x, portee):
+    """Résultante et moments d'un état, comptés par rapport au niveau du rail, au milieu du pont."""
+    V = z.V
+    y = np.array([-portee / 2, portee / 2])[:, None]
+    return V.sum(), z.T.sum(), z.L.sum(), float((V * y).sum()), float((V * (x - x.mean())).sum())
+
+
+def test_vent_et_epreuves_par_la_statique():
+    """Chaque état avec vent, moins le même sans vent, redonne exactement l'effort du vent et son moment au niveau du rail."""
+    d = eq.lire(avec_pont(halle(), **DEHORS).equipements[0])
+    a = ponts.actions(d, 15.0)
+    E = {z.nom: z for z in ponts.etats(d, 15.0, a)}
+    vus = 0
+    for nom, z in E.items():
+        if ", vent en service " not in nom:
+            continue
+        sans = E[nom.split(", vent en service ")[0]]
+        dif = ponts.Etat(0, "", z.V - sans.V, z.T - sans.T, z.L - sans.L)
+        V, T, L, My, Mx = _solide(dif, a["x"], 15.0)
+        s = 1 if nom.endswith("+") else -1
+        attendu = (0, s * 12, 0, s * 12 * 1.5, 0) if "travers" in nom else (0, 0, s * 20, 0, s * 20 * 1.5)
+        assert (V, T, L, My, Mx) == pytest.approx(attendu, abs=1e-9), nom
+        assert z.groupe in (1, 2, 3, 4, 5, 8) and "statique" not in nom
+        vus += 1
+    assert vus == 4 * sum(z.groupe in (1, 2, 3, 4, 5, 8) and "vent" not in k and "statique" not in k for k, z in E.items())
+    hors = [z for z in E.values() if z.groupe == 7]
+    assert len(hors) == 8 and all(z.V.sum() == pytest.approx(70.0) for z in hors) and {round(abs(float(z.T.sum() + z.L.sum())), 6) for z in hors} == {30.0, 45.0}
+    stat = [z for z in E.values() if "statique" in z.nom]
+    assert len(stat) == 2 and all(z.V.sum() == pytest.approx(195.0) and not z.horizontal for z in stat)
+    dyn = [z for k, z in E.items() if "épreuve dynamique" in k and "vent" not in k]
+    assert len(dyn) == 8 and all(z.V.sum() == pytest.approx(1.1 * 70 + 1.07 * 110) for z in dyn)
+
+
+def test_un_galet_qui_se_souleve_arrete_tout():
+    """Vent hors service de 45 kN à 8 m sur un pont de 70 kN : 360 kN.m pour un empattement de 2,5 m et 35 kN par essieu. Le pont basculerait."""
+    d = eq.lire(avec_pont(halle(), **{**DEHORS, "vent_h": 8.0}).equipements[0])
+    with pytest.raises(DonneesInvalides, match="basculerait.*groupe 7"):
+        ponts.etats(d, 15.0)
+
+
+@pytest.mark.parametrize("donnees,manque", [({"vent_t": 5.0}, "Hauteur de la résultante"), ({"essai_dyn": 110.0}, "φ6"), ({"hauteur_rail": 50.0}, "Excentrement"), ({"phi3": 0.5, "lache": 50.0, "prehension": "grappin"}, "pas les deux")])
+def test_valeurs_manquantes_demandees_et_jamais_proposees(donnees, manque):
+    with pytest.raises(DonneesInvalides, match=manque):
+        eq.lire(avec_pont(halle(), **donnees).equipements[0])
+
+
+def test_phi3_du_constructeur():
+    a = ponts.actions(eq.lire(avec_pont(halle(), phi3=0.25).equipements[0]), 15.0)
+    assert a["phi3"] == 0.25 and a["phi3_origine"] == "constructeur"
+
+
+@pytest.mark.parametrize("sens", [1, -1])
+def test_torsion_d_un_rail_a_la_main(sens):
+    """Galet de 50 kN à 2 m d'un appui, 5 kN en travers, rail de 60 mm sur un HEB300, excentrement de 15 mm : couple de 5·(0,15 + 0,06) + 50·0,015 = 1,8 kN.m. Poutre de 6 m tenue en torsion à ses bouts : 1,2 et 0,6 kN.m, à 3 % près parce que les têtes de poteau tournent un peu."""
+    m = avec_pont(halle(1), hauteur_rail=60.0, excentrement=15.0)
+    v = ponts.voie(m, m.equipements[0].voies)
+    d = eq.lire(m.equipements[0])
+    m.charges_barres = v.charges("Q", 0, 2.0, 50.0, sens * 5.0, 0.0, ponts._bras(m, v, d, P, 0, 2.0))
+    m.cas.append(CasCharge(id="Q", nature="Exploitation", categorie=PONT))
+    m.equipements = []
+    r = analyser(m, P, M)
+    T = r.valeurs("Q", "Mt", np.array(r._t["R10"]), 2)
+    assert float(T.max() - T.min()) == pytest.approx(1.8, rel=1e-6)  # le saut du couple au droit du galet
+    assert sorted(np.abs([T.max(), T.min()])) == pytest.approx([0.6, 1.2], abs=0.04)
+    # même sens que le renversement par l'effort en travers : les deux s'ajoutent
+    seul = v.charges("Q", 0, 2.0, 0.0, sens * 5.0, 0.0, (0.21, 0.015))
+    signe = lambda cs: next(c.q1 for c in cs if c.genre == "moment")  # noqa: E731
+    assert abs(signe(seul)) == pytest.approx(5 * 0.21) and signe(seul) * signe(m.charges_barres) > 0
+
+
+def test_une_poutre_de_roulement_n_est_jamais_dite_satisfaisante():
+    """Jusqu'à la 0.25.1, une poutre de roulement pouvait être « Contrôles satisfaits », la pression des galets, la fatigue et la torsion n'étant citées que dans une réserve."""
+    from charpente.structure.verification import verifier_modele
+
+    couple = []
+    for donnees, codes in (({}, {"galets", "torsion_rail"}), ({"hauteur_rail": 50.0, "excentrement": 12.5}, {"galets"})):
+        m = avec_pont(halle(), **donnees)
+        eq.generer(m, "PR1", P, M)
+        m.combinaisons = generer(m)
+        v = verifier_modele(m, analyser(m, P, M), P, M)
+        rails = [x for i, x in v.items() if i.startswith("R")]
+        assert rails and all(x.etat != "Contrôles satisfaits" for x in rails)
+        assert all({c.code for c in x.controles if c.code in ("galets", "torsion_rail")} == codes for x in rails)
+        assert all("galets" not in {c.code for c in x.controles} for i, x in v.items() if i.startswith("PO"))
+        couple.append(max(c.taux for x in rails for c in x.controles if c.code == "torsion_gauchissement"))
+    assert couple[1] > 1.1 * couple[0]
+
+
+def test_profil_change_torsion_a_refaire():
+    """Le bras de levier du rail dépend de la hauteur du profil."""
+    m = avec_pont(halle(), hauteur_rail=50.0, excentrement=12.5)
+    eq.generer(m, "PR1", P, M)
+    assert not eq.perime(m, m.equipements[0])
+    m.barre("R11").profil = "HEB340"
+    assert eq.perime(m, m.equipements[0])
+    m = avec_pont(halle())
+    eq.generer(m, "PR1", P, M)
+    m.barre("R11").profil = "HEB340"
+    assert not eq.perime(m, m.equipements[0]) and any("profilés" in t for _, t in eq.constats(m))
+
+
+def test_positions_du_plus_fort_couple():
+    """Poutre isostatique de 6 m : plus fort couple à chaque bout d'après un balayage au centimètre de tous les états, écrit ici. Les états retenus l'atteignent à la tolérance près ; sans cette recherche, il en manquait 20 %."""
+    m = avec_pont(halle(1), hauteur_rail=50.0, excentrement=12.5)
+    eq.generer(m, "PR1", P, M)
+    d = eq.lire(m.equipements[0])
+    v = ponts.voie(m, m.equipements[0].voies)
+    E, h = ponts.etats(d, 15.0), 0.15 + 0.05
+    for f in (0, 1):
+        S = np.arange(0.4, 6.0 - 0.4 - 2.5 + 1e-9, 0.01)[:, None] + np.array([0.0, 2.5])
+        C = np.array([[t * h + math.copysign(q * 0.0125, t if t else 1.0) for t, q in zip(z.T[f], z.V[f], strict=True)] for z in E])
+        pire = np.abs(np.einsum("zg,sg->zs", C, 1 - S / 6)).max()
+        garde = {}
+        for c in m.charges_barres:
+            if c.genre == "moment" and c.barre == f"R{f + 1}0":
+                garde[c.cas] = garde.get(c.cas, 0.0) + c.q1 * (1 - c.a / 6)
+        assert 0.97 * pire - 1e-9 <= max(map(abs, garde.values())) <= pire + 1e-3
