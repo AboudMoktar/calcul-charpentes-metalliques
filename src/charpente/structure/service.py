@@ -49,6 +49,12 @@ class ServiceStructure:
             x = s.execute(select(ModeleEnregistre.id, ModeleEnregistre.revision, ModeleEnregistre.empreinte, ModeleEnregistre.date).where(ModeleEnregistre.projet_id == pid).order_by(ModeleEnregistre.revision.desc()).limit(1)).first()
         return tuple(x) if x else None
 
+    def marque_export(self, pid: str, m: ModeleStructure) -> str:
+        """Ce qu'un fichier sorti du logiciel dit de son origine : sans cela, rien ne distingue un fichier de fabrication périmé d'un bon."""
+        x = self.marque(pid)
+        juste = x is not None and x[2] == m.empreinte()
+        return f"{f'révision {x[1]}' if juste else 'modèle non enregistré'} du modèle, empreinte {m.empreinte()[:10]}, logiciel {__version__}"
+
     def charger(self, pid: str, revision: int | None = None) -> ModeleStructure:
         with self._s() as s:
             q = select(ModeleEnregistre).where(ModeleEnregistre.projet_id == pid)

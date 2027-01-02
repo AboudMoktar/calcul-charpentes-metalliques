@@ -295,7 +295,8 @@ class PageMaquette(Page):
 
         c, d = self._cible("Exporter en STEP", ".step", "STEP (*.step)"), self.d
         if c:
-            self.f.lancer("Export STEP", lambda p: solides.exporter_step(d, c, avance=p), lambda n: information(self, f"{n} pièces enregistrées dans {c.name}. Les soudures ne sont pas exportées."))
+            marque = self.n.structure.marque_export(self.pid, self.m)
+            self.f.lancer("Export STEP", lambda p: solides.exporter_step(d, c, avance=p, marque=marque), lambda n: information(self, f"{n} pièces enregistrées dans {c.name}. Les soudures ne sont pas exportées."))
 
     @tenter
     def ifc(self):
@@ -304,7 +305,7 @@ class PageMaquette(Page):
         c = self._cible("Exporter en IFC", ".ifc", "IFC (*.ifc)")
         if c:
             p = self.n.projets.obtenir(self.pid)
-            n = ifc.exporter(self.d, self.m, c, p.reference, p.designation, self.n.utilisateur(), cle=self.pid)
+            n = ifc.exporter(self.d, self.m, c, p.reference, p.designation, self.n.utilisateur(), cle=self.pid, marque=self.n.structure.marque_export(self.pid, self.m))
             information(self, f"{n} pièces enregistrées dans {c.name}.")
 
     @tenter

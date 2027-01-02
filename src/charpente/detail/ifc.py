@@ -113,7 +113,8 @@ class _Export:
         return s, genre
 
 
-def exporter(d: ModeleDetail, m: ModeleStructure, cible: Path, reference: str, designation: str, auteur: str = "", cle: str = "") -> int:
+def exporter(d: ModeleDetail, m: ModeleStructure, cible: Path, reference: str, designation: str, auteur: str = "", cle: str = "", marque: str = "") -> int:
+    """marque : révision du modèle dont vient la maquette, écrite dans le nom long du projet."""
     m = d.modele or m
     pieces = [p for p in d.pieces if p.genre not in SOUDURES]
     if not pieces:
@@ -126,7 +127,7 @@ def exporter(d: ModeleDetail, m: ModeleStructure, cible: Path, reference: str, d
     corps = e("IfcGeometricRepresentationSubContext", "Body", "Model", DERIVE, DERIVE, DERIVE, DERIVE, ctx, None, Enum("MODEL_VIEW"), None)
     axe = e("IfcGeometricRepresentationSubContext", "Axis", "Model", DERIVE, DERIVE, DERIVE, DERIVE, ctx, None, Enum("GRAPH_VIEW"), None)
     g = lambda *k: guid(x.cle, *k)  # noqa: E731
-    projet = e("IfcProject", g("projet"), None, reference, designation or None, None, None, None, [ctx], unites)
+    projet = e("IfcProject", g("projet"), None, reference, designation or None, None, marque or None, None, [ctx], unites)
     lieu = e("IfcLocalPlacement", None, x.repere((0, 0, 0)))
     site = e("IfcSite", g("site"), None, "Site", None, None, lieu, None, None, Enum("ELEMENT"), None, None, None, None, None)
     lb = e("IfcLocalPlacement", lieu, x.repere((0, 0, 0)))

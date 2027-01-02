@@ -231,7 +231,7 @@ def _nettoyer(r: list[Trait]) -> list[Trait]:
 # ------------------------------------------------------------------ STEP
 
 
-def exporter_step(d: ModeleDetail, cible: Path, soudures=False, avance=None) -> int:
+def exporter_step(d: ModeleDetail, cible: Path, soudures=False, avance=None, marque: str = "") -> int:
     """STEP AP214 : un solide nommé par pièce, dans le repère global, en mm."""
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.Interface import Interface_Static
@@ -249,7 +249,7 @@ def exporter_step(d: ModeleDetail, cible: Path, soudures=False, avance=None) -> 
         raise DonneesInvalides("Aucune pièce à exporter.")
     nommer = lambda e, t: TDataStd_Name.Set_s(e, TCollection_ExtendedString(t))  # noqa: E731
     ensemble, vus = outil.NewShape(), {}
-    nommer(ensemble, "Charpente")
+    nommer(ensemble, f"Charpente, {marque}" if marque else "Charpente")
     for k, p in enumerate(ps):  # une forme par pièce différente, placée autant de fois qu'il le faut
         # signature() confond des pièces à 0,5 mm près, comme l'atelier ; le modèle STEP garde la géométrie de chacune, au centième
         cle = (signature(p), p.genre, tuple(round(float(x), 2) for c in p.corps for x in (*c.debut, *c.fin, *(v for b in c.boucles for t in b for q in t[1:] for v in q))),

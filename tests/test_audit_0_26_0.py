@@ -855,3 +855,23 @@ def test_catalogue_corrige_sous_le_meme_nom(poste):
     assert selection.perimee(m, autre, t) and not selection.perimee(m)
     m.selection["version"] = "0.25.1"
     assert selection.perimee(m)
+
+
+def test_fichiers_exportes_disent_leur_revision(poste, tmp_path):
+    """Rien ne distinguait un fichier de fabrication tiré d'une révision passée."""
+    from charpente import __version__
+    from charpente.detail import dstv, ifc
+    from charpente.detail.pieces import modele_detail
+
+    pid = _projet(poste)
+    m = poste.structure.charger(pid)
+    marque = poste.structure.marque_export(pid, m)
+    assert marque == f"révision {poste.structure.revision(pid)} du modèle, empreinte {m.empreinte()[:10]}, logiciel {__version__}"
+    d = modele_detail(m, {"IPE300": P["IPE300"]})
+    fs = dstv.fichiers(d, "Essai", marque=marque)
+    assert fs and all(f"empreinte {m.empreinte()[:10]}" in f.texte for f in fs if f.texte)
+    assert dstv.lire(fs[0].texte).entete == dstv.lire(dstv.fichiers(d, "Essai")[0].texte).entete
+    ifc.exporter(d, m, tmp_path / "a.ifc", "Essai", "Essai", marque=marque)
+    assert m.empreinte()[:10] in (tmp_path / "a.ifc").read_text("utf-8")
+    m.charges_barres[0].q1 = -3.0
+    assert "non enregistré" in poste.structure.marque_export(pid, m)

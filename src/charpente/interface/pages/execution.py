@@ -170,7 +170,7 @@ class PageExecution(Page):
         from ...detail import dstv
         from ...detail.pieces import modele_detail
 
-        m = self.n.structure.charger(self.pid)
+        m, pid = self.n.structure.charger(self.pid), self.pid
         if not m.barres:
             raise DonneesInvalides("Le modèle de structure ne contient aucune barre.")
         d = QFileDialog.getExistingDirectory(self, "Dossier de destination")
@@ -180,8 +180,9 @@ class PageExecution(Page):
         cible = Path(d) / f"{''.join(c if c.isalnum() or c in '-_' else '_' for c in ref)}_nc1_{datetime.now():%Y%m%d_%H%M}"
 
         def faire(_):
-            fs = dstv.fichiers(modele_detail(m, self.n.structure.catalogues(m)[0]), ref)
-            return dstv.enregistrer(fs, cible), len(fs)
+            marque = self.n.structure.marque_export(pid, m)
+            fs = dstv.fichiers(modele_detail(m, self.n.structure.catalogues(m)[0]), ref, marque=marque)
+            return dstv.enregistrer(fs, cible, marque), len(fs)
 
         self.f.lancer("Fichiers de fabrication", faire, lambda r: information(self, f"{r[0]} repère(s) sur {r[1]} écrits dans :\n{cible}\n\nLes autres figurent dans « releve.txt », avec la raison de leur refus.\n\n{dstv.AVERTISSEMENT}"))
 

@@ -133,11 +133,11 @@ def _aire_polygone(q: np.ndarray) -> float:
     return float((x * np.roll(y, -1) - np.roll(x, -1) * y).sum() / 2)
 
 
-def ecrire(p: Piece, quantite: int = 1, affaire: str = "", plan: str = "", phase: str = "", peinture: float = 0.0) -> str:
-    """Texte NC1 d'une pièce, relu et comparé. DonneesInvalides si une donnée dépend d'une convention non établie."""
+def ecrire(p: Piece, quantite: int = 1, affaire: str = "", plan: str = "", phase: str = "", peinture: float = 0.0, marque: str = "") -> str:
+    """Texte NC1 d'une pièce, relu et comparé. marque : révision du modèle dont il vient, en commentaire. DonneesInvalides si une donnée dépend d'une convention non établie."""
     (code, L, h, b, tf, tw, r, masse, peint), trous, contours = _description(p)
     n = lambda v, k=2: f"{v + 0.0:11.{k}f}"  # noqa: E731
-    l_ = ["ST", f"** {_ascii(p.repere)}.nc1", *(f"  {_ascii(t) or '-'}" for t in (affaire, plan, phase, p.repere, p.materiau)), f"  {int(quantite)}", f"  {_ascii(p.designation) or '-'}", f"  {code}",
+    l_ = ["ST", f"** {_ascii(p.repere)}.nc1", *([f"** {_ascii(marque, 76)}"] if marque else []), *(f"  {_ascii(t) or '-'}" for t in (affaire, plan, phase, p.repere, p.materiau)), f"  {int(quantite)}", f"  {_ascii(p.designation) or '-'}", f"  {code}",
           *(n(v) for v in (L, h, b, tf, tw, r)), n(masse, 3), n(peinture or peint, 3), *(n(0.0, 3) for _ in range(4)), "", "", "", ""]
     if trous:
         l_ += ["BO", *(f"  {f} {x:10.2f}u{y + 0.0:10.2f}{d:10.2f}{0:10.2f}" for f, x, y, d in trous)]
@@ -202,7 +202,7 @@ def controler(p: Piece, texte: str) -> None:
             raise DonneesInvalides(f"{p.repere} : un trou déborde de la face {f}.")
 
 
-def fichiers(d: ModeleDetail, affaire: str = "", phase: str = "") -> list[Fichier]:
+def fichiers(d: ModeleDetail, affaire: str = "", phase: str = "", marque: str = "") -> list[Fichier]:
     """Un fichier par repère, avec sa quantité. Une pièce refusée figure dans la liste avec sa raison."""
     groupes: dict[str, list[Piece]] = defaultdict(list)
     for p in d.pieces:
@@ -212,14 +212,14 @@ def fichiers(d: ModeleDetail, affaire: str = "", phase: str = "") -> list[Fichie
     for k, ps in sorted(groupes.items(), key=lambda x: (re.sub(r"\d", "", x[0]), int(re.sub(r"\D", "", x[0]) or 0))):
         f = Fichier(k, len(ps), ps[0].designation)
         try:
-            f.texte = ecrire(ps[0], len(ps), affaire, k, phase)
+            f.texte = ecrire(ps[0], len(ps), affaire, k, phase, marque=marque)
         except DonneesInvalides as e:
             f.refus = str(e)
         r.append(f)
     return r
 
 
-def enregistrer(fs: list[Fichier], dossier) -> int:
+def enregistrer(fs: list[Fichier], dossier, marque: str = "") -> int:
     """Écrit les fichiers et un relevé, refus compris. Rend le nombre de fichiers NC1."""
     dossier.mkdir(parents=True, exist_ok=True)
     n = 0
@@ -227,7 +227,7 @@ def enregistrer(fs: list[Fichier], dossier) -> int:
         if f.texte:
             (dossier / f.nom).write_bytes(f.texte.encode("ascii"))
             n += 1
-    releve = [AVERTISSEMENT, "", f"{n} repère(s) écrit(s) sur {len(fs)}.", ""]
+    releve = [AVERTISSEMENT, *([marque + "."] if marque else []), "", f"{n} repère(s) écrit(s) sur {len(fs)}.", ""]
     releve += [f"{f.repere} ; {f.quantite} ; {f.designation} ; " + (f.nom if f.texte else f"NON ÉCRIT : {f.refus}") for f in fs]
     (dossier / "releve.txt").write_text("\n".join(releve), encoding="utf-8-sig")
     return n
