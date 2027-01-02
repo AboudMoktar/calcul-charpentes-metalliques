@@ -1,0 +1,95 @@
+{
+ "machine": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39, 2 processeurs logiques, Python 3.13.18",
+ "tailles": [
+  {
+   "cible": 3000,
+   "ordre": 2,
+   "secondes": {
+    "generation": 0.48,
+    "aplombs_et_combinaisons": 31.52,
+    "enregistrer": 0.17,
+    "combinaisons": 4.39,
+    "controle": 8.8,
+    "analyse": 294.43,
+    "descente": 8.58,
+    "barres": 439.86,
+    "proposition": 4.9,
+    "plans": 20.26,
+    "rapport": 171.09,
+    "recalcul_apres_une_fleche": 423.19
+   },
+   "memoire_mo": {
+    "generation": 180,
+    "aplombs_et_combinaisons": 927,
+    "enregistrer": 927,
+    "combinaisons": 927,
+    "controle": 927,
+    "analyse": 1749,
+    "descente": 1931,
+    "barres": 2007,
+    "proposition": 2007,
+    "plans": 2133,
+    "rapport": 2259,
+    "recalcul_apres_une_fleche": 2302
+   },
+   "composition": {
+    "travees_x": 13,
+    "travees_y": 9,
+    "niveaux": 6,
+    "barres": 3078,
+    "par_nature": {
+     "Poteau": 840,
+     "Poutre": 1536,
+     "Solive": 702
+    },
+    "points": 1760,
+    "cas": 28,
+    "combinaisons": 334,
+    "surfaces": 6
+   },
+   "statuts": {
+    "combinaisons": [
+     "À jour",
+     "334 combinaisons, à jour.",
+     ""
+    ],
+    "controle": [
+     "À jour",
+     "Aucun défaut.",
+     ""
+    ],
+    "analyse": [
+     "À jour",
+     "334 combinaisons, 10276 nœuds. Écart d'équilibre 3e-12.",
+     ""
+    ],
+    "descente": [
+     "À jour",
+     "28 cas équilibrés, écart 3e-09 kN au plus. Appui le plus chargé : C8-0, 1540,3 kN sous ELU239.",
+     ""
+    ],
+    "barres": [
+     "À jour",
+     "2938 barres sur 3078 satisfont les contrôles programmés, taux maximal 0,61. 140 incomplète(s).",
+     ""
+    ],
+    "proposition": [
+     "Sans objet",
+     "Aucune barre à renforcer.",
+     ""
+    ],
+    "plans": [
+     "À jour",
+     "12 plans et les nomenclatures, révision 0. À relire avant tout envoi en atelier.",
+     ""
+    ],
+    "rapport": [
+     "À jour",
+     "Note produite. Projet : non vérifié. 3 point(s) restent à justifier.",
+     ""
+    ]
+   },
+   "fin": "terminé"
+  }
+ ]
+}
