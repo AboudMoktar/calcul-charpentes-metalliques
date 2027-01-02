@@ -166,22 +166,22 @@ Trois issues, à ne pas confondre : **bifurcation** (un autre équilibre existe,
 
 Nouveau en 0.26.0 (`structure/maintiens_reels.py`). Vérifier une barre avec la longueur entre deux nœuds suppose ces nœuds fixes. La fixité est maintenant calculée.
 
-**Méthode.** Chaque pièce comprimée devient une bielle : son effort écarte ses points, la rigidité élastique de l'ossature les retient. Les modes trouvés sont ceux où des points « tenus » se déplacent, à α fois les charges ELU. Avec n, le plus grand N/Ncr des barres qui y prennent part, chacune entre ses points : 1/αcr ≤ 1/α + n (Dunkerley), donc une valeur jamais au-dessus de l'exacte. Si α < 10, la longueur laissée vide devient celle que donne Ncr = αcr·N : c'est la longueur « d'après le mode d'ensemble » de 5.2.2(8). Une longueur saisie n'est pas changée ; l'écart est dit. Si les points bougent en travers et que la barre est fléchie, son déversement est « Incomplet ».
+**Méthode.** Chaque pièce comprimée devient une bielle : son effort écarte ses points, la rigidité élastique de l'ossature les retient. Les modes trouvés sont ceux où des points « tenus » se déplacent, à α fois les charges ELU. Chaque barre qui s'y courbe ajoute son propre flambement entre ses points, N/Ncr, à proportion de son énergie de flexion U : 1/αcr = 1/α + Σ U·(N/Ncr) / Σ U. Si αcr < 10, la longueur laissée vide devient celle que donne Ncr = αcr·N : la longueur « d'après le mode d'ensemble » de 5.2.2(8). Une longueur saisie n'est pas changée ; l'écart est dit. Si les points bougent en travers et que la barre est fléchie, son déversement est « Incomplet ».
 
-Au second ordre avec défaut d'aplomb, le balancement des étages est déjà dans les efforts (5.2.2(7)b) : seul reste compté le flambement d'une pièce entière entre ses bouts.
+Deux passes : d'abord les plus fortes compressions de toutes les combinaisons ensemble, sans l'aide des barres tendues ; si un mode descend sous 10, chaque combinaison avec ses propres efforts, traction comprise. Sans cette seconde passe, un hall à fermes correct de la démonstration était signalé à tort.
+
+Au second ordre, le balancement est dans les efforts pour la direction du défaut d'aplomb seulement (5.2.2(7)b) : dans cette direction, seul reste compté le flambement d'une pièce entière entre ses bouts. Dans l'autre, tout compte.
 
 | Cas | Valeur exacte | Logiciel |
 |---|---|---|
 | Deux poteaux de 8 m liés à mi-hauteur, HEA200, axe faible | Ncr = 432,6 kN (Euler, 8 m) | 403 kN |
 | Poteau de 8 m, entretoise sur appui glissant | 432,6 kN | 403 kN |
 | Ressort latéral de 1 kN/m à mi-hauteur | 434 kN (αcr de l'ossature) | 404 kN |
-| File de deux poteaux encastrés, libre en travers | αcr = 1,108 | 7 % en dessous |
-| Douze cadres plans tirés au hasard | αcr de l'ossature (autre module) | Jamais au-dessus ; jusqu'à 45 % en dessous : un poteau encastré est compté comme articulé entre ses points |
+| Poteau HEB200 tenu à 5 m, qui dépasse de 3 m | αcr = 1,278 (à la main, poutre à deux travées) | 1,211 |
 | Arc de 20 m en huit barres, sans maintien latéral | αcr = 0,137 | Taux de 6,8, soit 1/0,147 |
+| 884 ossatures tirées au hasard où αcr < 10 (graines 1, 2 et 3) : cadres, étages contreventés, lisses, treillis, halls (`outils/validation/points_tenus.py`, structures d'un relecteur séparé) | αcr de l'ossature entière, autre module | **Jamais au-dessus** (1,000 au plus). Médian : 1,00 pour les halls et les étages contreventés, 0,8 pour les cadres, 0,75 pour les treillis |
 
-Deux passes : d'abord les plus fortes compressions de toutes les combinaisons ensemble, sans l'aide des barres tendues ; si un mode descend sous 10, chaque combinaison avec ses propres efforts, traction comprise. Sans cette seconde passe, un hall à fermes correct de la démonstration était signalé à tort.
-
-**Limites.** La méthode ne dit rien du déversement d'ensemble d'une poutre et de ses pannes. La règle qui dit où une pièce est attachée (appui, barre à 60° au plus, barre au moins aussi raide) reste un choix de l'auteur, à faire relire.
+**Limites.** Ce n'est **pas une borne démontrée** : le mode réel diffère de celui des bielles. Le résultat peut être bien trop bas, jusqu'à cinq fois pour un treillis mal tenu : refus à tort possible, jamais vu sur les trois halls de démonstration. La méthode ne dit rien du déversement d'ensemble d'une poutre et de ses pannes. La règle qui dit où une pièce est attachée (appui, barre à 60° au plus, barre au moins aussi raide) reste un choix de l'auteur, à faire relire.
 
 ### Câbles et grands déplacements
 

@@ -2,9 +2,12 @@
 
 Une barre vérifiée avec la longueur entre deux nœuds suppose ces nœuds fixes. Deux poteaux liés par une entretoise que rien d'autre ne tient flambent pourtant ensemble. Ici, chaque pièce comprimée n'est plus qu'une bielle :
 son effort pousse ses deux points tenus à s'écarter de leur ligne (N/L par unité d'écart), et seule la rigidité élastique de l'ossature s'y oppose. Le flambement propre des barres, entre ces points, n'y est donc pas :
-les modes trouvés sont ceux où des points « tenus » se déplacent. Pour un mode α (multiplicateur des charges), et n le plus grand rapport N/Ncr des barres qui y prennent part, en se déplaçant ou en se courbant, chacune entre ses points supposés fixes, l'ossature flambe à un multiplicateur αcr tel que :
+les modes trouvés sont ceux où des points « tenus » se déplacent. Pour un mode α (multiplicateur des charges), chaque barre qui s'y courbe ajoute son propre flambement, entre ses points supposés fixes. Avec U, l'énergie de flexion de chaque barre dans ce mode :
 
-    1/αcr ≤ 1/α + n          (Dunkerley : la valeur retenue n'est jamais au-dessus de l'exacte), et Ncr = αcr·N pour chacune de ces barres.
+    1/αcr = 1/α + Σ U·(N/Ncr) / Σ U          et Ncr = αcr·N pour chacune des barres qui se déplacent.
+
+Ce n'est pas une borne démontrée : le mode réel diffère de celui des bielles. Prendre le plus grand N/Ncr au lieu de la moyenne en donnerait une (Dunkerley), mais bien plus basse, et des refus à tort. Comparé au αcr exact sur un millier d'ossatures tirées au
+hasard, le résultat n'a jamais été au-dessus (VALIDATION_SOLVEUR).
 
 C'est la longueur de flambement d'après le mode d'ensemble que demande l'EN 1993-1-1, 5.2.2(8). Au-delà de α = 10, l'effet est négligé (5.2.1).
 
@@ -26,6 +29,7 @@ from .resultats import ResultatAnalyse
 
 PART = 0.05  # part du travail de la barre la plus sollicitée par le mode, en dessous de laquelle une barre n'y prend pas part
 MODES = 512  # au plus ; au-delà, les barres qu'aucun de ces modes ne touche ne sont pas dites tenues
+AU_DELA = 2.0  # modes cherchés jusqu'à deux fois la limite : la courbure des barres les ramène parfois en dessous
 PENCHEE = 0.7  # cosinus : un défaut d'aplomb couvre les déplacements à 45° au plus de sa direction
 
 
@@ -181,7 +185,7 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
     try:
         o = _Ossature(m, liste, profils, materiaux)
         fort = np.maximum(F.max(axis=0), 0.0)
-        lus = [(s, n, o.modes(n, 1 / limite)) for s, n in [("", fort)]]
+        lus = [(s, n, o.modes(n, 1 / AU_DELA / limite)) for s, n in [("", fort)]]
         plein = o.plein
         dans = [any(abs(float(c.d @ q)) >= PENCHEE for q in penchees) for c in liste]
         compte = lambda c, u: not dans[c] or _ventre(pieces, liste[c], u, o.a, pts)  # noqa: E731
@@ -191,16 +195,19 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
             lus, plein = [], True
             for s, n in zip(sources, F, strict=True):
                 if n.max() > seuil:
-                    lus.append((s, n, o.modes(n, 1 / limite)))
+                    lus.append((s, n, o.modes(n, 1 / AU_DELA / limite)))
                     plein &= o.plein
     except (ErreurCharpente, RuntimeError, np.linalg.LinAlgError):  # ArpackError en est une
         return Fixite(manquent=cles)
-    sortie, bougent = {}, set()
+    sortie, bougent, p0 = {}, set(), np.array([c.propre for c in liste])
     for s, n, modes in lus:
         for mu, w, u in modes:
             avec = np.nonzero(w >= PART * w.max())[0]
             e = o.courbure(u)
-            alpha = 1 / (mu + max(n[c] * liste[c].propre for c in {*avec.tolist(), *np.nonzero(e >= PART * max(e.max(), 1e-300))[0].tolist()}))
+            propre = float((np.maximum(n, 0.0) * p0) @ e / e.sum()) if e.sum() > 0 else max(n[c] * p0[c] for c in avec)
+            alpha = 1 / (mu + propre)
+            if alpha >= limite:
+                continue
             for c in avec:
                 x = liste[c]
                 bougent |= set(x.barres)
