@@ -2,7 +2,7 @@
 
 Une barre vérifiée avec la longueur entre deux nœuds suppose ces nœuds fixes. Deux poteaux liés par une entretoise que rien d'autre ne tient flambent pourtant ensemble. Ici, chaque pièce comprimée n'est plus qu'une bielle :
 son effort pousse ses deux points tenus à s'écarter de leur ligne (N/L par unité d'écart), et seule la rigidité élastique de l'ossature s'y oppose. Le flambement propre des barres, entre ces points, n'y est donc pas :
-les modes trouvés sont ceux où des points « tenus » se déplacent. Pour un mode α (multiplicateur des charges), et n le plus grand rapport N/Ncr des barres qui y prennent part, chacune entre ses points supposés fixes, l'ossature flambe à un multiplicateur αcr tel que :
+les modes trouvés sont ceux où des points « tenus » se déplacent. Pour un mode α (multiplicateur des charges), et n le plus grand rapport N/Ncr des barres qui y prennent part, en se déplaçant ou en se courbant, chacune entre ses points supposés fixes, l'ossature flambe à un multiplicateur αcr tel que :
 
     1/αcr ≤ 1/α + n          (Dunkerley : la valeur retenue n'est jamais au-dessus de l'exacte), et Ncr = αcr·N pour chacune de ces barres.
 
@@ -25,7 +25,8 @@ from .pieces_continues import Pieces, Troncon
 from .resultats import ResultatAnalyse
 
 PART = 0.05  # part du travail de la barre la plus sollicitée par le mode, en dessous de laquelle une barre n'y prend pas part
-MODES = 64  # au plus
+MODES = 512  # au plus ; au-delà, les barres qu'aucun de ces modes ne touche ne sont pas dites tenues
+PENCHEE = 0.7  # cosinus : un défaut d'aplomb couvre les déplacements à 45° au plus de sa direction
 
 
 @dataclass
@@ -40,6 +41,15 @@ class Appel:
 
 
 @dataclass
+class Fixite:
+    """Ce qui est établi des points supposés tenus."""
+
+    appels: dict[tuple[str, str], Appel] = field(default_factory=dict)  # (barre, plan « y » ou « z ») → mode d'ensemble à prendre en compte
+    tenus: set[tuple[str, str]] = field(default_factory=set)  # contrôlés, et aucun mode sous la limite ne les déplace
+    manquent: set[tuple[str, str]] = field(default_factory=set)  # non contrôlés : rigidité inexploitable, ou trop de modes
+
+
+@dataclass
 class _Corde:
     """Pièce comprimée entre deux points supposés tenus, dans une direction."""
 
@@ -47,6 +57,7 @@ class _Corde:
     d: np.ndarray
     L: float  # entre les deux points, m
     propre: float  # L²/(π²·EI), 1/kN : N fois cette valeur est N/Ncr entre points fixes
+    tourne: tuple[bool, bool]  # bout articulé dans ce plan : la barre ne s'y courbe pas avec le nœud
     barres: list[tuple[str, str]] = field(default_factory=list)
 
 
@@ -79,6 +90,11 @@ class _Ossature:
         self.libre, n, k = cc.libre, len(a.noeuds), len(cordes)
         i0, i1 = (np.array([a.noeud_du_point[c.troncon.points[q]] for c in cordes]) for q in (0, 1))
         D = np.array([c.d / np.sqrt(c.L) for c in cordes])
+        X = a.noeuds[i1] - a.noeuds[i0]
+        self.bouts, self.dir, self.L = (i0, i1), D * np.sqrt([[c.L] for c in cordes]), np.array([c.L for c in cordes])
+        self.axe = np.cross(X / np.linalg.norm(X, axis=1)[:, None], self.dir)  # rotation d'un nœud autour de cet axe : pente de la barre dans la direction étudiée
+        self.EI = np.array([c.troncon.L**2 / c.propre / np.pi**2 if c.propre else 0.0 for c in cordes])
+        self.libres = np.array([c.tourne for c in cordes])
         col = np.tile(np.repeat(np.arange(k), 3), 2)
         lig = np.concatenate([(6 * i[:, None] + np.arange(3)).ravel() for i in (i1, i0)])
         B = sp.csr_matrix((np.concatenate([D.ravel(), -D.ravel()]), (lig, col)), shape=(6 * n, k))[self.libre]
@@ -92,7 +108,7 @@ class _Ossature:
         self.lu = spl.splu(self.K, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
 
     def modes(self, n: np.ndarray, seuil: float) -> list[tuple[float, np.ndarray, np.ndarray]]:
-        """(1/α, travail de chaque corde, déplacements des nœuds) des modes où 1/α > seuil, du plus sévère au moins sévère. n : effort de chaque corde, kN, compression positive."""
+        """(1/α, travail de chaque corde, déplacements des nœuds) des modes où 1/α > seuil, du plus sévère au moins sévère. n : effort de chaque corde, kN, compression positive. « plein » dit ensuite si tous y sont."""
         import scipy.sparse as sp
         import scipy.sparse.linalg as spl
 
@@ -101,34 +117,42 @@ class _Ossature:
             import scipy.linalg as la
 
             mu, V = la.eigh(G.toarray(), self.K.toarray())
+            self.plein = True
         else:
             inv, nb = spl.LinearOperator((m, m), matvec=self.lu.solve, dtype=float), 4
             while True:
                 mu, V = spl.eigsh(G, k=min(nb, m - 2), M=self.K, Minv=inv, which="LA", v0=np.random.default_rng(0).standard_normal(m), tol=1e-5)
-                if mu.min() <= seuil or nb >= min(MODES, m - 2):
+                self.plein = bool(mu.min() <= seuil)
+                if self.plein or nb >= min(MODES, m - 2):
                     break
-                nb *= 2
+                nb *= 4
         r = []
         for j in np.argsort(-mu):
             if mu[j] <= seuil:
                 break
             u = np.zeros(6 * self.n)
             u[self.libre] = self.d * V[:, j]
-            r.append((float(mu[j]), np.maximum(n, 0.0) * np.asarray(self.B.T @ V[:, j]) ** 2, u.reshape(self.n, 6)[:, :3]))
+            r.append((float(mu[j]), np.maximum(n, 0.0) * np.asarray(self.B.T @ V[:, j]) ** 2, u.reshape(self.n, 6)))
         return r
 
+    def courbure(self, u: np.ndarray) -> np.ndarray:
+        """Énergie de flexion de chaque corde dans un mode, d'après la rotation de ses bouts par rapport à la ligne qui les joint."""
+        psi = ((u[self.bouts[1], :3] - u[self.bouts[0], :3]) * self.dir).sum(1) / self.L
+        a, b = ((u[i, 3:] * self.axe).sum(1) - psi for i in self.bouts)
+        la, lb = self.libres.T
+        a, b = np.where(la, np.where(lb, 0.0, -b / 2), a), np.where(lb, np.where(la, 0.0, -a / 2), b)
+        return 2 * self.EI / self.L * (a * a + a * b + b * b)
 
-def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: dict, materiaux: dict, sources: list[str], dans_analyse: bool = False) -> dict[tuple[str, str], Appel] | None:
-    """(barre, plan « y » ou « z ») → mode d'ensemble à prendre en compte. None : la rigidité de l'ossature n'a pas pu être employée ; aucun point n'est alors contrôlé.
 
-    dans_analyse : le balancement des étages est déjà dans les efforts (second ordre avec défaut d'aplomb) ; seul compte le flambement d'une pièce entière entre ses bouts."""
+def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: dict, materiaux: dict, sources: list[str], penchees: tuple[np.ndarray, ...] = ()) -> Fixite:
+    """penchees : directions où l'analyse au second ordre porte un défaut d'aplomb. Le balancement des étages y est déjà dans les efforts (5.2.2(7)b) ; seul compte alors le flambement d'une pièce entière entre ses bouts. Dans les autres directions, rien n'a fait pencher l'ossature, et tous les modes comptent."""
     limite = m.annexe.v("alpha_cr")
     noms, N = compressions(r, sources)
     rang = {b: k for k, b in enumerate(noms)}
     plus = N.max(axis=0, initial=0.0)
     seuil = 1e-4 * plus.max(initial=0.0)
     if seuil <= 0:
-        return {}
+        return Fixite()
     pts = {p.id: np.array(p.xyz, float) for p in m.points}
     cordes: dict[tuple, _Corde] = {}
     for b in m.barres:
@@ -137,16 +161,17 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
         pc, R = pieces.chercher(b), pieces._local(b)
         E = materiaux[b.materiau]["E"]
         for plan, t, d in (("y", pc.y, R[2]), ("z", pc.z, R[1])):
-            if t.libre or m.type_analyse == "plan" and abs(d[1]) > 1e-6:
+            if m.type_analyse == "plan" and abs(d[1]) > 1e-6:
                 continue
             d = d if d[np.abs(d).argmax()] > 0 else -d
-            c = cordes.setdefault((*sorted(t.points), *np.round(d, 4).tolist()), _Corde(t, d, float(np.linalg.norm(pts[t.points[1]] - pts[t.points[0]])), 0.0))
+            c = cordes.setdefault((*sorted(t.points), *np.round(d, 4).tolist()), _Corde(t, d, float(np.linalg.norm(pts[t.points[1]] - pts[t.points[0]])), 0.0, _articule(pieces, t, "My" if plan == "y" else "Mz")))
             EI = convertir(float(E["valeur"]), E["unite"], "kN/m²") * pieces.raideur(b, d) * 1e-8
             c.propre = max(c.propre, t.L**2 / (np.pi**2 * EI) if EI > 0 else 0.0)
             c.barres.append((b.id, plan))
     liste = list(cordes.values())
+    cles = {c for x in liste for c in x.barres}
     if not liste:
-        return {}
+        return Fixite()
     P = np.zeros((len(liste), len(noms)))  # part de chaque barre dans l'effort moyen de la corde
     for k, c in enumerate(liste):
         for i, d, f, _ in c.troncon.morceaux:
@@ -157,24 +182,42 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
         o = _Ossature(m, liste, profils, materiaux)
         fort = np.maximum(F.max(axis=0), 0.0)
         lus = [(s, n, o.modes(n, 1 / limite)) for s, n in [("", fort)]]
-        touche = lambda modes: any(not dans_analyse or _ventre(pieces, liste[c], u, o.a, pts) for _, w, u in modes for c in np.nonzero(w >= PART * w.max())[0])  # noqa: E731
-        if not touche(lus[0][2]):
-            return {}
-        if len(sources) > 1 or (F < 0).any():
-            lus = [(s, n, o.modes(n, 1 / limite)) for s, n in zip(sources, F, strict=True) if n.max() > seuil]
+        plein = o.plein
+        dans = [any(abs(float(c.d @ q)) >= PENCHEE for q in penchees) for c in liste]
+        compte = lambda c, u: not dans[c] or _ventre(pieces, liste[c], u, o.a, pts)  # noqa: E731
+        if plein and not lus[0][2]:
+            return Fixite(tenus=cles)
+        if (len(sources) > 1 or (F < 0).any()) and any(compte(c, u) for _, w, u in lus[0][2] for c in np.nonzero(w >= PART * w.max())[0]):
+            lus, plein = [], True
+            for s, n in zip(sources, F, strict=True):
+                if n.max() > seuil:
+                    lus.append((s, n, o.modes(n, 1 / limite)))
+                    plein &= o.plein
     except (ErreurCharpente, RuntimeError, np.linalg.LinAlgError):  # ArpackError en est une
-        return None
-    sortie: dict[tuple[str, str], Appel] = {}
+        return Fixite(manquent=cles)
+    sortie, bougent = {}, set()
     for s, n, modes in lus:
         for mu, w, u in modes:
             avec = np.nonzero(w >= PART * w.max())[0]
-            alpha = 1 / (mu + max(n[c] * liste[c].propre for c in avec))
+            e = o.courbure(u)
+            alpha = 1 / (mu + max(n[c] * liste[c].propre for c in {*avec.tolist(), *np.nonzero(e >= PART * max(e.max(), 1e-300))[0].tolist()}))
             for c in avec:
                 x = liste[c]
+                bougent |= set(x.barres)
+                if not compte(c, u):
+                    continue
                 for cle in x.barres:
                     if cle not in sortie or alpha < sortie[cle].alpha:
                         sortie[cle] = Appel(float(alpha), float(alpha * fort[c]), x.troncon.points, _ventre(pieces, x, u, o.a, pts), s)
-    return sortie
+    return Fixite(sortie, cles - bougent if plein else set(), set() if plein else cles - bougent)
+
+
+def _articule(pieces: Pieces, t: Troncon, moment: str) -> tuple[bool, bool]:
+    r = []
+    for n, (i, *_) in zip(t.points, (t.morceaux[0], t.morceaux[-1]), strict=True):
+        b = pieces._par_id[i]
+        r.append(moment in (b.relache_i if b.i == n else b.relache_j if b.j == n else ()))
+    return tuple(r)
 
 
 def _ventre(pieces: Pieces, c: _Corde, u: np.ndarray, a, pts) -> bool:
@@ -182,7 +225,7 @@ def _ventre(pieces: Pieces, c: _Corde, u: np.ndarray, a, pts) -> bool:
     t, bouts = c.troncon, pieces.extremites(c.troncon)
     if set(bouts) == set(t.points):
         return False
-    dep = lambda p: float(u[a.noeud_du_point[p]] @ c.d)  # noqa: E731
+    dep = lambda p: float(u[a.noeud_du_point[p], :3] @ c.d)  # noqa: E731
     e0, e1 = bouts
     L = np.linalg.norm(pts[e1] - pts[e0])
     x = [float(np.linalg.norm(pts[p] - pts[e0]) / L) for p in t.points]

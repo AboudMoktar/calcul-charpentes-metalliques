@@ -217,13 +217,13 @@ def _parametres(v: ParametresBarre, L: float, s: ec.Section, boulons: int = 0, t
                          {"haut": haut, "centre": milieu, "bas": bas}[v.charge], v.aire_nette * 100 if v.aire_nette else None, v.flexion_negligee, boulons, v.maintien_bouts, v.origine_maintien, treillis, *_position_des_charges(v, s))
 
 
-def _longueurs(v: ParametresBarre, pc: Piece, L: float, saisi: bool, sur_deforme: bool) -> tuple[ParametresBarre, float, str, list[str]]:
+def _longueurs(v: ParametresBarre, pc: Piece, L: float, saisi: bool, penche: tuple[bool, bool], tenus: set[str]) -> tuple[ParametresBarre, float, str, list[str]]:
     """Longueurs laissées vides : celles de la pièce entre points tenus, doublées pour une console. Rend (paramètres complétés, longueur de déversement, bout libre, ce qu'il faut en dire).
 
-    sur_deforme : analyse au second ordre avec défaut d'aplomb ; le balancement est alors dans les efforts (5.2.2(7)b)."""
+    penche : pour les plans y et z, analyse au second ordre avec un défaut d'aplomb dans cette direction ; le balancement est alors dans les efforts (5.2.2(7)b). tenus : plans dont la fixité des points est établie."""
     neuf, dits = {}, []
     nb = lambda x: f"{x:.2f}".replace(".", ",")  # noqa: E731
-    for champ, t, plan in (("Lcr_y", pc.y, "fort"), ("Lcr_z", pc.z, "faible")):
+    for champ, t, plan, sur_deforme in (("Lcr_y", pc.y, "fort", penche[0]), ("Lcr_z", pc.z, "faible", penche[1])):
         if getattr(v, champ) or champ == "Lcr_z" and saisi and not (t.L > L * (1 + 1e-9) or t.libre):
             continue
         neuf[champ] = t.L * (2.0 if t.libre and not sur_deforme else 1.0)
@@ -232,26 +232,31 @@ def _longueurs(v: ParametresBarre, pc: Piece, L: float, saisi: bool, sur_deforme
         elif t.L > L * (1 + 1e-9):
             dits.append(f"Pièce en {len(t.morceaux)} barres ou plus : rien ne tient les nœuds intermédiaires dans le plan {plan}. {champ.replace('_', ',')} = {nb(t.L)} m, de {t.points[0]} à {t.points[1]}.")
     entre = [k for k, t in (("Lcr_y", pc.y), ("Lcr_z", pc.z)) if k in neuf and not t.libre]
-    if entre:
-        dits.append(f"Longueurs de flambement non saisies ({' et '.join(k.replace('_', ',') for k in entre)}) : longueur entre points tenus par un appui ou par une autre barre, supposés fixes" + (", y compris hors du plan de l'analyse." if pc.hors_plan else "."))
+    noms = lambda q: " et ".join(k.replace("_", ",") for k in q)  # noqa: E731
+    if sur := [k for k in entre if k[-1] in tenus]:
+        dits.append(f"Longueurs de flambement non saisies ({noms(sur)}) : longueur entre points tenus par un appui ou par une autre barre, que l'ossature tient assez (leur flambement d'ensemble dépasse 10 fois les charges ELU).")
+    if non := [k for k in entre if k not in sur]:
+        dits.append(f"Longueurs de flambement non saisies ({noms(non)}) : longueur entre points tenus par un appui ou par une autre barre, supposés fixes" + (", y compris hors du plan de l'analyse." if pc.hors_plan else "."))
     LT, libre = (L, "") if saisi else (pc.z.L, pc.z.libre)
     return v.model_copy(update=neuf), LT, libre, dits
 
 
-def _points_souples(b, v: ParametresBarre, w: ParametresBarre, L: float, s: ec.Section, a: ec.Acier, souples: dict, dans_analyse: bool) -> tuple[ParametresBarre, list[str], list[ec.Controle]]:
+def _points_souples(b, v: ParametresBarre, w: ParametresBarre, L: float, s: ec.Section, a: ec.Acier, fixite: maintiens_reels.Fixite, libres: dict[str, str]) -> tuple[ParametresBarre, list[str], list[ec.Controle]]:
     """Longueurs laissées vides, quand l'ossature laisse se déplacer les points supposés tenus (maintiens_reels). Une longueur saisie n'est jamais changée : l'écart est dit.
 
-    dans_analyse : second ordre avec défaut d'aplomb. Le balancement des étages est alors dans les efforts (5.2.2(7)b) ; seul reste à prendre le flambement de la pièce entière entre ses bouts."""
+    libres : plan → bout de console. La longueur double y est exacte sur un pied rigide, et la borne de Dunkerley 3,6 % plus longue : seul un pied plus souple l'allonge."""
     neuf, dits, cs = {}, [], []
     nb = lambda x: f"{x:.2f}".replace(".", ",")  # noqa: E731
     for plan, champ, inertie in (("y", "Lcr_y", s.c.Iy), ("z", "Lcr_z", s.c.Iz)):
-        x = souples.get((b.id, plan))
-        if x is None or dans_analyse and not x.ventre:
+        x = fixite.appels.get((b.id, plan))
+        if (b.id, plan) in fixite.manquent and not getattr(v, champ):
+            cs.append(ec.Controle("maintien_lateral", "Fixité des points supposés tenus", "5.2.2", None, motif="la rigidité de l'ossature n'a pas permis de la contrôler. Saisissez les longueurs de flambement"))
+        if x is None:
             continue
         Lcr = getattr(w, champ) or L
         EI = a.E * inertie / 1e9  # kN.m²
         Leq = math.pi * math.sqrt(EI / x.Ncr)
-        if Leq <= 1.02 * Lcr:
+        if Leq <= (1.05 if libres.get(plan) else 1.02) * Lcr:
             continue
         nom, debut = champ.replace("_", ","), f"Points {x.points[0]} et {x.points[1]}, plan {'fort' if plan == 'y' else 'faible'} : l'ossature les laisse se déplacer, et l'ensemble flambe vers {nb(x.alpha)} fois les charges ELU{f' sous {x.source}' if x.source else ''} (moins de 10, 5.2.1)."
         if getattr(v, champ):
@@ -264,6 +269,15 @@ def _points_souples(b, v: ParametresBarre, w: ParametresBarre, L: float, s: ec.S
         if plan == "z" and v.deversement == "fourches" and not v.maintiens and s.forme not in ("RHS", "CHS"):
             cs.append(ec.Controle("maintien_lateral", "Déversement : points latéraux", "6.3.5.2", None, motif=f"les points {x.points[0]} et {x.points[1]} ne sont pas fixes en travers : la longueur de déversement entre eux n'est pas justifiée. Contreventez-les, ou décrivez les maintiens réels"))
     return w.model_copy(update=neuf), dits, cs
+
+
+def _aplombs(m: ModeleStructure) -> tuple[np.ndarray, ...]:
+    """Directions horizontales où l'analyse porte un défaut d'aplomb : option du second ordre, ou cas de charge équivalents (« …_AX », « …_AY »)."""
+    r = []
+    if m.options.defaut_aplomb:
+        r.append(m.options.direction_aplomb[-1])
+    r += [c.id[-1] for c in m.cas if c.categorie == "Défaut d'aplomb" and c.id[-3:-1] == "_A" and any(c.id in q.facteurs for q in m.combinaisons)]
+    return tuple(np.eye(3)["XYZ".index(k)] for k in dict.fromkeys(r) if k in "XY")
 
 
 def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: float, piece: Piece | None = None) -> tuple[list[ec.Controle], list[str]]:
@@ -309,7 +323,7 @@ def _part(ids: list[str], m, r, profils, materiaux, combinaisons, imperfections,
 
 
 def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, dict], materiaux: dict[str, dict], barres: list[str] | None = None,
-                    progres=None, combinaisons: list[str] | dict[str, set[str]] | None = None, _sur_place: bool = False, imperfections: bool = True, _souples: dict | None = None) -> dict[str, VerificationBarre]:
+                    progres=None, combinaisons: list[str] | dict[str, set[str]] | None = None, _sur_place: bool = False, imperfections: bool = True, _souples: maintiens_reels.Fixite | None = None) -> dict[str, VerificationBarre]:
     """combinaisons : ELU à considérer, pour toutes les barres ou barre par barre. Sans elle : toutes. _sur_place : une part du travail, sans les maintiens.
 
     imperfections : faux pendant une recherche de profilés au premier ordre, quand αcr n'est pas encore établi. La conception ne garde le premier ordre que si αcr suffit : la clause 5.3.2(6) ne s'applique alors pas."""
@@ -324,11 +338,12 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     second = bool(r.complements.get("second_ordre"))
     arcs = DefautEnArc(m, r) if imperfections else None
     pieces = Pieces(m, r, profils)
-    souples = _souples if _sur_place else None
+    souples = _souples
     roulent = _galets(m)
     penche = bool(m.options.defaut_aplomb) or any(c.categorie == "Défaut d'aplomb" for c in m.cas)
-    if not _sur_place:
-        souples = maintiens_reels.chercher(m, r, pieces, profils, materiaux, elu, second and penche)
+    penchees = _aplombs(m) if second and penche else ()
+    if souples is None:
+        souples = maintiens_reels.chercher(m, r, pieces, profils, materiaux, elu, penchees)
     cache: dict = {}
     memoires: dict = {}
     sortie = {}
@@ -375,13 +390,10 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             pc = pieces.chercher(b) if not saisi or not v.Lcr_y or v.fleche_z or v.fleche_y else None
             w, LT, libre, dits = v, L, "", []
             if pc:
-                w, LT, libre, dits = _longueurs(v, pc, L, saisi, second and penche)
-            w, plus, manquent = _points_souples(b, v, w, L, s, a, souples or {}, second and penche)
-            if souples is not None and not plus:
-                dits = [t.replace(", supposés fixes", ", que l'ossature tient assez (leur flambement d'ensemble dépasse 10 fois les charges ELU)") for t in dits]
+                R = pieces._local(b)
+                w, LT, libre, dits = _longueurs(v, pc, L, saisi, tuple(any(abs(float(R[k] @ q)) >= maintiens_reels.PENCHEE for q in penchees) for k in (2, 1)), {p for p in "yz" if (b.id, p) in souples.tenus})
+            w, plus, manquent = _points_souples(b, v, w, L, s, a, souples, {"y": pc.y.libre, "z": pc.z.libre} if pc else {})
             dits = [*dits, *plus]
-            if souples is None:
-                dits.append("Les points supposés tenus n'ont pas pu être contrôlés : la rigidité de l'ossature ne s'inverse pas au premier ordre.")
             p = _parametres(w, LT, s, bl, tr, libre, retourne=float(r.rotation[r._t[b.id][0], 2, 2]) < -1e-9)
             if LT > L * (1 + 1e-9) and not pieces.homogene(b, pc.z):
                 raise DonneesInvalides(f"La pièce se prolonge au-delà du nœud, que rien ne tient, par une barre d'un autre profilé ou d'une autre orientation ({', '.join(z[0] for z in pc.z.morceaux[:6])}). Saisissez Lcr,z et les conditions de déversement de cette barre.")

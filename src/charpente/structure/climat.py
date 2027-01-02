@@ -176,6 +176,9 @@ class _Pose:
         else:
             self.travees = self._travees()
             y0, y1 = min(v[0] for v in B.portiques.values()), max(v[1] for v in B.portiques.values())
+            if len(B.portiques) > 1:  # pannes et poteaux disent aussi jusqu'où va le bâtiment : un pignon dont les arbalétriers manquent ne le raccourcit pas
+                Y = [self.P[n][1] for b, *_ in (*B.pannes, *B.poteaux) for n in (m.barre(b).i, m.barre(b).j)]
+                y0, y1 = min([y0, *Y]), max([y1, *Y])
             couvert, entier = sum((t - s) * (d - g) for v in self.travees.values() for s, t, g, d in v), (B.x1 - B.x0) * (y1 - y0)
             if abs(couvert - entier) > 1e-3 * entier:
                 raise DonneesInvalides(f"Les arbalétriers ne portent que {couvert:.1f} m² des {entier:.1f} m² de la toiture, vus en plan : une partie de la neige et du vent serait perdue. Une bande de toiture n'a aucun arbalétrier.")

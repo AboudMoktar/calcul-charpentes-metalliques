@@ -42,7 +42,7 @@ ITERATIONS = 40
 DETENDU = 1e-7  # part de rigidité axiale gardée par une barre ou un câble détendu
 RIGIDE, RIGIDE_AXE = 1e5, 1e3  # liaisons non relâchées d'un about, en multiple des rigidités de la barre en rotation et en traction
 SAUT = 1.25  # mouvement d'un pas, rapporté à la moyenne des deux que prévoient les rigidités tangentes avant et après lui. Sur un chemin suivi d'assez près, il en vaut 0,7 à 1,15 ; au-delà, le pas est coupé
-SUIVIS = 3  # modes suivis : deux parties sans lien ont chacune le leur, et l'une ne doit pas cacher le seuil de l'autre
+SUIVIS, SUIVIS_MAX = 3, 24  # modes suivis au moins, et davantage tant que tous sont sous AFFAIBLIE : deux parties sans lien ont chacune le leur, et l'une ne doit pas cacher le seuil de l'autre
 AFFAIBLIE = 0.35  # part de rigidité restante sous laquelle le prolongement jusqu'à zéro annonce un seuil ; au-dessus, la structure s'assouplit sans seuil distinct
 PAS_SEUIL = 1 / 64  # plus petit pas à l'approche d'un seuil : sa place est donnée à 2 % de la charge près
 APPOINT = 1e-9  # appoint de rigidité des mouvements sans raideur, dans la seule matrice tangente
@@ -571,13 +571,16 @@ def _reste(s: Systeme, etat, K: _Facteur, charge: float) -> tuple[np.ndarray, np
     M = (D @ s.materielle(etat, charge) @ D).tocsc()
     n = M.shape[0]
     try:
-        if n <= SUIVIS + 1:
+        if n <= SUIVIS_MAX + 1:
             import scipy.linalg as la
 
             w, v = la.eigh(K.S.toarray(), M.toarray())
-            w, v = w[:SUIVIS], v[:, :SUIVIS]
+            w, v = w[:SUIVIS_MAX], v[:, :SUIVIS_MAX]
         else:
-            w, v = spl.eigsh(K.S, k=SUIVIS, M=(M + M.T) / 2, sigma=0.0, OPinv=spl.LinearOperator((n, n), matvec=K.lu.solve, dtype=float), which="LM", v0=np.random.default_rng(0).standard_normal(n), tol=1e-4)
+            k, w = SUIVIS, np.zeros(1)
+            while w.max() < AFFAIBLIE and k <= SUIVIS_MAX:
+                w, v = spl.eigsh(K.S, k=k, M=(M + M.T) / 2, sigma=0.0, OPinv=spl.LinearOperator((n, n), matvec=K.lu.solve, dtype=float), which="LM", v0=np.random.default_rng(0).standard_normal(n), tol=1e-4)
+                k *= 2
     except (RuntimeError, ValueError, spl.ArpackError):
         return None
     o = np.argsort(w)

@@ -1478,4 +1478,60 @@ def test_ferme_bien_tenue_sans_fausse_alerte():
     m = ModeleStructure.model_validate(json.loads(gzip.decompress((Path(__file__).parents[1] / "demonstrations/0.17.2/EXEMPLE-3.modele.json.gz").read_bytes()))["modele"])
     m.combinaisons = [c for c in m.combinaisons if c.type == "ELU"][::20]
     r = analyser(m, cat, M)
-    assert maintiens_reels.chercher(m, r, Pieces(m, r, cat), cat, M, r.sources("ELU")) == {}
+    assert maintiens_reels.chercher(m, r, Pieces(m, r, cat), cat, M, r.sources("ELU")).appels == {}
+
+
+# ------------------------------------------------ troisième relecture : les corrections elles-mêmes
+
+
+def test_balancement_ne_cache_pas_le_flambement_de_deux_poteaux_lies():
+    """Second ordre avec défaut d'aplomb : le premier mode, un balancement déjà dans les efforts, masquait le second, où les deux poteaux flambent ensemble. 0,451 au lieu de 1,08."""
+    tete = [Appui(point=p, bloques=["dx", "rz"], ressorts={"dy": 75.0}) for p in "BD"]
+    m = _structure({"A": (0, 0, 0), "M": (0, 0, 4), "B": (0, 0, 8), "C": (0, 3, 0), "N": (0, 3, 4), "D": (0, 3, 8)},
+                   [("P1", "A", "M", "HEA200"), ("P2", "M", "B", "HEA200"), ("Q1", "C", "N", "HEA200"), ("Q2", "N", "D", "HEA200"), ("E", "M", "N", "HEA160", _ART)], {"A": _B3, "C": _B3}, [dict(point="B", fz=-330), dict(point="D", fz=-330)], second=True)
+    m.appuis += tete
+    m.options.defaut_aplomb, m.options.direction_aplomb = 0.005, "+Y"
+    x = _verif(m)["P1"]
+    assert x.etat == "Non satisfait" and _ncr(x) <= 1.001 * _euler_z(8)
+
+
+@pytest.mark.parametrize("sens, allonge", [("+X", "z"), ("+Y", "y")])
+def test_defaut_d_aplomb_dans_une_direction_ne_couvre_pas_l_autre(sens, allonge):
+    """Cadre de 6 x 6 x 4 m qui balance dans les deux directions. Penché selon X, il était dit tenu selon Y : 0,457 au lieu de 1,1."""
+    pts = {f"{k}{n}": (x, y, 4.0 * (k == "B")) for n, (x, y) in enumerate(((0, 0), (6, 0), (6, 6), (0, 6)), 1) for k in "AB"}
+    m = _structure(pts, [*((f"P{n}", f"A{n}", f"B{n}", "HEA200") for n in range(1, 5)), *((f"T{n}", f"B{n}", f"B{n % 4 + 1}", "HEA200") for n in range(1, 5))], {f"A{n}": [*_B3, "rz"] for n in range(1, 5)}, [dict(point=f"B{n}", fz=-150) for n in range(1, 5)], second=True)
+    m.options.defaut_aplomb, m.options.direction_aplomb = 0.005, sens
+    x = _verif(m)["P1"]
+    dit = [t for t in x.reserves if "se déplacer" in t]
+    assert len(dit) == 1 and f"Lcr,{allonge}" in dit[0] and not any("tient assez" in t for t in x.reserves)
+
+
+@pytest.mark.parametrize("k", [500.0, 1000.0, 2000.0])
+def test_console_au_pied_souple(k):
+    """Lcr = 2·L suppose un encastrement parfait. HEA200 de 5 m, 150 kN, pied à ressort de rotation : 0,678 et « Contrôles satisfaits » pour un αcr de 0,81."""
+    m = _structure({"A": (0, 0, 0), "B": (0, 0, 5)}, [("P", "A", "B", "HEA200")], {}, [dict(point="B", fz=-150)])
+    m.appuis = [Appui(point="A", bloques=[*_B3, "rz"], ressorts={"rx": k, "ry": k})]
+    m.options.charge_critique = True
+    r = analyser(m, HEA, M)
+    x = verifier_modele(m, r, HEA, M)["P"]
+    assert _ncr(x) <= 1.001 * 150 * r.complements["alpha_cr"]["U"]
+
+
+@pytest.mark.parametrize("a, b, N", [(5.0, 2.5, 350.0), (4.0, 1.5, 400.0), (4.0, 4.0, 140.0)])
+def test_poteau_qui_depasse_son_dernier_point_tenu(a, b, N):
+    """La partie libre était comptée encastrée au point tenu, alors qu'elle y tourne avec la travée du dessous, elle-même comprimée."""
+    m = _structure({"A": (0, 0, 0), "M": (0, 0, a), "B": (0, 0, a + b)}, [("P1", "A", "M", "HEA200"), ("P2", "M", "B", "HEA200")], {"A": [*_B3, "rz"], "M": ["dx", "dy"]}, [dict(point="B", fz=-N)])
+    m.options.charge_critique = True
+    r = analyser(m, HEA, M)
+    x = verifier_modele(m, r, HEA, M)["P2"]
+    assert 0.8 * N * r.complements["alpha_cr"]["U"] <= _ncr(x) <= 1.001 * N * r.complements["alpha_cr"]["U"]
+
+
+def test_pignon_sans_arbaletrier_refuse():
+    """Arbalétriers du dernier portique absents, pannes et poteaux encore là : la dernière travée disparaissait, 172,8 kN de neige au lieu de 230,4."""
+    from charpente.structure import climat
+
+    m = _halle([3, 3, 3])
+    m.barres = [b for b in m.barres if b.id not in ("BF3", "FC3")]
+    with pytest.raises(ec.DonneesInvalides, match="arbalétriers ne portent que"):
+        climat.generer(m, climat.Reglages(sk=1.0, porteurs="arbaletriers", origine="Essai"))

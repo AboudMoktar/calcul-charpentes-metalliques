@@ -513,3 +513,13 @@ def test_rotation_au_dela_d_un_demi_tour():
     tourne = lambda t: (u0, gd.exp(np.array([0.0, t, 0.0])) @ R0)  # noqa: E731
     w = s.mouvements(tourne(math.pi + 0.01), tourne(math.pi - 0.01)).reshape(-1, 6)[0]
     assert w[3:] == pytest.approx([0, 0.02, 0], abs=1e-9)
+
+
+def test_seuil_cherche_au_dela_de_trois_modes_voisins():
+    """Une barre excentrée à 1,15 fois sa charge critique parmi quatre autres à 0,99 : trois modes suivis ne la voyaient plus."""
+    L, P = 6.0, math.pi**2 * EI / 36
+    parts, e = [1.15, 0.99, 0.99, 0.99, 0.99], [1e-2, 1e-4, 1e-4, 1e-4, 1e-4]
+    m = modele({f"{c}{k}": (x, 3.0 * k) for k in range(5) for c, x in (("A", 0.0), ("B", L))}, [(f"P{k}", f"A{k}", f"B{k}") for k in range(5)], {f"A{k}": ART for k in range(5)} | {f"B{k}": ["dz"] for k in range(5)},
+               noeuds=[c for k, (p, x) in enumerate(zip(parts, e, strict=True)) for c in (dict(point=f"B{k}", fx=-p * P, my=p * P * x * L), dict(point=f"A{k}", my=-p * P * x * L))], combis=ELU)
+    x = calc(m).complements["stabilite"]["E"]
+    assert "franchi" in x["texte"] and x["seuil"] == pytest.approx(1 / 1.15, abs=0.03)

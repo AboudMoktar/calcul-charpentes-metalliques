@@ -14,6 +14,7 @@ Ce module ne vérifie donc ni le sol, ni les ancrages, ni l'interaction entre le
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass, field
 
@@ -23,6 +24,7 @@ from .modele import ModeleStructure
 
 ARTICLE = "EN 1990:2002, 6.4.2(1), (6.7), et tableau A1.2(A)"
 CARREAUX = 10  # par côté de panneau
+COMPOSITIONS = 20000  # façons de réunir les actions, essayées toutes au glissement
 BETON = 25.0  # kN/m³, béton armé (EN 1991-1-1, tableau A.1)
 
 
@@ -271,6 +273,17 @@ def _glissements(m, r, lignes, points, var, suite, gsup, ginf) -> list[Glissemen
             continue  # ne pousse ni ne soulève
         T, det, pris = G + gq(c.id) * t, [f"{ginf:g} G", f"{gq(c.id):g} {c.id}"], {lot(c)}
         ids = [c.id]
+        lots: dict[str, list] = {}
+        for x in var:
+            if lot(x) not in pris and math.hypot(*total[x.id]) > 1e-9:
+                lots.setdefault(lot(x), [None]).append(x)
+        if math.prod(len(v) for v in lots.values()) <= COMPOSITIONS:  # toutes les compositions ; au-delà, de proche en proche
+            k = {x.id: gq(x.id) * r.psi[cat[x.id]][0] for x in var}
+            admis = lambda q: not (any(cat[x.id] == TOITS for x in (c, *q)) and any(climat(x.id) for x in (c, *q)))  # noqa: E731
+            pire = max(([x for x in q if x] for q in itertools.product(*lots.values()) if admis([x for x in q if x])), key=lambda q: demande(T + sum((k[x.id] * total[x.id] for x in q), z)))
+            T = T + sum((k[x.id] * total[x.id] for x in pire), z)
+            det += [f"{k[x.id]:g} {x.id}" for x in pire]
+            pris |= set(lots)
         while True:  # une autre action qui pousse dans le même sens, ou soulève, l'accompagne à ψ0 ; la plus défavorable d'abord
             choix = [(demande(T + gq(x.id) * r.psi[cat[x.id]][0] * total[x.id]), x) for x in var
                      if lot(x) not in pris and not any(cat[x.id] == TOITS and climat(i) or cat[i] == TOITS and climat(x.id) for i in ids)]  # entretien des toitures : ni avec la neige ni avec le vent
