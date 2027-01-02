@@ -1,6 +1,6 @@
 # Charges industrielles, réductions et variantes
 
-Ce que la 0.25.0 ajoute et que la 0.25.1 corrige, d'après quel texte, comment c'est contrôlé, et ce qui manque. **Aucun ingénieur n'a relu ces calculs, et aucun équipement réel n'a servi d'essai.**
+Ce que la 0.25.0 a ajouté, que la 0.25.1 a corrigé et que la 0.26.0 complète, d'après quel texte, comment c'est contrôlé, et ce qui manque. **Aucun ingénieur n'a relu ces calculs, et aucun équipement réel n'a servi d'essai.**
 
 ## Principe
 
@@ -23,8 +23,12 @@ EN 1991-3:2006. **L'édition de mars 2026, qui la remplacera, n'est pas programm
 | Freinage du chariot | 2.7.5, 2.11.2 | 10 % de la charge et du chariot |
 | Choc sur les butées | 2.11.1 | Cas accidentels, si vitesse et raideur des tampons sont données |
 | Groupes 1 à 6 | Tableau 2.2 | Chaque groupe est une seule action. **Recoupé en 0.25.1**, colonne par colonne, avec l'extrait publié par l'organisme slovène de normalisation (SIST EN 1991-3:2006, catalogue standards.iteh.ai), lisible sur ce tableau : Qc φ1, φ1, 1, φ4, φ4, φ4 ; Qh φ2, φ3, absent, φ4, φ4, φ4 ; HL et HT φ5 dans les groupes 1 à 4 ; crabe dans le 5, freinage du chariot dans le 6. Un article technique du SCI (New Steel Construction, 2018) donne les mêmes coefficients par action. Un essai compare chaque état du logiciel au tableau |
-| φ3, charge décrochée | 2.6, tableau 2.4 | φ3 = 1 − (Δm/m)·(1 + β3), β3 = 0,5 pour un grappin, 1,0 pour un aimant. Même formule dans une thèse du KTH qui cite la norme, et dans l'EN 13001-2. **Le texte de la norme lui-même n'a pas été lu sur ce point** : l'extrait officiel accessible y est brouillé |
-| Vent en service Fw* | Tableau 2.2, groupes 1 à 5 | **Non ajouté aux groupes.** Le vent du projet se combine au pont par l'EN 1990, comme une autre action variable. Écrit dans chaque compte rendu |
+| φ3, charge décrochée | 2.6, tableau 2.4 | φ3 = 1 − (Δm/m)·(1 + β3), β3 = 0,5 pour un grappin, 1,0 pour un aimant. Même formule dans une thèse du KTH qui cite la norme, et dans l'EN 13001-2. Retrouvée aussi, mot pour mot, dans l'extrait officiel de l'EN 13001-2, la norme de calcul des appareils. **Le texte de l'EN 1991-3 lui-même n'a pas été lu sur ce point** : l'extrait officiel accessible ne le contient pas. Écrit dans le compte rendu. **Une valeur du constructeur la remplace** (0.26.0) |
+| Vent en service Fw* (0.26.0) | Tableau 2.2, groupes 1 à 5 | **L'effort que vous donnez**, en travers ou le long de la voie, dans un sens à la fois, avec la hauteur de sa résultante. Chaque état reste aussi étudié sans vent. Rien n'est calculé à votre place. Le vent du projet se combine en plus par l'EN 1990, sans limite de vitesse en service |
+| Vent hors service, groupe 7 (0.26.0) | Tableau 2.2 | Effort donné par vous, pont à vide, à toute position de la voie |
+| Épreuves, groupe 8 (0.26.0) | 2.10 | Charges d'épreuve et φ6 donnés par vous. Coefficient 1,35 des autres groupes, faute d'avoir lu celui de la norme |
+| Basculement (0.26.0) | Statique | **Un galet qui se soulève arrête la génération**, avec l'état qui le soulève : un rail ne retient pas un galet. La force de basculement d'un pont à charge guidée n'est pas traitée |
+| Torsion des rails (0.26.0) | 2.5.2.1(2) pour l'excentrement | Hauteur du rail et excentrement du galet donnés par vous : le couple de chaque galet est posé sur la poutre, du côté qui aggrave, et la vérification calcule la torsion avec gauchissement. Les positions du plus fort couple sont cherchées aussi. Profil changé : tout est à refaire |
 | Plusieurs ponts | Tableau 2.3 | Trois au plus pour le vertical, deux pour l'horizontal sur une voie ; réglable |
 | Coefficients | Annexe A | γ = 1,35 ; ψ0 = 1,0 ; ψ1 = 0,9 ; ψ2 = 0,9, majorant faute du rapport propre au pont |
 
@@ -73,9 +77,21 @@ La recherche est aussi 6 à 9 fois plus rapide : 7,4 s ramenées à 1,2 s pour t
 
 Ce sont des contrôles de la mécanique et des formules. Aucun constructeur n'a fourni de fiche.
 
+**Ajoutés en 0.26.0**
+
+| Cas | Comparé à | Écart |
+|---|---|---|
+| Vent, dans chaque état | Effort et moment au niveau du rail, à la main | 1e-9 |
+| Couple d'un galet sur un HEB300 | 5·(0,15 + 0,06) + 50·0,015 = 1,8 kN.m, à la main | 1e-6 |
+| Taux de torsion, de déversement avec torsion et de cisaillement de deux poutres, états retenus | Balayage de 1 300 états par le logiciel lui-même | 0,5 % au plus. **20 % sur le cisaillement de torsion avant d'ajouter la recherche du plus fort couple** |
+
+### Ce qui interdit de conclure
+
+**Une poutre de roulement est toujours « Incomplet » (0.26.0)**, quel que soit son taux : la pression des galets sur l'âme et la fatigue ne sont pas calculées, et elles gouvernent souvent. Elles sont écrites comme des contrôles non faits, non comme une réserve. Si le rail n'est pas décrit, la torsion s'y ajoute. La conception automatique choisit son profilé sur les autres contrôles, et reste « Incomplet ».
+
 ### Non traité
 
-Fatigue (2.12 et EN 1993-6), pression locale des galets, torsion due à la hauteur du rail et à l'excentrement du galet (br/4), vent en service dans les groupes, groupe 7 (vent hors service), groupe 8 (épreuve), basculement, ponts suspendus et monorails, voies courbes, files à des niveaux différents, limites de flèche de l'EN 1993-6. Des ponts sur des voies différentes sont combinés librement : la limite de quatre ponts par halle n'est pas appliquée.
+Fatigue (2.12 et EN 1993-6), pression locale des galets, force de basculement d'un pont à charge guidée, ancrage d'un pont hors service, ponts suspendus et monorails, voies courbes, files à des niveaux différents, limites de flèche de l'EN 1993-6. Des ponts sur des voies différentes sont combinés librement : la limite de quatre ponts par halle n'est pas appliquée.
 
 ## Machines
 

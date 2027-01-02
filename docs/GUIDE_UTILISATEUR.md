@@ -2,7 +2,7 @@
 
 ## Installer
 
-1. Copiez l'installateur `CalculCharpentes-0.25.1-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
+1. Copiez l'installateur `CalculCharpentes-0.26.0-installation.exe` sur le PC (Windows 10 ou 11, 64 bits) et ouvrez-le.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car l'installateur n'a pas de signature payante. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 3. Suivez l'assistant. Ni droit d'administrateur, ni connexion Internet, ni autre logiciel ne sont nécessaires.
 
@@ -97,6 +97,10 @@ Ponts roulants, machines, cuves, tuyauteries. Les valeurs viennent du document d
 5. **Données vérifiées** inscrit votre nom, une fois chaque valeur comparée au document.
 
 **Pont roulant** : le logiciel essaie toutes les positions, les deux côtés du chariot et tous les sens, puis garde les états qui donnent les plus forts efforts. *Positions retenues* dit pourquoi chacun est là. *Enveloppe* donne les extrêmes sous le pont seul : ce n'est pas une combinaison. Deux ponts sur la même voie : ajoutez-les tous les deux, ils seront étudiés ensemble. Analyse au second ordre ou barres en traction seule : choisissez ces options **avant** de générer, les positions en dépendent ; sinon le contrôle vous demande de générer de nouveau.
+
+- **Pont extérieur** : donnez le vent en service et hors service, et la hauteur de sa résultante. Sans cela, ils ne sont pas étudiés, et le compte rendu le dit. Si un galet se soulève, la génération s'arrête : le pont basculerait.
+- **Torsion de la poutre** : donnez la hauteur du rail et l'excentrement du galet. Le logiciel ne propose aucune valeur : lisez-la dans votre édition de la norme.
+- **Une poutre de roulement reste toujours « Incomplet »** : la pression des galets et la fatigue ne sont pas calculées. Faites-les vérifier à part.
 
 Après un changement de la structure, des données ou des charges d'un équipement, l'analyse est bloquée tant que vous ne les avez pas générées de nouveau.
 
@@ -272,7 +276,11 @@ Chaque contrôle montre son article, sa formule, ses valeurs et la combinaison l
 
 **Poutre de roulement** : dans **Vérification EC3 > Paramètres**, la case « Mz repris par la semelle supérieure seule » compte Mz deux fois. Laissez-la cochée. **Projet enregistré avant la 0.17.1 : contrôlez-la**, elle a pu être effacée.
 
-Par défaut, la longueur de flambement est celle de la barre : **corrigez-la** pour un portique qui peut se déplacer.
+**Longueur de flambement** : si vous ne la donnez pas, elle va d'un point réellement tenu à l'autre : un appui, ou une barre qui empêche le mouvement. Une pièce dessinée en plusieurs morceaux compte donc en entier. **Corrigez-la** pour un portique qui peut se déplacer.
+
+**Profilé en U** : dites où passent les charges (**Paramètres**, « Position des charges »). Un U chargé sur son âme ou sa semelle se tord, et le logiciel calcule cette torsion. Si vous déclarez la barre tenue, donnez la raison. Sans réponse, la barre est « Incomplet ».
+
+**Tube** : sa fabrication, à chaud ou à froid, change sa résistance au flambement. Renseignez-la dans **Catalogues** ; à défaut, le cas le moins favorable est pris.
 
 **Assemblages > Reprendre les rigidités** calcule la rigidité en rotation de chaque encastrement (EN 1993-1-8, 6.3), la compare aux limites « rigide » et « articulé », et la reprend dans l'analyse.
 **Vérification EC3 > Créer les bracons** place un bracon à chaque maintien de semelle inférieure déclaré. Un maintien sans bracon rend l'arbalétrier « Incomplet ».
@@ -361,7 +369,7 @@ Calcul séparé d'une plaque rectangulaire, avec ouvertures, appuis et charges :
 
 ## Mettre à jour ou désinstaller
 
-Fermez le logiciel et lancez le nouvel installateur : projets, moteurs et sauvegardes sont conservés. La désinstallation ne supprime pas non plus vos données, qui restent dans
+Fermez le logiciel et lancez le nouvel installateur : projets, moteurs et sauvegardes sont conservés. **Après une mise à jour, tous les calculs sont à refaire et les visas tombent** : une version peut corriger une formule. L'écran Automatisation dit avec quelle version chaque étape a été faite. La désinstallation ne supprime pas non plus vos données, qui restent dans
 `%LOCALAPPDATA%\CalculCharpentes`.
 
 ## En cas de problème
@@ -369,6 +377,10 @@ Fermez le logiciel et lancez le nouvel installateur : projets, moteurs et sauveg
 | Message | Que faire |
 |---|---|
 | La charge critique est dépassée | La structure flambe dans l'analyse : renforcez ou maintenez les barres citées |
+| Seuil d'instabilité franchi | Grands déplacements : la structure a cédé à cette part de la charge, même si un équilibre existe ensuite. Maintenez ou renforcez la barre citée |
+| Le pont basculerait | Le vent ou la charge soulève un galet. Vérifiez les données ; sinon le pont doit être ancré |
+| Export de projet refusé | Le fichier est abîmé, modifié, ou vient d'une version plus récente |
+| Une restauration avait été interrompue | Elle vient d'être terminée. L'état précédent reste dans la sauvegarde citée |
 | Vue solide indisponible | Le pilote graphique ne suffit pas. La vue filaire reste utilisable ; mettez le pilote à jour |
 | Données non validées | Éléments structurels > Valider les données |
 | Aucun moteur affecté | Moteurs de calcul > Matrice de routage |

@@ -25,7 +25,7 @@ Une copie faite pendant que le dépôt est public reste hors de contrôle : le r
 
 ## Ce qui est recommandé
 
-À faire par le propriétaire, dans les réglages de GitHub. Rien de cela n'a été fait à sa place.
+[Recommandation détaillée pour le passage en privé](PASSAGE_EN_PRIVE.md). À faire par le propriétaire, dans les réglages de GitHub. Rien de cela n'a été fait à sa place.
 
 1. **Remettre le dépôt en privé**, dès que l'examen extérieur qui avait justifié son ouverture est terminé : *Settings, General, Danger Zone, Change visibility*. Les essais Windows restent possibles ; ils consomment alors les minutes gratuites du compte.
 2. **Protéger `main` et la branche 0.17.1** : *Settings, Rules, Rulesets*, interdire la suppression et l'envoi forcé, exiger une demande de fusion. C'est la seule protection qui vaille aussi pour un autre poste ou un autre outil.
@@ -36,6 +36,12 @@ Une copie faite pendant que le dépôt est public reste hors de contrôle : le r
 ## Ce que le logiciel ne fait pas
 
 Aucune connexion au réseau, aucune télémétrie, aucune mise à jour automatique. Les données restent dans le dossier de l'utilisateur. Les états complets des grosses analyses (0.25.0) y sont aussi, dans `resultats/`, non chiffrés, et s'effacent avec le projet.
+
+## Données du logiciel (0.26.0)
+
+- **Import d'un projet** : un fichier qui désigne un autre projet, contient un nombre non fini, un modèle illisible, un format inconnu ou une taille démesurée est refusé avant toute écriture.
+- **Restauration** coupée en route : terminée au démarrage suivant, et annoncée.
+- **Qt 6.8.3** porte deux failles publiées (CVE-2025-5455, CVE-2025-3512). Le logiciel n'ouvre ni page Web ni adresse extérieure ; leur portée ici n'a pas été étudiée plus loin.
 
 ## Limites de ce contrôle
 

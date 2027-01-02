@@ -39,7 +39,8 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 | **Revue par un ingénieur indépendant** | **À faire en premier**, voir le [registre des risques et travaux restants](REGISTRE_RISQUES.md) |
 | Pannes posées sur les arbalétriers, en option : demande la torsion de l'arbalétrier et des raidisseurs | À étudier |
 | Jarrets, efforts de stabilisation des butons de membrure inférieure, longrines | À faire |
-| Gauchissement (septième degré de liberté), sections variables | À faire |
+| Torsion avec gauchissement à la vérification, seuils d'instabilité | Fait en 0.26.0 |
+| Gauchissement dans l'analyse (septième degré de liberté), sections variables | À faire, [étude](ETUDE_GAUCHISSEMENT.md) |
 | Plaques et coques couplées aux barres | Panneaux plans au premier ordre depuis la 0.20.0 ; coques courbes, second ordre et voilement : à faire |
 | Séisme par forces latérales, structures peu dissipatives | Fait en 0.12.0 |
 | Surfaces de charge, descente de charges, enchaînement automatique, visas | Premier lot fait en 0.21.0, voir ci-dessous |
@@ -61,6 +62,8 @@ Le détail et les limites sont dans [l'état des fonctionnalités](ETAT.md).
 | 9 Plans | Lecture DXF, DWG, PDF, scans ; plans produits et tenus à jour | **D'un plan vers un modèle 3D proposé** |
 | 10 Fabrication, montage | NC1 jamais essayés sur machine ; phases au premier ordre | Séquence de montage proposée, liste de colisage |
 | 11 Automatisation | Douze étapes, propositions, visas | Propositions pour les assemblages et les fondations |
+
+**Mission du 01/01/2027** : [diagnostic, plan par priorités et critères](QUALIFICATION_0.26.0.md#plan-dexécution).
 
 ## Vers la 1.0.0
 

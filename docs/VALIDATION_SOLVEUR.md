@@ -70,10 +70,10 @@ Trois moyens distincts, qui ne se remplacent pas :
 | Flexion et torsion couplées | **Non** | **Oui** | Oui, dans Mcr et Ncr,TF |
 | Déversement élastique | Non vu | **Vu**, sans gauchissement : la charge critique trouvée est donc trop faible | Oui, avec gauchissement, défauts et plasticité : **seule vérification réglementaire** |
 | Flambement par flexion | P-Δ, P-δ, αcr | Oui | Oui |
-| Flambement par torsion sous effort normal | Non | **Non** : le terme de Wagner N·i0² manque | Ncr,T, Ncr,TF pour I, IPN, PRS, U, UPN. **Cornières : non** |
+| Flambement par torsion sous effort normal | Non | **Non** : le terme de Wagner N·i0² manque | Ncr,T, Ncr,TF pour I, IPN, PRS, U, UPN, **et cornières depuis la 0.26.0** |
 | Semelles inégales (dissymétrie, terme de Wagner en flexion) | Non | Non | **Depuis la 0.25.1**, dans Mcr ; déjà dans Ncr,TF |
-| Centre de cisaillement hors du centre de gravité | Non | Non | U : dans Ncr,TF ; dans Mcr, charges supposées passer par lui. **Torsion d'une charge posée ailleurs : ni calculée, ni vérifiée**, écrit sur chaque barre en U depuis la 0.25.1 |
-| Ce qui suit la perte de stabilité | Non | Refusé, avec la part de charge atteinte | Sans objet |
+| Centre de cisaillement hors du centre de gravité | Non | Non | U : dans Ncr,TF ; dans Mcr, charges supposées passer par lui. **Torsion d'une charge posée ailleurs : calculée à la vérification depuis la 0.26.0**, si sa position est donnée ; sinon la barre est « Incomplet » |
+| Ce qui suit la perte de stabilité | Non | Refusé, avec la part de charge atteinte ; **un seuil franchi est dit même si un équilibre existe ensuite (0.26.0)** | Sans objet |
 
 Essais du moteur de grands déplacements, un par phénomène (`tests/test_flexion_torsion.py`, `outils/validation/flexion_torsion_opensees.py`) :
 
@@ -117,14 +117,48 @@ Les coques comptent aussi la courbure que la poutre prend avant de se déverser,
 | Statut | Phénomènes |
 |---|---|
 | **Calculé**, contrôlé par une référence indépendante | Couplage flexion-torsion et déversement élastique sans gauchissement (grands déplacements) ; Mcr avec gauchissement, diagramme, hauteur de charge, maintiens, semelles inégales ; Ncr,T et Ncr,TF des I, PRS et U ; appuis à fourche, encastrés, libres ; défaut initial en arc saisi dans la géométrie |
-| **Partiel** | Gauchissement et Wagner : dans la vérification, jamais dans l'analyse ; αcr et P-Δ : effort normal seul, aucun déversement ; profil en U : stabilité oui, torsion des charges excentrées non ; appuis intermédiaires élastiques au déversement : tout ou rien |
-| **Non couvert** | Gauchissement gêné et bimoment dans l'analyse ; flambement par torsion dans l'analyse ; torsion des cornières et des croix dans la vérification ; interaction 6.3.3 des sections à un axe de symétrie (« Incomplet ») ; distorsion et voilement couplés au déversement ; plasticité étalée |
+| **Partiel** | Gauchissement et Wagner : dans la vérification, jamais dans l'analyse ; αcr et P-Δ : effort normal seul, aucun déversement ; profil en U : torsion à la vérification seulement, non dans les déplacements de l'analyse ; appuis intermédiaires élastiques au déversement : tout ou rien |
+| **Non couvert** | Gauchissement gêné et bimoment dans l'analyse ; flambement par torsion dans l'analyse ; torsion des croix dans la vérification ; interaction 6.3.3 des sections à un axe de symétrie (« Incomplet ») ; distorsion et voilement couplés au déversement ; plasticité étalée |
 
-**Cornières : ce qui manque, chiffré.** Ncr,TF n'est pas calculé. Pour les cornières à ailes égales du catalogue, de classe 3, la résistance au flambement d'une barre courte (0,5 à 1 m) serait réduite de 17 % au plus par ce mode, rien au-delà de quelques mètres. En classe 4, l'aire efficace couvre déjà une partie du même phénomène. Les règles de BB.1.2 n'en parlent pas. **Décision à prendre par un ingénieur** ; rien n'a été changé.
+**Cornières (0.26.0).** Ncr,TF est calculé (équation du troisième degré de Timoshenko) et s'ajoute à BB.1.2, qui n'en parle pas : 68 des 1 869 cas relus dépassaient leur résistance, de 7 % au plus.
 
-Pour lever les limites qui restent, il faudrait une septième inconnue par nœud (le gauchissement) avec EIw et ses liaisons aux assemblages, le terme de Wagner, et le décalage du centre de cisaillement. Rien de cela n'est commencé. **Aucune de ces capacités n'est validée par un tiers** ; l'accord avec OpenSees ne vaut que pour la résolution.
+Pour lever les limites qui restent, il faudrait une septième inconnue par nœud (le gauchissement) avec EIw et ses liaisons aux assemblages, le terme de Wagner, et le décalage du centre de cisaillement : [étude](ETUDE_GAUCHISSEMENT.md). **Aucune de ces capacités n'est validée par un tiers** ; l'accord avec OpenSees ne vaut que pour la résolution.
 
 Une barre qui tourne de plus de 0,5 rad sur elle-même rend désormais l'analyse inexploitable, avec son nom : un équilibre peut exister après le renversement, ce n'est pas un état de service.
+
+#### Torsion avec gauchissement, à la vérification (0.26.0)
+
+`normes/torsion.py` résout exactement l'équation de Vlassov sous les couples de l'analyse, pour quatre conditions de gauchissement des bouts, et garde la plus défavorable. Contraintes normales et tangentes en chaque point de la ligne moyenne, puis von Mises.
+
+| Cas | Comparé à | Écart |
+|---|---|---|
+| Sept poutres et consoles en I et en U tordues (`outils/validation/torsion_coques_opensees.py`) | Maillage de coques OpenSees | Rotation 3 %, console 6 %, contraintes 4 % au plus |
+| Poutre en I, charge excentrée | SCI P385, exemple 1 : 0,053 rad ; 21,1 kN.m ; χLT ; kα | Arrondi du guide |
+| Profilé en U chargé par l'âme | SCI P385, exemple 4 : 0,0225 rad ; 0,48 kN.m | Arrondi du guide |
+| Trois cornières comprimées, ailes égales et inégales | Coques | 1,1 % |
+
+Le contrôle de déversement avec torsion suit l'annexe A de l'EN 1993-6, telle que le guide SCI P385 l'étend aux poutres ordinaires. Le texte de la norme n'a pas été lu : état « Partiel ».
+
+#### Seuils d'instabilité en grands déplacements (0.26.0)
+
+Jusqu'à la 0.25.1, le logiciel voyait qu'un état était instable, non qu'il avait franchi un seuil pour arriver à un état stable. Une barre un peu courbe passait ainsi sa charge d'Euler sans un mot, et sous ELU191 les solives d'un bâtiment se renversaient sans que le seuil soit dit.
+
+**Méthode.** À chaque pas, μ est la plus petite part de rigidité que les efforts laissent à la structure : K·φ = μ·Km·φ, Km étant la rigidité de la même position, matériau seul. μ vaut 1 − P/Pcr pour une barre droite, 1 − (M/Mcr)² pour un déversement. Son prolongement jusqu'à zéro annonce le seuil ; le pas se resserre à son approche. Si μ passe par un minimum puis remonte, la structure a changé de forme : le résultat est « inexploitable », et le message donne la part de charge, l'endroit, et dit s'il s'agit d'un déversement.
+
+| Cas | Comparé à | Résultat |
+|---|---|---|
+| Barre d'Euler parfaite, 30 à 90 % de Pcr | 1 − P/Pcr | 0,4 % |
+| La même avec excentricité de L/1000, L/100 et L/33, sous 1,6·Pcr | Pcr, soit 62,5 % | 62,7, 62,8 et 67 % : **plus la barre est imparfaite, plus le passage est progressif, et plus le seuil est annoncé haut** |
+| Console pliée à 80° | Aucun seuil | Aucun annoncé, μ = 0,999 |
+| Bielles en V qui se retournent | Charge limite exacte | 80 % à 1 % près, dit « point limite » |
+| Bâtiment, ELU191, 4 tronçons | OpenSees : 56,2 % | 54,7 à 55 %, solive SO1-8, déversement |
+| Les cinq autres cas de bâtiment | Seuils d'OpenSees | 2 à 3 % au-dessous à maillage égal, 8 % à seize tronçons |
+
+Coût mesuré : 7 % de temps en plus sur un bâtiment de 1 781 nœuds.
+
+Trois issues, à ne pas confondre : **bifurcation** (un autre équilibre existe, la structure y part) ; **point limite** (plus aucun équilibre voisin) ; **échec du calcul** (rien n'est établi, et c'est écrit).
+
+**Limites.** Élastique. Sans gauchissement, donc seuil de déversement trop bas. Sans terme de Wagner, donc flambement par torsion non vu. Le seuil d'un point limite est annoncé trop haut tant qu'on en est loin. Le second ordre P-Δ ne suit pas ces seuils : il contrôle la stabilité à pleine charge, effort normal seul.
 
 ### Câbles et grands déplacements
 

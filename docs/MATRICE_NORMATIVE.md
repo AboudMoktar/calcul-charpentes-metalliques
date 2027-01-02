@@ -2,7 +2,7 @@
 
 Ce que le logiciel applique, dans quel domaine, et ce qu'il ne couvre pas. Unités internes : N, mm, MPa pour les normes ; m, kN, kN.m pour le modèle.
 
-**Lecture des sources.** « Officiel » : page de la norme ou de son rectificatif lue. « Public » : guide, exemple ou transcription publique qui cite l'article. Le logiciel ne contient aucun texte de norme. Toutes les éditions sont de **première génération** ; la seconde génération des Eurocodes n'est pas programmée.
+**Lecture des sources.** « Officiel » : page de la norme ou de son rectificatif lue. « Public » : guide, exemple ou transcription publique qui cite l'article. Le logiciel ne contient aucun texte de norme. Toutes les éditions sont de **première génération** ; la seconde génération des Eurocodes n'est pas programmée ([étude](MIGRATION_EUROCODES_2026.md)).
 
 **Coefficients.** Toujours les valeurs recommandées, modifiables par projet. **Aucune annexe nationale n'est fournie** : ni française, ni tunisienne, ni autre. Le projet dit « annexe à confirmer » tant que l'utilisateur ne l'a pas fait.
 
@@ -10,10 +10,10 @@ Ce que le logiciel applique, dans quel domaine, et ce qu'il ne couvre pas. Unit�
 
 | Fonction | Norme, édition | Articles | Domaine et hypothèses | Non couvert | Source | Preuve |
 |---|---|---|---|---|---|---|
-| Combinaisons ELU, ELS | EN 1990:2002 | (6.10), 6.5.3, tableaux A1.1, A1.2 | Situations durables, combinaison sismique (6.12b) | (6.10a) et (6.10b), accidentel | Public | B |
+| Combinaisons ELU, ELS | EN 1990:2002 | (6.10), 6.5.3, tableaux A1.1, A1.2 | Situations durables, combinaison sismique (6.12b) | KFI, situation après accident | Public | B, exemple publié |
 | Neige | EN 1991-1-3:2003 | 5.2, 5.3 | Un ou deux versants, noues ; sk saisi | Obstacles, neige exceptionnelle | Public | B |
 | Vent | EN 1991-1-4:2005 | 4.3 à 4.5, 7.2 | Bâtiment fermé, h ≤ 15 m, zones A à J ; vb saisi | Débords, acrotères, cscd ≠ 1, frottement, bâtiments ouverts | Officiel pour 7.3a (copie allemande), public | C |
-| Pont roulant | EN 1991-3:2006 | 2.3 à 2.7, 2.11, tableaux 2.2 à 2.9, annexe A | Ponts posés sur deux files droites ; groupes 1 à 6, butées ; positions cherchées | Groupes 7 et 8, basculement, fatigue (2.12), ponts suspendus. L'édition 2026 n'est pas programmée | Public | B |
+| Pont roulant | EN 1991-3:2006 | 2.3 à 2.7, 2.11, tableaux 2.2 à 2.9, annexe A | Ponts posés sur deux files droites ; groupes 1 à 8, butées ; positions cherchées. Vent, épreuves et excentrement : valeurs de l'utilisateur | Fatigue (2.12), force de basculement, ponts suspendus. φ3 : texte non lu. [Édition 2026](MIGRATION_EUROCODES_2026.md) non programmée | Officiel pour le tableau 2.2, public ailleurs | B |
 | Réduction de l'exploitation | EN 1991-1-1:2002 | 6.3.1.2(10) et (11), 3.3.2(2)P | αA pour une poutre, αn pour un poteau, catégories A à D | Étages de catégories différentes ; fondations et assemblages | Public | B, C pour αn |
 | Séisme | EN 1998-1:2004 | 4.3.3.2, 3.2.2.5, 6.1.2 | Forces latérales, DCL, q de 1 à 2, bâtiment régulier | Zones dissipatives, vertical, irrégulier, déplacements entre étages | Public | C (JRC) |
 
@@ -32,11 +32,13 @@ Ce que le logiciel applique, dans quel domaine, et ce qu'il ne couvre pas. Unit�
 | Contrôle | Article | Domaine | Non couvert | Preuve |
 |---|---|---|---|---|
 | Classe de section | 5.5, tableau 5.2 | I, H, U, L, tubes, PRS | | B |
-| Traction, compression, flexion, cisaillement, torsion | 6.2.3 à 6.2.8 | Section brute ; aire nette saisie | Torsion gênée, gauchissement | B, C |
+| Traction, compression, flexion, cisaillement, torsion | 6.2.3 à 6.2.8 | Section brute ; aire nette saisie. **Torsion avec gauchissement (6.2.7), 0.26.0** | Effort normal et torsion forte ensemble : « Incomplet » | B, C (SCI P385, coques) |
 | Section de classe 4 | 6.2.9.3, EN 1993-1-5, 4.4 | Compression seule | **Flexion d'une section de classe 4 : « Incomplet »** | B |
 | Flambement | 6.3.1, tableau 6.2 | Longueurs saisies ou égales à la barre | | C (JRC, SOFiSTiK) |
-| Flambement par torsion | 6.3.1.4 | I, H, PRS, U | **Cornières** : 17 % de trop au plus sur une barre courte de classe 3, [détail](VALIDATION_SOLVEUR.md#flexion-torsion-et-stabilité-qui-calcule-quoi) | C (coques) |
-| Déversement | 6.3.2.2, 6.3.2.3 | Mcr numérique sur le diagramme réel, maintiens, hauteur de charge ; semelles inégales depuis la 0.25.1 | Sections variables ; torsion d'un U chargé hors de son centre de cisaillement | C, et coques |
+| Flambement par torsion | 6.3.1.4 | I, H, PRS, U, **cornières (0.26.0)** | Croix, sections composées | C (coques) |
+| Déversement | 6.3.2.2, 6.3.2.3 | Mcr numérique sur le diagramme réel, maintiens, hauteur de charge ; semelles inégales depuis la 0.25.1 ; **plats et cornières (0.26.0)** | Sections variables | C, et coques |
+| **Déversement avec torsion (0.26.0)** | EN 1993-6, annexe A, étendue par le SCI P385 | Profilés en I | **Texte de la norme non lu : « Partiel »** | C (SCI P385) |
+| **Poutre de roulement : pression locale, fatigue** | EN 1993-6, 5.7, 6.5, 9 | Aucun calcul | **Toujours « Incomplet » (0.26.0)** | — |
 | Interaction | 6.3.3, annexe B | Sections à deux axes de symétrie | **Autres sections fléchies et comprimées : « Incomplet »** ; annexe A | C (JRC, ECCS) |
 | **Cornière par une aile** | **BB.1.2(1)B** | **Barre de treillis entre deux membrures, deux boulons au moins à chaque bout, maintien des bouts déclaré et justifié** | Un seul boulon (6.2.9 et Lcr = L, BB.1.2(2)) ; cornière fléchie ; classe 4 en partie efficace | B, à la main |
 | Voilement par cisaillement | 6.2.6(6) | Limite 72·ε contrôlée | Au-delà : « Incomplet » | A |

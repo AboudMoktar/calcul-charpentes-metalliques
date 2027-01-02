@@ -9,7 +9,7 @@
 | R3 | Méthodes hors norme : D22, D23, pied sous deux moments, platine prolongée | Majeure | Moyenne | État « Partiel » partout, depuis la 0.17.2 pour D22, D32 et la platine prolongée | Éléments finis d'un tiers : [protocole D23](protocole_d23/README.md) prêt |
 | R4 | Annexe nationale non appliquée | Majeure | Forte si l'utilisateur l'oublie | Avertissement permanent | Annexes à intégrer, textes nécessaires |
 | R5 | Formule (6.24) contestée | Majeure | Faible | Annoncée | Autre interaction, à documenter |
-| R6 | Couplage flexion-torsion absent de l'analyse | Modérée | Moyenne pour les pannes | Déversement vérifié à part | Septième degré de liberté |
+| R6 | Gauchissement et flambement par torsion absents de l'analyse | Modérée | Moyenne | Torsion avec gauchissement vérifiée barre par barre ; seuils d'instabilité détectés en grands déplacements (0.26.0) | Septième degré de liberté, [étude](ETUDE_GAUCHISSEMENT.md) |
 | R7 | NC1 jamais essayé sur machine | Majeure pour l'atelier | Inconnue | Avertissement, [protocole](PROTOCOLE_ESSAIS_INDEPENDANTS.md) | Un atelier |
 | R8 | Windows 10 et Windows 11 Intel ou AMD jamais essayés | Modérée | Faible | Windows Server 2025 (même famille) et Windows 11 ARM | Deux postes |
 | R9 | Installateur non signé : alerte de Windows, substitution possible | Modérée | Moyenne | Empreinte SHA-256 publiée | Certificat de signature, payant : décision du propriétaire |
@@ -22,6 +22,12 @@
 | R15 | Le maintien des bouts d'une cornière est déclaré, non vérifié : une déclaration à tort rend le taux trop favorable | Majeure | Moyenne | Inconnu par défaut ; justification obligatoire, reprise dans la note | Relecture de chaque déclaration |
 | R16 | Longueur « entre points tenus » du défaut en arc : interprétation de l'auteur | Modérée | Faible | Écrite dans la justification | Avis d'un ingénieur |
 
+| R17 | **Cinq relectures séparées de la 0.25.1 ont trouvé une cinquantaine de défauts, dont beaucoup du côté non sûr** : d'autres restent probablement | Critique | Forte | [Registre](QUALIFICATION_0.26.0.md#registre-des-défauts), nouvelle relecture à chaque version | Ingénieur, ouvrages calculés par d'autres |
+| R18 | Poutre de roulement : fatigue et pression des galets non calculées | Majeure | Certaine dès qu'il y a un pont | Jamais dite satisfaisante (0.26.0) | EN 1993-6 et EN 1993-1-9 |
+| R19 | Assemblages : bras de levier des pieds, tiges à mortier épais, rangée en tête de poteau, bloc d'éclisse | Majeure | Moyenne | Réserves affichées ; [points ouverts](QUALIFICATION_0.26.0.md#assemblages-ancrages-fondations) | Décision d'un ingénieur |
+| R20 | Qt 6.8.3 : deux failles publiées (CVE-2025-5455, CVE-2025-3512) | Modérée | Faible : aucune page Web lue | Aucune connexion au réseau | Passer à une version corrigée et refaire les essais d'interface |
+| R21 | Deuxième génération des Eurocodes : éditions 2006 retirées en mars 2028 au plus tard pour l'EN 1991-3 | Majeure à terme | Certaine | Édition écrite partout | [Étude](MIGRATION_EUROCODES_2026.md), textes |
+
 ## Travaux restants
 
 | N° | Exigence | Cause | Risque | Dépend de | Étapes |
@@ -33,7 +39,7 @@
 | T5 | Annexes nationales | Textes non disponibles | Majeur | Choix du pays, textes | Une annexe à la fois, valeurs citées |
 | T6 | Défaut en arc : relire le choix des sens, traiter les cornières, l'employer dans la conception automatique | Programmé en 0.17.2, sur option | Modéré | — | Avis d'un ingénieur ; second cas de référence, dans l'espace |
 | T7 | Cornière à un boulon | 6.2.9 avec excentricité | Modéré | — | N + M selon les axes principaux |
-| T8 | Gauchissement et flexion-torsion | Nouvel élément à 14 degrés de liberté | Modéré | T1 | Formulation écrite, 10 cas publiés |
+| T8 | Gauchissement dans l'analyse | Élément à 14 degrés de liberté, et continuité du gauchissement aux assemblages | Modéré | T1 | [Étude et critères](ETUDE_GAUCHISSEMENT.md) |
 | T9 | Sections variables, plasticité, contact, grandes rotations, temporel, coques couplées | Non développés | — | T1, T8 | Un par un, avec validation |
 | T10 | Second ordre au-delà de 25 000 barres | Mémoire : environ 12 Go à 50 000 barres | Performance | — | Condenser les nœuds intermédiaires des barres ; ordre d'élimination par dissection ; diagonale de la factorisation sans copie |
 | T11 | Assemblages des structures à plusieurs niveaux | La conception automatique ne connaît que les halls | Fonctionnel | — | Attribution automatique poutre-poteau par rôle |

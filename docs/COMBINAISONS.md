@@ -24,7 +24,7 @@ EN 1990:2002 et son amendement A1. La nouvelle génération (EN 1990:2023) a d'a
 | ELS quasi permanente | (6.16b) | 1,0 | | ψ2 |
 
 - **(6.10), ou (6.10a) et (6.10b)** : le choix appartient à l'annexe nationale (tableau A1.2(B), note 1). Les deux dernières vont toujours ensemble ; la plus sévère gouverne. Le logiciel ne les mélange jamais avec (6.10).
-- **(6.10a) avec G favorable** n'est pas générée : tout effet qu'elle donne est compris entre ceux de (6.10b).
+- **(6.10a) avec G favorable** est générée depuis la 0.26.0. Une note disait ici que ses effets étaient compris entre ceux de (6.10b) : c'est faux quand ψ0 vaut 1, avec un stockage ou un pont roulant.
 - **(6.11a) et (6.11b)** ne sont pas deux variantes. (6.11a) écrit la règle sous sa forme générale, (6.11b) la même entre accolades. Le vrai choix national est ψ1 ou ψ2 pour la variable dominante (tableau A1.3).
 - **Jeu C** : seulement pour l'approche 1 de l'EN 1997-1. Le coefficient des ponts roulants n'y est pas réduit.
 
@@ -41,6 +41,8 @@ EN 1990:2002 et son amendement A1. La nouvelle génération (EN 1990:2023) a d'a
 | Contenu d'une cuve ou d'un tuyau | Vide, plein, ou en épreuve : jamais deux à la fois | Exclusifs |
 | Poussée sur une cuve | Seulement avec son contenu | Cas lié |
 | Cas liés | Seulement avec le cas dont ils dépendent | Freinage, poussée d'un liquide |
+| Cas liés en chaîne (0.26.0) | Chacun demande tous ceux dont il dépend | Une boucle est refusée |
+| Ponts de deux nefs (0.26.0) | Un groupe par nef, ensemble ou non | La file de poteaux commune reçoit les deux |
 | Incompatibles | Jamais ensemble | Votre déclaration |
 
 **Avec un pont roulant**, les dispositions se comptent par milliers. Elles sont toutes générées et analysées au premier ordre, puis seules sont gardées celles qui peuvent commander une barre, un assemblage ou un appui (case « Ne garder que celles qui peuvent gouverner »). Essai : mêmes taux qu'avec toutes.
@@ -66,4 +68,4 @@ Dans l'exemple de Bruxelles, une septième réaction dépend de la réduction α
 
 ## Non fait
 
-Réductions αA et αn dans les combinaisons elles-mêmes (elles se font barre par barre, à la vérification) ; plusieurs permanentes distinctes au coefficient contraire en même temps ; coefficient KFI des classes de fiabilité (à mettre dans γ) ; groupes 7 et 8 de l'EN 1991-3 (vent hors service, épreuve) ; ψ2 propre à chaque pont ; situation après accident, un élément retiré ; fatigue ; incendie.
+Réductions αA et αn dans les combinaisons elles-mêmes (elles se font barre par barre, à la vérification) ; plusieurs permanentes distinctes au coefficient contraire en même temps ; coefficient KFI des classes de fiabilité (à mettre dans γ) ; ψ2 propre à chaque pont ; situation après accident, un élément retiré ; fatigue ; incendie.
