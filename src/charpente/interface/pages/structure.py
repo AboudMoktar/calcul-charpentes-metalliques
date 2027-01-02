@@ -295,17 +295,20 @@ class PageStructure(Page):
     def charger(self):
         ailleurs = self._pid == self.pid and self.n.structure.marque(self.pid) != self._marque  # version restaurée, sauvegarde reprise ou autre écran : l'ancien modèle ne doit pas être réenregistré par-dessus
         if self._pid != self.pid or ailleurs:
+            perdu = self.m if ailleurs and self.sale else None
             if not ailleurs:
                 self.quitter()
             self.minuterie.stop()
             self._marque = self.n.structure.marque(self.pid)
-            self._pid, self._avant, self._apres, self.sale = self.pid, [], [], False
+            self._pid, self._avant, self._apres, self.sale = self.pid, [perdu] if perdu else [], [], False
             self.m = self.n.structure.charger(self.pid)
             self.vue.alertes = set()
             self.vue.vue = "Face XZ" if self.m.type_analyse == "plan" else "3D"
             self.c_vue.setCurrentIndex(max(0, self.c_vue.findData(self.vue.vue)))
             self.vue._cadre()
             self._afficher(neuf=True)
+            if perdu:
+                information(self, "La structure a été changée ailleurs (autre écran, version reprise ou sauvegarde restaurée) pendant que vos dernières modifications n'étaient pas enregistrées. C'est l'autre état qui est affiché. « Annuler » remet le vôtre à sa place.")
         else:
             self._afficher()
 
@@ -1199,7 +1202,7 @@ class PageStructure(Page):
         def ok():
             m = self.copie()
             ident = code.text().strip()
-            x = CasCharge(id=ident, nom=nom.text().strip(), nature=nature.currentData(), poids_propre=pp.isChecked(), origine=origine.text().strip(), categorie=cat.currentData(), groupe=gr.currentData() or "", avec=av.currentData() or "", famille=fam.currentData() or "", source_distincte=dist.isChecked() and nature.currentData() == "Permanente")
+            x = CasCharge(id=ident, nom=nom.text().strip(), nature=nature.currentData(), poids_propre=pp.isChecked(), origine=origine.text().strip(), categorie=cat.currentData(), groupe=gr.currentData() or "", avec=av.currentData() or "", famille=fam.currentData() or "", genere=c.genere if c else "", source_distincte=dist.isChecked() and nature.currentData() == "Permanente")
             if c:
                 m.renommer("cas", c.id, ident)
                 m.cas = [x if y.id == ident else y for y in m.cas]

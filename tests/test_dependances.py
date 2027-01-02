@@ -61,9 +61,21 @@ def test_rien_de_ce_qui_est_lu_n_est_exclu(hall, resultat, monkeypatch):
     lus = _lectures(m, {"barres": lambda e: verifier_modele(e, r, P, M), "assemblages": lambda e: verifier_assemblages(e, r, P, M),
                         "fondations": lambda e: verifier_fondations(e, r, P), "documents": documents}[resultat])
     if resultat == "barres":
-        lus -= {"assemblages", "selection"}  # boulons_par_aile et alpha_cr, qui entrent dans la clé
+        lus -= {"assemblages", "selection", "equipements"}  # boulons_par_aile, alpha_cr et _galets, qui entrent dans la clé
     assert len(lus) >= 3
     assert lus & dependances.EXCLUS[resultat] == set()
+
+
+def test_controle_et_ce_qu_il_lit(hall):
+    """Le contrôle avant calcul lit aussi les équipements, les vérifications, les phases : rien de cela ne doit manquer à son empreinte."""
+    from charpente.structure.analytique import controler
+    from charpente.structure.modele import Equipement
+
+    m, P, M, _ = hall
+    m = m.model_copy(deep=True)
+    m.equipements = [Equipement(id="E1", genre="machine", nom="Presse", donnees={"poids": 10.0})]
+    lus = _lectures(m, lambda e: controler(e, P, M))
+    assert {"equipements", "verifications"} <= lus and lus & dependances.CONTROLE == set()
 
 
 def test_seul_ce_qui_change_est_refait(hall):

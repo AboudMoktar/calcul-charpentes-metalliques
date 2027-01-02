@@ -508,13 +508,22 @@ def cordons_de_la_platine(sup: Section, asup: Acier, a_f: float, a_w: float, k: 
 def _noeud_k(b1: float, membrure: Section, fy0: float, sinus: float, n: float, N: float, voisine: tuple[float, float, float, float], t1: float) -> list[Controle]:
     """Nœud en K ou N à espacement : une autre barre, de la même face, tire pendant que celle-ci pousse. voisine : (effort, positif en traction ; sinus ; largeur ; épaisseur).
 
-    Face de la membrure : tableau 7.10, ligne K. Cisaillement de la membrure entre les deux barres : tableau 7.12. Écart calculé pour des axes concourants ; s'il est trop petit, le plus petit permis, t1 + t2, que l'exécution obtient en décalant les axes."""
+    Face de la membrure : tableau 7.10, ligne K. Cisaillement de la membrure entre les deux barres : tableau 7.12. Écart calculé pour des axes concourants ; s'il est trop petit, le plus petit que permet le tableau 7.8, que l'exécution obtient en décalant les axes : le décalage demandé est donné, et contrôlé (5.1.5)."""
     N2, s2, b2, t2 = voisine
     b0, t0, h0 = membrure.d["b"], membrure.d["t"], membrure.d["h"]
     cot = lambda s: math.sqrt(max(0.0, 1 - s * s)) / s  # noqa: E731
-    g = max(h0 / 2 * (cot(sinus) + cot(s2)) - (b1 / sinus + b2 / s2) / 2, t1 + t2)
     be, gamma = (b1 + b2) / (2 * b0), b0 / (2 * t0)
-    r = []
+    voulu, mini = h0 / 2 * (cot(sinus) + cot(s2)) - (b1 / sinus + b2 / s2) / 2, max(t1 + t2, 0.5 * (1 - be) * b0)
+    g = max(voulu, mini)
+    bas = max(0.35, 0.1 + 0.01 * b0 / t0)
+    r = [Controle("domaine_k", "Domaine de validité, nœud en K : barres assez larges", "tableau 7.8", bas / (min(b1, b2) / b0), formule="bi/b0 ≥ max(0,35 ; 0,1 + 0,01·b0/t0)", valeurs={"bi/b0": (min(b1, b2) / b0, "-"), "minimum": (bas, "-")})]
+    if voulu < mini - 1e-6:
+        e = (g + b1 / (2 * sinus) + b2 / (2 * s2)) * sinus * s2 / (sinus * cot(s2) * s2 + s2 * cot(sinus) * sinus) - h0 / 2
+        v = {"écart": (g, "mm"), "écart, axes concourants": (voulu, "mm"), "décalage des axes": (e, "mm"), "limite": (0.25 * h0, "mm")}
+        loin = e > 0.25 * h0 * (1 + 1e-9)
+        r.append(Controle("excentricite", "Écart entre les barres du nœud en K", "tableau 7.8 et 5.1.5", None if loin else e / (0.25 * h0), formule="e ≤ 0,25·h0", valeurs=v,
+                          motif=f"axes à décaler de {e:.0f} mm pour laisser {g:.0f} mm entre les barres, plus que 0,25·h0 : le moment dans le nœud n'est pas calculé. Prenez des barres moins larges, une membrure plus haute ou un angle plus faible" if loin else "",
+                          partiel=f"axes à décaler de {e:.0f} mm : le moment qui en vient dans la membrure comprimée n'est pas compté" if not loin and n < 0 else ""))
     if g <= 1.5 * (1 - be) * b0:  # au-delà, les deux barres travaillent comme deux nœuds en T
         kn = 1.0 if n >= 0 else min(1.0, max(0.0, 1.3 + 0.4 * n / be))
         r.append(_c("face_k", "Face de la membrure, nœud en K", "tableau 7.10", abs(N), 8.9 * kn * fy0 * t0**2 * math.sqrt(gamma) / sinus * be, "NEd / (8,9·kn·fy0·t0²·√γ/sinθ·(b1+b2)/(2·b0))", kn=(kn, "-"), β=(be, "-"), écart=(g, "mm")))

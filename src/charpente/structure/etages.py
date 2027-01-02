@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
+from .. import __version__
 from ..domaine.erreurs import DonneesInvalides
 from ..normes import ec1_climat as ec1
 from .combinaisons import APLOMB, defaut_aplomb
@@ -388,7 +389,7 @@ def _charger(m: ModeleStructure, b: Batiment, pose: _Pose, X, Y, Z) -> list[str]
     if b.sk:
         s = ec1.neige(b.sk, 0.0, m.annexe.v("ce"), m.annexe.v("ct"))
         o = f"{ec1.NORME_NEIGE}, 5.3.2 ; sk = {b.sk:g} kN/m² ({b.origine_climat})"
-        m.cas.append(CasCharge(id="N1", nom="Neige sans accumulation", nature="Neige", categorie="Neige, altitude > 1000 m" if b.altitude_haute else "Neige, altitude ≤ 1000 m", origine=o))
+        m.cas.append(CasCharge(id="N1", nom="Neige sans accumulation", nature="Neige", categorie="Neige, altitude > 1000 m" if b.altitude_haute else "Neige, altitude ≤ 1000 m", origine=o, genere=__version__))
         m.surfaces[-1].charges.append(ChargeSurface(cas="N1", q=-round(s, 6), libelle="Neige", origine=o, source=SOURCE))
         notes.append(f"Neige : s = {s:.2f} kN/m². Accumulations contre un acrotère ou un édicule non traitées.".replace(".", ",", 1))
     if b.vb:
@@ -447,7 +448,7 @@ def _vent(m, b: Batiment, X, Y, Z) -> list[str]:
             for ci in b.cpi:
                 num += 1
                 i = f"V{num}"
-                m.cas.append(CasCharge(id=i, nom=f"Vent {dr}, toiture {jeu_n}, cpi {ci:+.1f}".replace(".", ","), nature="Vent", categorie="Vent", origine=o))
+                m.cas.append(CasCharge(id=i, nom=f"Vent {dr}, toiture {jeu_n}, cpi {ci:+.1f}".replace(".", ","), nature="Vent", categorie="Vent", origine=o, genere=__version__))
                 pose.toiture(i, [((jeu[z] - ci) * p.qp, *q) for z, *q in zt])
                 for k in range(1, n + 1):
                     for r, lettre in enumerate(_lettre(x) for x in range(len(X))):

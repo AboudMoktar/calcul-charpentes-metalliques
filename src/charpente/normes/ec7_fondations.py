@@ -352,9 +352,12 @@ class Pression:
         return float(F.sum()), float((F * m).sum())
 
     def dans(self, x0: float, y0: float, ax: float, ay: float, a: float) -> float:
-        """Résultante des pressions dans le contour à la distance a (coins arrondis) d'un rectangle ax × ay centré en (x0, y0)."""
+        """Résultante des pressions dans le contour à la distance a (coins arrondis) d'un rectangle ax × ay centré en (x0, y0). Une maille coupée compte pour sa part."""
         dx, dy = np.maximum(0, np.abs(self.X - x0) - ax / 2), np.maximum(0, np.abs(self.Y - y0) - ay / 2)
-        return float(self.p[np.hypot(dx, dy) <= a].sum() * self.dA)
+        r = np.hypot(dx, dy)
+        pas = (dx * self.Bx + dy * self.By) / np.maximum(r, 1e-12) / _N  # largeur de la maille dans la direction du contour
+        w = np.where(r > 0, np.clip((a - r) / np.maximum(pas, 1e-12) + 0.5, 0, 1), 1.0)
+        return float((self.p * w).sum() * self.dA)
 
 
 # ------------------------------------------------------------------ béton armé
@@ -411,7 +414,11 @@ def poinconnement(s: Semelle, pr: Pression, V: float, Mx: float, My: float, dm: 
     v = V / (u0 * dm) / 1e3
     e = 1 + 1.8 * math.hypot(My / V / (s.ay + 4 * dm), Mx / V / (s.ax + 4 * dm)) if V > 0 else 1.0
     pire = (v * e / vmax, {"vEd au nu": (v * e, "MPa"), "vRd,max": (vmax, "MPa")})
+    # au-delà, le contour est sorti de la semelle par ses quatre côtés : il ne coupe plus que des coins et n'entoure plus le poteau. Ces coins sont vérifiés en console, à la flexion et à l'effort tranchant
+    loin = max(s.Bx / 2 + abs(s.dx) - s.ax / 2, s.By / 2 + abs(s.dy) - s.ay / 2)
     for a in np.linspace(0.25, 2.0, 15) * dm:
+        if a >= loin:
+            break
         net = corr * pr.dans(s.dx, s.dy, s.ax, s.ay, a)
         Vr = V - net
         if Vr <= 0:

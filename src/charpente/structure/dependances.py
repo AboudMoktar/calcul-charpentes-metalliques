@@ -11,6 +11,7 @@ import json
 from .modele import ModeleStructure
 
 _NOTES = {"programme", "conception", "selection", "groupes_charges", "incompatibles", "independances", "batiment", "equipements", "variantes"}  # comptes rendus, et réglages qui n'agissent que par les combinaisons
+CONTROLE = {"annexe", "approche_sol", "assemblages", "batiment", "bracons", "fondations", "format", "reglages", "seisme", "selection", "sols", "variantes"}  # seules données que le contrôle avant calcul ne lit pas
 _CHARGES = {"cas", "charges_points", "charges_barres", "charges_panneaux", "surfaces", "deplacements_imposes", "combinaisons", "seisme"}
 EXCLUS: dict[str, set[str]] = {
     "barres": _NOTES | {"assemblages", "fondations", "sols", "approche_sol", "phases"},  # seuls y sont lus les boulons des cornières et αcr : ils sont ajoutés à la clé
@@ -29,8 +30,9 @@ def cle(m: ModeleStructure, resultat: str, *autres: str) -> str:
         for k in ("groupe", "avec", "famille", "source_distincte"):
             c.pop(k, None)
     if resultat == "barres":
-        from .verification import boulons_par_aile
+        from .verification import _galets, boulons_par_aile
 
         d["boulons"] = boulons_par_aile(m)
+        d["galets"] = sorted(_galets(m).items())  # poutres de roulement, d'après les ponts déclarés
         d["alpha_cr"] = (m.selection or {}).get("alpha_cr")  # lu par le contrôle du défaut en arc
     return hashlib.sha256(json.dumps([d, *autres], sort_keys=True).encode()).hexdigest()

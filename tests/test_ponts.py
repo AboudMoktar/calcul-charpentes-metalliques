@@ -367,7 +367,7 @@ def test_pont_vent_et_neige_sans_explosion():
     m.cas += [*(CasCharge(id=f"W{i}", nature="Vent") for i in (1, 2, 3, 4)), CasCharge(id="S", nature="Neige", categorie="Neige, altitude ≤ 1000 m")]
     tetes = [p.id for p in m.points if p.id[0] == "H"]
     m.charges_points += [ChargePoint(cas=f"W{i}", point=p, fx=x, fy=y) for i, (x, y) in enumerate(((3, 0), (-3, 0), (0, 3), (0, -3)), 1) for p in tetes] + [ChargePoint(cas="S", point=p, fz=-20) for p in tetes]
-    with pytest.raises(DonneesInvalides, match="Plus de 1000"):
+    with pytest.raises(DonneesInvalides, match="Plus de 1500"):
         generer(m)
     t = selection.creer(m, P, M, Reglages())
     assert m.selection["genre"] == "determinantes" and m.selection["etudiees"] > 1000 > 2 * len(m.combinaisons) and "gardées" in t

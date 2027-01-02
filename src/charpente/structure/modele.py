@@ -137,6 +137,7 @@ class CasCharge(_M):
     avec: str = ""  # cas sans lequel celui-ci n'existe pas : freinage d'un pont, poussée d'un liquide
     famille: str = ""  # origine d'une action permanente (FAMILLES) : lue par la descente de charges
     source_distincte: bool = False  # permanente d'une autre origine que le poids de l'ouvrage, favorable ou défavorable à part (EN 1990, tableau A1.2(B), note 3)
+    genere: str = ""  # version du logiciel qui a posé ses charges (neige, vent, séisme) ; vide : saisies à la main, ou version antérieure à la 0.26.0
 
 
 FAMILLES = ("Poids propre", "Équipements permanents", "Bardages", "Couvertures", "Planchers", "Réseaux", "Éléments rapportés")
@@ -573,6 +574,7 @@ class ModeleStructure(_M):
             if not d.get(k):
                 d.pop(k, None)
         for c in d.get("cas", ()):
+            c.pop("genere", None)  # une marque, sans effet sur le calcul
             for k in ("groupe", "avec", "famille", "source_distincte"):
                 if not c.get(k):
                     c.pop(k, None)

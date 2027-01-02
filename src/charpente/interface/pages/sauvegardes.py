@@ -1,8 +1,9 @@
 from pathlib import Path
 
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from ...donnees import sauvegardes
+from ...donnees.sauvegardes import RestaurationInachevee
 from ...moteurs.registre import CodeNonAutorise
 from ..composants import Page, Tableau, bloc, bouton, confirmer, information, libelle, ligne, tenter
 
@@ -27,7 +28,7 @@ class PageSauvegardes(Page):
 
     def charger(self):
         self.s = {str(s.chemin): s for s in sauvegardes.lister(self.n.emp)}
-        noms = {"automatique": "Automatique", "manuelle": "Manuelle", "avant-restauration": "Avant restauration", "avant-migration": "Avant mise à jour"}
+        noms = {"automatique": "Automatique", "manuelle": "Manuelle", "avant-restauration": "Avant restauration", "avant-reprise": "Avant reprise d'une restauration", "avant-migration": "Avant mise à jour"}
         self.t.remplir((k, [s.date, noms.get(s.genre, s.genre), round(s.taille / 1e6, 2), s.version, s.chemin.name]) for k, s in self.s.items())
 
     @tenter
@@ -42,7 +43,12 @@ class PageSauvegardes(Page):
     def _restaurer(self, chemin):
         if confirmer(self, "Remplacer toutes les données actuelles par cette sauvegarde ?\nL'état actuel est d'abord sauvegardé : vous pourrez y revenir.",
                      "Restaurer", danger=True):
-            self.n.restaurer(Path(chemin))
+            try:
+                self.n.restaurer(Path(chemin))
+            except RestaurationInachevee as e:
+                information(self, f"{e}\n\nLe logiciel va se fermer.")
+                QApplication.exit(0)
+                return
             self.f.ouvrir_projet(None)
             self.charger()
             information(self, "Sauvegarde restaurée.")

@@ -314,7 +314,9 @@ def controler(m: ModeleStructure, sections: dict[str, dict], materiaux: dict[str
 
         for t in constats(m):
             bloquer(t)
-    for t in constats_sismiques(m):
+    from .generees import anciennes
+
+    for t in [*constats_sismiques(m), *anciennes(m)]:
         avertir(t)
     if m.equipements or any(x.source.startswith("Équipement ") for x in [*m.charges_points, *m.charges_barres]):
         from .equipements import constats as des_equipements

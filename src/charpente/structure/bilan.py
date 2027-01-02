@@ -75,6 +75,9 @@ def bilan_projet(m: ModeleStructure, etat_analyse: str, r: ResultatAnalyse | Non
                            f"Stabilité d'ensemble : αcr = {min(a):.1f}, analyse au second ordre nécessaire (EN 1993-1-1, 5.2.1)".replace(".", ",", 1))
         if not _raides(m):
             manques.append("Défaut d'aplomb : absent des combinaisons (EN 1993-1-1, 5.3.2)")
+    from .generees import anciennes
+
+    manques += anciennes(m)
     if not m.annexe.confirmee:
         manques.append("Annexe nationale : non confirmée")
     attendues = {b.id for b in m.barres}

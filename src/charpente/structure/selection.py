@@ -284,9 +284,47 @@ def empreinte_catalogue(m: ModeleStructure, P: dict, M: dict) -> str:
     return hashlib.sha256(json.dumps([{k: P.get(k) for k in sorted({b.profil for b in m.barres})}, {k: M.get(k) for k in sorted({b.materiau for b in m.barres} | {x.materiau for x in m.panneaux})}], sort_keys=True).encode()).hexdigest()
 
 
+def _marque(c: Combinaison) -> str:
+    return hashlib.sha256(json.dumps([c.type, c.facteurs, c.origine], sort_keys=True).encode()).hexdigest()[:12]
+
+
+def siennes(m: ModeleStructure) -> list[Combinaison]:
+    """Combinaisons de l'utilisateur : ajoutées à la main, ou générées puis modifiées. Le logiciel ne les refait ni ne les efface.
+
+    Un projet d'avant la 0.26.0 n'a pas gardé l'état des combinaisons générées : une combinaison y est tenue pour modifiée si un de ses coefficients ne se retrouve pas, ou si son origine n'est plus celle du logiciel."""
+    from .explication import expliquer
+
+    s = m.selection or {}
+    generees, marques, ids = set(s.get("generees", ())), s.get("marques"), {c.id for c in m.cas}
+
+    def modifiee(c: Combinaison) -> bool:
+        if marques is not None:
+            return marques.get(c.id) != _marque(c)
+        return not c.origine.startswith("EN 1990") and not (s.get("reglages") or {}).get("origine", "\0") in c.origine or any(not t.sur and t.cas in ids for t in expliquer(m, c))
+
+    return [c for c in m.combinaisons if c.id not in generees or modifiee(c)]
+
+
+def _remettre(m: ModeleStructure, manuelles: list[Combinaison]) -> str:
+    """Ajoute les combinaisons de l'utilisateur à celles qui viennent d'être générées. Si son numéro est repris, la sienne en reçoit un autre. Rend ce qu'il faut en dire."""
+    pris, connues, dit = {c.id for c in m.combinaisons}, {(c.type, tuple(sorted(c.facteurs.items()))) for c in m.combinaisons}, []
+    for c in manuelles:
+        if c.id in pris:
+            if (c.type, tuple(sorted(c.facteurs.items()))) in connues:  # la même, désormais générée
+                continue
+            n, k = f"{c.id[:17]}m", 1
+            while n in pris:
+                n, k = f"{c.id[:15]}m{k}", k + 1
+            dit.append(f"{c.id} devient {n}")
+            c = c.model_copy(update={"id": n})
+        pris.add(c.id)
+        m.combinaisons.append(c)
+    return f" ; {len(manuelles)} saisie(s) ou modifiée(s) par vous, gardée(s)" + (f" ({', '.join(dit[:6])}{'…' if len(dit) > 6 else ''}, numéro repris par une combinaison générée)" if dit else "") if manuelles else ""
+
+
 def tracer(m: ModeleStructure, genre: str, etudiees: int, aplomb: dict | None = None, reglages: Reglages | None = None, P: dict | None = None, M: dict | None = None) -> None:
     """Inscrit dans le modèle d'où viennent ses combinaisons. genre : « complete » (toutes générées) ou « determinantes » (les plus sévères seulement)."""
-    m.selection = {"genre": genre, "empreinte": empreinte(m), "structure": empreinte(m, False), "etudiees": etudiees, "generees": [c.id for c in m.combinaisons], "aplomb": aplomb,
+    m.selection = {"genre": genre, "empreinte": empreinte(m), "structure": empreinte(m, False), "etudiees": etudiees, "generees": [c.id for c in m.combinaisons], "marques": {c.id: _marque(c) for c in m.combinaisons}, "aplomb": aplomb,
                    "reglages": asdict(reglages) if reglages else None, "annexe": m.annexe.model_dump(mode="json"), "version": __version__, **({"catalogue": empreinte_catalogue(m, P, M)} if P is not None and M is not None else {})}
 
 
@@ -307,14 +345,13 @@ def creer(m: ModeleStructure, P: dict, M: dict, r: Reglages, trier: bool | None 
     if a_trier(m) if trier is None else trier:
         m.combinaisons = []
         tracer(m, "determinantes", 0, reglages=r, P=P, M=M)
-        m.combinaisons = gardees
-        return regenerer(m, P, M)
+        m.combinaisons = []
+        t = regenerer(m, P, M)
+        return t + _remettre(m, gardees)
     m.combinaisons = generer(m, r)
     n = len(m.combinaisons)
     tracer(m, "complete", n, reglages=r, P=P, M=M)
-    siennes = {c.id for c in m.combinaisons}
-    m.combinaisons = [*(c for c in gardees if c.id not in siennes), *m.combinaisons]
-    return f"{n} combinaisons générées"
+    return f"{n} combinaisons générées" + _remettre(m, gardees)
 
 
 def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None, avance=None) -> str:
@@ -323,7 +360,7 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
     if not s:
         raise DonneesInvalides("Ce modèle n'a pas de combinaisons générées par le logiciel.")
     ids = {c.id for c in m.cas}
-    manuelles = [c for c in m.combinaisons if c.id not in set(s["generees"]) and set(c.facteurs) <= ids]
+    manuelles = [c for c in siennes(m) if set(c.facteurs) <= ids]
     m.combinaisons = []
     if s.get("aplomb"):
         a = s["aplomb"]
@@ -363,9 +400,8 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
     tracer(m, "complete" if m.panneaux else s["genre"], len(toutes), s.get("aplomb"), choix, P, M)
     if s.get("alpha_cr") and s.get("structure", s["empreinte"]) == m.selection["structure"] and s.get("catalogue") == m.selection["catalogue"] and s.get("version") == __version__:  # seuls les appuis à justifier ont changé : la stabilité d'ensemble reste celle déjà calculée
         m.selection["alpha_cr"] = s["alpha_cr"]
-    pris = {c.id for c in m.combinaisons}
-    m.combinaisons += [c for c in manuelles if c.id not in pris]
-    return f"{len(toutes)} combinaisons régénérées, {len(m.combinaisons)} gardées"
+    gardees = len(m.combinaisons)
+    return f"{len(toutes)} combinaisons régénérées, {gardees} gardées" + _remettre(m, manuelles) + (" ; αcr de la conception effacé : cochez la charge critique pour le recalculer" if s.get("alpha_cr") and not m.selection.get("alpha_cr") else "")
 
 
 def etudier(m: ModeleStructure, P: dict, M: dict, combis: list[Combinaison], sections: dict | None = None, assemblages: bool = True, avance=None, suivi=None) -> Etude:

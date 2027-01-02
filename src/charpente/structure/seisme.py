@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import __version__
 from ..domaine.erreurs import DonneesInvalides
 from . import nonlineaire as nl
 from .analytique import construire
@@ -209,7 +210,7 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
         Le = float(np.ptp(a.noeuds[:, autre]))
         G = float((masses * a.noeuds[:, autre]).sum() / masses.sum())
         delta = 1 + 0.6 * np.abs(a.noeuds[:, autre] - G) / Le if Le > 0.1 else np.ones(len(masses))
-        m.cas.append(CasCharge(id=cas, nom=f"Séisme selon {axe}", nature="Accidentelle", categorie=SEISME, origine=f"{NORME}, 4.3.3.2. {origine.strip()}"))
+        m.cas.append(CasCharge(id=cas, nom=f"Séisme selon {axe}", nature="Accidentelle", categorie=SEISME, origine=f"{NORME}, 4.3.3.2. {origine.strip()}", genere=__version__))
         for i in np.nonzero(Fi * delta > 1e-4)[0]:
             p = noms.get(int(i)) or m.points[int(np.linalg.norm(pts - a.noeuds[i], axis=1).argmin())].id
             m.charges_points.append(ChargePoint(source="Séisme", cas=cas, point=p, **{f"f{axe.lower()}": round(float(Fi[i] * delta[i]), 5)}))

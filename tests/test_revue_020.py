@@ -240,6 +240,9 @@ def test_import_sur_poste_sans_catalogue(noyau, autre, tmp_path):
     pid = _projet(noyau)
     noyau.structure.analyser(pid)
     q = autre.projets.importer(noyau.projets.exporter(pid, tmp_path / "p.zip"))
+    # jusqu'à la 0.25.1, l'analyse importée passait pour « à jour » : des résultats modifiés dans le fichier étaient acceptés. Elle est à refaire, avec les profilés reçus
+    assert autre.structure.etat(q.id) == "périmée"
+    assert autre.structure.analyser(q.id).fleches("P1", ["G"])["fleche_z"].valeur == pytest.approx(noyau.structure.derniere(pid)[1].fleches("P1", ["G"])["fleche_z"].valeur, rel=1e-12)
     assert autre.structure.etat(q.id) == "à jour"
 
 
@@ -282,7 +285,7 @@ def test_analyse_inexploitable_n_alimente_rien(noyau):
 def test_analyse_d_un_ancien_solveur_perimee(noyau, monkeypatch):
     pid = _projet(noyau)
     noyau.structure.analyser(pid)
-    monkeypatch.setattr("charpente.structure.service.VERSION", "99")
+    monkeypatch.setattr("charpente.structure.service.SIGNATURE", "99")
     noyau.structure._etat_connu = (None, "")
     assert noyau.structure.etat(pid) == "périmée"
 

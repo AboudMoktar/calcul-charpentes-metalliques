@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import literal_column, select
 from sqlalchemy.orm import sessionmaker
 
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
@@ -17,6 +17,8 @@ from ..moteurs.contrat import DemandeCalcul, Grandeur, ResultatCalcul, SpecEntre
 from ..moteurs.registre import Registre
 from ..structure.resultats import GRANDEURS_ANALYSE
 from ..repartition.dispatcher import CRITERES, Dispatcher, PlanCalcul, Regle
+
+ORDRE = literal_column("executions.rowid")  # ordre d'enregistrement : l'horloge du poste peut reculer, ou un projet venir d'un poste en avance
 
 
 @dataclass
@@ -245,7 +247,7 @@ class ServiceCalculs:
 
     def resultats(self, pid: str, eid: str | None = None, derniers: bool = False) -> list[ResultatEnregistre]:
         with self._s() as s:
-            q = select(Execution).where(Execution.projet_id == pid).order_by(Execution.date.desc(), Execution.ordre.desc())
+            q = select(Execution).where(Execution.projet_id == pid).order_by(ORDRE.desc())
             if eid:
                 q = q.where(Execution.element_id == eid)
             ex = list(s.scalars(q))
@@ -299,7 +301,7 @@ class ServiceCalculs:
     def _dernier(self, pid, eid, moteur_id) -> Execution | None:
         with self._s() as s:
             return s.scalar(select(Execution).where(Execution.projet_id == pid, Execution.element_id == eid,
-                                                    Execution.moteur_id == moteur_id).order_by(Execution.date.desc()).limit(1))
+                                                    Execution.moteur_id == moteur_id).order_by(ORDRE.desc()).limit(1))
 
     def valider_resultat(self, execution_id: str, par: str, commentaire: str) -> None:
         """« Résultat validé » : décision d'une personne, sur un résultat complet, à jour et issu d'un moteur validé."""

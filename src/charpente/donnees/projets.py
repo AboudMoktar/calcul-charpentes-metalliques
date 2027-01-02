@@ -24,6 +24,7 @@ from .base import (AnalyseEnregistree, Element, Execution, Hypothese, Journal, M
                    Rapport, ValidationResultat, VersionProjet, maintenant, nouvel_id)
 
 FORMAT_EXPORT = 1
+IMPORTEE = " (importée)"
 MAX_JSON, MAX_IMPORT, MAX_FICHIERS = 400_000_000, 4_000_000_000, 50_000  # octets une fois décompressés : bien au-delà du plus gros projet essayé, bien en deçà de ce qui bloquerait un poste
 CHAMPS = ("reference", "designation", "client", "localisation", "responsable", "description", "statique")
 STATIQUES = ("Non précisé", "Isostatique", "Hyperstatique")
@@ -531,8 +532,12 @@ class ServiceProjets:
             raise IntegriteCompromise("Export de projet refusé : une partie de son contenu désigne un autre projet.")
         for x in d.get("modeles", []):
             ModeleStructure.model_validate(x["contenu"])
-        if d.get("structure"):
-            ModeleStructure.model_validate(d["structure"]["contenu"])
+        for x in (d, *(v["instantane"] for v in d["versions"])):  # les versions aussi : y revenir ne doit pas donner un projet qui ne s'ouvre plus
+            if x.get("structure"):
+                ModeleStructure.model_validate(x["structure"]["contenu"])
+        for v in d["versions"]:
+            if not all(k in v["instantane"] for k in ("projet", "normes", "hypotheses", "elements")) or not all(k in v["instantane"]["projet"] for k in CHAMPS):
+                raise IntegriteCompromise(f"Export de projet refusé : la version {v.get('numero')} est incomplète.")
 
     def _importer(self, source: Path) -> Projet:
         def dates(d, *cles):
@@ -551,7 +556,7 @@ class ServiceProjets:
                     raise IntegriteCompromise("Cet export de projet vient d'une version plus récente du logiciel, ou n'en est pas un.")
                 fichiers = {n: z.read(n) for n in z.namelist() if n.startswith("fichiers/") and not n.endswith("/")}
         except (zipfile.BadZipFile, KeyError, ValueError, OSError) as e:
-            raise IntegriteCompromise("Ce fichier n'est pas un export de projet valide.") from e
+            raise IntegriteCompromise("Ce fichier n'est pas un export de projet valide : rien n'a été importé.") from e
         with self._s.begin() as s:
             self._controler_chemins(d)
             pid = d["projet"]["id"]
@@ -578,8 +583,8 @@ class ServiceProjets:
                 s.add(ModeleEnregistre(**dates(x, "date")))
             s.flush()
             self._poser_structure(s, pid, self._relier_catalogue(s, d))
-            for x in d.get("analyses", []):
-                s.add(AnalyseEnregistree(**dates(x, "date")))
+            for x in d.get("analyses", []):  # gardées pour l'historique, mais jamais « à jour » : rien ne prouve qu'un fichier reçu porte les résultats que le calcul a rendus
+                s.add(AnalyseEnregistree(**{**dates(x, "date"), "solveur": x["solveur"].removesuffix(IMPORTEE) + IMPORTEE}))
             for x in d["rapports"]:
                 s.add(Rapport(**dates(x, "date")))
             self._trace(s, "Projet importé", pid)

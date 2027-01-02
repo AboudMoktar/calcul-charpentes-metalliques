@@ -24,7 +24,7 @@ PSI = {
 EXPLOITATION = "exploitation des planchers"
 TOITS, PONT, APLOMB, STABILISATION, SEISME = "H : toits", "Pont roulant", "Défaut d'aplomb", "Stabilisation", "Séisme"
 ORIGINE = "EN 1990:2002, (6.10) et valeurs recommandées des tableaux A1.1 et A1.2(B)"
-LIMITE = 1000
+LIMITE = 1500
 
 
 @dataclass
@@ -207,7 +207,7 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
                 for tete in meneurs:
                     f = poids(xi) | {k: q[k] * (1.0 if g == tete else psi[k][0]) for g in actifs for k in g}
                     ajouter(type_, f, f"{nom_g} sauf {a}" + (f", {' + '.join(tete)} dominant" if tete else ""), f"{texte}, (6.10{'b' if ab else ''}), tableau A1.2(B), note 3")
-            if ab and (defavorable or ab == "6.10ab" and len(actifs) > 1):  # (6.10a) avec G favorable : utile quand deux exploitations à ψ0 différents s'opposent
+            if ab and (defavorable or ab == "6.10ab" and len({psi[k][0] for g in actifs for k in g}) > 1):  # (6.10a) avec G favorable : utile dès que deux charges à ψ0 différents s'opposent, même réunies en une seule action ; sinon (6.10b) l'encadre
                 f = dict.fromkeys(G, gg)
                 if ab == "6.10ab":
                     f |= {k: q[k] * psi[k][0] for g in actifs for k in g}
@@ -251,37 +251,37 @@ def generer(m: ModeleStructure, r: Reglages | None = None, limite: int = LIMITE)
                         for q in g:
                             f[q] = (1.0 if a is None else psi[q][a]) if g == tete else psi[q][b]
                     ajouter("ELS", f, titre.capitalize() + (f", {' + '.join(tete)} dominant" if tete else ""), article)
-    return [*_avec_aplomb(m, list(sorties.values())), *_sismiques(m, G, _accompagnements_sismiques(groupes, paires, psi), psi)]
+    return [*_avec_aplomb(m, list(sorties.values())), *_sismiques(m, G, lambda sens: _accompagnements_sismiques(groupes, paires, psi, sens, limite), psi)]
 
 
-SITUATIONS_SISMIQUES = 48  # au-delà, les positions des ponts et les neiges ne sont plus croisées entre elles : chacune paraît au moins une fois
+def _accompagnements_sismiques(groupes, paires, psi, sens: int, limite: int) -> list[tuple[str, ...]]:
+    """Charges variables présentes pendant un séisme, à ψ2. Chaque groupe y est au complet ; d'un groupe dont un seul cas agit à la fois (positions d'un pont, cuve en service ou en épreuve, neiges), chaque cas à son tour, croisé avec ceux des autres groupes : deux ponts près du même poteau comptent ensemble.
 
-
-def _accompagnements_sismiques(groupes, paires, psi) -> list[tuple[str, ...]]:
-    """Charges variables présentes pendant un séisme, à ψ2. Chaque groupe y est au complet ; d'un groupe dont un seul cas agit à la fois (positions d'un pont, cuve en service ou en épreuve, neiges), chaque cas à son tour."""
+    sens : combinaisons sismiques par situation. Au-delà de la limite, refus : en écarter serait choisir à la place du calcul."""
     listes = []
     for _, options in groupes:
         utiles = list(dict.fromkeys(tuple(i for i in o if psi[i][2]) for o in options))
         pleins = [o for o in utiles if o and not any(set(o) < set(q) for q in utiles)]
         if pleins:
             listes.append(pleins)
-    if math.prod(len(x) for x in listes) <= SITUATIONS_SISMIQUES:
-        r = [tuple(i for o in c for i in o) for c in itertools.product(*listes)]
-    else:
-        r = [tuple(i for x in listes for i in x[k % len(x)]) for k in range(max(len(x) for x in listes))]
+    n = math.prod(len(x) for x in listes)
+    if n * sens > limite:
+        raise DonneesInvalides(f"Séisme : {n} situations de charge (positions des ponts, neiges) pour {sens} sens du séisme, soit plus de {limite} combinaisons. "
+                               + ("Cochez « Ne garder que celles qui peuvent gouverner » : toutes seront étudiées, puis triées." if limite <= LIMITE else "Réduisez le nombre de positions des ponts, ou employez la méthode des forces latérales."))
+    r = [tuple(i for o in c for i in o) for c in itertools.product(*listes)]
     for x, y in paires:  # incompatibles : l'un, puis l'autre
         r = [z for o in r for z in ([tuple(i for i in o if i not in x), tuple(i for i in o if i not in y)] if set(o) & set(x) and set(o) & set(y) else [o])]
     return list(dict.fromkeys(r)) or [()]
 
 
-def _sismiques(m: ModeleStructure, G: list[str], accompagnements: list[tuple[str, ...]], psi: dict) -> list[Combinaison]:
+def _sismiques(m: ModeleStructure, G: list[str], situations, psi: dict) -> list[Combinaison]:
     """G + Σψ2·Q ± E (EN 1990, (6.12b)), E = ±EX ± 0,3·EY et ±0,3·EX ± EY (EN 1998-1, 4.3.3.5.1). Imperfections dans le sens de E."""
     ids = {c.id for c in m.cas if c.categorie == SEISME}
     vecteurs = [v for v in (m.seisme or {}).get("vecteurs", []) if set(v) <= ids]
     if not vecteurs and not {"SX", "SY"} <= ids:
         return []
     aplomb, stab = {c.id for c in m.cas if c.categorie == APLOMB}, [c.id for c in m.cas if c.categorie == STABILISATION]
-    bases = [{**dict.fromkeys(G, 1.0), **{q: psi[q][2] for q in o}} for o in accompagnements]
+    bases = [{**dict.fromkeys(G, 1.0), **{q: psi[q][2] for q in o}} for o in situations(2 * len(vecteurs) or 8)]
     r = []
     if vecteurs:
         for base in bases:

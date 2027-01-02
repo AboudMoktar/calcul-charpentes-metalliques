@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 
+from .. import __version__
 from ..domaine.erreurs import DonneesInvalides
 from ..normes import ec1_climat as ec1
 from ..structure.combinaisons import PONT, TOITS
@@ -34,7 +35,7 @@ class _Charges:
         self.versants = self.p.versants()
 
     def cas(self, id_, nom, nature, origine, categorie="", **k) -> str:
-        self.m.cas.append(CasCharge(id=id_, nom=nom, nature=nature, origine=origine, categorie=categorie, **k))
+        self.m.cas.append(CasCharge(id=id_, nom=nom, nature=nature, origine=origine, categorie=categorie, genere=__version__, **k))
         return id_
 
     def repartie(self, cas, barre, d, q1, q2=None, a=0.0, b=None):

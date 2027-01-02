@@ -75,12 +75,21 @@ class Noyau:
         self.fermer()
         try:
             securite = sauvegardes.restaurer(self.emp, chemin)
-        finally:
+        except sauvegardes.RestaurationInachevee:
+            self.sessions.configure(bind=None)  # données à moitié remplacées : toute lecture ou écriture est refusée jusqu'au prochain démarrage
             configurer(self.emp.journaux)
-            self._ouvrir()
+            raise
+        except BaseException:
+            self._rouvrir()
+            raise
+        self._rouvrir()
         with self.sessions.begin() as s:
             s.add(Journal(auteur=self.utilisateur(), categorie="Sauvegarde", action="Sauvegarde restaurée"))
         return securite
+
+    def _rouvrir(self) -> None:
+        configurer(self.emp.journaux)
+        self._ouvrir()
 
     def verifier_integrite(self) -> str:
         from .donnees.base import controler_integrite

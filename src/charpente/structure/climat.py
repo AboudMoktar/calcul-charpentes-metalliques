@@ -6,10 +6,12 @@ vraie place sur la barre. Vent sur les pignons : résultante donnée, non appliq
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from .. import __version__
 from ..domaine.erreurs import DonneesInvalides
 from ..normes import ec1_climat as ec1
 from .modele import CasCharge, ChargeBarre, ModeleStructure
@@ -160,6 +162,7 @@ class _Pose:
         self.m, self.B, self.porteurs = m, B, porteurs
         self.P = {p.id: p.xyz for p in m.points}
         self.charges: list[ChargeBarre] = []
+        self.notes: list[str] = []
         if porteurs == "pannes":
             if not B.pannes:
                 raise DonneesInvalides("Aucune panne sur la toiture : choisissez les arbalétriers.")
@@ -170,6 +173,56 @@ class _Pose:
             couvert, entier = sum((t - s) * (d - g) for v in self.bandes.values() for s, t, g, d in v), (B.x1 - B.x0) * (B.y1 - B.y0)
             if abs(couvert - entier) > 1e-3 * entier:
                 raise DonneesInvalides(f"Les pannes ne portent que {couvert:.1f} m² des {entier:.1f} m² de la toiture, vus en plan : une partie de la neige et du vent serait perdue. Prolongez les pannes jusqu'aux pignons, ou choisissez les arbalétriers.")
+        else:
+            self.travees = self._travees()
+            y0, y1 = min(v[0] for v in B.portiques.values()), max(v[1] for v in B.portiques.values())
+            couvert, entier = sum((t - s) * (d - g) for v in self.travees.values() for s, t, g, d in v), (B.x1 - B.x0) * (y1 - y0)
+            if abs(couvert - entier) > 1e-3 * entier:
+                raise DonneesInvalides(f"Les arbalétriers ne portent que {couvert:.1f} m² des {entier:.1f} m² de la toiture, vus en plan : une partie de la neige et du vent serait perdue. Une bande de toiture n'a aucun arbalétrier.")
+        self.facades = self._facades()
+
+    def _bandes_y(self, ys: list[float]) -> dict[float, tuple[float, float]]:
+        """Largeur portée le long du bâtiment par chaque portique présent, à mi-distance de ses voisins. Avec un seul portique dans le modèle, l'entraxe donné."""
+        B = self.B
+        if len(B.portiques) == 1:
+            return dict(B.portiques)
+        c = [B.y0, *((u + v) / 2 for u, v in zip(ys, ys[1:], strict=False)), B.y1]
+        return {y: (c[k], c[k + 1]) for k, y in enumerate(ys)}
+
+    def _travees(self) -> dict[str, list[tuple[float, float, float, float]]]:
+        """Bande portée par chaque arbalétrier : (x début, x fin, y gauche, y droite), entre les seuls portiques qui ont un arbalétrier à cet endroit. Un arbalétrier interrompu charge ses voisins."""
+        arb = [(b, y, *sorted(self.P[k][0] for k in (self.m.barre(b).i, self.m.barre(b).j))) for b, y in self.B.arbaletriers]
+        coupes = sorted({round(x, 6) for _, _, a, z in arb for x in (a, z)})
+        r = {b: [] for b, *_ in arb}
+        for a, z in zip(coupes, coupes[1:], strict=False):
+            ici = [(y, b) for b, y, u, v in arb if u < (a + z) / 2 < v]
+            bandes = self._bandes_y(sorted({y for y, _ in ici}))
+            for y, b in ici:
+                g, d = bandes[y]
+                if (n := sum(y == w for w, _ in ici)) > 1:
+                    g, d = y + (g - y) / n, y + (d - y) / n
+                if r[b] and abs(r[b][-1][1] - a) < 1e-9 and r[b][-1][2:] == (g, d):
+                    r[b][-1] = (r[b][-1][0], z, g, d)
+                else:
+                    r[b].append((a, z, g, d))
+        return r
+
+    def _facades(self) -> dict[str, tuple[float, float]]:
+        """Largeur de façade portée par chaque poteau, entre les seuls poteaux présents de ce côté. Un poteau supprimé pour un portail charge ses voisins."""
+        r: dict[str, tuple[float, float]] = {}
+        for cote in (-1, 1):
+            siens = [(b, y) for b, c, y in self.B.poteaux if c == cote]
+            if self.B.poteaux and not siens:
+                raise DonneesInvalides(f"Aucun poteau ne porte la façade de {'gauche' if cote < 0 else 'droite'} : son vent serait perdu.")
+            bandes = self._bandes_y(sorted({y for _, y in siens})) if siens else {}
+            for y in bandes:
+                h = sorted((min(z), max(z)) for b, w in siens if w == y for z in ([self.P[k][2] for k in (self.m.barre(b).i, self.m.barre(b).j)],))
+                if any(c[0] > a[1] + 0.01 for a, c in itertools.pairwise(h)) or h[-1][1] < self.B.sol + self.B.he - 0.05:
+                    raise DonneesInvalides(f"Façade à y = {y:g} m : les poteaux ne montent pas sans interruption jusqu'à l'égout. Le vent de la partie manquante serait perdu.".replace(".", ",", 1))
+                if h[0][0] > self.B.sol + 0.05:
+                    self.notes.append(f"Façade à y = {y:g} m : le poteau commence {h[0][0] - self.B.sol:.2f} m au-dessus du sol. Le vent sur la partie du bas est NON APPLIQUÉ.".replace(".", ",", 2))
+            r |= {b: bandes[y] for b, y in siens}
+        return r
 
     def _largeurs(self) -> dict[str, list[tuple[float, float, float, float]]]:
         """Bande portée par chaque panne : (y début, y fin, x gauche, x droite), à mi-distance des pannes présentes à cet endroit. Deux travées peuvent avoir des pannes différentes, et une trémie en interrompre."""
@@ -216,16 +269,16 @@ class _Pose:
                         if b1 - b0 > 1e-6:
                             self._reparties(cas, b, [(s, t, c / math.cos(al)) for s, t, c in _moyennes(rects, 1, y0, y1, b0, b1)], 1, v)
             else:
-                for b, y in B.arbaletriers:
-                    x = sorted(self.P[k][0] for k in (self.m.barre(b).i, self.m.barre(b).j))
-                    x = (max(x[0], a0), min(x[1], a1))
-                    if x[1] - x[0] > 1e-6:
-                        self._reparties(cas, b, _moyennes(rects, 0, *x, *B.portiques[y]), 0, v)
+                for b, _ in B.arbaletriers:
+                    for x0, x1, g, d in self.travees[b]:
+                        x = (max(x0, a0), min(x1, a1))
+                        if x[1] - x[0] > 1e-6:
+                            self._reparties(cas, b, _moyennes(rects, 0, *x, g, d), 0, v)
 
     def murs(self, cas, pression):
         """pression(côté, y0, y1) : intégrale de la pression nette sur la bande, positive vers l'intérieur."""
-        for b, cote, y in self.B.poteaux:
-            q = pression(cote, *self.B.portiques[y])
+        for b, cote, _ in self.B.poteaux:
+            q = pression(cote, *self.facades[b])
             i, j = (self.P[k] for k in (self.m.barre(b).i, self.m.barre(b).j))
             self._reparties(cas, b, [(min(i[2], j[2]), max(i[2], j[2]), q)], 2, (-cote, 0.0, 0.0))
 
@@ -243,12 +296,11 @@ class _Pose:
                     else:
                         self._reparties(cas, b, [(y0, y1, s * e) for y0, y1, e in morceaux if e > 1e-6], 1, (0.0, 0.0, -1.0))
             else:
-                for b, y in B.arbaletriers:
+                for b, x0, x1, w in ((b, x0, x1, d - g) for b, _ in B.arbaletriers for x0, x1, g, d in self.travees[b]):
                     i, j = (self.P[k] for k in (self.m.barre(b).i, self.m.barre(b).j))
-                    u = sorted((i[0], j[0]))
-                    x = (max(u[0], a0), min(u[1], a1))
+                    x = (max(x0, a0), min(x1, a1))
                     if x[1] - x[0] > 1e-6:
-                        L, w = math.dist(i, j), B.portiques[y][1] - B.portiques[y][0]
+                        L = math.dist(i, j)
                         a, z = sorted(((x[0] - i[0]) / (j[0] - i[0]) * L, (x[1] - i[0]) / (j[0] - i[0]) * L))
                         self.charges.append(ChargeBarre(source="Climat", cas=cas, barre=b, direction="z", repere="projete", q1=round(-s * w, 6), a=round(max(a, 0), 6), b=None if z > L - 1e-6 else round(z, 6)))
 
@@ -278,11 +330,12 @@ def generer(m: ModeleStructure, r: Reglages, remplacer: bool = True) -> Resultat
         while f"{prefixe}{k}" in pris:
             k += 1
         pris.add(f"{prefixe}{k}")
-        cas.append(CasCharge(id=f"{prefixe}{k}", nom=nom, nature=nature, origine=origine, categorie=categorie))
+        cas.append(CasCharge(id=f"{prefixe}{k}", nom=nom, nature=nature, origine=origine, categorie=categorie, genere=__version__))
         return cas[-1].id
 
     fr = lambda x, k=2: f"{x:.{k}f}".replace(".", ",")  # noqa: E731
     notes.append(f"Bâtiment lu : {fr(B.x1 - B.x0)} × {fr(B.y1 - B.y0)} m, égout {fr(B.he)} m, faîtage {fr(B.hf)} m, pente {fr(B.pente, 1)}°.")
+    notes += pose.notes
     if r.sk:
         s = ec1.neige(r.sk, B.pente, r.ce, r.ct, r.retenue)
         o = f"{ec1.NORME_NEIGE}, 5.3.3 ; sk = {fr(r.sk)} kN/m² ({r.origine})"

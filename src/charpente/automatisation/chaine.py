@@ -25,8 +25,9 @@ from sqlalchemy.orm import sessionmaker
 from .. import __version__
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente, Interrompu
 from ..donnees.base import EtapeFaite, Journal
-from ..structure import doublons, selection
+from ..structure import dependances, doublons, selection
 from ..structure.combinaisons import categorie_probable, reglages
+from ..structure.generees import anciennes
 from ..structure.modele import ModeleStructure
 
 A_JOUR, A_REFAIRE, A_FAIRE, EN_ERREUR, EN_ATTENTE, A_COMPLETER = "À jour", "À refaire", "À faire", "En erreur", "En attente", "À compléter"
@@ -133,13 +134,14 @@ class ServiceAutomatisation:
         fiche = [p.reference, p.designation, p.client, p.localisation, p.responsable, p.description, p.statique, sorted((x.norme.code, x.norme.intitule, x.norme.edition) for x in p.normes)]
         analyse = st._empreinte(m)
         hyp = _h(m.model_dump(mode="json", include={"gravite", "cas", "charges_points", "charges_barres", "charges_panneaux", "deplacements_imposes", "surfaces", "options", "reglages", "sols", "approche_sol", "annexe", "seisme", "phases", "groupes_charges", "incompatibles", "independances"}))
-        k = {"controle": _h(m.empreinte_analyse(), cat, hyp), "hypotheses": hyp, "combinaisons": _h(selection.empreinte(m), cat, [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, [f.model_dump() for f in m.fondations], hyp),  # l'équilibre EQU lit l'annexe
+        projet = sorted([h.code, h.categorie, h.libelle, h.valeur, h.unite, h.norme_code, h.origine] for h in p.hypotheses)
+        declare = _h(hyp, projet, m.model_dump(mode="json", include={"verifications"}), [e.model_dump(mode="json", exclude={"rapport", "empreinte"}) for e in m.equipements])  # maintiens, positions de charge, données des constructeurs : ce que le calcul ne peut pas deviner
+        k = {"controle": _h(m.empreinte_analyse(), cat, hyp, m.model_dump(mode="json", exclude=dependances.CONTROLE)), "hypotheses": declare, "combinaisons": _h(selection.empreinte(m), cat, [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, [f.model_dump() for f in m.fondations], hyp),  # l'équilibre EQU lit l'annexe
              **{x: st.cle(m, x) for x in ("barres", "assemblages", "fondations")}}
         k["proposition"] = k["barres"]
         k["plans"] = _h(st.cle(m, "documents"), k["assemblages"] if m.assemblages else "", fiche)  # l'état de chaque assemblage est écrit sur son plan, la fiche du projet dans son cartouche
-        k["rapport"] = _h(k["descente"], k["barres"], k["assemblages"], k["fondations"], hyp, fiche, sorted((h.code, h.valeur, h.unite, h.origine) for h in p.hypotheses),
-                          [[c.key, str(getattr(e, c.key))] for e in p.elements for c in e.__table__.columns], [[x.id, x.statut] for x in p.plans])
-        k["visa"] = _h(k["rapport"], k["plans"])
+        k["rapport"] = _h(k["descente"], k["barres"], k["assemblages"], k["fondations"], declare, fiche, m.model_dump(mode="json", exclude={"variantes"}), self.rapports.empreinte(pid))
+        k["visa"] = _h(k["hypotheses"], k["rapport"], k["plans"])
         return {c: _h(__version__, v) for c, v in k.items()}  # une mise à jour du logiciel peut changer un résultat sans que rien d'autre ne change
 
     # ------------------------------------------------------------------ état
@@ -208,7 +210,7 @@ class ServiceAutomatisation:
 
     @staticmethod
     def _manques(m: ModeleStructure) -> list[str]:
-        r = []
+        r = anciennes(m)
         if not m.annexe.confirmee:
             r.append("Annexe nationale : confirmez les valeurs employées (écran Hypothèses).")
         if sans := [c.id for c in m.cas if not c.origine.strip() and not any(x.cas == c.id for s in m.surfaces for x in s.charges) and not (c.poids_propre and not any(x.cas == c.id for x in m.charges_barres))]:

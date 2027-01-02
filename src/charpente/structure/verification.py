@@ -32,12 +32,35 @@ HORS_PROGRAMME = {"galets", "torsion_rail"}  # contrôles exigés et non program
 
 
 def _galets(m: ModeleStructure) -> dict[str, bool]:
-    """Poutres de roulement : celles qui portent les galets d'un pont. Vrai si un couple de torsion y est posé."""
+    """Poutres de roulement : celles qui portent les galets d'un pont, posés sur elles ou sur leurs points, et celles qui les prolongent en ligne droite. Vrai si un couple de torsion y est posé."""
     cas = {c.id for c in m.cas if c.categorie == PONT}
     r = {b: False for e in m.equipements if e.genre == "pont" for f in e.voies for b in f}
     for c in m.charges_barres:
         if c.cas in cas and c.genre in ("ponctuelle", "moment"):
             r[c.barre] = r.get(c.barre, False) or c.genre == "moment"
+    points = {c.point for c in m.charges_points if c.cas in cas and (c.fx or c.fy or c.fz)}
+    if not r and not points:
+        return r
+    P = {p.id: np.array(p.xyz, float) for p in m.points}
+    sens = {b.id: (P[b.j] - P[b.i]) / (np.linalg.norm(P[b.j] - P[b.i]) or 1.0) for b in m.barres}
+    au_point: dict[str, list[str]] = {}
+    for b in m.barres:
+        if abs(sens[b.id][2]) < 0.1:  # une poutre de roulement est horizontale
+            for p in (b.i, b.j):
+                au_point.setdefault(p, []).append(b.id)
+    droit = lambda a, b: a != b and abs(float(sens[a] @ sens[b])) > 0.999  # noqa: E731
+    for p in points:  # galet sur un nœud : les barres qui s'y prolongent ; à défaut, toutes les barres horizontales qui y arrivent
+        ici = au_point.get(p, [])
+        for b in [a for a in ici if any(droit(a, b) for b in ici)] or ici:
+            r.setdefault(b, False)
+    barres, pile = {b.id: b for b in m.barres}, [b for b in r if b in sens]
+    while pile:
+        a = pile.pop()
+        for p in (barres[a].i, barres[a].j):
+            for b in au_point.get(p, ()):
+                if b not in r and droit(a, b):
+                    r[b] = r[a]
+                    pile.append(b)
     return r
 
 

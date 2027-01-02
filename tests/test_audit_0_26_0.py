@@ -435,7 +435,10 @@ def test_6_10a_avec_g_favorable():
     m = _cas(dict(id="A", nature="Exploitation", categorie=cats[0], groupe="a"), dict(id="S", nature="Exploitation", categorie=cats[1], groupe="s"), groupes=[GroupeCharges(nom="a", distincte=True), GroupeCharges(nom="s", distincte=True)])
     r = cb.Reglages(expression="6.10ab")
     effets = [c.facteurs for c in cb.generer(m, r) if c.type == "ELU"]
-    assert any(f.get("G") == pytest.approx(r.gamma_g_inf) and f.get("A") == pytest.approx(1.5 * 0.7) and f.get("S") == pytest.approx(1.5 * 1.0) for f in effets)
+    voulue = lambda fs: any(f.get("G") == pytest.approx(r.gamma_g_inf) and f.get("A") == pytest.approx(1.5 * 0.7) and f.get("S") == pytest.approx(1.5 * 1.0) for f in fs)  # noqa: E731
+    assert voulue(effets)
+    m = _cas(*(dict(id=i, nature="Exploitation", categorie=c) for i, c in zip("AS", cats, strict=True)))  # sans groupe : une seule action, et (6.10b) ne la donne jamais
+    assert voulue(c.facteurs for c in cb.generer(m, r) if c.type == "ELU")
 
 
 def test_equilibre_avec_les_ponts_de_deux_voies():
@@ -564,10 +567,10 @@ def _platine_about(s, tr=0.0):
 
 def test_raidisseur_du_cote_dessine_seulement():
     """Le raidisseur fait face à la semelle inférieure. Sous un moment inversé, il était compté en face de la semelle supérieure, où il n'y en a pas : 0,93 au lieu de 1,18."""
-    ipe, hea = ec.Section.creer("p", "I", {"h": 450, "b": 190, "tw": 9.4, "tf": 14.6, "r": 21}), ec.Section.creer("c", "I", {"h": 190, "b": 200, "tw": 6.5, "tf": 10, "r": 18})
-    po = ea.Poteau(hea, S235, 1.0, 0.0)
+    ipe, hea = ec.Section.creer("p", "I", {"h": 450, "b": 190, "tw": 9.4, "tf": 14.6, "r": 21}), ec.Section.creer("c", "I", {"h": 250, "b": 300, "tw": 6.5, "tf": 16, "r": 18})
+    po = ea.Poteau(hea, S235, 0.0, 0.0)  # β = 0 : l'âme comprimée gouverne, et non le panneau d'âme, que le raidisseur ne change pas
     m = lambda M, tr: next(c.taux for c in ea.verifier_encastrement(_platine_about(ipe, tr), ipe, S235, po, K, M, 50e3, 0.0) if c.code == "moment")  # noqa: E731
-    assert m(100e6, 15) <= m(100e6, 0) and m(-100e6, 15) == m(-100e6, 0)
+    assert m(100e6, 15) < 0.7 * m(100e6, 0) and m(-100e6, 15) == m(-100e6, 0)
 
 
 def test_panneau_d_ame_elance_refuse():
@@ -741,49 +744,73 @@ def _modifier(source, cible, f):
     return cible
 
 
+def _second_poste(tmp_path):
+    from charpente.noyau import Noyau
+    from charpente.paths import Emplacements
+
+    n = Noyau(Emplacements(tmp_path / "second"), sauvegarde_auto=False)
+    _catalogue(n)
+    return n
+
+
 def test_import_ne_touche_pas_un_autre_projet(poste, tmp_path):
     """Un fichier de projet piégé remplaçait le modèle d'un autre projet, sans trace."""
     from charpente.domaine.erreurs import IntegriteCompromise
 
-    a, b = _projet(poste, "A"), _projet(poste, "B")
-    avant = poste.structure.charger(a).empreinte()
-    f = poste.projets.exporter(b, tmp_path / "b.ccproj")
+    f = poste.projets.exporter(_projet(poste, "B"), tmp_path / "b.ccproj")
+    n = _second_poste(tmp_path)
+    a = _projet(n, "A")
+    avant = n.structure.charger(a).empreinte()
 
     def pieger(d):
-        d["projet"]["id"] = "f" * 32
-        d["projet"]["reference"] = "C"
         for x in d["modeles"]:
             x["projet_id"], x["revision"] = a, 99
         return d
 
-    with pytest.raises(IntegriteCompromise):
-        poste.projets.importer(_modifier(f, tmp_path / "piege.ccproj", pieger))
-    assert poste.structure.charger(a).empreinte() == avant
+    with pytest.raises(IntegriteCompromise, match="un autre projet"):
+        n.projets.importer(_modifier(f, tmp_path / "piege.ccproj", pieger))
+    assert n.structure.charger(a).empreinte() == avant and len(n.projets.lister()) == 1
+    n.projets.importer(f)  # le même fichier, sain
+    n.fermer()
 
 
-@pytest.mark.parametrize("quoi", ["nan", "format", "modele"])
+@pytest.mark.parametrize("quoi", ["nan", "format", "modele", "version"])
 def test_import_controle(poste, tmp_path, quoi):
     from charpente.domaine.erreurs import IntegriteCompromise
 
     b = _projet(poste, "B")
+    poste.projets.creer_version(b, "Une version")
     f = poste.projets.exporter(b, tmp_path / "b.ccproj")
 
     def casser(d):
-        texte = d["projet"]["id"]
-        import json
-
-        d = json.loads(json.dumps(d).replace(texte, "e" * 32))
-        d["projet"]["reference"] = "C"
         if quoi == "nan":
             d["modeles"][0]["contenu"]["points"][0]["x"] = float("nan")
         elif quoi == "format":
             d["format"] = 7
         else:
-            d["modeles"][0]["contenu"]["barres"][0]["i"] = {"non": "prévu"}
+            (d["modeles"][0]["contenu"] if quoi == "modele" else d["versions"][0]["instantane"]["structure"]["contenu"])["barres"][0]["i"] = {"non": "prévu"}
         return d
 
+    n = _second_poste(tmp_path)
     with pytest.raises(IntegriteCompromise):
-        poste.projets.importer(_modifier(f, tmp_path / "x.ccproj", casser))
+        n.projets.importer(_modifier(f, tmp_path / "x.ccproj", casser))
+    assert not n.projets.lister()
+    n.projets.importer(f)  # le même fichier, sain
+    n.fermer()
+
+
+def test_analyse_importee_toujours_a_refaire(poste, tmp_path):
+    """Coefficients divisés par dix dans les résultats enregistrés d'un fichier de projet : importés « à jour », ils rendaient toutes les barres satisfaisantes."""
+    b = _projet(poste, "B")
+    f = poste.projets.exporter(b, tmp_path / "b.ccproj")
+    n = _second_poste(tmp_path)
+    n.projets.importer(f)
+    assert n.structure.etat(b) == "périmée"
+    with pytest.raises(ec.DonneesInvalides):
+        n.structure.verifications(b)
+    n.structure.analyser(b)
+    assert n.structure.etat(b) == "à jour"
+    n.fermer()
 
 
 def test_import_trop_gros(poste, tmp_path, monkeypatch):
@@ -883,7 +910,7 @@ def test_fichiers_exportes_disent_leur_revision(poste, tmp_path):
 def _sec(nom):
     from charpente.structure.verification import section_du_catalogue
 
-    return section_du_catalogue(nom, P[nom])
+    return section_du_catalogue(nom, P.get(nom) or next(x["caracteristiques"] for x in bib.lignes() if x["cle"] == nom))
 
 
 def test_rangee_d_extremite_du_poteau():
@@ -974,3 +1001,306 @@ def test_tige_dans_le_mortier_de_calage():
     r = lambda V: {c.code: c for c in ab.groupe_cisaille(b, g, 353, 240, 400, 4 * V)}  # noqa: E731
     assert "ancrage_mortier" not in r(0.99 * levier) and r(1.01 * levier)["ancrage_mortier"].etat == "partiel"
     assert r(1.01 * levier)["ancrage_acier_V"].etat == "satisfait"
+
+
+@pytest.mark.parametrize("nom", ["L60X60X6", "L100X100X10", "L120X80X10"])
+def test_corniere_flechie_au_sommet(nom):
+    """Trouvé par une relecture séparée avant livraison : la contrainte était prise sur la ligne moyenne, 12 à 16 % trop faible au pire. Ici aux cinq sommets, par les axes principaux, pour 24 directions du moment."""
+    from charpente.normes import ec3_barres as ec
+
+    s = _sec(nom)
+    c, d = s.c, s.d
+    b = ec._Barre(s, ec.Acier("S235", 235, 360), ec.Coefficients(), ec.Parametres(L=1000.0, Lcr_y=1000.0, Lcr_z=1000.0, Lcr_T=1000.0))
+    w, v = np.linalg.eigh(np.array([[c.Iz, c.Iyz], [c.Iyz, c.Iy]]))  # tenseur ∫(y,z)⊗(y,z) dA
+    S = np.array([(0, 0), (d["b"], 0), (d["b"], d["t"]), (d["t"], d["h"]), (0, d["h"])], float) - (c.ys, c.zs)
+    for k in range(24):
+        t = math.radians(15 * k)
+        My, Mz = 1e6 * math.cos(t), 1e6 * math.sin(t)
+        # σ = g·r, avec ∫σ·z = -My et ∫σ·y = -Mz (conventions de l'analyse)
+        g = v @ ((v.T @ np.array([-Mz, -My])) / w)
+        exact = np.abs(S @ g).max()
+        # jamais moins ; jusqu'à 2,3 % de plus, car la ligne moyenne est comptée du centre de gravité des ailes sans leur congé
+        assert exact * (1 - 1e-6) <= float(b._contraintes_corniere(0.0, 0.0, 0.0, My, Mz, 3)[0][0]) <= 1.025 * exact
+
+
+# ------------------------------------------------ défauts trouvés par la relecture séparée de la 0.26.0, avant livraison
+
+
+@pytest.mark.parametrize("porteurs", ["pannes", "arbaletriers"])
+@pytest.mark.parametrize("ote", [("AB1", "DC1"), ("FC1",)])
+def test_barres_manquantes_sans_perdre_de_charge(porteurs, ote):
+    """Poteaux supprimés pour un portail : 46,6 kN de vent au lieu de 72,3. Arbalétrier interrompu : 124,8 kN de neige au lieu de 153,6. Rien ne le disait."""
+    from charpente.structure import climat
+
+    regl = climat.Reglages(vb=26, sk=1.0, porteurs=porteurs, origine="Essai")
+    m = _halle([3, 3, 3])
+    entier = climat.generer(m, regl)
+    m.barres = [b for b in m.barres if b.id not in ote]
+    r = climat.generer(m, regl)
+    for c in r.cas:
+        assert climat.resultante(r.modele, c.id) == pytest.approx(climat.resultante(entier.modele, c.id), abs=5e-3), c.nom
+
+
+def test_facade_sans_poteau_refusee():
+    from charpente.structure import climat
+
+    m = _halle([3, 3])
+    m.barres = [b for b in m.barres if not b.id.startswith("DC")]
+    with pytest.raises(ec.DonneesInvalides, match="pas de largeur"):
+        climat.generer(m, climat.Reglages(vb=26, origine="Essai"))
+
+
+def test_charges_d_une_version_anterieure_signalees():
+    """Les combinaisons et l'analyse se refont après une mise à jour. Une neige mal répartie par la version d'avant restait, sans un mot."""
+    from charpente.automatisation.chaine import ServiceAutomatisation
+    from charpente.structure import climat, generees
+    from charpente.structure.bilan import bilan_projet
+
+    m = climat.generer(_halle([1.5, 3, 3]), climat.Reglages(vb=26, sk=1.0, porteurs="pannes", origine="Essai")).modele
+    assert generees.anciennes(m) == [] and all(c.genere for c in m.cas if c.nature in ("Neige", "Vent"))
+    e = m.empreinte()
+    for c in m.cas:
+        c.genere = ""
+    assert m.empreinte() == e  # la marque ne change pas le calcul
+    dit = generees.anciennes(m)
+    assert len(dit) == 1 and "N1" in dit[0] and "version antérieure" in dit[0]
+    assert dit[0] in bilan_projet(m, "absente", None, None, None).manques and dit[0] in ServiceAutomatisation._manques(m)
+    m.cas.append(CasCharge(id="W", nature="Vent", origine="Note de calcul du client"))  # saisi à la main : ne le concerne pas
+    assert generees.anciennes(m) == dit
+
+
+def _petite(*cas):
+    m = poutre("IPE300", deversement="empeche")
+    m.cas, m.combinaisons, m.selection = [CasCharge(id="G", nature="Permanente", poids_propre=True, origine="x"), *cas], [], None
+    m.charges_barres = [ChargeBarre(cas=c.id, barre=m.barres[0].id, direction="z", q1=-3.0) for c in cas]
+    return m
+
+
+@pytest.mark.parametrize("avant_0_26", [False, True])
+def test_combinaisons_de_l_utilisateur_gardees(avant_0_26):
+    """Un coefficient porté à 2,0 par l'utilisateur redevenait 1,5 à la première analyse après une mise à jour ; une combinaison ajoutée disparaissait quand son numéro était repris."""
+    from charpente.structure import combinaisons as cb
+    from charpente.structure import selection
+
+    A = next(k for k in cb.PSI if k.startswith("A"))
+    m = _petite(CasCharge(id="Q", nature="Exploitation", categorie=A, origine="x"))
+    selection.creer(m, P, M, cb.reglages(m))
+    i = next(k for k, c in enumerate(m.combinaisons) if c.facteurs == {"G": 1.35, "Q": 1.5})
+    m.combinaisons[i] = m.combinaisons[i].model_copy(update={"facteurs": {"G": 1.35, "Q": 2.0}})
+    m.combinaisons.append(Combinaison(id=m.libre("ELU", "combinaisons"), nom="La mienne", facteurs={"G": 1.0, "Q": 3.0}, origine="Note du client"))
+    if avant_0_26:
+        m.selection = {k: v for k, v in m.selection.items() if k not in ("marques", "catalogue")} | {"version": "0.25.1"}
+        assert selection.perimee(m, P, M)
+    m.cas.append(CasCharge(id="S", nature="Neige", categorie=next(k for k in cb.PSI if k.startswith("Neige")), origine="x"))
+    m.charges_barres.append(ChargeBarre(cas="S", barre=m.barres[0].id, direction="z", q1=-1.0))
+    dit = selection.regenerer(m, P, M)
+    f = [c.facteurs for c in m.combinaisons]
+    assert all(x in f for x in ({"G": 1.35, "Q": 2.0}, {"G": 1.0, "Q": 3.0}, {"G": 1.35, "Q": 1.5})) and len({c.id for c in m.combinaisons}) == len(m.combinaisons)
+    assert "2 saisie(s) ou modifiée(s) par vous" in dit and "devient" in dit
+    n = len(m.combinaisons)
+    selection.regenerer(m, P, M)
+    assert len(m.combinaisons) == n  # une seconde fois : ni doublon, ni perte
+
+
+def test_seisme_croise_toutes_les_positions():
+    """Deux nefs, huit positions chacune : huit situations gardées sur soixante-quatre, 153 kN au lieu de 210 dans le poteau commun."""
+    from charpente.structure import combinaisons as cb
+    from charpente.structure.modele import GroupeCharges
+
+    def modele(n):
+        return _cas(*(dict(id=f"{g}{k}", nature="Exploitation", categorie=cb.PONT, groupe=g) for g in "AB" for k in range(n)), *(dict(id=i, nature="Accidentelle", categorie=cb.SEISME) for i in ("SX", "SY")),
+                    groupes=[GroupeCharges(nom=g, mode="un_seul", distincte=True) for g in "AB"])
+
+    sis = {frozenset(set(c.facteurs) - {"G", "SX", "SY"}) for c in cb.generer(modele(8), limite=40000) if c.id.startswith("SIS")}
+    assert sis == {frozenset((f"A{i}", f"B{j}")) for i in range(8) for j in range(8)}
+    with pytest.raises(ec.DonneesInvalides):  # au-delà de ce qui peut être étudié : refusé, jamais tronqué
+        cb.generer(modele(80), limite=40000)
+
+
+@pytest.mark.parametrize("pose", ["point", "barre"])
+def test_poutre_de_roulement_reconnue_partout(pose):
+    """Galets posés sur un point : « Contrôles satisfaits ». Poutre saisie en deux morceaux : seul celui qui portait le galet était reconnu."""
+    from charpente.structure.verification import _galets
+
+    m = ModeleStructure(type_analyse="espace", points=[Point(id="A", x=0), Point(id="M", x=3), Point(id="B", x=6), Point(id="H", x=3, z=-4), Point(id="C", x=3, y=5)],
+                        barres=[Barre(id=i, i=a, j=b, profil="HEB300", materiau="S235") for i, a, b in (("R1", "A", "M"), ("R2", "M", "B"), ("PO", "H", "M"), ("TR", "M", "C"))],
+                        cas=[CasCharge(id="G"), CasCharge(id="P", nature="Exploitation", categorie="Pont roulant")])
+    from charpente.structure.combinaisons import PONT
+
+    m.cas[1].categorie = PONT
+    if pose == "point":
+        m.charges_points = [ChargePoint(cas="P", point="M", fz=-80)]
+    else:
+        m.charges_barres = [ChargeBarre(cas="P", barre="R1", genre="ponctuelle", direction="z", q1=-80, a=2.9)]
+    assert set(_galets(m)) == {"R1", "R2"}
+
+
+def test_equipement_modifie_perime_le_dossier(poste):
+    """Machine portée de 40 à 400 kN sans régénérer ses charges : analyse « à jour », note « À jour », visa « Visé »."""
+    from charpente.structure import equipements as eq
+    from charpente.structure.modele import Attache, Equipement
+
+    pid = poste.projets.creer(reference="EQ", designation="Essai").id
+    m = poutre("IPE300", deversement="empeche")
+    m.equipements = [Equipement(id="E1", genre="machine", nom="Presse", origine="Fiche", attaches=[Attache(point=m.points[0].id)], donnees={"poids": 10.0})]
+    try:
+        eq.generer(m, "E1", *poste.structure.catalogues(m))
+    except ec.DonneesInvalides as e:
+        pytest.fail(str(e))
+    poste.structure.enregistrer(pid, m)
+    poste.structure.analyser(pid)
+    assert poste.structure.etat(pid) == "à jour"
+    avant = poste.automatisation._cles(pid, poste.structure.charger(pid))
+    m = poste.structure.charger(pid)
+    m.equipements[0].donnees["poids"] = 100.0
+    poste.structure.enregistrer(pid, m)
+    apres = poste.automatisation._cles(pid, poste.structure.charger(pid))
+    assert poste.structure.etat(pid) == "périmée" and all(avant[k] != apres[k] for k in ("controle", "hypotheses", "rapport", "visa"))
+    with pytest.raises(ec.DonneesInvalides, match="E1"):
+        poste.structure.verifications(pid)
+
+
+def test_visa_tombe_avec_ce_que_la_note_imprime(poste):
+    """Une hypothèse changée de 0,4 à 0,9, ou le nom de la société, laissaient la note et les visas en place."""
+    pid = _projet(poste)
+    cles = lambda: poste.automatisation._cles(pid, poste.structure.charger(pid))  # noqa: E731
+    a = cles()
+    poste.projets.enregistrer_hypothese(pid, categorie="Autre", code="Y0", libelle="Flèche", valeur=0.4, unite="cm", origine="Essai")
+    b = cles()
+    poste.projets.enregistrer_hypothese(pid, categorie="Autre", code="Y0", libelle="Flèche", valeur=0.9, unite="cm", origine="Essai")
+    c = cles()
+    poste.definir_parametre("societe", "Autre société")
+    d = cles()
+    for x, y, tombes in ((a, b, {"hypotheses", "rapport", "visa"}), (b, c, {"hypotheses", "rapport", "visa"}), (c, d, {"rapport", "visa"})):
+        assert {k for k in x if x[k] != y[k]} == tombes
+
+
+def test_glissement_avec_toutes_les_poussees():
+    """Vent 40 kN, pont 20 kN, stockage 10 kN dans le même sens : H = 60 au lieu de 1,5·40 + 1,35·20 + 1,5·10 = 102 kN."""
+    from charpente.structure import combinaisons as cb
+    from charpente.structure import equilibre
+
+    coins = {"A": (0, 0), "B": (6, 0), "C": (6, 6), "D": (0, 6)}
+    m = ModeleStructure(type_analyse="espace", points=[Point(id=f"{k}{z}", x=x, y=y, z=5 * z) for k, (x, y) in coins.items() for z in (0, 1)],
+                        barres=[Barre(id=k, i=k + "0", j=k + "1", profil="IPE300", materiau="S235") for k in coins], appuis=[Appui(point=k + "0", bloques=["dx", "dy", "dz"]) for k in coins],
+                        cas=[CasCharge(id="G"), CasCharge(id="W", nature="Vent"), CasCharge(id="P", nature="Exploitation", categorie=cb.PONT), CasCharge(id="Q", nature="Exploitation", categorie=next(k for k in cb.PSI if k.startswith("E")))],
+                        charges_points=[ChargePoint(cas="G", point="A1", fz=-100), ChargePoint(cas="W", point="A1", fx=40), ChargePoint(cas="P", point="B1", fx=20), ChargePoint(cas="Q", point="C1", fx=10)])
+    g = {x.cas: x for x in equilibre.controler(m, dict.fromkeys("ABCD", 0.0)).glissements}
+    assert (g["W"].H, g["W"].V) == pytest.approx((102.0, 90.0))
+
+
+def _k(b0, t0, b1, t1, deg, n=0.0, N=50e3):
+    barre_, mem = (ec.Section.creer("t", "RHS", {"h": float(h), "b": float(h), "t": float(t), "r": 1.5 * t}) for h, t in ((b1, t1), (b0, t0)))
+    si = math.sin(math.radians(deg))
+    return {c.code: c for c in ea.noeud_tube(barre_, S235, mem, S235, si, n, K, N, 8.0, ((-N, si, float(b1), float(t1)),))}
+
+
+def test_domaine_du_noeud_en_k():
+    """Tableau 7.8 : écart d'au moins 0,5·(1 - β)·b0, et barres d'au moins 0,35·b0. Écart de 17 mm accepté pour 45 exigés."""
+    r = _k(150, 6, 60, 4, 60)
+    assert r["face_k"].valeurs["écart"][0] == pytest.approx(45.0)
+    x = r["excentricite"]
+    # à la main : e = (45 + 60/sin60)·sin²60/sin120 - 75
+    e = (45 + 60 / math.sin(math.pi / 3)) * math.sin(math.pi / 3) ** 2 / math.sin(2 * math.pi / 3) - 75
+    assert x.valeurs["décalage des axes"][0] == pytest.approx(e) and x.taux == pytest.approx(e / 37.5)
+    assert _k(200, 8, 60, 4, 40)["domaine_k"].taux == pytest.approx(0.35 / 0.3)
+    assert _k(120, 10, 100, 8, 55)["excentricite"].taux is None  # décalage de plus de 0,25·h0 : le moment n'est pas calculé, le nœud reste incomplet
+    assert _k(150, 6, 60, 4, 60, n=-0.3)["excentricite"].partiel and "excentricite" not in _k(150, 6, 60, 4, 35)
+
+
+def test_semelle_trapue_avec_un_petit_moment():
+    """1,4 × 1,4 × 0,5 m, 500 kN et 50 kN.m : 1,67 au lieu de 0,29, sur un contour de 16 cm réduit aux coins."""
+    from charpente.normes import ec7_fondations as e7
+
+    s = e7.Semelle(1.4, 1.4, 0.5, 0.7, 0.3, 0.3, 0.3, 0.3, 0.0, 0, 0, 25.0)
+    assert e7.poinconnement(s, e7.Pression(1.4, 1.4, 500.0, 0.0, 50.0), 500.0, 0.0, 50.0, 0.434, 0.0025)[0] == pytest.approx(0.29, abs=0.02)
+
+
+def test_pression_dans_un_contour():
+    """Maille coupée comptée pour sa part : pression uniforme, aire d'un rectangle à coins arrondis."""
+    from charpente.normes import ec7_fondations as e7
+
+    pr = e7.Pression(5.0, 0.8, 400.0, 0.0, 0.0)
+    for a in (0.11, 0.2, 0.24):
+        assert pr.dans(0, 0, 0.3, 0.3, a) == pytest.approx(100 * (0.09 + 4 * 0.3 * a + math.pi * a * a), rel=4e-3)
+
+
+@pytest.mark.parametrize("reste", ["vide", "tronquee", "fichier"])
+def test_restauration_coupee_avant_l_ecriture_sur_le_disque(tmp_path, monkeypatch, reste):
+    """Base décompressée mais pas encore sur le disque : au redémarrage, le logiciel s'ouvrait vide, ou ne s'ouvrait plus, et l'ancienne base était effacée."""
+    import os as vrai_os
+
+    from charpente.donnees import sauvegardes
+    from charpente.noyau import Noyau
+    from charpente.paths import Emplacements
+
+    emp = Emplacements(tmp_path / "donnees")
+    n = Noyau(emp, sauvegarde_auto=False)
+    _catalogue(n)
+    a = _projet(n, "AVANT")
+    (n.projets.dossier(a) / "plans").mkdir(parents=True, exist_ok=True)
+    (n.projets.dossier(a) / "plans" / "f.txt").write_text("plan")
+    copie = n.sauvegarder()
+    _projet(n, "APRES")
+    n.fermer()
+
+    class Coupure(BaseException):
+        pass
+
+    vrai = vrai_os.replace
+
+    def coupe(x, y):
+        if "projets.ancien" in str(y):
+            raise Coupure
+        vrai(x, y)
+
+    monkeypatch.setattr(vrai_os, "replace", coupe)
+    with pytest.raises(Coupure):
+        sauvegardes.restaurer(emp, copie)
+    monkeypatch.undo()
+    f = emp.racine / "restauration.tmp" / "base" / "charpente.db" if reste != "fichier" else next((emp.racine / "restauration.tmp" / "projets").rglob("f.txt"))
+    b = f.read_bytes()
+    f.write_bytes(b[: len(b) // 2] if reste == "tronquee" else b"")
+    n = Noyau(emp, sauvegarde_auto=False)
+    assert sorted(p.reference for p in n.projets.lister()) == ["APRES", "AVANT"] and any("remises en place" in t for t in n.messages_demarrage)
+    n.fermer()
+    n = Noyau(emp, sauvegarde_auto=False)
+    assert not n.messages_demarrage
+    n.fermer()
+
+
+def test_restauration_et_retour_refuses(tmp_path, monkeypatch):
+    """Sous Windows, un fichier ouvert peut refuser la restauration, puis le retour en arrière. Le travail fait ensuite était effacé au démarrage suivant, sans sauvegarde."""
+    import os as vrai_os
+
+    from sqlalchemy.exc import UnboundExecutionError
+
+    from charpente.donnees import sauvegardes
+    from charpente.noyau import Noyau
+    from charpente.paths import Emplacements
+
+    emp = Emplacements(tmp_path / "donnees")
+    n = Noyau(emp, sauvegarde_auto=False)
+    _catalogue(n)
+    _projet(n, "AVANT")
+    copie = n.sauvegarder()
+    _projet(n, "RECENT")
+    vrai, refus = vrai_os.replace, []
+
+    def refuse(x, y):
+        if str(y).endswith("charpente.db") and "restauration.tmp" in str(x) or refus and "restauration.tmp" in str(y):
+            refus.append(y)
+            raise PermissionError(13, "fichier ouvert", str(y))
+        vrai(x, y)
+
+    monkeypatch.setattr(vrai_os, "replace", refuse)
+    with pytest.raises(sauvegardes.RestaurationInachevee, match="relancez-le"):
+        n.restaurer(copie)
+    monkeypatch.undo()
+    with pytest.raises(UnboundExecutionError):  # plus rien ne s'écrit dans des données à moitié remplacées
+        n.projets.creer(reference="ENSUITE", designation="x")
+    n.fermer()
+    n = Noyau(emp, sauvegarde_auto=False)
+    assert sorted(p.reference for p in n.projets.lister()) == ["AVANT", "RECENT"] and any("remises en place" in t for t in n.messages_demarrage)
+    assert not (emp.racine / sauvegardes.MARQUE).exists()
+    n.fermer()

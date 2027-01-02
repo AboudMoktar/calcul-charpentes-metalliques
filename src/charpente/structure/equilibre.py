@@ -243,7 +243,7 @@ def _massifs(m: ModeleStructure, O: np.ndarray, e: np.ndarray) -> float:
 
 
 def _glissements(m, r, lignes, points, var, suite, gsup, ginf) -> list[Glissement]:
-    from .combinaisons import PONT, categorie_probable
+    from .combinaisons import PONT, TOITS, categorie_probable
 
     F: dict[str, list[np.ndarray]] = {}
     for c, r0, r1, f0, f1 in lignes:
@@ -256,22 +256,31 @@ def _glissements(m, r, lignes, points, var, suite, gsup, ginf) -> list[Glissemen
     G = sum((v * (gsup if v[2] > 0 else ginf) for v in perm), z)
     sortie, cat = [], {c.id: categorie_probable(c) for c in var}
     gq = lambda i: r.gamma_pont if cat[i] == PONT else r.gamma_q  # noqa: E731
+    seuls = {g.nom for g in m.groupes_charges if g.mode == "un_seul"}
+    climat = lambda i: cat[i] not in (PONT, TOITS) and next(c.nature for c in var if c.id == i) in ("Vent", "Neige")  # noqa: E731
+
+    def lot(c) -> str:
+        """Cas qui s'excluent : positions d'un pont, neiges, vents, groupe dont un seul cas agit."""
+        return f"pont {c.groupe}" if cat[c.id] == PONT else c.nature if c.nature in ("Vent", "Neige", "Thermique") else f"groupe {c.groupe}" if c.groupe in seuls else f"cas {c.id}"
+
+    total = {c.id: S.get(c.id, z) + sum((S.get(x, z) for x in suite[c.id]), z) for c in var}
+    demande = lambda T: (math.hypot(T[0], T[1]) / -T[2] if T[2] < -1e-9 else math.inf, T[2])  # noqa: E731
     for c in var:
-        t = S.get(c.id, z) + sum((S.get(x, z) for x in suite[c.id]), z)
+        t = total[c.id]
         if math.hypot(t[0], t[1]) < 1e-6 and t[2] <= 1e-6:
             continue  # ne pousse ni ne soulève
-        T, det = G + gq(c.id) * t, [f"{ginf:g} G", f"{gq(c.id):g} {c.id}"]
-        for nature in ("Vent", "Neige", "Pont"):  # une autre action qui soulève l'accompagne à ψ0
-            if (cat[c.id] == PONT if nature == "Pont" else c.nature == nature):
-                continue
-            autres = [x for x in var if (cat[x.id] == PONT if nature == "Pont" else x.nature == nature) and S.get(x.id, z)[2] > 1e-6]
-            lots: dict[str, list] = {}
-            for x in autres:
-                lots.setdefault(x.groupe if nature == "Pont" else "", []).append(x)
-            for lot in lots.values():
-                x = max(lot, key=lambda x: S[x.id][2])
-                k = gq(x.id) * r.psi[cat[x.id]][0]
-                T = T + k * S[x.id]
-                det.append(f"{k:g} {x.id}")
+        T, det, pris = G + gq(c.id) * t, [f"{ginf:g} G", f"{gq(c.id):g} {c.id}"], {lot(c)}
+        ids = [c.id]
+        while True:  # une autre action qui pousse dans le même sens, ou soulève, l'accompagne à ψ0 ; la plus défavorable d'abord
+            choix = [(demande(T + gq(x.id) * r.psi[cat[x.id]][0] * total[x.id]), x) for x in var
+                     if lot(x) not in pris and not any(cat[x.id] == TOITS and climat(i) or cat[i] == TOITS and climat(x.id) for i in ids)]  # entretien des toitures : ni avec la neige ni avec le vent
+            d, x = max(choix, key=lambda y: y[0], default=((0.0, 0.0), None))
+            if x is None or d <= (demande(T)[0] + 1e-9, T[2] + 1e-9):
+                break
+            k = gq(x.id) * r.psi[cat[x.id]][0]
+            T = T + k * total[x.id]
+            det.append(f"{k:g} {x.id}")
+            pris.add(lot(x))
+            ids.append(x.id)
         sortie.append(Glissement(c.id, float(math.hypot(T[0], T[1])), float(-T[2]), " + ".join(det).replace(".", ",")))
     return sorted(sortie, key=lambda x: -x.frottement)

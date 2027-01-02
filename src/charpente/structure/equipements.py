@@ -463,6 +463,11 @@ def perime(m: ModeleStructure, e: Equipement) -> bool:
         return True
 
 
+def perimes(m: ModeleStructure) -> list[str]:
+    """Équipements dont les charges posées ne sont plus celles de leurs données."""
+    return [e.id for e in m.equipements if perime(m, e)]
+
+
 def constats(m: ModeleStructure) -> list[tuple[str, str]]:
     """(niveau, texte) pour le contrôle avant analyse."""
     r = []

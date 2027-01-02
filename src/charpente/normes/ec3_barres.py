@@ -501,7 +501,7 @@ class _Barre:
         return min(My0, My0 * (1 - n) / (1 - 0.5 * x)), MNz, 2.0, max(1.0, 5 * n)
 
     def _contraintes_corniere(self, N, Vy, Vz, My, Mz, classe) -> tuple[np.ndarray, np.ndarray]:
-        """(σ, τ) de chaque station, au point le plus sollicité, flexion déviée comprise (Iyz). Classe 4 : ailes réduites à leur largeur efficace (EN 1993-1-5, 4.4, kσ = 0,43), et moment dû au déplacement du centre de gravité."""
+        """(σ, τ) de chaque station, au point le plus sollicité, flexion déviée comprise (Iyz) : aux cinq sommets de la section pour σ, et le long de la ligne moyenne pour σ et τ ensemble. Classe 4 : ailes réduites à leur largeur efficace (EN 1993-1-5, 4.4, kσ = 0,43), et moment dû au déplacement du centre de gravité."""
         d, c = self.s.d, self.c
         N, Vy, Vz, My, Mz = (np.atleast_1d(np.asarray(v, float)) for v in (N, Vy, Vz, My, Mz))
         e = np.zeros(len(N))
@@ -511,9 +511,15 @@ class _Barre:
             c0, c = c, calculer("L", d)
             e = math.hypot(c0.ys - c.ys, c0.zs - c.zs) * np.maximum(0.0, -N)
         p, n = to.parois("L", d), np.size(N)
+        # sommets réels, comptés du centre de gravité exact ; au talon, le cisaillement de la ligne moyenne s'ajoute
+        S = np.array([(0, 0), (d["b"], 0), (d["b"], d["t"]), (d["t"], d["h"]), (0, d["h"])], float) - (c.ys, c.zs)
+        D, talon = c.Iy * c.Iz - c.Iyz**2, np.array([1.0, 0, 0, 0, 0])
         pire = np.zeros(n), np.zeros(n), np.full(n, -1.0)
         for sy, sz in ((0, 0),) if classe < 4 else ((e, 0), (-e, 0), (0, e), (0, -e)):
             sig, t = to.contraintes(p, c, N, -Vy, -Vz, My + sy, Mz + sz, 0.0, 0.0, 0.0)
+            My_, Mz_ = My + sy, Mz + sz
+            sommets = (N / c.A)[:, None] - ((My_ * c.Iz - Mz_ * c.Iyz)[:, None] * S[:, 1] + (Mz_ * c.Iy - My_ * c.Iyz)[:, None] * S[:, 0]) / D
+            sig, t = np.concatenate([sig, sommets], 1), np.concatenate([t, t.max(1)[:, None] * talon], 1)
             u = sig**2 + 3 * t**2
             k = (np.arange(n), u.argmax(1))
             mieux = u[k] > pire[2]

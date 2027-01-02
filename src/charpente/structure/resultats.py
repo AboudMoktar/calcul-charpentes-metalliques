@@ -743,6 +743,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None, 
     from . import nonlineaire as nl
     from . import phases as ph
     from .analytique import construire, constats_sismiques
+    from .generees import anciennes
     from .imperfections import Introduction
 
     o = m.options
@@ -884,7 +885,7 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None, 
         r.complements["modes"] = [{"frequence": float(f), "masses": [float(x) for x in p]} for f, p in zip(freq, part, strict=True) if np.isfinite(f)]
         for k in range(len(r.complements["modes"])):
             r.formes[f"Mode {k + 1}"] = formes[k]
-    r.avertissements += constats_sismiques(m)
+    r.avertissements += [*constats_sismiques(m), *anciennes(m)]
     if r.panneaux:
         from .panneaux import grandes_fleches
 

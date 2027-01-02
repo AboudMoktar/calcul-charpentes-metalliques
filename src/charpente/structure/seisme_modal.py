@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .. import __version__
 from ..domaine.erreurs import DonneesInvalides
 from . import nonlineaire as nl
 from . import solveur as sv
@@ -221,7 +222,7 @@ def generer(m0: ModeleStructure, profils: dict, materiaux: dict, sp: Spectre, or
     au_point = {k: p for p, k in a.noeud_du_point.items()}
     fort = max(float(np.abs(F).max()) for F in forces)
     for nom, titre, F in zip(noms, titres, forces, strict=True):
-        m.cas.append(CasCharge(id=nom, nom=titre, nature="Accidentelle", categorie=SEISME, origine=f"{NORME}, 4.3.3.3. {origine.strip()}"))
+        m.cas.append(CasCharge(id=nom, nom=titre, nature="Accidentelle", categorie=SEISME, origine=f"{NORME}, 4.3.3.3. {origine.strip()}", genere=__version__))
         for i in np.nonzero(np.abs(F).max(1) > 1e-7 * fort)[0]:
             fx, fy, fz = (float(f"{v:.9g}") for v in F[i])
             m.charges_points.append(ChargePoint(source="Séisme", cas=nom, point=au_point[int(i)], fx=fx, fy=fy, fz=fz))

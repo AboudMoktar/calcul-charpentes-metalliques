@@ -17,6 +17,7 @@ from . import dependances, selection
 from .analytique import Constat, controler
 from .assemblages import verifier_assemblages
 from .bilan import Bilan, bilan_projet
+from .equipements import perimes as equipements_perimes
 from .fondations import elargir_fut, proposer, regrouper, reporter_beton, verifier_fondations
 from .modele import ModeleStructure
 from .resultats import INEXPLOITABLE, ResultatAnalyse, analyser
@@ -102,7 +103,7 @@ class ServiceStructure:
         m = self.charger(pid)
         if selection.perimee(m, *self.catalogues(m)):
             bilan = selection.regenerer(m, *self.catalogues(m))
-            self.enregistrer(pid, m, f"Combinaisons refaites après modification du modèle : {bilan}")
+            self.enregistrer(pid, m, f"Combinaisons refaites après modification du modèle ou mise à jour du logiciel : {bilan}")
         ident = nouvel_id()
         try:
             r = analyser(m, *self.catalogues(m), progres=progres, dossier=self._dossier(pid) / ident)
@@ -155,7 +156,8 @@ class ServiceStructure:
             cle = (pid, s.scalar(select(func.max(Journal.id))))
         if self._etat_connu[0] != cle:
             d = self.derniere(pid)
-            e = "absente" if d is None else "à jour" if d[0].solveur == SIGNATURE and d[0].empreinte == self._empreinte(self.charger(pid)) else "périmée"
+            m = None if d is None else self.charger(pid)
+            e = "absente" if m is None else "à jour" if d[0].solveur == SIGNATURE and d[0].empreinte == self._empreinte(m) and not equipements_perimes(m) else "périmée"
             if e == "à jour" and any(a.startswith(INEXPLOITABLE) for a in d[1].avertissements):
                 e = "inexploitable"
             self._etat_connu = (cle, e)
@@ -435,4 +437,5 @@ class ServiceStructure:
 
     def verifier_pret(self, pid: str) -> None:
         if self.etat(pid) != "à jour":
-            raise DonneesInvalides(f"L'analyse de structure est {self.etat(pid)}.")
+            a_refaire = equipements_perimes(self.charger(pid))
+            raise DonneesInvalides(f"L'analyse de structure est {self.etat(pid)}." + (f" Les données de {', '.join(a_refaire)} ont changé : générez ses charges dans l'écran Équipements, puis relancez l'analyse." if a_refaire else ""))
