@@ -31,6 +31,7 @@ from .pieces_continues import Pieces, Troncon
 from .resultats import ResultatAnalyse
 
 PART = 0.05  # part du travail de la barre la plus sollicitée par le mode, en dessous de laquelle une barre n'y prend pas part
+RETENUE = 1e-4  # part de l'énergie de déformation du mode, pour une barre qui le retient. À 1e-3, 4 traverses sur 966 tirées au hasard étaient satisfaites au premier ordre et refusées au second ; à 1e-4, aucune sur 947
 MODES = 512  # au plus ; au-delà, les barres qu'aucun de ces modes ne touche ne sont pas dites tenues
 PENCHEE = 0.9  # cosinus : un défaut d'aplomb couvre les déplacements à 25° au plus de sa direction. À 45°, il serait trop faible de 30 % dans chacun des deux plans de la barre
 
@@ -233,7 +234,7 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
             alpha = 1 / (mu + propre)
             if not second:
                 E, siennes = o.retenue(u), {i for c in avec for i, _ in liste[c].barres}
-                for i in {o.a.barre_du_troncon[t] for t in np.nonzero(E >= PART * E.max())[0]} - siennes:
+                for i in {o.a.barre_du_troncon[t] for t in np.nonzero(E >= RETENUE * E.max())[0]} - siennes:
                     vus = tiennent.setdefault(i, {})
                     vus[s] = min(float(alpha), vus.get(s, np.inf))
             for c in avec:

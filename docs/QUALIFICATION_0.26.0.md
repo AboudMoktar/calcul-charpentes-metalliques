@@ -50,6 +50,8 @@ Les essais sont dans `tests/test_audit_0_26_0.py`, `test_torsion.py`, `test_gran
 | ◆ **Points crus tenus.** Deux poteaux liés par une entretoise que rien d'autre ne tient : 0,57 au lieu de 1,30. Poteau encastré à tête libre portant un bras : 0,39 au lieu de 1,13. Arc sans maintien latéral : 0,31 pour un αcr de 0,18. Poutre à peine brisée, entretoise qui coulisse, appui dans l'autre direction, ressort mou : de même | **Non sûr** | Corrigé : la fixité des points est **calculée** ([méthode](VALIDATION_SOLVEUR.md#points-réellement-tenus)). Ncr retenu de 0 à 7 % sous la valeur exacte dans ces cas ; jamais au-dessus sur 2 176 ossatures tirées au hasard dont des points bougent |
 | ◆ **La première correction des points tenus, refusée par la troisième relecture.** Au second ordre, un balancement cachait le flambement de deux poteaux liés (0,45 au lieu de 1,08) ; un défaut d'aplomb selon X dispensait de tout contrôle selon Y (0,46 au lieu de 1,06), ou de biais, des deux ; console sur un pied souple ; plus de 64 modes | **Non sûr** | Corrigé |
 | ◆ **La seconde, de même.** Ncr formé du αcr d'une combinaison et de l'effort d'une autre : un refus à 1,05 devenait une acceptation à 0,92 quand on ajoutait deux combinaisons | **Non sûr** | Corrigé : un Ncr par combinaison |
+| ◆ **Poteau peu chargé qui retient seul l'ossature** : au premier ordre, ses moments n'étaient pas amplifiés. 0,87 « satisfait », 3,78 au second ordre (αcr = 1,29) | **Non sûr** | Corrigé par l'auteur, **non relu** : efforts × 1/(1 - 1/αcr) si αcr ≥ 3 (5.2.2(5)B), sinon « Incomplet » |
+| ◆ Le tri des combinaisons ignore l'Ncr propre à chacune : au pire -7 % sur un taux, 3 barres sur 3 418, aucun verdict changé | **Non sûr**, faible | **Ouvert** |
 | ◆ Les mêmes : fermes courantes refusées (12,5 au lieu de 0,79) ; 28 poteaux sur 64 d'un immeuble contreventé « Incomplet » alors que la formule (5.2) donne 11,5 et plus | Refus à tort | Corrigé |
 | ◆ Cornière fléchie : contrainte prise au milieu de l'épaisseur, 12 à 16 % trop faible au pire. Régression de la 0.26.0 | **Non sûr** | Corrigé : aux sommets |
 | ◆ Couple posé sur un profilé ouvert : partagé entre les appuis comme si le gauchissement était libre, 16 % de moins | **Non sûr** | Corrigé : le partage suit les bouts ; 0,904 contre 0,904 par une intégration à part |
@@ -132,7 +134,8 @@ Rapports non versés au dépôt : ce sont des documents de travail. Faites par d
 | Stabilité, torsion, ponts | `bd1529e` | Refusé : 8 défauts, 4 refus à tort |
 | Corrections des deux précédentes | `f67ff58` | Refusé : une régression bloquante (fermes refusées à tort), 4 défauts non sûrs, 5 mineurs |
 | Corrections de la troisième | `d0a4372` | Refusé pour les points tenus seulement : un défaut non sûr, un refus à tort, 3 mineurs. Le reste n'a plus montré de défaut majeur |
-| Corrections de la quatrième | `a714737` | VERDICT4 |
+| Corrections de la quatrième | `a714737` | Refusé pour un seul point, non sûr : poteau peu chargé qui retient l'ossature. Trois mineurs |
+| Corrections de la cinquième | Après `a714737` | **Non relues par un tiers.** Essais de l'auteur et tirages écrits par le relecteur, rejoués par l'auteur |
 
 ## Ce qui est nouveau dans la 0.26.0
 

@@ -190,6 +190,8 @@ Tirages : huit graines (2, 7, 11, 12, 13, 21, 22, 23), 80 structures par famille
 
 **Ce que le seuil de 10 coûte.** Pour des points dits fixes, l'effet du déplacement est négligé, comme l'EN 1993-1-1 le permet. Ncr peut alors être trop grand : 1,57 fois au pire ci-dessus, pour une ossature qui ne flambe qu'à 9 fois ses charges. Sur la résistance, l'écart est bien moindre, parce que la barre est loin de flamber.
 
+**Barres qui retiennent l'ossature.** Au premier ordre, si α < 10, leurs efforts sont multipliés par 1/(1 - 1/αcr) (5.2.2(5)B). Le taux obtenu compte s'il est d'au plus 1 et si αcr ≥ 3 ; sinon la barre est « Incomplet » et le second ordre est demandé. Sur un poteau encastré qui retient cinq bielles, αcr de 3,7 à 9 : taux amplifié de 0,728 à 0,596, contre 0,725 à 0,593 au second ordre. Assemblages et fondations ne sont pas amplifiés : le bilan dit seulement que le premier ordre n'est pas justifié.
+
 **Limites.** Ce n'est **pas une borne démontrée** : le mode réel diffère de celui des bielles. Le résultat peut être bien trop bas, jusqu'à cinq fois pour un treillis mal tenu : refus à tort possible. La référence est le αcr du logiciel lui-même, par un autre module ; seuls quelques cas sont recoupés à la main. La méthode ne dit rien du déversement d'ensemble d'une poutre et de ses pannes. Les combinaisons gardées par le tri ne sont pas choisies pour la stabilité d'ensemble : une combinaison écartée peut faire flamber l'ossature un peu plus tôt. La règle qui dit où une pièce est attachée (appui, barre à 60° au plus, barre au moins aussi raide) reste un choix de l'auteur, à faire relire.
 
 ### Câbles et grands déplacements
