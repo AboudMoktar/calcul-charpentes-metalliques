@@ -128,10 +128,15 @@ def groupe_tendu(b: Beton, g: Groupe, As: float, fyk: float, fuk: float, N: floa
     return r
 
 
+CALAGE = 30.0  # mm : mortier de calage sous la platine, celui que la maquette et la souplesse des tiges supposent
+
+
 def groupe_cisaille(b: Beton, g: Groupe, As: float, fyk: float, fuk: float, V: float) -> list[Controle]:
-    """V : effort tranchant repris par toutes les tiges, dans le plan du moment, vers le bord le plus proche. Sans bras de levier : mortier mince et résistant (6.2.2.3)."""
+    """V : effort tranchant repris par toutes les tiges, dans le plan du moment, vers le bord le plus proche. Sans bras de levier, ce que 6.2.2.3 réserve à un mortier mince (d/2 au plus) et résistant ; avec le calage usuel, la valeur avec bras de levier est donnée à côté."""
     gs = gamma_ms(fyk, fuk, False)
-    r = [_c("ancrage_acier_V", "Tige cisaillée, rupture de l'acier", "7.2.2.3", V / g.n, (0.6 if fuk <= 500 else 0.5) * As * fuk / gs, "Ed / (k6·As·fuk/γMs)", γMs=(gs, "-")),
+    ds = math.sqrt(4 * As / math.pi)
+    levier = 2 * 1.2 * math.pi * ds**3 / 32 * fuk / (0.5 * b.d + CALAGE) / gs  # αM = 2 : la platine ne tourne pas ; longueur a3 + e1
+    r = [_c("ancrage_acier_V", "Tige cisaillée, rupture de l'acier", "7.2.2.3", V / g.n, (0.6 if fuk <= 500 else 0.5) * As * fuk / gs, "Ed / (k6·As·fuk/γMs)", γMs=(gs, "-"), **{f"VRd,s,M avec {CALAGE:g} mm de mortier": (levier / 1e3, "kN")}),
          _c("ancrage_levier", "Béton, effet de levier", "7.2.2.4", V, (1 if b.hef < 60 else 2) * cone(b, g)[0] / b.gamma_mc, "VEd / (k8·NRk,c/γMc)")]
     c1 = min(g.cx1, g.cx2)
     if c1 > max(10 * b.hef, 60 * b.d):

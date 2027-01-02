@@ -385,13 +385,26 @@ def _k_moment(r: float) -> float:
     return float(np.interp(r, [0.5, 1.0, 2.0, 3.0], [0.45, 0.60, 0.70, 0.80]))  # tableau 6.1
 
 
+def _contour_reduit(s: Semelle, a: float) -> float:
+    """Longueur du contour situé à la distance a du nu du poteau, limitée à ce qui tombe dans la semelle ; les bords libres ne comptent pas."""
+    x, y = s.ax / 2, s.ay / 2
+    th = np.linspace(0, np.pi / 2, 61)
+    quart = np.concatenate([np.stack([np.full(40, x + a), np.linspace(0, y, 40)], 1), np.stack([x + a * np.cos(th), y + a * np.sin(th)], 1), np.stack([np.linspace(x, 0, 40), np.full(40, y + a)], 1)])
+    total = 0.0
+    for sx in (1, -1):
+        for sy in (1, -1):
+            p = quart * [sx, sy] + [s.dx, s.dy]
+            m, L = (p[1:] + p[:-1]) / 2, np.linalg.norm(np.diff(p, axis=0), axis=1)
+            total += float(L[(np.abs(m[:, 0]) < s.Bx / 2) & (np.abs(m[:, 1]) < s.By / 2)].sum())
+    return total
+
+
 def poinconnement(s: Semelle, pr: Pression, V: float, Mx: float, My: float, dm: float, rho: float) -> tuple[float, dict]:
     """Contours de contrôle jusqu'à 2d du nu (6.4.4(2)). V, Mx, My : action du poteau au niveau du plan moyen de la semelle. Pressions nettes du poids. Rend (taux, valeurs)."""
     v0, net = vRdc(dm, rho, s.fck), 0.0
     pire = (0.0, {})
     brut = pr.p.sum() * pr.dA
     corr = V / brut if brut > 0 else 0.0  # la réaction nette équilibre l'effort du poteau : le poids propre ne poinçonne pas
-    bord = min(s.Bx / 2 - abs(s.dx) - s.ax / 2, s.By / 2 - abs(s.dy) - s.ay / 2)
     # nu du poteau
     u0 = 2 * (s.ax + s.ay)
     vmax = 0.4 * 0.6 * (1 - s.fck / 250) * s.fck / GAMMA_C
@@ -399,15 +412,15 @@ def poinconnement(s: Semelle, pr: Pression, V: float, Mx: float, My: float, dm: 
     e = 1 + 1.8 * math.hypot(My / V / (s.ay + 4 * dm), Mx / V / (s.ax + 4 * dm)) if V > 0 else 1.0
     pire = (v * e / vmax, {"vEd au nu": (v * e, "MPa"), "vRd,max": (vmax, "MPa")})
     for a in np.linspace(0.25, 2.0, 15) * dm:
-        if a > bord:
-            break
         net = corr * pr.dans(s.dx, s.dy, s.ax, s.ay, a)
         Vr = V - net
         if Vr <= 0:
             break
-        u = u0 + 2 * math.pi * a
+        u = min(u0 + 2 * math.pi * a, _contour_reduit(s, a))  # près d'un bord, le contour s'y arrête (6.4.2(4)) : le plus court des deux
+        if u <= 0:
+            break
         W = lambda c1, c2: c1**2 / 2 + c1 * c2 + 2 * c2 * a + 4 * a**2 + math.pi * a * c1  # (6.41), au contour a  # noqa: E731, B023
-        k = 1 + _k_moment(s.ax / s.ay) * abs(My) / Vr * u / W(s.ax, s.ay) + _k_moment(s.ay / s.ax) * abs(Mx) / Vr * u / W(s.ay, s.ax)
+        k = 1 + _k_moment(s.ax / s.ay) * abs(My) / Vr * (u0 + 2 * math.pi * a) / W(s.ax, s.ay) + _k_moment(s.ay / s.ax) * abs(Mx) / Vr * (u0 + 2 * math.pi * a) / W(s.ay, s.ax)
         vE, vR = Vr / (u * dm) * k / 1e3, v0 * 2 * dm / a
         if vE / vR > pire[0]:
             pire = (vE / vR, {"a": (a, "m"), "u": (u, "m"), "VEd,red": (Vr, "kN"), "vEd": (vE, "MPa"), "vRd": (vR, "MPa")})

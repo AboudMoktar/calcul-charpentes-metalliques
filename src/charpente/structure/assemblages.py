@@ -29,7 +29,7 @@ COTES: dict[str, dict[str, tuple[str, str]]] = {
                  "e2": ("Pince au bord libre du plat", "mm"), "e2b": ("Pince au bout de la poutre", "mm"), "bord": ("Support au bord de la platine prolongée", "mm"), "a": ("Gorge de la soudure", "mm")},
     "semelle": {"w": ("Entraxe des boulons, en travers de la barre", "mm"), "eb": ("Axe du support au centre des boulons", "mm"), "jeu": ("Axe du support au bout de la barre", "mm")},
     "gousset": {"tg": ("Épaisseur du gousset", "mm"), "bg": ("Largeur du gousset", "mm"), "n": ("Nombre de boulons", ""), "e1": ("Pince en bout e1", "mm"), "p1": ("Pas p1", "mm"),
-                "e2": ("Pince latérale e2", "mm"), "a": ("Gorge de la soudure", "mm"), "ls": ("Longueur de soudure par côté", "mm"), "ex": ("Excentrement du cordon par rapport à la barre", "mm"), "plans": ("Plans de cisaillement (1 ou 2)", "")},
+                "e2": ("Pince latérale e2", "mm"), "a": ("Gorge de la soudure", "mm"), "ls": ("Longueur de soudure par côté", "mm"), "ex": ("Excentrement du cordon par rapport à la barre", "mm"), "plans": ("Plans de cisaillement (2 : deux cornières dos à dos)", "")},
     "encastrement": {"hp": ("Hauteur de la platine", "mm"), "bp": ("Largeur de la platine", "mm"), "tp": ("Épaisseur de la platine", "mm"), "u": ("Débord au-dessus de la poutre", "mm"),
                      "r1": ("Rangée 1, depuis le haut", "mm"), "r2": ("Rangée 2", "mm"), "r3": ("Rangée 3 (0 : aucune)", "mm"), "r4": ("Rangée 4 (0 : aucune)", "mm"),
                      "r5": ("Rangée 5 (0 : aucune)", "mm"), "r6": ("Rangée 6 (0 : aucune)", "mm"), "w": ("Entraxe des deux files", "mm"), "af": ("Gorge sur les semelles", "mm"),
@@ -216,15 +216,15 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
             raise DonneesInvalides("Choisissez le poteau qui reçoit la platine.")
         if a.type == "encastrement" and a.face == "ame":
             raise DonneesInvalides("Un encastrement sur l'âme du poteau n'est pas programmé.")
-        return ea.verifier_encastrement(p, s, ac, ea.Poteau(sup, asup, c["beta"], x.get("sigma")) if a.type == "encastrement" else None, k, M, V, N, x.get("hors_plan", (0.0, 0.0, 0.0)))
+        return ea.verifier_encastrement(p, s, ac, ea.Poteau(sup, asup, max(c["beta"], x.get("beta", 0.0)), x.get("sigma")) if a.type == "encastrement" else None, k, M, V, N, x.get("hors_plan", (0.0, 0.0, 0.0)))
     if a.type == "noeud_tube":
         if sup is None:
             raise DonneesInvalides("Choisissez la membrure qui reçoit la barre.")
-        return ea.noeud_tube(s, ac, sup, asup, x["sinus"], x["n"], k, N, c["a"])
+        return ea.noeud_tube(s, ac, sup, asup, x["sinus"], x["n"], k, N, c["a"], x.get("voisines", ()))
     if a.type == "soude":
         if sup is None:
             raise DonneesInvalides("Choisissez la barre qui reçoit la soudure.")
-        return ea.soude(s, ac, c["af"], c["aw"], sup, asup, a.face, k, N, V, M, c["beta"], x.get("sigma"))
+        return ea.soude(s, ac, c["af"], c["aw"], sup, asup, a.face, k, N, V, M, max(c["beta"], x.get("beta", 0.0)), x.get("sigma"))
     if a.type == "eclisse":
         if sup is None:
             raise DonneesInvalides("Choisissez la barre qui fait face, de l'autre côté du joint.")
@@ -527,11 +527,20 @@ def contextes_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, su
     if a.type == "noeud_tube":
         c = abs(float(axe(b) @ axe(bs)))
         sinus = math.sqrt(max(0.0, 1 - c * c))
+        travers = lambda q, bout: (v := axe(q) * (1 if bout == "i" else -1)) - (v @ axe(bs)) * axe(bs)  # noqa: E731
+        ici, autres = travers(b, a.bout), []
+        for q in (au_noeud or barres_par_noeud(m)).get(noeud, ()):
+            bout = "i" if q.i == noeud else "j"
+            w = travers(q, bout)
+            s2 = float(np.linalg.norm(w))
+            if q.id not in (a.barre, a.support) and s2 > 0.3 and float(w @ ici) > 0.9 * s2 * sinus and nuances is not None:  # même face de la membrure
+                d2 = nuances.barre(q.id)[0].d
+                autres.append((q.id, bout, s2, float(d2.get("b") or d2.get("d") or 0.0), float(d2.get("t") or d2.get("tw") or 0.0)))
 
         def tube(source):
             e = _efforts_du_support(r, source, a.support)
             s = np.abs(e["My"]) * 1e6 / sup.c.Wely + np.abs(e["Mz"]) * 1e6 / sup.c.Welz
-            return {"sinus": sinus, "n": float((e["N"] * 1e3 / sup.c.A - s).min() / asup.fy)}
+            return {"sinus": sinus, "n": float((e["N"] * 1e3 / sup.c.A - s).min() / asup.fy), "voisines": tuple((_efforts(r, i, bout, source)["N"], s2, b2, t2) for i, bout, s2, b2, t2 in autres)}
 
         return tube
     if a.type in ("encastrement", "soude", "semelle"):
@@ -539,6 +548,13 @@ def contextes_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, su
             n, u, w = pose(m, a)
             autre = next(((q.id, "i" if q.i == noeud else "j") for q in m.barres if noeud in (q.i, q.j) and q.id not in (a.barre, a.support) and q.groupe == b.groupe and abs(float(axe(q) @ u)) > 0.999
                           and (q.decalage_y, q.decalage_z) != (0.0, 0.0)), None)
+        opposees = []  # poutres qui arrivent sur l'autre face du poteau : leurs moments chargent le même panneau d'âme
+        if a.type in ("encastrement", "soude"):
+            vers, haut = axe(b) * (1 if a.bout == "i" else -1), _axes_memorises(tuple(xyz(b.i)), tuple(xyz(b.j)), b.angle)[2]
+            for q in (au_noeud or barres_par_noeud(m)).get(noeud, ()):
+                bout = "i" if q.i == noeud else "j"
+                if q.id not in (a.barre, a.support) and float(axe(q) @ vers) * (1 if bout == "i" else -1) < -0.7:
+                    opposees.append((q.id, bout, math.copysign(1.0, float(_axes_memorises(tuple(xyz(q.i)), tuple(xyz(q.j)), q.angle)[2] @ haut))))
         d = sup.d
         z = d["h"] / 2 - d["tf"] - (d.get("r") or 0.0) if "tf" in d else (d.get("h") or d.get("d") or 0.0) / 2
 
@@ -547,6 +563,9 @@ def contextes_du_noeud(m: ModeleStructure, r: ResultatAnalyse, a: Assemblage, su
             if a.type == "semelle":
                 ici_ = lambda q, bout: tuple(float(action_sur_le_support(m, r, q, bout, source) @ v) for v in (n, u, w))  # noqa: E731
                 plus = dict(zip("RTW", ici_(a.barre, a.bout), strict=True)) | {"voisine": ici_(*autre) if autre else (0.0, 0.0, 0.0)}
+            if opposees:  # β = |1 - M2/M1| ≤ 2 (5.3(8) et (9)), sur les moments du modèle
+                M1, M2 = _efforts(r, a.barre, a.bout, source)["My"], sum(s_ * _efforts(r, q, bout, source)["My"] for q, bout, s_ in opposees)
+                plus["beta"] = min(2.0, abs(1 - M2 / M1)) if abs(M1) > 1e3 else 2.0
             e = _efforts_du_support(r, source, a.support)
             ici = np.abs(e["x"] - x) < 1e-3
             if not ici.any():
@@ -692,13 +711,17 @@ def _verifier_un_par_un(m: ModeleStructure, r: ResultatAnalyse, profils: dict, m
             # le tri par les seuls efforts du bout ne vaut que si rien d'autre ne change d'une combinaison à l'autre : ni effort net du nœud, ni compression du support (D45)
             retenues = elu if a.type == "pied" or a.type in AVEC_CONTEXTE else _non_dominees(efforts, b.traction_seule)
             contexte = contextes_du_noeud(m, r, a, sup, asup, au_noeud, nuances) if a.type in AVEC_CONTEXTE and sup else lambda src: {}
+            betas, efface = [], 0.0
             for src in retenues:
                 e = efforts[src]
                 bruit = lambda v, ref: 0.0 if abs(v) < ref else v  # noqa: E731
                 N, V, M = bruit(e["N"], 1.0), bruit(tranchant(a, e, s.forme == "RHS"), 1.0), bruit(-e["My"], 1e3)
                 if b.traction_seule:  # détendue, elle ne garde que la part axiale de son poids
                     N = max(N, 0.0)
-                cs = _controler(a, s, ac, sup, asup, ap, k, N, V, M, contexte(src) | fixe | hors_plan(a, {q: bruit(e[q], 1.0 if q == "Vy" else 1e3) for q in ("Vy", "Mt", "Mz")}))
+                ctx = contexte(src)
+                if "beta" in ctx and abs(M) > 0.02 * s.c.Wely * ac.fy:
+                    betas.append(ctx["beta"])
+                cs = _controler(a, s, ac, sup, asup, ap, k, N, V, M, ctx | fixe | hors_plan(a, {q: bruit(e[q], 1.0 if q == "Vy" else 1e3) for q in ("Vy", "Mt", "Mz")}))
                 cs = completer(cs, ea.EXIGENCES[a.type], N=N, V=V, M=abs(M), tiges=int(a.cotes.get("tiges", 0)), Mz=bruit(e["Mz"], 1e3), Mt=bruit(e["Mt"], 1e3))
                 negl = {"N": 0.01 * s.c.A * ac.fy, "Vy": 0.02 * s.c.Avy * ac.fy / math.sqrt(3), "Mz": 0.02 * s.c.Welz * ac.fy, "Mt": 0.02 * ac.fy * s.c.It / s.t_max}
                 if a.type in ("platine_articulee", "plat_ame", "semelle") and abs(M) > 0.02 * s.c.Wely * ac.fy:
@@ -713,6 +736,7 @@ def _verifier_un_par_un(m: ModeleStructure, r: ResultatAnalyse, profils: dict, m
                     cs.append(ec.Controle("moment_ame", "Moment transmis à l'âme du support", "—", None, motif="flexion de l'âme du support non programmée"))
                 if a.type in ("platine_articulee", "plat_ame") and 0 < abs(N) < negl["N"]:
                     cs = [z for z in cs if z.code != "effort_normal"]
+                    efface = max(efface, abs(N))
                 for z in cs:
                     z.source = src
                     z.taux = None if z.taux is None else float(z.taux)
@@ -722,6 +746,12 @@ def _verifier_un_par_un(m: ModeleStructure, r: ResultatAnalyse, profils: dict, m
             x.taux = max(t) if t else None
             x.etat = ec.Resultat(x.controles, 0, []).etat
             x.reserves = ["Assemblage supposé perpendiculaire à l'axe de la barre."]
+            if betas and max(betas) > a.cotes.get("beta", 0.0) + 0.02:
+                x.reserves.append(f"Panneau d'âme : β saisi {a.cotes.get('beta', 0.0):g}, mais les moments des deux poutres du modèle donnent jusqu'à {max(betas):.2f} ; c'est cette valeur qui est employée, combinaison par combinaison (5.3(8)).".replace(".", ",", 2))
+            if efface > 1e3:
+                x.reserves.append(f"Effort normal de {efface / 1e3:.1f} kN au plus, inférieur à 1 % de la résistance de la barre : non vérifié dans l'assemblage.".replace(".", ",", 1))
+            if a.type == "gousset" and a.cotes.get("plans") == 2:
+                x.reserves.append("Deux plans de cisaillement : deux cornières dos à dos sont supposées. Le modèle, la vérification de la barre, la maquette et la nomenclature n'en portent qu'une.")
             if a.type == "eclisse":
                 x.reserves.append("Moment repris par les semelles, effort tranchant par l'âme (2.5). Boulons non précontraints : glissement possible dans les trous. La section nette de la barre au droit du joint reste à couvrir par la vérification de la barre.")
             if a.type == "semelle":
@@ -733,6 +763,10 @@ def _verifier_un_par_un(m: ModeleStructure, r: ResultatAnalyse, profils: dict, m
             if a.type == "noeud_tube":
                 x.reserves.append("Nœud sans recouvrement : écart entre barres voisines au moins égal à la somme de leurs épaisseurs. L'excentricité qui en résulte doit rester entre -0,55·h0 et 0,25·h0 (7.1.5).")
             if a.type == "pied":
+                if c_ := next((z for z in x.controles if z.code == "ancrage_acier_V" and z.taux), None):
+                    levier = next((v[0] for q, v in c_.valeurs.items() if q.startswith("VRd,s,M")), None)
+                    x.reserves.append("Tiges cisaillées : résistances de l'EN 1993-1-8, 6.2.2(7), et de l'EN 1992-4 sans bras de levier. L'EN 1992-4, 6.2.2.3, en demande un dès que le mortier de calage dépasse une demi-épaisseur de tige : "
+                                      + (f"avec 30 mm, chaque tige ne reprendrait que {levier:.0f} kN. " if levier else "") + "Choix à confirmer par un ingénieur, ou à éviter par une bêche.")
                 x.reserves.append("Répartition des efforts dans les tiges par équilibre plastique (6.2.8). Fondation (portance, poinçonnement, ferraillage) à justifier par ailleurs.")
         except KeyError as e:
             x.motif = f"Donnée absente : {e.args[0]}."

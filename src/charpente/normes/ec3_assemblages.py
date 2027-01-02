@@ -237,6 +237,8 @@ def platine_articulee(p: PlatineArticulee, poutre: Section, ap: Acier, t_support
           _c("platine_bloc", "Platine, arrachement de bloc", "3.10.2(3)", half, _bloc(p.tp * (e2 - d0 / 2), p.tp * (p.hp - p.e1 - (p.n1 - 0.5) * d0), p.acier, k, True), "(VEd/2) / Veff,2,Rd"),
           _c("ame", "Âme de la poutre au droit de la platine", "EN 1993-1-1, 6.2.6", V, p.hp * tw * ap.fy / RAC3 / k.gamma_m0, "VEd / (hp·tw·fy/(√3·γM0))"),
           _c("soudure", "Soudure de la platine sur l'âme", "4.5.3.3", V, 2 * p.a * (p.hp - 2 * p.a) * soudure_simplifiee(_faible(p.acier, ap), k), "VEd / (2·a·leff·fvw,d)", a=(p.a, "mm"))]
+    if p.hp < 1.36 * p.w:
+        r.append(_c("platine_flexion", "Platine en flexion dans son plan", "EN 1993-1-1, 6.2.5", half, p.tp * p.hp**2 / 6 * p.acier.fy / k.gamma_m0 / max((p.w - tw) / 2, 1e-9), "(VEd/2) / (Wel·fy/(γM0·(w - tw)/2)), si hp < 1,36·w"))
     if abs(N) > 1e-6:
         r.append(Controle("effort_normal", "Effort normal dans la platine articulée", "6.2.4", None, motif=f"NEd = {N / 1e3:.1f} kN : la traction ou la compression n'est pas vérifiée pour ce type".replace(".", ",", 1)))
     if p.hp > poutre.d["h"] - 2 * poutre.d["tf"]:
@@ -503,11 +505,34 @@ def cordons_de_la_platine(sup: Section, asup: Acier, a_f: float, a_w: float, k: 
 # ------------------------------------------------------------------------------------------ barre de treillis en tube carré (7.5)
 
 
-def noeud_tube(barre: Section, ab: Acier, membrure: Section, am: Acier, sinus: float, n: float, k: Coefficients, N: float, a: float) -> list[Controle]:
+def _noeud_k(b1: float, membrure: Section, fy0: float, sinus: float, n: float, N: float, voisine: tuple[float, float, float, float], t1: float) -> list[Controle]:
+    """Nœud en K ou N à espacement : une autre barre, de la même face, tire pendant que celle-ci pousse. voisine : (effort, positif en traction ; sinus ; largeur ; épaisseur).
+
+    Face de la membrure : tableau 7.10, ligne K. Cisaillement de la membrure entre les deux barres : tableau 7.12. Écart calculé pour des axes concourants ; s'il est trop petit, le plus petit permis, t1 + t2, que l'exécution obtient en décalant les axes."""
+    N2, s2, b2, t2 = voisine
+    b0, t0, h0 = membrure.d["b"], membrure.d["t"], membrure.d["h"]
+    cot = lambda s: math.sqrt(max(0.0, 1 - s * s)) / s  # noqa: E731
+    g = max(h0 / 2 * (cot(sinus) + cot(s2)) - (b1 / sinus + b2 / s2) / 2, t1 + t2)
+    be, gamma = (b1 + b2) / (2 * b0), b0 / (2 * t0)
+    r = []
+    if g <= 1.5 * (1 - be) * b0:  # au-delà, les deux barres travaillent comme deux nœuds en T
+        kn = 1.0 if n >= 0 else min(1.0, max(0.0, 1.3 + 0.4 * n / be))
+        r.append(_c("face_k", "Face de la membrure, nœud en K", "tableau 7.10", abs(N), 8.9 * kn * fy0 * t0**2 * math.sqrt(gamma) / sinus * be, "NEd / (8,9·kn·fy0·t0²·√γ/sinθ·(b1+b2)/(2·b0))", kn=(kn, "-"), β=(be, "-"), écart=(g, "mm")))
+    al = 1 / math.sqrt(1 + 4 * g**2 / (3 * t0**2))
+    Av = (2 * h0 + al * b0) * t0
+    V, Vpl = max(abs(N) * sinus, abs(N2) * s2), fy0 * Av / RAC3
+    r.append(_c("membrure_cisaillee", "Membrure cisaillée entre les deux barres", "tableau 7.12", V, Vpl, "max(Ni·sinθi) / (fy0·Av/√3)", α=(al, "-"), Av=(Av / 100, "cm²")))
+    if V < Vpl:
+        A0 = membrure.c.A
+        r.append(_c("membrure_ecart", "Membrure, effort normal réduit par le cisaillement", "tableau 7.12", abs(min(n, 0.0)) * A0 * fy0, (A0 - Av) * fy0 + Av * fy0 * math.sqrt(1 - (V / Vpl) ** 2), "N0,Ed / ((A0 - Av)·fy0 + Av·fy0·√(1 - (V/Vpl)²))"))
+    return r
+
+
+def noeud_tube(barre: Section, ab: Acier, membrure: Section, am: Acier, sinus: float, n: float, k: Coefficients, N: float, a: float, voisines: tuple = ()) -> list[Controle]:
     """Barre de treillis carrée soudée sur une membrure carrée, traitée seule comme un nœud en T ou Y (tableau 7.10, première ligne), domaine du tableau 7.8.
 
     sinus : de l'angle entre les axes. n : taux de contrainte élastique de la membrure, négatif si elle est comprimée. γM5 = 1,0 recommandé.
-    Pour un nœud en K ou N à espacement, chaque barre est alors jugée sans l'aide de l'autre.
+    voisines : autres barres de la même face au même nœud, (effort, sinus, largeur, épaisseur). Si l'une tire quand celle-ci pousse, les contrôles d'un nœud en K s'ajoutent à ceux du nœud en T, et le plus défavorable l'emporte.
     """
     if barre.forme != "RHS" or membrure.forme != "RHS" or barre.d["h"] != barre.d["b"] or membrure.d["h"] != membrure.d["b"]:
         raise DonneesInvalides("Nœud programmé pour des tubes carrés seulement.")
@@ -527,6 +552,12 @@ def noeud_tube(barre: Section, ab: Acier, membrure: Section, am: Acier, sinus: f
     if b1 <= b0 - 2 * t0:
         bep = min(b1, 10 / (b0 / t0) * b1)
         r.append(_c("poinconnement", "Poinçonnement de la membrure", "tableau 7.11", E, fy0 * t0 / RAC3 / sinus * (2 * b1 / sinus + 2 * bep), "NEd / (fy0·t0/(√3·sinθ)·(2h1/sinθ + 2be,p))"))
+    for v in voisines:
+        if v[0] * N < 0 and min(abs(v[0]), E) > 1.0:
+            for c in _noeud_k(b1, membrure, fy0, sinus, n, N, v, t1):
+                r = [x for x in r if x.code != c.code or (x.taux or 0) > (c.taux or 0)]
+                if all(x.code != c.code for x in r):
+                    r.append(c)
     beff = min(b1, 10 / (b0 / t0) * fy0 * t0 / (ab.fy * t1) * b1)
     r.append(_c("barre", "Barre, largeur efficace", "tableau 7.11", E, ab.fy * t1 * (2 * b1 - 4 * t1 + 2 * beff), "NEd / (fy1·t1·(2h1 - 4t1 + 2beff))"))
     faible = ab if ab.fu <= am.fu else am
@@ -566,6 +597,8 @@ def gousset(g: Gousset, barre: Section, ab: Acier, k: Coefficients, N: float, as
     """asup : acier du support, que la soudure relie au gousset ; None : celui du gousset."""
     soude_a = _faible(g.acier, asup or g.acier)
     b, E, comp = g.boulon, abs(N), N < 0
+    if g.plans == 2 and barre.forme != "L":
+        raise DonneesInvalides("Deux plans de cisaillement : prévu pour deux cornières dos à dos de part et d'autre du gousset. Une barre seule d'un autre profil n'en a qu'un.")
     t = barre.d.get("t") or barre.d.get("tw") or min(barre.d["h"], barre.d["b"])
     nb = 2 if g.plans == 2 else 1
     p1 = g.p1 if g.n > 1 else None
@@ -686,6 +719,8 @@ def encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Pot
     # -- compression
     Mc = poutre.c.Wply * ap.fy / k.gamma_m0
     comp["Semelle et âme de la poutre comprimées (6.2.6.7)"] = Mc / (hb - tfb)
+    if hb > 600:  # l'âme ne compte que pour 20 % de cette résistance
+        comp["Semelle et âme de la poutre comprimées (6.2.6.7)"] = min(Mc / (hb - tfb), d["b"] * tfb * ap.fy / k.gamma_m0 / 0.8)
     limite = [comp["Semelle et âme de la poutre comprimées (6.2.6.7)"]]
     m_c = e_c = 0.0
     if poteau:
@@ -693,7 +728,7 @@ def encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Pot
         hc, bc, tfc, twc, rc = s.d["h"], s.d["b"], s.d["tf"], s.d["tw"], s.d.get("r") or 0.0
         Avc, dwc, eps = s.c.Avz, hc - 2 * (tfc + rc), math.sqrt(235 / ac.fy)
         if dwc / twc > 69 * eps:
-            comp["Panneau d'âme élancé"] = 0.0
+            raise DonneesInvalides(f"Panneau d'âme du poteau trop élancé : dwc/twc = {dwc / twc:.0f}, plus que 69·ε = {69 * eps:.0f}. L'article 6.2.6.1 ne s'applique plus (voilement par cisaillement, EN 1993-1-5, non programmé). Choisissez une âme plus épaisse.")
         if poteau.beta > 0:
             V = 0.9 * ac.fy * Avc / RAC3 / k.gamma_m0
             comp["Panneau d'âme du poteau cisaillé (6.2.6.1)"] = V / poteau.beta
@@ -830,10 +865,10 @@ def _kwc(sigma: float | None, fy: float) -> Controle:
 
 
 def retourner(p: PlatineEncastrement, poutre: Section, M: float) -> PlatineEncastrement:
-    """Platine lue depuis la semelle tendue : elle-même si M > 0, à l'envers sinon."""
+    """Platine lue depuis la semelle tendue : elle-même si M > 0, à l'envers sinon. Le raidisseur du poteau est dessiné face à la semelle inférieure : sous un moment inversé, aucun ne fait face à la semelle comprimée."""
     if M >= 0:
         return p
-    return PlatineEncastrement(p.bp, p.hp, p.tp, p.hp - p.u_haut - poutre.d["h"], [p.hp - y for y in p.rangees], p.w, p.boulon, p.a_f, p.a_w, p.acier, p.raidisseur_comprime, p.t_raidisseur)
+    return PlatineEncastrement(p.bp, p.hp, p.tp, p.hp - p.u_haut - poutre.d["h"], [p.hp - y for y in p.rangees], p.w, p.boulon, p.a_f, p.a_w, p.acier, False, 0.0)
 
 
 PARTIEL_D23 = ("l'EN 1993-1-8 ne donne pas de règle pour deux moments ; ce taux n'est pas une vérification normative. Méthode non relue par un ingénieur indépendant, rigidité autour de l'axe faible non modélisée. "
@@ -1408,10 +1443,11 @@ def pied_poteau(p: PiedPoteau, s: Section, ac: Acier, k: Coefficients, N: float,
                 r.append(Controle("repartition_elastique", "Traction des tiges avant redistribution", "EN 1992-4, 6.1", None, motif=str(e)))
         r += _ancrage(p, Te, Vt, comp, M if flechi else 0.0, As, Tj)
     lg = 2 * (2 * s.d["b"] - s.d["tw"] - 2 * (s.d.get("r") or 0)) + 2 * (s.d["h"] - 2 * s.d["tf"] - 2 * (s.d.get("r") or 0)) if plein else s.c.u * 1000
+    lw = 2 * (s.d["h"] - 2 * s.d["tf"] - 2 * (s.d.get("r") or 0)) if plein else 0.35 * lg  # cordons de l'âme, qui reprennent l'effort tranchant
     f = soudure_simplifiee(_faible(p.acier, ac), k)
     Wc = s.c.Wely / max(s.c.A, 1)
     q = max(0.0, N) / lg + (M / (Wc * lg) if M else 0.0) + (Mz / (s.c.Welz / max(s.c.A, 1) * lg) if biaxial else 0.0)
-    r.append(Controle("soudure", "Soudure du poteau sur la platine", "4.5.3.3", math.hypot(q, V / (0.35 * lg)) / (p.a * f), formule="Fw,Ed / (a·fvw,d), compression transmise par contact",
+    r.append(Controle("soudure", "Soudure du poteau sur la platine", "4.5.3.3", math.hypot(q, V / lw) / (p.a * f), formule="Fw,Ed / (a·fvw,d), compression transmise par contact",
                       valeurs={"a": (p.a, "mm"), "fvw,d": (f, "MPa")}))
     return r + [_gorge(p.a, p.tp)]
 

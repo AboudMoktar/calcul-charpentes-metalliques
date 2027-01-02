@@ -163,6 +163,14 @@ def verifier_fondations(m: ModeleStructure, r: ResultatAnalyse, profils: dict) -
                 d = _bords(m, f, a)
                 if d is None or any(abs(a.cotes.get(k, 0.0) - v) > 10 for k, v in d.items() if k != "fck") or abs(a.cotes.get("fck", 0.0) - f.fck) > 0.1:
                     garder_le_pire(pires, Controle("ancrage_beton", "Béton pris par l'ancrage du pied", "—", None, a.id, motif="le béton saisi dans l'assemblage de pied n'est pas celui de cette fondation"))
+                hp, bp = a.cotes.get("hp", 0.0) / 1e3, a.cotes.get("bp", 0.0) / 1e3
+                if hp > 0 and bp > 0:  # diffusion possible dans le béton réel (EN 1992-1-1, 6.7(3)) : √(Ac1/Ac0), côtés au plus triplés, hauteur au moins égale à l'élargissement
+                    lx, ly, ha = (f.ax, f.ay, f.hf) if f.hf else (f.Bx - 2 * abs(f.dx), f.By - 2 * abs(f.dy), f.h)
+                    grand, petit = max(hp, bp), min(hp, bp)
+                    possible = math.sqrt(max(min(3 * grand, grand + ha, max(lx, ly)), grand) * max(min(3 * petit, petit + ha, min(lx, ly)), petit) / (grand * petit))
+                    kj = min(3.0, max(1.0, a.cotes.get("kj", 1.0)))
+                    if kj > possible + 0.01:
+                        garder_le_pire(pires, Controle("diffusion", "Concentration du béton sous la platine du pied", "EN 1992-1-1, 6.7", None, a.id, motif=f"le pied compte kj = {kj:.2f}, et cette fondation n'en permet que {possible:.2f}. Reprenez kj dans l'assemblage de pied".replace(".", ",", 2)))
             for p in f.points:
                 if p not in appuis:
                     raise DonneesInvalides(f"{p} n'est pas un appui.")
@@ -172,6 +180,11 @@ def verifier_fondations(m: ModeleStructure, r: ResultatAnalyse, profils: dict) -
                 for c in e7.verifier(semelle(f, emprise(m, r, profils, p)), t, m.approche_sol, charges(m, r, p, "ELU"), charges(m, r, p, "ELS"), f.tassement, charges(m, r, p, "GEO") if m.approche_sol == "1" else None):
                     c.taux = None if c.taux is None else float(c.taux)
                     garder_le_pire(pires, c)
+                Mz = max((abs(float(r.reactions_noeuds(q)[r.points.index(p)][5])) for q in r.sources("ELU")), default=0.0)
+                seuil = max(1.0, 0.01 * max((abs(float(r.reactions_noeuds(q)[r.points.index(p)][2])) for q in r.sources("ELU")), default=0.0) * min(f.Bx, f.By))  # kN.m
+                if Mz > 0.1:
+                    garder_le_pire(pires, Controle("torsion", "Moment autour de l'axe vertical", "—", None, p, motif=f"l'appui reprend un moment de torsion de {Mz:.1f} kN.m, que ni le glissement ni le béton de la semelle ne comptent".replace(".", ",", 1)) if Mz > seuil else
+                                   Controle("torsion", "Moment autour de l'axe vertical", "—", None, p, sans_objet="moment de torsion inférieur à 1 kN.m, ou à 1 % de N·B : négligé"))
             x.controles = ordonner(pires.values())
             x.taux = max((c.taux for c in x.controles if c.taux is not None), default=None)
             x.etat = etat_global(x.controles)

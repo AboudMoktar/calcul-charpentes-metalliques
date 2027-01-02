@@ -549,3 +549,113 @@ def test_pont_perime_quand_la_structure_change():
         b.relache_i = v
     m.barres[0].profil = "HEB240" if m.barres[0].profil != "HEB240" else "HEB300"
     assert not eq.perime(m, e) and any("profilés ou les charges permanentes ont changé" in t for _, t in eq.constats(m))
+
+
+# ------------------------------------------------ assemblages et fondations
+
+
+from charpente.normes import ec3_assemblages as ea  # noqa: E402
+
+
+def _platine_about(s, tr=0.0):
+    h = s.d["h"]
+    return ea.PlatineEncastrement(200.0, h + 105.0, 20.0, 90.0, [45.0, 135.0, 90.0 + h - 50.0], 110.0, ea.Boulon(20, "8.8"), 7.0, 4.0, S235, tr > 0, tr)
+
+
+def test_raidisseur_du_cote_dessine_seulement():
+    """Le raidisseur fait face à la semelle inférieure. Sous un moment inversé, il était compté en face de la semelle supérieure, où il n'y en a pas : 0,93 au lieu de 1,18."""
+    ipe, hea = ec.Section.creer("p", "I", {"h": 450, "b": 190, "tw": 9.4, "tf": 14.6, "r": 21}), ec.Section.creer("c", "I", {"h": 190, "b": 200, "tw": 6.5, "tf": 10, "r": 18})
+    po = ea.Poteau(hea, S235, 1.0, 0.0)
+    m = lambda M, tr: next(c.taux for c in ea.verifier_encastrement(_platine_about(ipe, tr), ipe, S235, po, K, M, 50e3, 0.0) if c.code == "moment")  # noqa: E731
+    assert m(100e6, 15) <= m(100e6, 0) and m(-100e6, 15) == m(-100e6, 0)
+
+
+def test_panneau_d_ame_elance_refuse():
+    s = ec.Section.creer("c", "PRS", {"h": 800, "b": 300, "tw": 6, "tf": 20})
+    with pytest.raises(ec.DonneesInvalides, match="trop élancé"):
+        ea.encastrement(_platine_about(IPE300), IPE300, S355, ea.Poteau(s, S355, 1.0, 0.0), K)
+
+
+def test_poutre_de_plus_de_600_mm():
+    """6.2.6.7 : au-delà de 600 mm, l'âme ne compte que pour 20 % de la résistance comprimée. HEA 1000 : 2 732 kN au lieu de 3 143."""
+    s = ec.Section.creer("p", "I", {"h": 990, "b": 300, "tw": 16.5, "tf": 31, "r": 30})
+    r = ea.encastrement(ea.PlatineEncastrement(300.0, 1095.0, 25.0, 90.0, [45.0, 165.0, 1030.0], 120.0, ea.Boulon(24, "10.9"), 12.0, 8.0, S235), s, S235, None, K)
+    assert r.composants["Semelle et âme de la poutre comprimées (6.2.6.7)"] == pytest.approx(300 * 31 * 235 / 0.8, rel=1e-9)
+
+
+def test_gousset_deux_plans_reserve_aux_cornieres():
+    u = ec.Section.creer("u", "UPN", {"h": 100, "b": 50, "tw": 6, "tf": 8.5, "r": 8.5, "r2": 4.5})
+    g = ea.Gousset(10.0, 200.0, 2, 40.0, 60.0, 30.0, ea.Boulon(16, "8.8"), S235, 4.0, 200.0, 2)
+    with pytest.raises(ec.DonneesInvalides, match="deux cornières"):
+        ea.gousset(g, u, S235, K, 200e3)
+
+
+def test_noeud_en_k():
+    """SHS 100 x 8 sur SHS 120 x 10 S235, 55° : 631 kN comme nœud en T. Cisaillement de la membrure entre les deux barres : 492 kN, face en K : 521 kN, calculés à part par l'auditeur."""
+    barre_, mem = (ec.Section.creer("t", "RHS", {"h": h, "b": h, "t": t, "r": 1.5 * t}) for h, t in ((100.0, 8.0), (120.0, 10.0)))
+    si = math.sin(math.radians(55))
+    f = lambda v: {c.code: c for c in ea.noeud_tube(barre_, S235, mem, S235, si, 0.0, K, 400e3, 8.0, v)}  # noqa: E731
+    t, k = f(()), f(((-400e3, si, 100.0, 8.0),))
+    assert "membrure_cisaillee" not in t and "membrure_cisaillee" not in f(((400e3, si, 100.0, 8.0),))
+    assert k["face_k"].valeurs["Rd"][0] == pytest.approx(521.2, rel=2e-3)
+    c = k["membrure_cisaillee"]
+    assert 400 * si / c.valeurs["Ed"][0] == pytest.approx(1, abs=1e-6) and c.valeurs["Rd"][0] / si == pytest.approx(492.1, rel=3e-3)
+    assert {z: x.taux for z, x in t.items()}.items() <= {z: x.taux for z, x in k.items()}.items()
+
+
+def test_platine_articulee_etroite():
+    """Moins haute que 1,36·w, la platine fléchit dans son plan."""
+    f = lambda hp, w: {c.code: c for c in ea.platine_articulee(ea.PlatineArticulee(hp, 160.0, 10.0, 2, 35.0, hp - 70.0, w, ea.Boulon(20, "8.8"), 4.0, S235), IPE300, S235, 10.0, S235, K, 100e3)}  # noqa: E731
+    c = f(120.0, 100.0)["platine_flexion"]
+    assert c.taux == pytest.approx(50e3 * (100 - 7.1) / 2 / (10 * 120**2 / 6 * 235)) and "platine_flexion" not in f(200.0, 100.0)
+
+
+def test_beta_du_panneau_tire_des_moments():
+    """Poteau entre deux poutres sous charge horizontale : les moments s'ajoutent dans le panneau d'âme, β ≈ 2. β = 1, valeur proposée, donnait 0,92 au lieu de 1,49."""
+    from charpente.structure import assemblages as sa
+    from charpente.structure.modele import Assemblage
+
+    pts = {"A": (0, 0, 0), "B": (0, 0, 4), "C": (0, 0, 8), "G": (-6, 0, 4), "D": (6, 0, 4), "G0": (-6, 0, 0), "D0": (6, 0, 0)}
+    prof = HEA | {x["cle"]: x["caracteristiques"] for x in bib.lignes(["IPE"])}
+    m = _structure(pts, [("P1", "A", "B", "HEA240"), ("PG", "G0", "G", "HEA240"), ("PD", "D0", "D", "HEA240"), ("TG", "G", "B", "IPE360"), ("TD", "B", "D", "IPE360")], {"A": FX, "G0": FX, "D0": FX}, [dict(point="B", fx=60)])
+    m.points = [p for p in m.points if p.id != "C"]
+    r = analyser(m, prof, M)
+    c = sa.proposer("encastrement", section_du_catalogue("IPE360", prof["IPE360"]), section_du_catalogue("HEA240", prof["HEA240"]), 20)
+    assert c["beta"] == 1.0
+    m.assemblages = [Assemblage(id="E", type="encastrement", barre="TD", bout="i", support="P1", diametre=20, classe="8.8", cotes=c)]
+    x = sa.verifier_assemblages(m, r, prof, M)["E"]
+    assert x.etat != "Impossible", x.motif
+    assert any("β saisi 1" in t and "jusqu'à 2,00" in t for t in x.reserves)
+    m.assemblages[0].cotes["beta"] = 2.0
+    y = sa.verifier_assemblages(m, r, prof, M)["E"]
+    assert x.taux == pytest.approx(y.taux, rel=1e-6)
+
+
+def test_kj_recoupe_avec_la_fondation():
+    """kj = 3 saisi pour un fût qui permet 0,45/0,34 = 1,32 : pied et fondation « Contrôles satisfaits » à 0,58, au lieu de 1,03."""
+    from charpente.structure import fondations as fo
+    from charpente.structure.modele import Assemblage, Fondation, Sol
+
+    m = _structure({"A": (0, 0, 0), "B": (0, 0, 3)}, [("P", "A", "B", "HEA240")], {"A": FX}, [dict(point="B", fz=-1150)])
+    m.sols = [Sol(id="S1", gamma=18, phi=36, c=0, delta=30, E=150, nu=0.3, origine="Essai")]
+    m.assemblages = [Assemblage(id="X", type="pied", barre="P", bout="i", diametre=20, classe="4.6", cotes=dict(hp=340, bp=340, tp=30, fck=25, gamma_c=1.5, kj=3.0, tiges=4, entraxe=280, pince=30, ecart=160, a=6, hef=400, dh=60, fissure=1, fendage=1))]
+    m.fondations = [Fondation(id="F1", points=["A"], sol="S1", Bx=2.2, By=2.2, h=0.6, D=1.2, ax=0.45, ay=0.45, hf=0.6, tassement=40, phix=16, sx=100, phiy=16, sy=100, phixs=12, sxs=150, phiys=12, sys=150, crochets=True, fut_n=12, fut_phi=20, fut_cadre=10, fut_esp=150)]
+    fo.reporter_beton(m)
+    r = analyser(m, HEA, M)
+    for kj, bon in ((3.0, False), (0.45 / 0.34, True)):
+        m.assemblages[0].cotes["kj"] = kj
+        c = {z.code: z for z in fo.verifier_fondations(m, r, HEA)["F1"].controles}
+        assert ("diffusion" not in c) == bon and (bon or "n'en permet que 1,32" in c["diffusion"].motif)
+
+
+def test_poinconnement_pres_d_un_bord():
+    """Contour limité à ce qui tombe dans la semelle, contre une intégrale écrite à part. Poteau au centre : inchangé."""
+    from charpente.normes import ec7_fondations as e7
+
+    s = e7.Semelle(2.0, 2.0, 0.5, 0.5, 0.3, 0.3, 0.3, 0.3, 0.0, 0.75, 0.0, 25.0)  # nu à 10 cm du bord x
+    a = 0.4
+    th = np.arccos(0.1 / a)  # le bord coupe les deux quarts de cercle à cet angle
+    att = 2 * (0.3 + a * (math.pi / 2 - th) + 0.0) + 0.3 + 2 * a * math.pi / 2
+    assert e7._contour_reduit(s, a) == pytest.approx(att, rel=0.02)
+    c = e7.Semelle(2.0, 2.0, 0.5, 0.5, 0.3, 0.3, 0.3, 0.3, 0.0, 0.0, 0.0, 25.0)
+    assert e7._contour_reduit(c, a) == pytest.approx(1.2 + 2 * math.pi * a, rel=1e-3)
