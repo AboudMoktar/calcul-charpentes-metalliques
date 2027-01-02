@@ -53,6 +53,8 @@ if ancien:  # poste où l'ancienne version a déjà servi
 lancer(installateur, "/S")
 exe = APP / "CalculCharpentes.exe"
 verifier(exe.exists(), "installation silencieuse")
+pris = [f.stat().st_size for f in APP.rglob("*") if f.is_file()]
+print(f"Taille installée : {sum(pris) / 1e6:.0f} Mo, {len(pris)} fichiers", flush=True)
 verifier((APP / "_internal" / "licences" / "LGPL-3.0.txt").exists() and len(list((APP / "_internal" / "licences").iterdir())) > 15, "textes de licence installés")
 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CLE) as k:
     verifier(winreg.QueryValueEx(k, "DisplayVersion")[0] in installateur.name, "inscription dans les programmes installés")
