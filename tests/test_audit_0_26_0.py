@@ -1463,3 +1463,19 @@ def test_deux_ponts_dont_un_seul_rail_decrit():
     assert set(_galets(m).values()) == {False}
     m.equipements[1].donnees |= {"hauteur_rail": 50.0, "excentrement": 12.5}
     assert set(_galets(m).values()) == {True}
+
+
+def test_ferme_bien_tenue_sans_fausse_alerte():
+    """Hall à fermes de démonstration : les âmes poussent le pied de ferme de côté, mais la membrure tendue le retient. Sans compter les barres tendues, le mode d'ensemble tombait à 1,5 fois les charges."""
+    import gzip
+    import json
+    from pathlib import Path
+
+    from charpente.structure import maintiens_reels
+    from charpente.structure.pieces_continues import Pieces
+
+    cat = {x["cle"]: x["caracteristiques"] for x in bib.lignes()}
+    m = ModeleStructure.model_validate(json.loads(gzip.decompress((Path(__file__).parents[1] / "demonstrations/0.17.2/EXEMPLE-3.modele.json.gz").read_bytes()))["modele"])
+    m.combinaisons = [c for c in m.combinaisons if c.type == "ELU"][::20]
+    r = analyser(m, cat, M)
+    assert maintiens_reels.chercher(m, r, Pieces(m, r, cat), cat, M, r.sources("ELU")) == {}

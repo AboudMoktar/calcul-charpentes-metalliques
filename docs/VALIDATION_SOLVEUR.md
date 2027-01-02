@@ -164,7 +164,7 @@ Trois issues, à ne pas confondre : **bifurcation** (un autre équilibre existe,
 
 ### Points réellement tenus
 
-Nouveau en 0.26.0 (`structure/maintiens_reels.py`). Vérifier une barre avec la longueur entre deux nœuds suppose ces nœuds fixes. La fixité est maintenant calculée, sous la plus forte compression de chaque barre.
+Nouveau en 0.26.0 (`structure/maintiens_reels.py`). Vérifier une barre avec la longueur entre deux nœuds suppose ces nœuds fixes. La fixité est maintenant calculée.
 
 **Méthode.** Chaque pièce comprimée devient une bielle : son effort écarte ses points, la rigidité élastique de l'ossature les retient. Les modes trouvés sont ceux où des points « tenus » se déplacent, à α fois les charges ELU. Avec n, le plus grand N/Ncr des barres qui y prennent part, chacune entre ses points : 1/αcr ≤ 1/α + n (Dunkerley), donc une valeur jamais au-dessus de l'exacte. Si α < 10, la longueur laissée vide devient celle que donne Ncr = αcr·N : c'est la longueur « d'après le mode d'ensemble » de 5.2.2(8). Une longueur saisie n'est pas changée ; l'écart est dit. Si les points bougent en travers et que la barre est fléchie, son déversement est « Incomplet ».
 
@@ -179,7 +179,9 @@ Au second ordre avec défaut d'aplomb, le balancement des étages est déjà dan
 | Douze cadres plans tirés au hasard | αcr de l'ossature (autre module) | Jamais au-dessus ; jusqu'à 45 % en dessous : un poteau encastré est compté comme articulé entre ses points |
 | Arc de 20 m en huit barres, sans maintien latéral | αcr = 0,137 | Taux de 6,8, soit 1/0,147 |
 
-**Limites.** Efforts pris ensemble, même s'ils viennent de combinaisons différentes : côté sûr, parfois beaucoup. Les barres tendues n'aident pas. La méthode ne dit rien du déversement d'ensemble d'une poutre et de ses pannes. La règle qui dit où une pièce est attachée (appui, barre à 60° au plus, barre au moins aussi raide) reste un choix de l'auteur, à faire relire.
+Deux passes : d'abord les plus fortes compressions de toutes les combinaisons ensemble, sans l'aide des barres tendues ; si un mode descend sous 10, chaque combinaison avec ses propres efforts, traction comprise. Sans cette seconde passe, un hall à fermes correct de la démonstration était signalé à tort.
+
+**Limites.** La méthode ne dit rien du déversement d'ensemble d'une poutre et de ses pannes. La règle qui dit où une pièce est attachée (appui, barre à 60° au plus, barre au moins aussi raide) reste un choix de l'auteur, à faire relire.
 
 ### Câbles et grands déplacements
 

@@ -253,7 +253,7 @@ def _points_souples(b, v: ParametresBarre, w: ParametresBarre, L: float, s: ec.S
         Leq = math.pi * math.sqrt(EI / x.Ncr)
         if Leq <= 1.02 * Lcr:
             continue
-        nom, debut = champ.replace("_", ","), f"Points {x.points[0]} et {x.points[1]}, plan {'fort' if plan == 'y' else 'faible'} : l'ossature les laisse se déplacer, et l'ensemble flambe vers {nb(x.alpha)} fois les charges ELU (moins de 10, 5.2.1)."
+        nom, debut = champ.replace("_", ","), f"Points {x.points[0]} et {x.points[1]}, plan {'fort' if plan == 'y' else 'faible'} : l'ossature les laisse se déplacer, et l'ensemble flambe vers {nb(x.alpha)} fois les charges ELU{f' sous {x.source}' if x.source else ''} (moins de 10, 5.2.1)."
         if getattr(v, champ):
             dits.append(f"{debut} La longueur saisie, {nom} = {nb(Lcr)} m, les suppose fixes ; d'après ce mode, elle vaudrait {nb(Leq)} m (5.2.2(8)).")
             continue
@@ -324,9 +324,11 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     second = bool(r.complements.get("second_ordre"))
     arcs = DefautEnArc(m, r) if imperfections else None
     pieces = Pieces(m, r, profils)
-    souples = _souples if _sur_place else maintiens_reels.chercher(m, r, pieces, profils, materiaux, elu)
+    souples = _souples if _sur_place else None
     roulent = _galets(m)
     penche = bool(m.options.defaut_aplomb) or any(c.categorie == "Défaut d'aplomb" for c in m.cas)
+    if not _sur_place:
+        souples = maintiens_reels.chercher(m, r, pieces, profils, materiaux, elu, second and penche)
     cache: dict = {}
     memoires: dict = {}
     sortie = {}
