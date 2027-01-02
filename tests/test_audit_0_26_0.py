@@ -1581,3 +1581,26 @@ def test_poteau_peu_charge_ne_dit_pas_que_l_ossature_tient():
     x = _verif(_portique((400, 4, 0)))
     dits = [t for t in x["P2"].reserves if "non saisies" in t]
     assert any("flambe vers" in t for t in x["P1"].reserves) and not any("plan fort" in t or "Lcr,y" in t and "tient assez" in t for t in x["P2"].reserves) and any("n'y compte presque pas" in t for t in dits)
+
+
+def test_compte_des_modes_par_l_inertie():
+    """Modes d'ensemble au-dessus d'un seuil : compte par les pivots, puis recherche par itérations, contre toutes les valeurs propres de la matrice pleine."""
+    import scipy.linalg as la
+
+    from charpente.structure import maintiens_reels as mr
+    from charpente.structure.pieces_continues import Pieces
+
+    pts = {f"N{i}{j}{k}": (6.0 * i, 6.0 * j, 4.0 * k) for i in range(3) for j in range(2) for k in range(3)}
+    b = [(f"P{i}{j}{k}", f"N{i}{j}{k}", f"N{i}{j}{k + 1}", "HEA200") for i in range(3) for j in range(2) for k in range(2)]
+    b += [(f"X{i}{j}{k}", f"N{i}{j}{k}", f"N{i + 1}{j}{k}", "IPE300") for i in range(2) for j in range(2) for k in (1, 2)] + [(f"Y{i}{k}", f"N{i}0{k}", f"N{i}1{k}", "HEA160") for i in range(3) for k in (1, 2)]
+    m = _structure(pts, b, {f"N{i}{j}0": [*_B3, "rz"] for i in range(3) for j in range(2)}, [dict(point=f"N{i}{j}2", fz=-100.0 - 30 * i) for i in range(3) for j in range(2)])
+    r, vus = analyser(m, HEA, M), []
+    brut = mr._Ossature.modes
+    with pytest.MonkeyPatch.context() as q:
+        q.setattr(mr._Ossature, "modes", lambda o, n, s: vus.append((o, n)) or brut(o, n, s))
+        mr.chercher(m, r, Pieces(m, r, HEA), HEA, M, ["U"])
+    o, n = vus[0]
+    exacts = np.sort(la.eigh((o.B.toarray() * n) @ o.B.toarray().T, o.K.toarray(), eigvals_only=True))[::-1]
+    for s in (0.5 * (exacts[0] + exacts[1]), 0.5 * (exacts[2] + exacts[3]), 0.5 * (exacts[6] + exacts[7]), 2 * exacts[0]):
+        trouves = [x[0] for x in o.modes(n, s)]
+        assert o.plein and trouves == pytest.approx(list(exacts[exacts > s]), rel=1e-4)

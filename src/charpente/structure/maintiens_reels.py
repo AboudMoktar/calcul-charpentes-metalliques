@@ -126,7 +126,19 @@ class _Ossature:
             mu, V = la.eigh(G.toarray(), self.K.toarray())
             self.plein = True
         else:
-            inv, nb = spl.LinearOperator((m, m), matvec=self.lu.solve, dtype=float), 4
+            # loi d'inertie de Sylvester : seuil·K - G a autant de pivots négatifs qu'il y a de modes au-dessus du seuil
+            nb = 4
+            try:
+                lu = spl.splu((seuil * self.K - G).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+                if (lu.perm_r == lu.perm_c).all():
+                    nb = int((lu.U.diagonal() < 0).sum())
+                    if not nb:
+                        self.plein = True
+                        return []
+                    nb += 1  # un de plus, sous le seuil : il montre que tous y sont
+            except RuntimeError:  # pivot nul : la recherche ordinaire décide
+                pass
+            inv = spl.LinearOperator((m, m), matvec=self.lu.solve, dtype=float)
             while True:
                 mu, V = spl.eigsh(G, k=min(nb, m - 2), M=self.K, Minv=inv, which="LA", v0=np.random.default_rng(0).standard_normal(m), tol=1e-5)
                 self.plein = bool(mu.min() <= seuil)
@@ -200,6 +212,8 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
                 if n.max() > seuil:
                     lus.append((s, n, o.modes(n, 1 / limite)))
                     plein &= o.plein
+            if plein and not any(modes for *_, modes in lus):
+                return Fixite(tenus=cles)
     except (ErreurCharpente, RuntimeError, np.linalg.LinAlgError):  # ArpackError en est une
         return Fixite(manquent=cles)
     sortie, bougent, p0 = {}, set(), np.array([c.propre for c in liste])

@@ -29,7 +29,10 @@ def test_la_comparaison_voit_un_ecart():
 def _comparer(version):
     """Vrais écarts avec le relevé d'une version, sans ceux que la 0.26.0 a voulus ; ceux-ci sont contrôlés ici, un par un.
 
-    Poinçonnement : contours coupés par le bord de la semelle (6.4.4) ; son taux ne peut que monter. Cornières : contraintes normales et de cisaillement ensemble au lieu des seules normales, au plus 0,03 de taux. Torsion faible ajoutée à la stabilité d'un arbalétrier, jusqu'à la 0.13.0 : au plus 0,05."""
+    Poinçonnement : contours coupés par le bord de la semelle (6.4.4) ; son taux ne peut que monter. Cornières : contraintes normales et de cisaillement ensemble au lieu des seules normales, au plus 0,03 de taux. Torsion faible ajoutée à la stabilité d'un arbalétrier, jusqu'à la 0.13.0 : au plus 0,05.
+
+    Poteaux tordus par des bracons excentrés (0.13.0) : contraintes élastiques avec gauchissement (6.2.1(5)), plus sévères que l'interaction plastique d'avant. PO2, ELU30, à la main : N/A = 1,81, My/Wel,y = 76,75, Mz/Wel,z = 74,44, B·ω/Iw = 4,09 ; au coin le plus
+    sollicité, 76,75 + 74,44 - 1,81 + 4,09 = 153,5 MPa sur 235, soit 0,653."""
     d = rj.DOSSIER / version
     avant, apres = json.loads((d / "EXEMPLE-1.releve.json").read_text("utf-8")), json.loads(json.dumps(relever(d / "EXEMPLE-1.modele.json.gz")))
     voulus = 0
@@ -39,8 +42,8 @@ def _comparer(version):
         voulus += x[8] != y[8]
         x[8] = y[8] = []
     for x, y in zip(avant["V"], apres["V"], strict=True):
-        if (x[6], y[6]) in (("Contraintes normales (axes principaux)", "Contraintes normales et de cisaillement"), ("Flambement avec flexion", "Stabilité avec une torsion faible")):
-            assert x[4] < y[4] < x[4] + (0.05 if "torsion" in y[6] else 0.04), (x, y)
+        if (x[6], y[6]) in (("Contraintes normales (axes principaux)", "Contraintes normales et de cisaillement"), ("Flambement avec flexion", "Stabilité avec une torsion faible")) or version == "0.13.0" and y[6] == "Flexion, torsion et gauchissement, contraintes":
+            assert x[4] < y[4] < x[4] + (0.15 if "gauchissement" in y[6] else 0.05 if "torsion" in y[6] else 0.04), (x, y)
             voulus += 1
             x[4:9] = y[4:9] = []
     assert voulus
