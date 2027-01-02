@@ -589,6 +589,7 @@ class _Seuil:
     def __init__(self, s: Systeme):
         self.s, self.points = s, [(0.0, 1.0)]
         self.part, self.forme = np.inf, None  # seuil annoncé, et son mode
+        self.franchi = False  # le seuil annoncé est derrière, et la rigidité remonte : la structure a changé de forme
         self.reste, self.fin = 1.0, np.inf
 
     def noter(self, etat, K: _Facteur, charge: float) -> None:
@@ -599,12 +600,19 @@ class _Seuil:
         self.points.append((charge, m))
         self.reste = m
         self.fin = charge + m * (charge - c0) / (m0 - m) if m < m0 else np.inf
-        if m < AFFAIBLIE and charge < self.part and self.fin < self.part:  # une fois le seuil passé, le chemin est celui d'une autre forme : il n'annonce plus rien du premier
+        if self.franchi:  # le chemin est celui d'une autre forme : il n'annonce plus rien du premier seuil
+            return
+        if charge > self.part:
+            if m > m0:
+                self.franchi = True
+            elif m < AFFAIBLIE:  # annoncé trop tôt : la rigidité baisse encore
+                self.part, self.forme = max(self.part, min(self.fin, charge + PAS_SEUIL)), r[1]
+        elif m < AFFAIBLIE and self.fin < self.part:
             self.part, self.forme = self.fin, r[1]
 
     def pas(self, fait: float, pas: float) -> float:
         """Resserre le pas tant que le seuil annoncé est devant."""
-        devant = min(self.part, self.fin) - fait
+        devant = (min(self.part, self.fin) if self.part > fait else self.fin) - fait
         return min(pas, max(devant / 2, PAS_SEUIL)) if 0 < devant < 2 * pas and self.reste < 0.9 else pas
 
 
@@ -651,7 +659,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, traction: set[str], cables
 
     def echec(quoi):
         def dire(e, fait, instable):
-            if quoi == "charge" and seuil.part < fait - PAS_SEUIL:  # la structure avait déjà quitté sa forme : c'est ce premier seuil qui compte
+            if quoi == "charge" and seuil.franchi:  # la structure avait déjà quitté sa forme : c'est ce premier seuil qui compte
                 noeuds, ou = _ou(s, seuil.forme, True)
                 raise ChargeLimite(f"La structure perd sa stabilité{ou} vers {100 * seuil.part:.0f} % de cette combinaison, par bifurcation : elle quitte sa forme pour une autre, que le calcul a suivie jusqu'à {100 * fait:.0f} %. Aucun résultat n'est rendu.", noeuds, part=seuil.part)
             K = s.tangente(e, fait if quoi == "charge" else 0.0, 1.0 if quoi == "charge" else fait)
@@ -672,8 +680,8 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, traction: set[str], cables
         etat, tours = _parcourir(s, etat, ref, True, echec("pose"))
     etat, n_ = _parcourir(s, etat, ref, False, echec("charge"), seuil)
     e = _rendre(s, etat, tours + n_, ref)
-    e.stabilite = {"reste": seuil.reste, "seuil": float(min(seuil.part, max(seuil.fin, 1.0)))}
-    if seuil.part < 1:
+    e.stabilite = {"reste": seuil.reste, "seuil": float(seuil.part if seuil.franchi or 1 <= seuil.part < np.inf else max(seuil.fin, 1.0))}
+    if seuil.franchi:
         _, ou = _ou(s, seuil.forme, True)
         e.stabilite["texte"] = f"seuil d'instabilité franchi{ou} vers {100 * seuil.part:.0f} % de cette combinaison, par bifurcation"
     return e
