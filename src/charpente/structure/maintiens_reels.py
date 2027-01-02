@@ -33,6 +33,7 @@ from .resultats import ResultatAnalyse
 
 PART = 0.05  # part du travail de la barre la plus sollicitée par le mode, en dessous de laquelle une barre n'y prend pas part
 RETENUE = 1e-4  # part de l'énergie de déformation du mode, pour une barre qui le retient. À 1e-3, 4 traverses sur 966 tirées au hasard étaient satisfaites au premier ordre et refusées au second ; à 1e-4, aucune sur 947
+BANDE = 50_000_000  # nombres rangés au plus pour une factorisation par bandes, 400 Mo
 MODES = 512  # au plus ; au-delà, les barres qu'aucun de ces modes ne touche ne sont pas dites tenues
 PENCHEE = 0.9  # cosinus : un défaut d'aplomb couvre les déplacements à 25° au plus de sa direction. À 45°, il serait trop faible de 30 % dans chacun des deux plans de la barre
 
@@ -116,6 +117,7 @@ class _Ossature:
         K.data[np.abs(K.data) < 1e-15] = 0.0
         K.eliminate_zeros()
         self.K, self.B, self.n = K.tocsc(), (E @ B).tocsc(), n
+        self.ordre: tuple[np.ndarray, int] | None = None  # numérotation qui resserre la bande
         self.lu = spl.splu(self.K, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
 
     def modes(self, n: np.ndarray, seuil: float) -> list[tuple[float, np.ndarray, np.ndarray]]:
@@ -130,18 +132,22 @@ class _Ossature:
             mu, V = la.eigh(G.toarray(), self.K.toarray())
             self.plein = True
         else:
-            # loi d'inertie de Sylvester : seuil·K - G a autant de pivots négatifs qu'il y a de modes au-dessus du seuil
-            nb = 4
-            try:
-                lu = spl.splu((seuil * self.K - G).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
-                if (lu.perm_r == lu.perm_c).all():
-                    nb = int((lu.U.diagonal() < 0).sum())
-                    if not nb:
-                        self.plein = True
-                        return []
-                    nb += 1  # un de plus, sous le seuil : il montre que tous y sont
-            except RuntimeError:  # pivot nul : la recherche ordinaire décide
-                pass
+            nb, A = 4, (seuil * self.K - G).tocsc()
+            defini = self._defini(A)
+            if defini:  # seuil·K - G définie positive : aucun mode au-dessus du seuil
+                self.plein = True
+                return []
+            if defini is None:  # loi d'inertie de Sylvester : cette matrice a autant de pivots négatifs qu'il y a de modes au-dessus du seuil
+                try:
+                    lu = spl.splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+                    if (lu.perm_r == lu.perm_c).all():
+                        nb = int((lu.U.diagonal() < 0).sum())
+                        if not nb:
+                            self.plein = True
+                            return []
+                        nb += 1  # un de plus, sous le seuil : il montre que tous y sont
+                except RuntimeError:  # pivot nul : la recherche ordinaire décide
+                    pass
             inv = spl.LinearOperator((m, m), matvec=self.lu.solve, dtype=float)
             while True:
                 mu, V = spl.eigsh(G, k=min(nb, m - 2), M=self.K, Minv=inv, which="LA", v0=np.random.default_rng(0).standard_normal(m), tol=1e-5)
@@ -157,6 +163,28 @@ class _Ossature:
             u[self.libre] = self.d * V[:, j]
             r.append((float(mu[j]), np.maximum(n, 0.0) * np.asarray(self.B.T @ V[:, j]) ** 2, u.reshape(self.n, 6)))
         return r
+
+    def _defini(self, A) -> bool | None:
+        """Matrice définie positive ? Factorisation de Cholesky par bandes, vingt fois plus rapide qu'une factorisation générale sur un grand bâtiment. None : bande trop large."""
+        import scipy.linalg as la
+        from scipy.sparse.csgraph import reverse_cuthill_mckee
+
+        if self.ordre is None or self.ordre[1] != A.nnz:
+            self.ordre = np.argsort(reverse_cuthill_mckee(A, symmetric_mode=True)), A.nnz
+        rang, A = self.ordre[0], A.tocoo()
+        i, j = rang[A.row], rang[A.col]
+        bas = i >= j
+        i, j, v = i[bas], j[bas], A.data[bas]
+        h = int((i - j).max(initial=0)) + 1
+        if h * A.shape[0] > BANDE:
+            return None
+        ab = np.zeros((h, A.shape[0]))
+        ab[i - j, j] = v
+        try:
+            la.cholesky_banded(ab, lower=True, overwrite_ab=True, check_finite=False)
+        except la.LinAlgError:
+            return False
+        return True
 
     def retenue(self, u: np.ndarray) -> np.ndarray:
         """Énergie de déformation de chaque barre du modèle dans un mode."""
