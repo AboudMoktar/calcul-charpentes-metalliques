@@ -16,6 +16,7 @@ from ..normes import ec3_assemblages as ea
 from ..normes import ec3_barres as ec
 from ..parallele import repartir
 from .analytique import axes_locaux
+from .maintiens_reels import controle_second_ordre, premier_ordre_insuffisant
 from .modele import TYPES_ASSEMBLAGE, Assemblage, ModeleStructure
 from .resultats import ResultatAnalyse
 from .verification import acier_du_catalogue, section_du_catalogue
@@ -697,6 +698,12 @@ def verifier_assemblages(m: ModeleStructure, r: ResultatAnalyse, profils: dict, 
 
     _parois_groupees(m, r, elu, sortie, tires, section_de, ec.Coefficients(g.gamma_m0, g.gamma_m1, g.gamma_m2, g.origine))
     _rigidites(m, r, profils, materiaux, sortie)
+    souples = premier_ordre_insuffisant(m, r, profils, materiaux)
+    for a in m.assemblages:
+        vus, x = [souples[b] for b in (a.barre, a.support) if b in souples], sortie[a.id]
+        if vus and x.controles:
+            x.controles = ordonner([*x.controles, controle_second_ordre(*min(vus))])
+            x.etat = ec.Resultat(x.controles, 0, []).etat
     return sortie
 
 

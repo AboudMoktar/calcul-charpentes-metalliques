@@ -227,6 +227,9 @@ def platine_articulee(p: PlatineArticulee, poutre: Section, ap: Acier, t_support
     bl = beta_lf((p.n1 - 1) * p.p1, b.d)
     Fv = bl * b.Fv(k)
     r = [_c("boulons", f"Boulons au cisaillement, {n} {b.nom}", "3.6.1, 3.8 et tableau 3.4", V, n * Fv, "VEd / (n·βLf·Fv,Rd)", **{"Fv,Rd": (Fv / 1e3, "kN"), "βLf": (bl, "-")})]
+    if V > 0.8 * n * Fv:  # contrôle à part : il reste visible même si une autre combinaison donne un taux plus fort
+        r.append(Controle("boulons_p358", "Boulons au cisaillement, part laissée à la traction", "SCI P358, contrôle 8", V / (n * Fv), formule="VEd / (n·βLf·Fv,Rd)",
+                          partiel="l'effort dépasse 0,8·n·Fv,Rd, limite du guide SCI P358, qui laisse une part à la traction née de la rotation de la poutre. L'EN 1993-1-8 n'en dit rien et l'exemple du JRC ne l'applique pas"))
     for nom, t, a, ee1, ee2 in (("platine", p.tp, p.acier, p.e1, e2), ("support", t_support, acier_support, None, None)):
         bout, cour = b.Fb(t, a, k, ee1, pp, ee2, p.w), b.Fb(t, a, k, None, pp, ee2, p.w)
         tot = 2 * (min(bout, Fv) + (p.n1 - 1) * min(cour, Fv)) if max(bout, cour) <= Fv else n * min(bout, cour)
@@ -619,6 +622,8 @@ def gousset(g: Gousset, barre: Section, ab: Acier, k: Coefficients, N: float, as
         tot = bout + (g.n - 1) * cour if max(bout, cour) <= lim else g.n * min(bout, cour)
         r.append(_c(f"pression_{nom}", f"Pression diamétrale, {nom}", "tableau 3.4 et 3.7", E, tot, "NEd / ΣFb,Rd", **{"Fb,Rd bout": (bout / 1e3, "kN"), "Fb,Rd courant": (cour / 1e3, "kN")}))
     d0, A = b.d0, barre.c.A * nb
+    if barre.forme in ("U", "UPN") and E > 0:
+        r.append(Controle("attache_excentree", "Profilé en U attaché par l'âme : excentricité", "EN 1993-1-1, 6.2.1 et 6.3.3", None, motif="l'effort passe par l'âme et non par le centre de gravité du profilé : le moment qui en résulte dans la barre n'est pas calculé"))
     if not comp:
         if barre.forme == "L":
             x = g.p1 / d0 if g.n > 1 else 0
@@ -1467,7 +1472,7 @@ def pied_poteau(p: PiedPoteau, s: Section, ac: Acier, k: Coefficients, N: float,
                 Te = max(T, traction_avant_redistribution(p, s, comp, M))
             except DonneesInvalides as e:
                 r.append(Controle("repartition_elastique", "Traction des tiges avant redistribution", "EN 1992-4, 6.1", None, motif=str(e)))
-        r += _ancrage(p, Te, Vt, comp, M if flechi else 0.0, As, Tj)
+        r += _ancrage(p, Te, Vt + min(V, frott) if Vt > 1.0 else 0.0, comp, M if flechi else 0.0, As, Tj)  # béton : tout l'effort tranchant, sans l'aide du frottement, que l'EN 1992-4 ne compte pas
     lg = 2 * (2 * s.d["b"] - s.d["tw"] - 2 * (s.d.get("r") or 0)) + 2 * (s.d["h"] - 2 * s.d["tf"] - 2 * (s.d.get("r") or 0)) if plein else s.c.u * 1000
     lw = 2 * (s.d["h"] - 2 * s.d["tf"] - 2 * (s.d.get("r") or 0)) if plein else 0.35 * lg  # cordons de l'âme, qui reprennent l'effort tranchant
     f = soudure_simplifiee(_faible(p.acier, ac), k)
@@ -1505,7 +1510,7 @@ def _tractions_biaxiales(p: PiedPoteau, s: Section, k: Coefficients, comp: float
 
 
 def _ancrage(p: PiedPoteau, T: float, Vt: float, comp: float, M: float, As: float, Tj=None) -> list[Controle]:
-    """Ruptures du béton. T : traction de la file la plus chargée ; Vt : effort tranchant repris par les tiges ; Tj : traction de chaque tige sous deux moments, répartition élastique."""
+    """Ruptures du béton. T : traction de la file la plus chargée ; Vt : effort tranchant, sans déduire le frottement ; Tj : traction de chaque tige sous deux moments, répartition élastique."""
     tendu, cisaille = T > 1.0, Vt > 1.0
     libre = Controle("ancrage", "Ancrage des tiges dans le béton", ab.NORME, None, sans_objet="aucune tige n'est tendue sous cette combinaison")
     libre_v = Controle("ancrage_V", "Tiges cisaillées, béton", ab.NORME, None, sans_objet="le frottement sous la platine reprend tout l'effort tranchant")

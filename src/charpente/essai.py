@@ -259,7 +259,7 @@ def _controles(td: Path, etape, est_verrouille):
         assert sum(c.id.startswith("SIS") for c in m.combinaisons), "aucune combinaison sismique gardée"
         r = analyser(m, P, M)
         m.fondations = [fo.proposer(m, r, P, f) for f in m.fondations]
-        v = fo.verifier_fondations(m, r, P)
+        v = fo.verifier_fondations(m, r, P, M)
         assert all((c.taux or 0) <= 1 for y in v.values() for c in y.controles), {k: y.etat for k, y in v.items()}
         n = len(enregistrer(plans_fondations(m, Options()), td / "fondations"))
         f = m.fondations[0]

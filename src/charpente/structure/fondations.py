@@ -10,6 +10,7 @@ import numpy as np
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..domaine.qualification import Controle, Qualification, etat_global, garder_le_pire, ordonner, qualifier
 from ..normes import ec7_fondations as e7
+from .maintiens_reels import controle_second_ordre, premier_ordre_insuffisant
 from .modele import Fondation, ModeleStructure, Sol
 from .resultats import ResultatAnalyse
 from .verification import section_du_catalogue
@@ -150,10 +151,11 @@ def _sol(m: ModeleStructure, f: Fondation) -> Sol:
     return x
 
 
-def verifier_fondations(m: ModeleStructure, r: ResultatAnalyse, profils: dict) -> dict[str, VerificationFondation]:
+def verifier_fondations(m: ModeleStructure, r: ResultatAnalyse, profils: dict, materiaux: dict) -> dict[str, VerificationFondation]:
     if not r.sources("ELU"):
         raise DonneesInvalides("Aucune combinaison ELU : la vérification des fondations a besoin de combinaisons.")
     sortie, appuis = {}, {a.point for a in m.appuis}
+    souples = premier_ordre_insuffisant(m, r, profils, materiaux) if m.fondations else {}
     for f in m.fondations:
         x = sortie[f.id] = VerificationFondation(f.id)
         x.beton, x.acier = quantites(f)
@@ -185,6 +187,8 @@ def verifier_fondations(m: ModeleStructure, r: ResultatAnalyse, profils: dict) -
                 if Mz > 0.1:
                     garder_le_pire(pires, Controle("torsion", "Moment autour de l'axe vertical", "—", None, p, motif=f"l'appui reprend un moment de torsion de {Mz:.1f} kN.m, que ni le glissement ni le béton de la semelle ne comptent".replace(".", ",", 1)) if Mz > seuil else
                                    Controle("torsion", "Moment autour de l'axe vertical", "—", None, p, sans_objet="moment de torsion inférieur à 1 kN.m, ou à 1 % de N·B : négligé"))
+            if vus := [souples[b.id] for b in m.barres if b.id in souples and {b.i, b.j} & set(f.points)]:
+                garder_le_pire(pires, controle_second_ordre(*min(vus)))
             x.controles = ordonner(pires.values())
             x.taux = max((c.taux for c in x.controles if c.taux is not None), default=None)
             x.etat = etat_global(x.controles)

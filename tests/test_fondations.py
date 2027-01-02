@@ -236,14 +236,15 @@ def test_reactions_ramenees_a_la_base(catalogue):
 def test_proposition_verifiee_et_minimale(catalogue):
     P, M = catalogue
     m = _modele()
+    m.options.second_ordre = True  # αcr = 2,96 : au premier ordre, les efforts transmis à la semelle ne sont pas connus et elle est « Incomplet »
     r = analyser(m, P, M)
     g = fo.proposer(m, r, P, m.fondations[0])
     m.fondations = [g]
-    v = fo.verifier_fondations(m, r, P)["F1"]
+    v = fo.verifier_fondations(m, r, P, M)["F1"]
     assert v.etat == "Contrôles satisfaits", [(c.code, c.taux, c.motif) for c in v.controles]
     assert v.taux <= 1 and v.beton > 0 and v.acier > 0
     m.fondations = [g.model_copy(update={"Bx": round(g.Bx - 0.1, 2), "By": round(g.By - 0.1, 2)})]
-    w = fo.verifier_fondations(m, r, P)["F1"]
+    w = fo.verifier_fondations(m, r, P, M)["F1"]
     assert w.etat != "Contrôles satisfaits"
 
 
@@ -252,10 +253,10 @@ def test_sol_absent_ou_appui_inconnu(catalogue):
     m = _modele()
     r = analyser(m, P, M)
     m.fondations[0].sol = "X"
-    assert "sol" in fo.verifier_fondations(m, r, P)["F1"].motif
+    assert "sol" in fo.verifier_fondations(m, r, P, M)["F1"].motif
     m = _modele()
     m.fondations[0].points = ["B"]
-    assert "appui" in fo.verifier_fondations(m, r, P)["F1"].motif
+    assert "appui" in fo.verifier_fondations(m, r, P, M)["F1"].motif
     m = _modele()
     m.sols[0].phi = None
     with pytest.raises(DonneesInvalides, match="φ'"):
@@ -316,12 +317,12 @@ def test_lancrage_du_pied_suit_la_fondation(catalogue):
     m = _modele()
     m.assemblages = [Assemblage(id="PI", type="pied", barre="P", cotes={"hp": 350, "bp": 300, "tp": 25, "fck": 20, "gamma_c": 1.5, "kj": 1, "tiges": 4, "entraxe": 270, "pince": 0, "ecart": 150, "a": 5})]
     r = analyser(m, P, M)
-    assert any(c.code == "ancrage_beton" for c in fo.verifier_fondations(m, r, P)["F1"].controles)
+    assert any(c.code == "ancrage_beton" for c in fo.verifier_fondations(m, r, P, M)["F1"].controles)
     assert fo.reporter_beton(m) == 1
     c = m.assemblages[0].cotes
     assert (c["cx"], c["cy"], c["hb"], c["fck"]) == (115, 175, 1000, 25) and "hef" not in c
     assert fo.reporter_beton(m) == 0
-    assert not any(c.code == "ancrage_beton" for c in fo.verifier_fondations(m, r, P)["F1"].controles)
+    assert not any(c.code == "ancrage_beton" for c in fo.verifier_fondations(m, r, P, M)["F1"].controles)
 
 
 def test_fut_elargi_jusqu_a_justifier_l_ancrage(catalogue):

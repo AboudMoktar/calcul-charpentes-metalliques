@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..domaine.erreurs import ErreurCharpente
+from ..domaine.qualification import Controle
 from ..domaine.unites import convertir
 from .modele import ModeleStructure
 from .pieces_continues import Pieces, Troncon
@@ -55,6 +56,7 @@ class Fixite:
     tenus: set[tuple[str, str]] = field(default_factory=set)  # contrôlés : l'ossature n'a aucun mode sous la limite
     calmes: set[tuple[str, str]] = field(default_factory=set)  # contrôlés : de tels modes existent, mais la barre, peu chargée ou peu déplacée, n'y prend pas part
     manquent: set[tuple[str, str]] = field(default_factory=set)  # non contrôlés : rigidité inexploitable, ou trop de modes
+    versent: dict[str, tuple[float, tuple[str, str], str]] = field(default_factory=dict)  # voir deversements
     retiennent: dict[str, dict[str, float]] = field(default_factory=dict)  # barre → combinaison → αcr : sans y flamber, elle retient l'ossature par sa flexion ou son effort normal. Ses efforts grandissent au second ordre
 
 
@@ -248,6 +250,101 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
                         vus[s] = Appel(float(alpha), float(alpha * n[c]), x.troncon.points, _ventre(pieces, x, u, o.a, pts), s)
     restent = cles - bougent
     return Fixite(sortie, calmes=restent, retiennent=tiennent) if plein else Fixite(sortie, manquent=restent, retiennent=tiennent)
+
+
+def deversements(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: dict, materiaux: dict, sources: list[str]) -> dict[str, tuple[float, tuple[str, str], str]]:
+    """Points supposés tenir une poutre fléchie contre le déversement, et que l'ossature laisse se déplacer en travers : deux poutres liées seulement entre elles versent ensemble. Rend barre → (α, points, combinaison).
+
+    Entre deux points supposés tenus, v (déplacement en travers) et θ (rotation autour de l'axe) varient en ligne droite. Le moment y fournit le travail ∫M·v''·θ, soit -Σ Δv·(Mj·θj - Mi·θi)/L, écrit comme la différence de deux carrés : une semelle comprimée,
+    l'autre tendue. S'y ajoute celui de l'effort normal. Un mode sous la limite de 5.2.1 où des points bougent interdit de conclure. Négligés : la raideur de gauchissement, côté sûr ; la hauteur des charges au-dessus de l'axe, côté non sûr."""
+    import scipy.sparse as sp
+
+    limite = m.annexe.v("alpha_cr")
+    noms, N = compressions(r, sources)
+    rang = {b: k for k, b in enumerate(noms)}
+    h = {b.id: float(profils[b.profil]["h"]["valeur"]) / 1e3 for b in m.barres if not b.cable and profils[b.profil].get("h") and profils[b.profil].get("tw")}
+    pts = {p.id: np.array(p.xyz, float) for p in m.points}
+    cordes: dict[tuple, _Corde] = {}
+    axes: dict[tuple, np.ndarray] = {}  # demi-hauteur, vers la face z > 0
+    for b in m.barres:
+        if b.cable:
+            continue
+        pc, R = pieces.chercher(b), pieces._local(b)
+        for plan, t, d in (("y", pc.y, R[2]), ("z", pc.z, R[1])):
+            if m.type_analyse == "plan" and abs(d[1]) > 1e-6:
+                continue
+            d = d if d[np.abs(d).argmax()] > 0 else -d
+            cle = (plan, *sorted(t.points), *np.round(d, 4).tolist())
+            c = cordes.setdefault(cle, _Corde(t, d, float(np.linalg.norm(pts[t.points[1]] - pts[t.points[0]])), 0.0, (True, True)))
+            if not c.barres and plan == "z" and b.id in h:
+                axes[cle] = R[2] * h[b.id] / 2
+            c.barres.append((b.id, plan))
+    liste = list(cordes.values())
+    P = np.zeros((len(liste), len(noms)))
+    for k, c in enumerate(liste):
+        for i, d, f, _ in c.troncon.morceaux:
+            P[k, rang[i]] += max(0.0, min(f, c.troncon.fin) - max(d, c.troncon.debut))
+    P /= P.sum(1, keepdims=True)
+    F = N @ P.T
+    fl = [k for k, cle in enumerate(cordes) if cle in axes]
+    if not fl:
+        return {}
+    Mb = np.zeros((len(sources), len(fl), 2))  # moments aux deux bouts, dans les axes de la barre vérifiée
+    for q, k in enumerate(fl):
+        t = liste[k].troncon
+        for bout, x in enumerate((t.debut, t.fin)):
+            i, a0, b0, sx = min(t.morceaux, key=lambda z, x=x: max(z[1] - x, x - z[2], 0.0))
+            s_ = min(max(x - a0 if sx > 0 else b0 - x, 0.0), b0 - a0)  # abscisse sur cette barre
+            tr = r._t[i]
+            e = tr[int(np.clip(np.searchsorted(r.debut[tr], s_, "right") - 1, 0, len(tr) - 1))]
+            for c, s in enumerate(sources):
+                Mb[c, q, bout] = t.signes.get(i, (1.0, 1.0))[1] * float(r._polynomes(s, np.array([e]))[4][0] @ (s_ - r.debut[e]) ** np.arange(4))
+    M0 = np.abs(Mb).max(axis=2)
+    M0[M0 < 1e-3 * M0.max(initial=0.0)] = 0.0
+    if not M0.any():
+        return {}
+    sortie: dict = {}
+    try:
+        o = _Ossature(m, liste, profils, materiaux)
+        vers = np.array([np.cross(axes[c], liste[k].d) / np.sqrt(liste[k].L) for c, k in zip([c for c in cordes if c in axes], fl, strict=True)])
+        H = np.array([2 * np.linalg.norm(axes[c]) for c in cordes if c in axes])
+        col = np.tile(np.repeat(np.arange(len(fl)), 3), 2)
+        lig = np.concatenate([(6 * o.bouts[b][fl][:, None] + 3 + np.arange(3)).ravel() for b in (1, 0)])
+        E, B0 = sp.diags(o.d), o.B
+        for s, n, Mc, m0 in zip(sources, F, Mb, M0, strict=True):
+            g = Mc / np.where(m0 > 0, m0, 1.0)[:, None]
+            T = (E @ sp.csr_matrix((np.concatenate([(vers * g[:, 1:]).ravel(), -(vers * g[:, :1]).ravel()]), (lig, col)), shape=(6 * o.n, len(fl)))[o.libre]).tocsc()
+            o.B = sp.hstack([B0, B0[:, fl] + T, B0[:, fl] - T]).tocsc()
+            tout = np.concatenate([n, m0 / H, -m0 / H])
+            for mu, _, u in o.modes(tout, 1 / limite) if tout.max() > 0 else ():
+                w = tout * np.asarray(o.B.T @ (u.ravel()[o.libre] / o.d)) ** 2
+                travail = w[: len(n)].copy()
+                travail[fl] += w[len(n) : len(n) + len(fl)] + w[len(n) + len(fl) :]
+                for q, k in enumerate(fl):
+                    if m0[q] > 0 and travail[k] >= PART * travail.max():
+                        for i, _plan in liste[k].barres:
+                            if i not in sortie or 1 / mu < sortie[i][0]:
+                                sortie[i] = (float(1 / mu), liste[k].troncon.points, s)
+    except (ErreurCharpente, RuntimeError, np.linalg.LinAlgError):
+        return {i: (0.0, pieces.chercher(pieces._par_id[i]).z.points, sources[0]) for i in h}
+    return sortie
+
+
+def premier_ordre_insuffisant(m: ModeleStructure, r: ResultatAnalyse, profils: dict, materiaux: dict) -> dict[str, tuple[float, str]]:
+    """Barre → (αcr, combinaison), pour les barres dont les efforts grandissent au second ordre parce que l'ossature flambe d'ensemble sous la limite de 5.2.1. Vide si l'analyse est déjà au second ordre. Sert aux assemblages et aux fondations."""
+    if r.complements.get("second_ordre"):
+        return {}
+    f = chercher(m, r, Pieces(m, r, profils), profils, materiaux, r.sources("ELU"))
+    sortie: dict[str, tuple[float, str]] = {}
+    for b, q in [*f.retiennent.items(), *((b, {s: x.alpha for s, x in v.items()}) for (b, _), v in f.appels.items())]:
+        sortie[b] = min(sortie.get(b, (np.inf, "")), min((x, s) for s, x in q.items()))
+    return sortie
+
+
+def controle_second_ordre(alpha: float, source: str) -> Controle:
+    """Pour un assemblage ou une fondation : ses efforts viennent d'un premier ordre que l'ossature n'admet pas."""
+    return Controle("second_ordre", "Efforts du premier ordre", "EN 1993-1-1, 5.2.1", None, source=source, motif=f"l'ossature flambe d'ensemble vers {alpha:.2f} fois les charges ELU sous {source} (moins de 10)".replace(".", ",", 1)
+                    + " : les efforts transmis ici grandissent au second ordre et ne sont pas connus. Écran Structure, options d'analyse : cochez « Second ordre », avec un défaut d'aplomb")
 
 
 def _articule(pieces: Pieces, t: Troncon, moment: str) -> tuple[bool, bool]:

@@ -367,6 +367,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     penchees = _aplombs(m) if second and penche else ()
     if souples is None:
         souples = maintiens_reels.chercher(m, r, pieces, profils, materiaux, elu, penchees, second)
+        souples.versent = maintiens_reels.deversements(m, r, pieces, profils, materiaux, elu)
     cache: dict = {}
     memoires: dict = {}
     sortie = {}
@@ -418,6 +419,9 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
                 w, LT, libre, dits = _longueurs(v, pc, L, saisi, tuple(any(abs(float(R[k] @ q)) >= maintiens_reels.PENCHEE for q in penchees) for k in (2, 1)), *({p for p in "yz" if (b.id, p) in z} for z in (souples.tenus, souples.calmes)))
             par_combinaison, plus, manquent = _points_souples(b, v, w, L, s, a, souples, {"y": pc.y.libre, "z": pc.z.libre} if pc else {})
             dits = [*dits, *plus]
+            if not manquent and not saisi and b.id in souples.versent and s.deversable:
+                al, pq, c0 = souples.versent[b.id]
+                manquent = [ec.Controle("maintien_lateral", "Déversement : points latéraux", "6.3.5.2", None, source=c0, motif=f"l'ossature laisse {pq[0]} et {pq[1]} se déplacer en travers sous l'effort de la semelle comprimée" + (f" (rapport {al:.1f}, 10 demandé)".replace(".", ",", 1) if al else "") + " : la poutre et ce qui la tient peuvent verser ensemble. Contreventez, ou décrivez les maintiens réels")]
             p = _parametres(w, LT, s, bl, tr, libre, retourne=float(r.rotation[r._t[b.id][0], 2, 2]) < -1e-9)
             p.par_combinaison = par_combinaison
             if LT > L * (1 + 1e-9) and not pieces.homogene(b, pc.z):

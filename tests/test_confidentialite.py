@@ -63,3 +63,14 @@ def test_sauvegardes_et_journaux_sans_formule(noyau, classeurs):
     for secret in (b"VLOOKUP", b"B6*B3", b"Coefficient", str(classeurs[0]).encode(), classeurs[0].name.encode()):
         assert secret not in contenu
     assert sauvegardes.verifier(sauvegardes.lister(noyau.emp)[0].chemin)["moteurs_inclus"] is False
+
+
+def test_aucun_lecteur_expose_aux_failles_connues_de_qt():
+    """Qt 6.8.3. CVE-2025-3512 : lecture de Markdown par Qt, jamais appelée. CVE-2025-5455 : adresses « data: », sans module réseau ni moteur Web ; les textes des projets sont échappés avant d'entrer dans une page (html_verification)."""
+    racine = Path(__file__).parents[1]
+    interdits = ("setMarkdown", "fromMarkdown", "toMarkdown", "MarkdownText", "QTextMarkdown", "QNetworkAccessManager", "QWebEngine", "QtNetwork", "QtWebEngine")
+    for f in (racine / "src").rglob("*.py"):
+        texte = f.read_text("utf-8")
+        assert not [x for x in interdits if x in texte], f
+    spec = (racine / "packaging" / "CalculCharpentes.spec").read_text("utf-8")
+    assert all(x in spec for x in ("PySide6.QtNetwork", "PySide6.QtWebEngineCore"))

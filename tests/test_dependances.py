@@ -72,7 +72,7 @@ def test_rien_de_ce_qui_est_lu_n_est_exclu(hall, resultat, monkeypatch):
         plans.dossier(d, e, plans.Options("A3", "x", "x", "x", "0", "x", False), ("ensemble", "ancrages", "fondations", "toiture", "montage", "percage", "assemblages", "plats"))
 
     lus = _lectures(m, {"barres": lambda e: verifier_modele(e, r, P, M), "assemblages": lambda e: verifier_assemblages(e, r, P, M),
-                        "fondations": lambda e: verifier_fondations(e, r, P), "documents": documents}[resultat])
+                        "fondations": lambda e: verifier_fondations(e, r, P, M), "documents": documents}[resultat])
     if resultat == "barres":
         lus -= {"assemblages", "selection", "equipements"}  # boulons_par_aile, alpha_cr et _galets, qui entrent dans la clé
     assert len(lus) >= 3

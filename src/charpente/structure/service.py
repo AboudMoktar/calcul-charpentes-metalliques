@@ -301,7 +301,7 @@ class ServiceStructure:
         m, d = self.charger(pid), self.derniere(pid)
         cle = self._cle(d, m, "fondations")
         if self._fond is None or self._fond[0] != cle:
-            self._fond = (cle, verifier_fondations(m, d[1], self.catalogues(m)[0]))
+            self._fond = (cle, verifier_fondations(m, d[1], *self.catalogues(m)))
         return self._fond[1]
 
     def fondations_connues(self, pid: str) -> dict | None:

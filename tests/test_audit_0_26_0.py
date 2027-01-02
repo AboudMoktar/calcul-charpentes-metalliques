@@ -647,7 +647,7 @@ def test_kj_recoupe_avec_la_fondation():
     r = analyser(m, HEA, M)
     for kj, bon in ((3.0, False), (0.45 / 0.34, True)):
         m.assemblages[0].cotes["kj"] = kj
-        c = {z.code: z for z in fo.verifier_fondations(m, r, HEA)["F1"].controles}
+        c = {z.code: z for z in fo.verifier_fondations(m, r, HEA, M)["F1"].controles}
         assert ("diffusion" not in c) == bon and (bon or "n'en permet que 1,32" in c["diffusion"].motif)
 
 
@@ -1678,3 +1678,74 @@ def test_barre_sans_effort_dans_une_ossature_souple():
     m = _portique((100, 100, 0))
     v = _verif(m)
     assert set(v) == {"P1", "T", "P2"} and all(c.code != "second_ordre" for c in v["T"].controles) and any("flambe vers" in t for t in v["P1"].reserves)
+
+
+def _deux_poutres(contreventees: bool):
+    """Deux IPE 300 de 12 m sur fourches, liées par trois pannes articulées ; avec ou sans diagonales entre elles."""
+    pts = {f"{c}{k}": (3.0 * k, 4.0 * (c == "B"), 0) for c in "AB" for k in range(5)}
+    b = [(f"{c}P{k}", f"{c}{k}", f"{c}{k + 1}", "IPE300") for c in "AB" for k in range(4)] + [(f"L{k}", f"A{k}", f"B{k}", "HEA160", _ART) for k in range(1, 4)]
+    if contreventees:
+        b += [(f"X{k}", i, j, "HEA160", _ART) for k, (i, j) in enumerate((("A0", "B1"), ("B1", "A2"), ("A2", "B3"), ("B3", "A4")))]
+    a = {f"{c}{k}": [*_B3, "rx"] if k == 0 else ["dy", "dz", "rx"] for c in "AB" for k in (0, 4)}
+    return _structure(pts, b, a, [dict(point=f"{c}{k}", fz=-20) for c in "AB" for k in (1, 2, 3)])
+
+
+def test_poutres_liees_entre_elles_versent_ensemble():
+    """Longueur de déversement prise entre les pannes, que rien ne tient en travers : « Contrôles satisfaits » à 0,97 pour un moment presque trois fois supérieur au moment critique de l'ensemble."""
+    from charpente.structure import maintiens_reels as mr
+    from charpente.structure.pieces_continues import Pieces
+
+    m = _deux_poutres(False)
+    r = analyser(m, HEA, M)
+    alpha = mr.deversements(m, r, Pieces(m, r, HEA), HEA, M, ["U"])["AP1"][0]
+    c = HEA["IPE300"]
+    M0 = math.pi / 12 * math.sqrt(210e6 * c["Iz"]["valeur"] * 1e-8 * 210e6 / 2.6 * c["It"]["valeur"] * 1e-8)  # 12 m, moment uniforme, gauchissement libre
+    assert alpha * 120 == pytest.approx(1.15 * M0, rel=0.05)  # C1 : 1,13 pour une charge répartie, 1,35 au milieu ; Mmax = 30·6 - 20·3 = 120 kN.m
+    x = verifier_modele(m, r, HEA, M)["AP1"]
+    assert x.etat == "Incomplet" and any(z.code == "maintien_lateral" and "verser ensemble" in z.motif for z in x.controles)
+    assert _verif(_deux_poutres(True))["AP1"].etat == "Contrôles satisfaits"
+
+
+def test_assemblage_et_semelle_sous_premier_ordre_insuffisant():
+    """αcr entre 3 et 10 : les efforts transmis grandissent au second ordre. L'assemblage et la semelle étaient contrôlés avec ceux du premier, sans un mot."""
+    from charpente.structure import maintiens_reels as mr
+
+    m = _portique((200, 200, 12))
+    r = analyser(m, HEA, M)
+    q = mr.premier_ordre_insuffisant(m, r, HEA, M)
+    assert set(q) == {"P1", "P2", "T"} and all(1 < a < 10 for a, _ in q.values())
+    c = mr.controle_second_ordre(*q["P1"])
+    assert c.taux is None and "Second ordre" in c.motif
+    m.options.second_ordre = True
+    assert mr.premier_ordre_insuffisant(m, analyser(m, HEA, M), HEA, M) == {}
+
+
+def test_attaches_ou_les_sources_se_contredisent():
+    """Platine articulée au-delà de 0,8·n·Fv,Rd (SCI P358, contre l'exemple du JRC) : partielle. Profilé en U attaché par l'âme : l'excentricité n'est pas calculée, jamais satisfaisant."""
+    from charpente.sections import bibliotheque as bib
+    from charpente.structure.verification import acier_du_catalogue
+
+    S235, K, b = acier_du_catalogue("S235", M["S235"], 10), ec.Coefficients(1.0, 1.0, 1.25, "x"), ea.Boulon(16, "4.6")
+    poutre = section_du_catalogue("IPE300", HEA["IPE300"])
+    p = ea.PlatineArticulee(130, 140, 8, 2, 35, 60, 80, b, 3, S235)
+    codes = lambda V: {c.code: c for c in ea.platine_articulee(p, poutre, S235, 10.0, S235, K, V)}  # noqa: E731
+    assert "boulons_p358" not in codes(95e3) and codes(100e3)["boulons_p358"].etat == "partiel" and codes(100e3)["boulons"].taux < 1
+    upe = section_du_catalogue("UPE120", next(x["caracteristiques"] for x in bib.lignes() if x["cle"] == "UPE120"))
+    for N in (-20e3, 20e3):
+        c = next(c for c in ea.gousset(ea.Gousset(10.0, 200.0, 2, 40.0, 60.0, 30.0, b, S235, 4.0, 200.0), upe, S235, K, N) if c.code == "attache_excentree")
+        assert c.taux is None and "centre de gravité" in c.motif
+
+
+def test_beton_sous_tout_l_effort_tranchant():
+    """Pied comprimé à 100 kN, 60 kN de tranchant : les tiges n'en reprennent que 40 après frottement (EN 1993-1-8, 6.2.2), mais le béton se contrôle avec 60, l'EN 1992-4 ne comptant pas le frottement."""
+    from charpente.normes import ancrages_beton as ab
+    from charpente.normes.ec3_barres import Acier, Coefficients
+
+    k, s, ac = Coefficients(), _sec("HEB200"), Acier("S235", 235, 360)
+    p = ea.PiedPoteau(420, 420, 30, ac, 25, tiges=4, d_tige=22, fub_tige=800, fyb_tige=640, entraxe=320, pince=50, ecart=240, a=8, beton=ab.Beton(25, 500, 70, 22, 300, 300, 1000, True, True))
+    vus = []
+    with pytest.MonkeyPatch.context() as q:
+        brut = ab.groupe_cisaille
+        q.setattr(ab, "groupe_cisaille", lambda b, g, As, fy, fu, V, *a: vus.append(V) or brut(b, g, As, fy, fu, V, *a))
+        cs = {c.code: c for c in ea.pied_poteau(p, s, ac, k, -100e3, V=60e3)}
+    assert set(vus) == {60e3} and cs["cisaillement"].valeurs["part des tiges"][0] == pytest.approx(40)
