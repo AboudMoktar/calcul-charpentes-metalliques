@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+import json
 from collections import defaultdict
 from pathlib import Path
 
@@ -85,7 +87,7 @@ class PageMaquette(Page):
         n = self.n.structure
         self.m = n.charger(self.pid)
         P, _ = n.catalogues(self.m)
-        cle = (self.pid, self.m.empreinte(), str(sorted(P)))
+        cle = (self.pid, self.m.empreinte(), json.dumps(P, sort_keys=True))  # valeurs comprises : un profilé corrigé sous le même nom change les pièces
         if cle != self._cle:
             neuf = self._cle is None or self._cle[0] != self.pid
             self.d, self._cle = modele_detail(self.m, P), cle
@@ -190,7 +192,7 @@ class PageMaquette(Page):
                 v = (self.n.structure.verifications_connues(self.pid) or {}).get(p.id)
                 r.append(("Vérification EC3", f"{v.etat}, taux {n(v.taux, 3)}" if v and v.taux is not None else v.etat if v else "Non réalisée"))
                 r += [(k, f"{ecrire_nombre(round(x, 3))} mm") for k, x in p.dimensions.items()]
-        self.fiche.setHtml("<table cellspacing='0' cellpadding='3' width='100%'>" + "".join(f"<tr><td style='color:#4C6070; white-space:nowrap'>{a}</td><td>{b}</td></tr>" for a, b in r if b) + "</table>")
+        self.fiche.setHtml("<table cellspacing='0' cellpadding='3' width='100%'>" + "".join(f"<tr><td style='color:#4C6070; white-space:nowrap'>{a}</td><td>{html.escape(str(b))}</td></tr>" for a, b in r if b) + "</table>")
 
     # -- affichage
 

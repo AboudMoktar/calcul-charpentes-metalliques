@@ -23,6 +23,8 @@ from ..structure.modele import ModeleStructure
 from .base import (AnalyseEnregistree, Element, Execution, Hypothese, Journal, Materiau, ModeleEnregistre, Norme, Parametre, Plan, Profil, Projet, ProjetNorme,
                    Rapport, ValidationResultat, VersionProjet, maintenant, nouvel_id)
 
+FORMAT_EXPORT = 1
+MAX_JSON, MAX_IMPORT, MAX_FICHIERS = 400_000_000, 4_000_000_000, 50_000  # octets une fois décompressés : bien au-delà du plus gros projet essayé, bien en deçà de ce qui bloquerait un poste
 CHAMPS = ("reference", "designation", "client", "localisation", "responsable", "description", "statique")
 STATIQUES = ("Non précisé", "Isostatique", "Hyperstatique")
 CATEGORIES = ("Charges permanentes", "Charges d'exploitation", "Vent", "Neige", "Autres charges climatiques",
@@ -483,7 +485,7 @@ class ServiceProjets:
             p = s.get(Projet, pid)
             col = lambda o: {c.key: _iso(getattr(o, c.key)) for c in o.__table__.columns}  # noqa: E731
             ids = select(Execution.id).where(Execution.projet_id == pid)
-            d = {"format": 1, "logiciel": __version__, **self._instantane(s, p),
+            d = {"format": FORMAT_EXPORT, "logiciel": __version__, **self._instantane(s, p),
                  "versions": [col(v) for v in s.scalars(select(VersionProjet).where(VersionProjet.projet_id == pid))],
                  "executions": [col(x) for x in s.scalars(select(Execution).where(Execution.projet_id == pid))],
                  "validations": [col(x) for x in s.scalars(
@@ -521,19 +523,39 @@ class ServiceProjets:
                 re.search(r"(^|[\\/])\.\.([\\/]|$)|^[\\/]|:", str(f)) for f in fichiers):
             raise IntegriteCompromise("Export de projet refusé : identifiant ou chemin de fichier anormal.")
 
+    @staticmethod
+    def _controler_contenu(d: dict, pid: str) -> None:
+        """Un export ne porte que sur son propre projet, et chaque modèle qu'il contient doit pouvoir être relu : sinon il modifierait un autre projet, ou celui-ci ne s'ouvrirait plus."""
+        executions = {x["id"] for x in d["executions"]}
+        if any(x["projet_id"] != pid for k in ("versions", "executions", "modeles", "analyses", "rapports") for x in d.get(k, [])) or any(x["execution_id"] not in executions for x in d["validations"]):
+            raise IntegriteCompromise("Export de projet refusé : une partie de son contenu désigne un autre projet.")
+        for x in d.get("modeles", []):
+            ModeleStructure.model_validate(x["contenu"])
+        if d.get("structure"):
+            ModeleStructure.model_validate(d["structure"]["contenu"])
+
     def _importer(self, source: Path) -> Projet:
         def dates(d, *cles):
             return {k: datetime.fromisoformat(v) if k in cles and v else v for k, v in d.items()}
 
+        def refuser(x):
+            raise ValueError(f"nombre non fini : {x}")
+
         try:
             with zipfile.ZipFile(source) as z:
-                d = json.loads(z.read("projet.json"))
+                tailles = {i.filename: i.file_size for i in z.infolist()}
+                if tailles.get("projet.json", 0) > MAX_JSON or sum(tailles.values()) > MAX_IMPORT or len(tailles) > MAX_FICHIERS:
+                    raise IntegriteCompromise(f"Export de projet refusé : {sum(tailles.values()) / 1e6:.0f} Mo une fois décompressé, au-delà de ce que le logiciel produit.")
+                d = json.loads(z.read("projet.json"), parse_constant=refuser)
+                if d["format"] != FORMAT_EXPORT:
+                    raise IntegriteCompromise("Cet export de projet vient d'une version plus récente du logiciel, ou n'en est pas un.")
                 fichiers = {n: z.read(n) for n in z.namelist() if n.startswith("fichiers/") and not n.endswith("/")}
         except (zipfile.BadZipFile, KeyError, ValueError, OSError) as e:
             raise IntegriteCompromise("Ce fichier n'est pas un export de projet valide.") from e
         with self._s.begin() as s:
             self._controler_chemins(d)
             pid = d["projet"]["id"]
+            self._controler_contenu(d, pid)
             if s.get(Projet, pid) is not None:
                 raise DonneesInvalides("Ce projet est déjà présent sur ce poste.")
             champs = {k: d["projet"][k] for k in CHAMPS}

@@ -26,9 +26,12 @@ class Noyau:
         self.emp = (emp or emplacements_par_defaut()).creer()
         configurer(self.emp.journaux)
         self.messages_demarrage: list[str] = []
+        reprise = sauvegardes.reprendre_restauration(self.emp)
         if sauvegarde_auto:
             sauvegardes.automatique_si_necessaire(self.emp)
         self._ouvrir()
+        if reprise:
+            self.messages_demarrage.insert(0, reprise)
         journal.info("Application ouverte")
 
     def _ouvrir(self) -> None:

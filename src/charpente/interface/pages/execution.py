@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -71,7 +72,7 @@ class PageExecution(Page):
         n = self.n.structure
         self.m = n.charger(self.pid)
         P, _ = n.catalogues(self.m)
-        cle = (self.pid, self.m.empreinte(), str(sorted(P)))
+        cle = (self.pid, self.m.empreinte(), json.dumps(P, sort_keys=True))
         if cle == self._cle:
             return
         perime = bool(self.plans) and self._cle and self._cle[0] == self.pid

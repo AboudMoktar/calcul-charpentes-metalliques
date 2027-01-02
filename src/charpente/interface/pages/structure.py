@@ -271,6 +271,7 @@ class PageStructure(Page):
         self.corps_l.addWidget(s, 1)
 
         self.m, self._pid, self._avant, self._apres, self.sale = ModeleStructure(), None, [], [], False
+        self._marque = None  # révision du projet que cet écran montre
         self.resultat = self._controles = self._lignes_de = self._lignes = None
         self.valeurs_couleur: dict[str, tuple[float, str]] = {}
         self.etat_texte = ""
@@ -292,8 +293,12 @@ class PageStructure(Page):
     # ------------------------------------------------------------------ état, annulation, enregistrement
 
     def charger(self):
-        if self._pid != self.pid:
-            self.quitter()
+        ailleurs = self._pid == self.pid and self.n.structure.marque(self.pid) != self._marque  # version restaurée, sauvegarde reprise ou autre écran : l'ancien modèle ne doit pas être réenregistré par-dessus
+        if self._pid != self.pid or ailleurs:
+            if not ailleurs:
+                self.quitter()
+            self.minuterie.stop()
+            self._marque = self.n.structure.marque(self.pid)
             self._pid, self._avant, self._apres, self.sale = self.pid, [], [], False
             self.m = self.n.structure.charger(self.pid)
             self.vue.alertes = set()
@@ -310,6 +315,7 @@ class PageStructure(Page):
         if self._pid and self.sale:
             self.n.structure.enregistrer(self._pid, self.m)
             self.sale = False
+            self._marque = self.n.structure.marque(self._pid)
 
     def changer(self, neuf: ModeleStructure) -> None:
         self._avant = [*self._avant[-ANNULATIONS + 1:], self.m]

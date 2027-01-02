@@ -6,9 +6,10 @@ import hashlib
 import json
 import shutil
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal_column, select
 from sqlalchemy.orm import sessionmaker
 
+from .. import __version__
 from ..domaine.erreurs import DonneesInvalides, ErreurCharpente, IntegriteCompromise
 from ..domaine.unites import convertir
 from ..donnees.base import AnalyseEnregistree, Journal, Materiau, ModeleEnregistre, Profil, nouvel_id
@@ -19,8 +20,10 @@ from .bilan import Bilan, bilan_projet
 from .fondations import elargir_fut, proposer, regrouper, reporter_beton, verifier_fondations
 from .modele import ModeleStructure
 from .resultats import INEXPLOITABLE, ResultatAnalyse, analyser
-from .solveur import NOM, VERSION
+from .solveur import SIGNATURE
 from .verification import verifier_modele
+
+ORDRE = literal_column("analyses.rowid")  # ordre d'enregistrement : l'horloge du poste peut reculer, ou un projet venir d'un poste en avance
 
 NATURE_ELEMENT = "Barre"
 
@@ -39,6 +42,12 @@ class ServiceStructure:
     def revision(self, pid: str) -> int:
         with self._s() as s:
             return s.scalar(select(func.max(ModeleEnregistre.revision)).where(ModeleEnregistre.projet_id == pid)) or 0
+
+    def marque(self, pid: str) -> tuple | None:
+        """Ce qui identifie la révision courante : deux bases restaurées l'une après l'autre peuvent porter le même numéro."""
+        with self._s() as s:
+            x = s.execute(select(ModeleEnregistre.id, ModeleEnregistre.revision, ModeleEnregistre.empreinte, ModeleEnregistre.date).where(ModeleEnregistre.projet_id == pid).order_by(ModeleEnregistre.revision.desc()).limit(1)).first()
+        return tuple(x) if x else None
 
     def charger(self, pid: str, revision: int | None = None) -> ModeleStructure:
         with self._s() as s:
@@ -85,7 +94,7 @@ class ServiceStructure:
     def analyser(self, pid: str, progres=None) -> ResultatAnalyse:
         """Un modèle modifié depuis la génération de ses combinaisons les voit refaites d'abord, dans une nouvelle révision. Une analyse interrompue n'enregistre aucun résultat."""
         m = self.charger(pid)
-        if selection.perimee(m):
+        if selection.perimee(m, *self.catalogues(m)):
             bilan = selection.regenerer(m, *self.catalogues(m))
             self.enregistrer(pid, m, f"Combinaisons refaites après modification du modèle : {bilan}")
         ident = nouvel_id()
@@ -112,7 +121,7 @@ class ServiceStructure:
             return
         with self._s() as s:
             for p in racine.iterdir():
-                garde = s.scalar(select(AnalyseEnregistree.id).where(AnalyseEnregistree.projet_id == p.name).order_by(AnalyseEnregistree.date.desc()).limit(1))
+                garde = s.scalar(select(AnalyseEnregistree.id).where(AnalyseEnregistree.projet_id == p.name).order_by(ORDRE.desc()).limit(1))
                 for d in [p] if garde is None else [d for d in p.iterdir() if d.name != garde]:
                     shutil.rmtree(d, ignore_errors=True)
 
@@ -121,7 +130,7 @@ class ServiceStructure:
 
     def derniere(self, pid: str) -> tuple[AnalyseEnregistree, ResultatAnalyse] | None:
         with self._s() as s:
-            x = s.scalar(select(AnalyseEnregistree).where(AnalyseEnregistree.projet_id == pid).order_by(AnalyseEnregistree.date.desc()).limit(1))
+            x = s.scalar(select(AnalyseEnregistree).where(AnalyseEnregistree.projet_id == pid).order_by(ORDRE.desc()).limit(1))
         if x is None:
             return None
         if self._cache is None or self._cache[0] != x.id:
@@ -140,7 +149,7 @@ class ServiceStructure:
             cle = (pid, s.scalar(select(func.max(Journal.id))))
         if self._etat_connu[0] != cle:
             d = self.derniere(pid)
-            e = "absente" if d is None else "à jour" if d[0].solveur == f"{NOM} {VERSION}" and d[0].empreinte == self._empreinte(self.charger(pid)) else "périmée"
+            e = "absente" if d is None else "à jour" if d[0].solveur == SIGNATURE and d[0].empreinte == self._empreinte(self.charger(pid)) else "périmée"
             if e == "à jour" and any(a.startswith(INEXPLOITABLE) for a in d[1].avertissements):
                 e = "inexploitable"
             self._etat_connu = (cle, e)
@@ -213,7 +222,7 @@ class ServiceStructure:
     def cle(self, m: ModeleStructure, resultat: str) -> str:
         """Empreinte de tout ce dont dépend ce résultat, analyse et catalogues compris : tant qu'elle ne change pas, il reste à jour."""
         cat = self._catalogues_assemblages(m) if resultat == "assemblages" else self.catalogues(m)
-        return dependances.cle(m, resultat, "" if resultat == "documents" else self._empreinte(m), hashlib.sha256(json.dumps(cat, sort_keys=True).encode()).hexdigest())
+        return f"{__version__}:" + dependances.cle(m, resultat, "" if resultat == "documents" else self._empreinte(m), hashlib.sha256(json.dumps(cat, sort_keys=True).encode()).hexdigest())
 
     def verifications(self, pid: str, progres=None) -> dict:
         """Contrôles Eurocode 3 de toutes les barres. Refusé si l'analyse n'est pas à jour ; gardé en mémoire tant que rien ne change."""
@@ -329,7 +338,7 @@ class ServiceStructure:
         profils, materiaux = self.catalogues(m)
 
         def calcul(x):
-            if selection.perimee(x):
+            if selection.perimee(x, profils, materiaux):
                 selection.regenerer(x, profils, materiaux)
             return analyser(x, profils, materiaux)
 

@@ -23,6 +23,7 @@ import numpy as np
 from ..domaine.erreurs import DonneesInvalides
 from .analytique import construire
 from ..normes.referentiels import Annexe
+from .. import __version__
 from .combinaisons import APLOMB, PONT, Reglages, defaut_aplomb, generer
 from .modele import CasCharge, ChargePoint, Combinaison, ModeleStructure
 from .resultats import ResultatAnalyse, analyser
@@ -278,14 +279,21 @@ def empreinte(m: ModeleStructure, fondations: bool = True) -> str:
     return hashlib.sha256(json.dumps(ModeleStructure._sans_etiquettes(ModeleStructure._sans_neuf(d)), sort_keys=True).encode()).hexdigest()
 
 
-def tracer(m: ModeleStructure, genre: str, etudiees: int, aplomb: dict | None = None, reglages: Reglages | None = None) -> None:
+def empreinte_catalogue(m: ModeleStructure, P: dict, M: dict) -> str:
+    """Valeurs des profilés et des aciers employés : une section corrigée sous le même nom change les efforts, donc le choix des combinaisons, les forces d'aplomb et αcr."""
+    return hashlib.sha256(json.dumps([{k: P.get(k) for k in sorted({b.profil for b in m.barres})}, {k: M.get(k) for k in sorted({b.materiau for b in m.barres} | {x.materiau for x in m.panneaux})}], sort_keys=True).encode()).hexdigest()
+
+
+def tracer(m: ModeleStructure, genre: str, etudiees: int, aplomb: dict | None = None, reglages: Reglages | None = None, P: dict | None = None, M: dict | None = None) -> None:
     """Inscrit dans le modèle d'où viennent ses combinaisons. genre : « complete » (toutes générées) ou « determinantes » (les plus sévères seulement)."""
     m.selection = {"genre": genre, "empreinte": empreinte(m), "structure": empreinte(m, False), "etudiees": etudiees, "generees": [c.id for c in m.combinaisons], "aplomb": aplomb,
-                   "reglages": asdict(reglages) if reglages else None, "annexe": m.annexe.model_dump(mode="json")}
+                   "reglages": asdict(reglages) if reglages else None, "annexe": m.annexe.model_dump(mode="json"), "version": __version__, **({"catalogue": empreinte_catalogue(m, P, M)} if P is not None and M is not None else {})}
 
 
-def perimee(m: ModeleStructure) -> bool:
-    return bool(m.selection) and m.selection["empreinte"] != empreinte(m)
+def perimee(m: ModeleStructure, P: dict | None = None, M: dict | None = None) -> bool:
+    """Vrai si le modèle, le logiciel ou, quand ils sont donnés, les catalogues ont changé depuis que les combinaisons ont été générées et triées."""
+    s = m.selection
+    return bool(s) and (s["empreinte"] != empreinte(m) or s.get("version") != __version__ or P is not None and "catalogue" in s and s["catalogue"] != empreinte_catalogue(m, P, M))
 
 
 def a_trier(m: ModeleStructure) -> bool:
@@ -298,12 +306,12 @@ def creer(m: ModeleStructure, P: dict, M: dict, r: Reglages, trier: bool | None 
     gardees = gardees or []
     if a_trier(m) if trier is None else trier:
         m.combinaisons = []
-        tracer(m, "determinantes", 0, reglages=r)
+        tracer(m, "determinantes", 0, reglages=r, P=P, M=M)
         m.combinaisons = gardees
         return regenerer(m, P, M)
     m.combinaisons = generer(m, r)
     n = len(m.combinaisons)
-    tracer(m, "complete", n, reglages=r)
+    tracer(m, "complete", n, reglages=r, P=P, M=M)
     siennes = {c.id for c in m.combinaisons}
     m.combinaisons = [*(c for c in gardees if c.id not in siennes), *m.combinaisons]
     return f"{n} combinaisons générées"
@@ -352,8 +360,8 @@ def regenerer(m: ModeleStructure, P: dict, M: dict, sections: dict | None = None
         raise DonneesInvalides("Les efforts de stabilisation (EN 1993-1-1, 5.3.3) ne convergent pas : la poutre au vent est trop souple.")
     if stab.lignes or (s.get("aplomb") or {}).get("stabilisation"):
         s["aplomb"]["stabilisation"] = stab.en_dict()
-    tracer(m, "complete" if m.panneaux else s["genre"], len(toutes), s.get("aplomb"), choix)
-    if s.get("alpha_cr") and s.get("structure", s["empreinte"]) == m.selection["structure"]:  # seuls les appuis à justifier ont changé : la stabilité d'ensemble reste celle déjà calculée
+    tracer(m, "complete" if m.panneaux else s["genre"], len(toutes), s.get("aplomb"), choix, P, M)
+    if s.get("alpha_cr") and s.get("structure", s["empreinte"]) == m.selection["structure"] and s.get("catalogue") == m.selection["catalogue"] and s.get("version") == __version__:  # seuls les appuis à justifier ont changé : la stabilité d'ensemble reste celle déjà calculée
         m.selection["alpha_cr"] = s["alpha_cr"]
     pris = {c.id for c in m.combinaisons}
     m.combinaisons += [c for c in manuelles if c.id not in pris]

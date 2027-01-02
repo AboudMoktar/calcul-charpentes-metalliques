@@ -130,8 +130,10 @@ def rassembler(projets, calculs, structure, pid: str) -> DonneesRapport:
         t[0] += e.quantite
         t[1] += lg
         t[2] = None if kg is None or t[2] is None else t[2] + kg
+    modele = structure.charger(pid)
+    ecart = lambda e: [f"DIFFÈRE DU MODÈLE : {x}."] if modele.barres and (x := structure.ecart_element(modele, e)) else []  # noqa: E731
     return DonneesRapport(p, projets.alertes_normes(pid), p.elements,
-                          {e.id: ([] if e.valide else ["Données non validées."]) + projets.problemes_element(e, plans)
+                          {e.id: ([] if e.valide else ["Données non validées."]) + ecart(e) + projets.problemes_element(e, plans)
                            for e in p.elements},
                           sorted(calculs.resultats(pid, derniers=True),
                                  key=lambda r: (r.execution.element_repere, r.execution.moteur_id)),

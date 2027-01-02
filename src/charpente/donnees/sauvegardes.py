@@ -64,11 +64,18 @@ def creer(emp: Emplacements, genre: str = "manuelle", cible: Path | None = None)
                 {"date": date.isoformat(), "genre": genre, "logiciel": __version__, "schema": schema,
                  "empreintes": empreintes, "moteurs_inclus": False}, ensure_ascii=False, indent=1))
     verifier(tmp)
+    _sur_disque(tmp)
     os.replace(tmp, cible)
     if genre == "automatique":
         for s in [x for x in lister(emp) if x.genre == "automatique"][CONSERVEES_AUTO:]:
             s.chemin.unlink(missing_ok=True)
     return cible
+
+
+def _sur_disque(f: Path) -> None:
+    """Attend que le contenu soit vraiment écrit : sans cela, une coupure de courant peut laisser un fichier vide sous son nom définitif."""
+    with open(f, "rb+") as x:
+        os.fsync(x.fileno())
 
 
 def verifier(chemin: Path) -> dict:
@@ -114,25 +121,75 @@ def restaurer(emp: Emplacements, chemin: Path) -> Path:
     (neuf / "projets").mkdir(exist_ok=True)
     anciens, base_ancienne = emp.racine / "projets.ancien", emp.base.with_suffix(".ancienne")
     shutil.rmtree(anciens, ignore_errors=True)
+    base_ancienne.unlink(missing_ok=True)
+    marque = emp.racine / MARQUE
+    marque.write_text(json.dumps({"date": datetime.now().isoformat(), "securite": securite.name, "projets": emp.projets.exists(), "base": emp.base.exists()}), "utf-8")
+    _sur_disque(marque)
     # Tout ou rien : si un fichier est ouvert ailleurs, chaque remplacement déjà fait est défait.
     defaire: list[tuple[Path, Path]] = []
     try:
         for de, vers in ((emp.projets, anciens), (neuf / "projets", emp.projets), (emp.base, base_ancienne), (neuf / "base" / "charpente.db", emp.base)):
+            if vers == emp.base:
+                _oublier_journal(emp)
             if de.exists():
                 os.replace(de, vers)
                 defaire.append((vers, de))
-        for ext in ("-wal", "-shm"):
-            Path(str(emp.base) + ext).unlink(missing_ok=True)
     except OSError as e:
         for de, vers in reversed(defaire):
             os.replace(de, vers)
+        marque.unlink(missing_ok=True)
         shutil.rmtree(neuf, ignore_errors=True)
         raise DonneesInvalides("Restauration impossible : un fichier du dossier de données est ouvert dans un autre programme. Fermez-le puis recommencez. "
                                "Rien n'a été modifié.") from e
-    shutil.rmtree(anciens, ignore_errors=True)
-    shutil.rmtree(neuf, ignore_errors=True)
-    base_ancienne.unlink(missing_ok=True)
+    _nettoyer(emp)
     return securite
+
+
+MARQUE = "restauration.json"
+
+
+def _oublier_journal(emp: Emplacements) -> None:
+    """Le journal d'écriture de l'ancienne base ne doit jamais être rejoué sur la nouvelle."""
+    for ext in ("-wal", "-shm"):
+        Path(str(emp.base) + ext).unlink(missing_ok=True)
+
+
+def _nettoyer(emp: Emplacements) -> None:
+    (emp.racine / MARQUE).unlink(missing_ok=True)
+    shutil.rmtree(emp.racine / "projets.ancien", ignore_errors=True)
+    shutil.rmtree(emp.racine / "restauration.tmp", ignore_errors=True)
+    emp.base.with_suffix(".ancienne").unlink(missing_ok=True)
+
+
+def reprendre_restauration(emp: Emplacements) -> str:
+    """Au démarrage : termine une restauration coupée en route (arrêt du poste, coupure de courant). Rend ce qu'il faut en dire, ou rien.
+
+    La sauvegarde était déjà vérifiée et décompressée : chaque remplacement qui manque est fait, dans le même ordre."""
+    marque = emp.racine / MARQUE
+    if not marque.exists():
+        return ""
+    try:
+        m = json.loads(marque.read_text("utf-8"))
+    except ValueError:  # coupure pendant l'écriture de la marque : aucun remplacement n'avait commencé
+        m = None
+    neuf, anciens, base_ancienne = emp.racine / "restauration.tmp", emp.racine / "projets.ancien", emp.base.with_suffix(".ancienne")
+    if m is None or not neuf.exists():
+        _nettoyer(emp)
+        return ""
+    if (neuf / "projets").exists():
+        if m["projets"] and not anciens.exists():
+            os.replace(emp.projets, anciens)
+        elif emp.projets.exists():
+            shutil.rmtree(emp.projets)  # dossier vide recréé par l'ouverture du logiciel
+        os.replace(neuf / "projets", emp.projets)
+    if (neuf / "base" / "charpente.db").exists():
+        if m["base"] and not base_ancienne.exists():
+            os.replace(emp.base, base_ancienne)
+        _oublier_journal(emp)
+        emp.base.unlink(missing_ok=True)
+        os.replace(neuf / "base" / "charpente.db", emp.base)
+    _nettoyer(emp)
+    return f"Une restauration avait été interrompue : elle vient d'être terminée. L'état précédent reste dans la sauvegarde {m['securite']}."
 
 
 def automatique_si_necessaire(emp: Emplacements) -> Path | None:

@@ -16,11 +16,13 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spl
 
+from .. import __version__
 from ..domaine.erreurs import DonneesInvalides
 from .analytique import Analytique
 
 NOM = "Solveur linéaire interne"
 VERSION = "1.4"
+SIGNATURE = f"{NOM} {VERSION}, logiciel {__version__}"  # une mise à jour du logiciel périme les analyses faites avant elle, même si le solveur lui-même n'a pas changé
 HYPOTHESES = [
     "Analyse élastique linéaire au premier ordre, petits déplacements",
     "Barres droites à section constante, déformation d'effort tranchant négligée (Euler-Bernoulli)",

@@ -23,7 +23,7 @@ from . import gros_resultats
 from .analytique import Analytique
 from .modele import ModeleStructure
 from ..parallele import memoire_disponible, repartir
-from .solveur import HYPOTHESES, NOM, NON_TRAITE, VERSION, Solution, resoudre
+from .solveur import HYPOTHESES, NOM, NON_TRAITE, SIGNATURE, VERSION, Solution, resoudre
 
 EFFORTS = ("N", "Vy", "Vz", "Mt", "My", "Mz")
 UNITE_EFFORT = {"N": "kN", "Vy": "kN", "Vz": "kN", "Mt": "kN.m", "My": "kN.m", "Mz": "kN.m"}
@@ -80,7 +80,7 @@ class ResultatAnalyse:
     avertissements: list[str]
     hypotheses: list[str]
     non_traite: list[str]
-    solveur: str = f"{NOM} {VERSION}"
+    solveur: str = SIGNATURE
     date: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
     complements: dict = field(default_factory=dict)  # alpha_cr, modes, barres détendues
     excentre: np.ndarray | None = None  # (t, 3), du nœud à l'axe de la barre

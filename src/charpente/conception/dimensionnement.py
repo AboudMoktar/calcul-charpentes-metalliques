@@ -699,7 +699,7 @@ class Dimensionneur:
         p = self.p.model_copy(update={"profils": choix})
         self.m.programme = p.model_dump(mode="json")
         self.m.options.masses = {}
-        sel.tracer(self.m, "determinantes", nb, {"tetes": [list(t[:2]) for t in self.tetes], "hauteur": self.p.hauteur, "files": len(self.p.files), "portiques": self.p.portiques, "stabilisation": self.stab.en_dict()})
+        sel.tracer(self.m, "determinantes", nb, {"tetes": [list(t[:2]) for t in self.tetes], "hauteur": self.p.hauteur, "files": len(self.p.files), "portiques": self.p.portiques, "stabilisation": self.stab.en_dict()}, P=self.P, M=self.M)
         self.m.selection["alpha_cr"] = next((c.valeur for c in crit if c.code == "alpha_propre"), min((c.valeur for c in crit if c.code.startswith("alpha") and c.valeur is not None), default=None))
         notes = [p.annexe.avertissement(), *notes, *self.ouvrage.notes, *self.notes, f"Défaut d'aplomb par forces équivalentes en tête de poteau, {phi} (EN 1993-1-1, 5.3.2).", *([self.stab.texte] if self.stab.texte else []), *([self.texte_bracons + " (EN 1993-1-1, 6.3.5.2(5)B). Leur raideur n'entre pas dans l'analyse d'ensemble."] if self.texte_bracons else []),
                  f"{nb} combinaisons analysées. Le modèle garde celles qui peuvent gouverner une barre ({len(self.des_barres) or len(self.m.combinaisons)}) ou un assemblage, soit {len(self.m.combinaisons)} en tout. "

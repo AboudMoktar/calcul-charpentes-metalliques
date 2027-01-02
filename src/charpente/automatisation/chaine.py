@@ -129,17 +129,18 @@ class ServiceAutomatisation:
     def _cles(self, pid: str, m: ModeleStructure) -> dict[str, str]:
         st = self.structure
         cat = _h(st.catalogues(m))
+        p = self.projets.obtenir(pid)
+        fiche = [p.reference, p.designation, p.client, p.localisation, p.responsable, p.description, p.statique, sorted((x.norme.code, x.norme.intitule, x.norme.edition) for x in p.normes)]
         analyse = st._empreinte(m)
         hyp = _h(m.model_dump(mode="json", include={"gravite", "cas", "charges_points", "charges_barres", "charges_panneaux", "deplacements_imposes", "surfaces", "options", "reglages", "sols", "approche_sol", "annexe", "seisme", "phases", "groupes_charges", "incompatibles", "independances"}))
-        k = {"controle": _h(m.empreinte_analyse(), cat, hyp), "hypotheses": hyp, "combinaisons": _h(selection.empreinte(m), [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, [f.model_dump() for f in m.fondations], hyp),  # l'équilibre EQU lit l'annexe
+        k = {"controle": _h(m.empreinte_analyse(), cat, hyp), "hypotheses": hyp, "combinaisons": _h(selection.empreinte(m), cat, [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, [f.model_dump() for f in m.fondations], hyp),  # l'équilibre EQU lit l'annexe
              **{x: st.cle(m, x) for x in ("barres", "assemblages", "fondations")}}
         k["proposition"] = k["barres"]
-        k["plans"] = _h(st.cle(m, "documents"), k["assemblages"] if m.assemblages else "")  # l'état de chaque assemblage est écrit sur son plan
-        p = self.projets.obtenir(pid)
-        k["rapport"] = _h(k["descente"], k["barres"], k["assemblages"], k["fondations"], hyp, [p.reference, p.designation, p.client, p.localisation, p.responsable, p.description],
-                          sorted((h.code, h.valeur, h.unite, h.origine) for h in p.hypotheses))
+        k["plans"] = _h(st.cle(m, "documents"), k["assemblages"] if m.assemblages else "", fiche)  # l'état de chaque assemblage est écrit sur son plan, la fiche du projet dans son cartouche
+        k["rapport"] = _h(k["descente"], k["barres"], k["assemblages"], k["fondations"], hyp, fiche, sorted((h.code, h.valeur, h.unite, h.origine) for h in p.hypotheses),
+                          [[c.key, str(getattr(e, c.key))] for e in p.elements for c in e.__table__.columns], [[x.id, x.statut] for x in p.plans])
         k["visa"] = _h(k["rapport"], k["plans"])
-        return k
+        return {c: _h(__version__, v) for c, v in k.items()}  # une mise à jour du logiciel peut changer un résultat sans que rien d'autre ne change
 
     # ------------------------------------------------------------------ état
 
@@ -171,9 +172,9 @@ class ServiceAutomatisation:
             elif attend:
                 x.statut, x.resume = EN_ATTENTE, "Attend : " + ", ".join(attend).lower() + "."
             elif e.niveau == "C":
-                x.statut, x.resume = A_VISER, "Ce qui était visé a changé depuis." if d is not None and d.statut == "vise" else "Attend votre relecture."
+                x.statut, x.resume = A_VISER, ("Ce qui était visé a changé depuis." if d.version == __version__ else f"Visé avec la version {d.version} du logiciel : les résultats sont à refaire et à relire.") if d is not None and d.statut == "vise" else "Attend votre relecture."
             elif d is not None:
-                x.statut, x.resume = A_REFAIRE, "Ses données ont changé depuis le dernier passage."
+                x.statut, x.resume = A_REFAIRE, "Ses données ont changé depuis le dernier passage." if d.version == __version__ else f"Faite avec la version {d.version} du logiciel : ses calculs ont pu changer depuis."
             if x.manques and e.niveau == "C" and x.statut == A_VISER:
                 x.statut = A_COMPLETER
             etats[e.code] = x
@@ -273,7 +274,7 @@ class ServiceAutomatisation:
     def _combinaisons(self, pid, avance) -> Sortie:
         m = self.structure.charger(pid)
         if m.selection:
-            if not selection.perimee(m):
+            if not selection.perimee(m, *self.structure.catalogues(m)):
                 return Sortie(f"{len(m.combinaisons)} combinaisons, à jour.", details=self._damiers(m))
             t = selection.regenerer(m, *self.structure.catalogues(m))
         else:

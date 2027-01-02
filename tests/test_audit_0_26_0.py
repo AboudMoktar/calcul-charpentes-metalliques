@@ -659,3 +659,199 @@ def test_poinconnement_pres_d_un_bord():
     assert e7._contour_reduit(s, a) == pytest.approx(att, rel=0.02)
     c = e7.Semelle(2.0, 2.0, 0.5, 0.5, 0.3, 0.3, 0.3, 0.3, 0.0, 0.0, 0.0, 25.0)
     assert e7._contour_reduit(c, a) == pytest.approx(1.2 + 2 * math.pi * a, rel=1e-3)
+
+
+# ------------------------------------------------ données, mises à jour, restauration
+
+
+@pytest.fixture
+def poste(tmp_path):
+    from charpente.noyau import Noyau
+    from charpente.paths import Emplacements
+
+    n = Noyau(Emplacements(tmp_path / "donnees"), sauvegarde_auto=False)
+    _catalogue(n)
+    yield n
+    n.fermer()
+
+
+def _catalogue(n):
+    for x in bib.lignes(["IPE", "HEA"]):
+        if x["cle"] in ("IPE300", "IPE330", "HEA200"):
+            n.catalogues.enregistrer("profil", x["designation"], x["caracteristiques"], "Essai")
+    for x in bib.lignes_aciers():
+        n.catalogues.enregistrer("materiau", x["designation"], x["caracteristiques"], "Essai")
+
+
+def _projet(n, ref="P1"):
+    pid = n.projets.creer(reference=ref, designation="Essai").id
+    n.structure.enregistrer(pid, poutre("IPE300", deversement="empeche"))
+    n.structure.analyser(pid)
+    return pid
+
+
+def test_mise_a_jour_du_logiciel_perime_tout(poste, monkeypatch):
+    """Une poutre vérifiée à 0,96 par la 0.25.0 restait « À jour » et « Visé » en 0.25.1, qui la trouvait à 1,235."""
+    from charpente.automatisation import chaine
+    from charpente.structure import selection, service, solveur
+
+    pid = _projet(poste)
+    assert poste.structure.etat(pid) == "à jour"
+    poste.automatisation.executer(pid, "barres")
+    faits = {x.etape.code: x.statut for x in poste.automatisation.etat(pid)}
+    assert faits["barres"] == chaine.A_JOUR
+    for mod in (chaine, service, selection):
+        monkeypatch.setattr(mod, "__version__", "99.0.0")
+    monkeypatch.setattr(service, "SIGNATURE", solveur.SIGNATURE.replace("logiciel", "logiciel 99"))
+    poste.structure._etat_connu = (None, "")
+    assert poste.structure.etat(pid) == "périmée"
+    neuf = {x.etape.code: x for x in poste.automatisation.etat(pid)}
+    assert neuf["barres"].statut != chaine.A_JOUR and "version" in neuf["controle"].resume
+
+
+def test_derniere_analyse_sans_l_horloge(poste, monkeypatch):
+    """Horloge reculée d'une heure : toute nouvelle analyse restait « périmée » jusqu'à cette heure."""
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from charpente.donnees.base import AnalyseEnregistree
+
+    pid = _projet(poste)
+    with poste.sessions.begin() as s:  # analyse venue d'un poste en avance de six heures
+        x = s.scalar(select(AnalyseEnregistree))
+        s.add(AnalyseEnregistree(projet_id=pid, revision=x.revision, empreinte=x.empreinte, solveur=x.solveur, resultat=x.resultat, date=x.date + timedelta(hours=6)))
+    m = poste.structure.charger(pid)
+    m.charges_barres[0].q1 = -21.0
+    poste.structure.enregistrer(pid, m)
+    poste.structure.analyser(pid)
+    assert poste.structure.etat(pid) == "à jour"
+
+
+def _modifier(source, cible, f):
+    import json
+    import zipfile
+
+    with zipfile.ZipFile(source) as z, zipfile.ZipFile(cible, "w", zipfile.ZIP_DEFLATED) as y:
+        for i in z.namelist():
+            d = z.read(i)
+            if i == "projet.json":
+                d = json.dumps(f(json.loads(d))).encode()
+            y.writestr(i, d)
+    return cible
+
+
+def test_import_ne_touche_pas_un_autre_projet(poste, tmp_path):
+    """Un fichier de projet piégé remplaçait le modèle d'un autre projet, sans trace."""
+    from charpente.domaine.erreurs import IntegriteCompromise
+
+    a, b = _projet(poste, "A"), _projet(poste, "B")
+    avant = poste.structure.charger(a).empreinte()
+    f = poste.projets.exporter(b, tmp_path / "b.ccproj")
+
+    def pieger(d):
+        d["projet"]["id"] = "f" * 32
+        d["projet"]["reference"] = "C"
+        for x in d["modeles"]:
+            x["projet_id"], x["revision"] = a, 99
+        return d
+
+    with pytest.raises(IntegriteCompromise):
+        poste.projets.importer(_modifier(f, tmp_path / "piege.ccproj", pieger))
+    assert poste.structure.charger(a).empreinte() == avant
+
+
+@pytest.mark.parametrize("quoi", ["nan", "format", "modele"])
+def test_import_controle(poste, tmp_path, quoi):
+    from charpente.domaine.erreurs import IntegriteCompromise
+
+    b = _projet(poste, "B")
+    f = poste.projets.exporter(b, tmp_path / "b.ccproj")
+
+    def casser(d):
+        texte = d["projet"]["id"]
+        import json
+
+        d = json.loads(json.dumps(d).replace(texte, "e" * 32))
+        d["projet"]["reference"] = "C"
+        if quoi == "nan":
+            d["modeles"][0]["contenu"]["points"][0]["x"] = float("nan")
+        elif quoi == "format":
+            d["format"] = 7
+        else:
+            d["modeles"][0]["contenu"]["barres"][0]["i"] = {"non": "prévu"}
+        return d
+
+    with pytest.raises(IntegriteCompromise):
+        poste.projets.importer(_modifier(f, tmp_path / "x.ccproj", casser))
+
+
+def test_import_trop_gros(poste, tmp_path, monkeypatch):
+    from charpente.domaine.erreurs import IntegriteCompromise
+    from charpente.donnees import projets
+
+    f = poste.projets.exporter(_projet(poste, "B"), tmp_path / "b.ccproj")
+    monkeypatch.setattr(projets, "MAX_IMPORT", 1000)
+    with pytest.raises(IntegriteCompromise, match="décompressé"):
+        poste.projets.importer(f)
+
+
+@pytest.mark.parametrize("coupure", [1, 2, 3, 4])
+def test_restauration_coupee_reprise_au_demarrage(tmp_path, monkeypatch, coupure):
+    """Poste arrêté après le n-ième remplacement : au démarrage suivant, la base était vide ou dépareillée, sans message."""
+    import os as vrai_os
+
+    from charpente.donnees import sauvegardes
+    from charpente.noyau import Noyau
+    from charpente.paths import Emplacements
+
+    emp = Emplacements(tmp_path / "donnees")
+    n = Noyau(emp, sauvegarde_auto=False)
+    _catalogue(n)
+    a = _projet(n, "AVANT")
+    copie = n.sauvegarder()
+    _projet(n, "APRES")
+    n.fermer()
+
+    class Coupure(BaseException):
+        pass
+
+    vus = []
+
+    class FauxOs:
+        def __getattr__(self, k):
+            return getattr(vrai_os, k)
+
+        @staticmethod
+        def replace(x, y):
+            en_cours = (emp.racine / sauvegardes.MARQUE).exists()
+            vrai_os.replace(x, y)
+            if en_cours:
+                vus.append(y)
+                if len(vus) == coupure:
+                    raise Coupure
+
+    monkeypatch.setattr(sauvegardes, "os", FauxOs())
+    with pytest.raises(Coupure):
+        sauvegardes.restaurer(emp, copie)
+    monkeypatch.undo()
+    n = Noyau(emp, sauvegarde_auto=False)
+    assert [p.reference for p in n.projets.lister()] == ["AVANT"] and n.structure.charger(a).barres
+    assert any("interrompue" in t for t in n.messages_demarrage) and not (emp.racine / sauvegardes.MARQUE).exists()
+    n.fermer()
+
+
+def test_catalogue_corrige_sous_le_meme_nom(poste):
+    """αcr, choix des combinaisons et forces d'aplomb venaient de l'ancienne section."""
+    from charpente.structure import combinaisons as cb
+    from charpente.structure import selection
+
+    m = poutre("IPE300")
+    m.combinaisons = []
+    p, t = {"IPE300": P["IPE300"]}, M
+    selection.creer(m, p, t, cb.reglages(m))
+    assert not selection.perimee(m, p, t) and not selection.perimee(m)
+    autre = {"IPE300": {**P["IPE300"], "Iy": {"valeur": 5000, "unite": "cm⁴"}}}
+    assert selection.perimee(m, autre, t) and not selection.perimee(m)
+    m.selection["version"] = "0.25.1"
+    assert selection.perimee(m)
