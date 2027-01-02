@@ -1386,6 +1386,7 @@ def test_etat_provisoire_dessine_sans_les_barres_a_venir(app, grand_projet):
     s = grand_projet[1]
     m = s.m.model_copy(deep=True)
     m.combinaisons = [c for c in m.combinaisons if c.type == "ELU"][:2]
+    m.selection = {}  # deux combinaisons posées à la main : sinon, le projet d'une version passée referait les siennes avant l'analyse
     ys = sorted({round(m.point(a.point).y, 3) for a in m.appuis})
     la = [b.id for b in m.barres if all(m.point(p).y <= ys[1] + 1e-3 for p in (b.i, b.j))]
     m.phases = [Phase(id="T1", barres=la, cas=["G"])]
