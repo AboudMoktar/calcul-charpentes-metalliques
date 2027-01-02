@@ -250,7 +250,7 @@ def _points_souples(b, v: ParametresBarre, w: ParametresBarre, L: float, s: ec.S
             continue
         Lcr = getattr(w, champ) or L
         EI = a.E * inertie / 1e9  # kN.m²
-        Leq = math.sqrt(Lcr**2 + math.pi**2 * EI / x.Ncr)  # 1/Ncr = 1/(α·N) + 1/Ncr(entre points)
+        Leq = math.pi * math.sqrt(EI / x.Ncr)
         if Leq <= 1.02 * Lcr:
             continue
         nom, debut = champ.replace("_", ","), f"Points {x.points[0]} et {x.points[1]}, plan {'fort' if plan == 'y' else 'faible'} : l'ossature les laisse se déplacer, et l'ensemble flambe vers {nb(x.alpha)} fois les charges ELU (moins de 10, 5.2.1)."

@@ -1216,6 +1216,22 @@ def test_semelle_trapue_avec_un_petit_moment():
     assert e7.poinconnement(s, e7.Pression(1.4, 1.4, 500.0, 0.0, 50.0), 500.0, 0.0, 50.0, 0.434, 0.0025)[0] == pytest.approx(0.29, abs=0.02)
 
 
+def test_poteau_au_ras_du_bord():
+    """6.4.5(3) : un poteau de rive n'écrase plus le béton que sur trois côtés, un poteau d'angle sur deux. Le contour entier était compté au nu."""
+    from charpente.normes import ec7_fondations as e7
+
+    def nu(dx, dy):
+        s = e7.Semelle(3.0, 3.0, 0.5, 0.7, 0.3, 0.4, 0.3, 0.4, 0.0, dx, dy, 25.0)
+        V = 800.0
+        return e7.poinconnement(s, e7.Pression(3.0, 3.0, V, -V * dy / 4, V * dx / 4), V, 0.0, 0.0, 0.43, 0.02)
+
+    for (dx, dy), u0 in {(0, 0): 1.4, (1.34, 0): 1.0, (0, 1.29): 1.1, (1.34, 1.29): 0.7}.items():
+        taux, v = nu(dx, dy)
+        vmax = 0.24 * 0.9 * 25 / 1.5
+        attendu = 0.8 / (u0 * 0.43) / vmax
+        assert taux >= attendu * 0.999 and ("vEd au nu" not in v or taux == pytest.approx(attendu))
+
+
 def test_pression_dans_un_contour():
     """Maille coupée comptée pour sa part : pression uniforme, aire d'un rectangle à coins arrondis."""
     from charpente.normes import ec7_fondations as e7
@@ -1383,19 +1399,21 @@ def test_arc_sans_maintien_lateral():
 
 
 def test_flambement_d_ensemble_jamais_au_dessus_de_l_exact():
-    """Charge critique d'une barre d'après les points qui bougent, contre αcr·N de l'ossature entière (K + λ·Kg, autre module, quatre tronçons par barre), sur des cadres tirés au hasard : jamais au-dessus, comme le veut Dunkerley. En dessous, jusqu'à un tiers : un poteau encastré y est compté comme articulé entre ses points."""
+    """Charge critique d'une barre d'après les points qui bougent, contre αcr·N de l'ossature entière (K + λ·Kg, autre module, quatre tronçons par barre), sur des cadres tirés au hasard : jamais au-dessus, comme le veut Dunkerley. En dessous, jusqu'à 45 % : un poteau encastré y est compté comme articulé entre ses points."""
     rng, vus = np.random.default_rng(3), 0
     for _ in range(12):
         H, L, N1, N2 = rng.uniform(3, 7), rng.uniform(3, 9), rng.uniform(50, 400), rng.uniform(50, 400)
         m = _structure({"A": (0, 0, 0), "B": (0, 0, H), "C": (L, 0, H), "D": (L, 0, 0)}, [("P", "A", "B", "HEA200"), ("T", "B", "C", str(rng.choice(["HEA160", "HEA200"]))), ("Q", "D", "C", "HEA200")],
-                       {"A": FX if rng.random() < 0.5 else [*_B3, "rz"], "D": FX, "B": ["dy"], "C": ["dy"]}, [dict(point="B", fz=-N1), dict(point="C", fz=-N2)])
+                       {"A": ["dx", "dz", "ry"] if rng.random() < 0.5 else ["dx", "dz"], "D": ["dx", "dz", "ry"]}, [dict(point="B", fz=-N1), dict(point="C", fz=-N2)])
+        m.type_analyse = "plan"  # le flambement hors du plan, propre à chaque poteau, ne doit pas gouverner αcr
         m.options.charge_critique = True
         r = analyser(m, HEA, M)
         a, v = r.complements["alpha_cr"]["U"], verifier_modele(m, r, HEA, M)
         for b, n_ in (("P", N1), ("Q", N2)):
             if any("flambe vers" in t and "plan fort" in t for t in v[b].reserves):
                 vus += 1
-                assert 0.65 * a * n_ <= _ncr(v[b], "y") <= 1.01 * a * n_, (H, L, N1, N2)
+                assert _ncr(v[b], "z") == pytest.approx(_euler_z(H))  # hors du plan, un appui et un nœud sont supposés tenus
+                assert 0.55 * a * n_ <= _ncr(v[b], "y") <= 1.001 * a * n_, (H, L, N1, N2)
     assert vus >= 8
 
 

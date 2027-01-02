@@ -411,7 +411,15 @@ def poinconnement(s: Semelle, pr: Pression, V: float, Mx: float, My: float, dm: 
     # nu du poteau
     u0 = 2 * (s.ax + s.ay)
     vmax = 0.4 * 0.6 * (1 - s.fck / 250) * s.fck / GAMMA_C
-    v = V / (u0 * dm) / 1e3
+    jx, jy = s.Bx / 2 - abs(s.dx) - s.ax / 2, s.By / 2 - abs(s.dy) - s.ay / 2  # du nu du poteau au bord le plus proche
+    nu = u0  # poteau de rive ou d'angle, à moins de d d'un bord : 6.4.5(3)
+    if jx < dm and jy < dm:
+        nu = min(s.ax + s.ay, 3 * dm)
+    elif jx < dm:
+        nu = min(s.ay + 2 * s.ax, s.ay + 3 * dm)
+    elif jy < dm:
+        nu = min(s.ax + 2 * s.ay, s.ax + 3 * dm)
+    v = V / (nu * dm) / 1e3
     e = 1 + 1.8 * math.hypot(My / V / (s.ay + 4 * dm), Mx / V / (s.ax + 4 * dm)) if V > 0 else 1.0
     pire = (v * e / vmax, {"vEd au nu": (v * e, "MPa"), "vRd,max": (vmax, "MPa")})
     # au-delà, le contour est sorti de la semelle par ses quatre côtés : il ne coupe plus que des coins et n'entoure plus le poteau. Ces coins sont vérifiés en console, à la flexion et à l'effort tranchant

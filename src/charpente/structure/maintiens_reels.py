@@ -2,9 +2,9 @@
 
 Une barre vérifiée avec la longueur entre deux nœuds suppose ces nœuds fixes. Deux poteaux liés par une entretoise que rien d'autre ne tient flambent pourtant ensemble. Ici, chaque pièce comprimée n'est plus qu'une bielle :
 son effort pousse ses deux points tenus à s'écarter de leur ligne (N/L par unité d'écart), et seule la rigidité élastique de l'ossature s'y oppose. Le flambement propre des barres, entre ces points, n'y est donc pas :
-les modes trouvés sont ceux où des points « tenus » se déplacent. Pour un mode α (multiplicateur des charges), une barre qui y prend part a pour charge critique α·N. Avec celle de la barre entre ses points, supposés fixes :
+les modes trouvés sont ceux où des points « tenus » se déplacent. Pour un mode α (multiplicateur des charges), et n le plus grand rapport N/Ncr des barres qui y prennent part, chacune entre ses points supposés fixes, l'ossature flambe à un multiplicateur αcr tel que :
 
-    1/Ncr = 1/(α·N) + 1/Ncr(entre points)          (Dunkerley : jamais au-dessus de la valeur exacte)
+    1/αcr ≤ 1/α + n          (Dunkerley : la valeur retenue n'est jamais au-dessus de l'exacte), et Ncr = αcr·N pour chacune de ces barres.
 
 C'est la longueur de flambement d'après le mode d'ensemble que demande l'EN 1993-1-1, 5.2.2(8). Au-delà de α = 10, l'effet est négligé (5.2.1).
 
@@ -19,6 +19,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..domaine.erreurs import ErreurCharpente
+from ..domaine.unites import convertir
 from .modele import ModeleStructure
 from .pieces_continues import Pieces, Troncon
 from .resultats import ResultatAnalyse
@@ -32,7 +33,7 @@ class Appel:
     """Ce qu'un mode d'ensemble dit d'une barre dans une direction."""
 
     alpha: float
-    Ncr: float  # α·N, en kN
+    Ncr: float  # αcr·N, en kN, flambement propre des barres compris
     points: tuple[str, str]
     ventre: bool  # le point se déplace par rapport aux bouts de la pièce entière, et non avec l'étage
 
@@ -73,8 +74,11 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
             if t.libre or m.type_analyse == "plan" and abs(d[1]) > 1e-6:
                 continue
             d = d if d[np.abs(d).argmax()] > 0 else -d
-            x = cordes.setdefault((*sorted(t.points), *np.round(d, 4).tolist()), [_moyenne(t, N), [], d, t])
+            x = cordes.setdefault((*sorted(t.points), *np.round(d, 4).tolist()), [_moyenne(t, N), [], d, t, 0.0])
             x[1].append((b.id, plan))
+            E = materiaux[b.materiau]["E"]
+            EI = convertir(float(E["valeur"]), E["unite"], "kN/m²") * pieces.raideur(b, d) * 1e-8
+            x[4] = max(x[4], x[0] * t.L**2 / (np.pi**2 * EI) if EI > 0 else 0.0)
     if not cordes:
         return {}
     try:
@@ -116,12 +120,14 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
         u = np.zeros(6 * n)
         u[cc.libre] = d * resoudre(V[:, j])
         u = u.reshape(n, 6)[:, :3]
-        for c in np.nonzero(w >= PART * w.max())[0]:
-            effort, barres, dr, t = cordes[cles[c]]
+        avec = np.nonzero(w >= PART * w.max())[0]
+        propre = max(cordes[cles[c]][4] for c in avec)
+        for c in avec:
+            effort, barres, dr, t, _ = cordes[cles[c]]
             ventre = _ventre(pieces, t, dr, u, a, pts)
             for cle in barres:
                 if cle not in sortie:  # modes croissants : le premier est le plus sévère
-                    sortie[cle] = Appel(float(al), float(al * effort), t.points, ventre)
+                    sortie[cle] = Appel(float(1 / (1 / al + propre)), float(effort / (1 / al + propre)), t.points, ventre)
     return sortie
 
 

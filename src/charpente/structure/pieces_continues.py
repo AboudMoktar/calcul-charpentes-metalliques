@@ -130,8 +130,8 @@ class Pieces(DefautEnArc):
             x0, x1, _, n0, n1 = max(tr, key=lambda t: t[1] - t[0]) if tr else (0.0, L, False, b.i, b.j)
             if x1 - x0 <= L * (1 + 1e-9):  # la barre a ses propres points tenus : sa longueur entière est gardée
                 x0, x1, n0, n1, suite = 0.0, L, b.i, b.j, {b.id}
-            plan = self._plan and abs(d[1]) > 0.9
-            libre = "debut" if not (plan and len(self.bouts[n0]) > 1) and self._seul(n0, d, suite) else "fin" if not (plan and len(self.bouts[n1]) > 1) and self._seul(n1, d, suite) else ""
+            suppose = lambda n, d=d: self._plan and abs(d[1]) > 0.9 and (n in self.appuis or len(self.bouts[n]) > 1)  # noqa: E731  # analyse plane : un appui et un nœud sont supposés tenus hors du plan
+            libre = "debut" if not suppose(n0) and self._seul(n0, d, suite) else "fin" if not suppose(n1) and self._seul(n1, d, suite) else ""
             mor, signes, coude = self._derouler(b, suite)
             r[moment] = Troncon(x0, x1, (n0, n1), libre, [z for z in mor if z[2] > x0 + 1e-6 and z[1] < x1 - 1e-6], signes, coude)
         return Piece(r["My"], r["Mz"], self._plan)
