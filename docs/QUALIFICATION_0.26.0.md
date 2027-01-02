@@ -73,7 +73,7 @@ Les exigences de la mission avaient désigné les mêmes zones : cornières, pro
 | Coefficient kj du béton, cordon d'âme du pied, gousset à deux plans, platine articulée étroite, limite de 20 % des tronçons épais | **Non sûr** | Corrigé |
 | Tiges avec bras de levier (mortier épais) | À trancher | **Ouvert** : valeur et réserve affichées, décision d'un ingénieur |
 | Bras de levier d'un pied de poteau, 5 à 15 % | À trancher | **Ouvert** |
-| Rangée de boulons en tête de poteau ; bloc des semelles d'une éclisse, 5 % | **Non sûr, soupçonné** | **Ouvert, non corrigé** |
+| Rangée de boulons et âme comprimée au bout du poteau ; arrachement de bloc des semelles d’une éclisse | **Non sûr** | Corrigé |
 | Joint de 0,8·n·Fv,Rd, excentricité d'un U attaché par l'âme, frottement déduit avant le béton | Soupçonné | **Ouvert, à instruire** |
 
 ### Données et sécurité

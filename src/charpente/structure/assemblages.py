@@ -166,9 +166,9 @@ def normaliser(a: Assemblage) -> dict[str, float]:
     return c
 
 
-def _platine(a: Assemblage, c: dict[str, float], ap: ec.Acier) -> ea.PlatineEncastrement:
+def _platine(a: Assemblage, c: dict[str, float], ap: ec.Acier, libre: tuple = (None, None)) -> ea.PlatineEncastrement:
     return ea.PlatineEncastrement(c["bp"], c["hp"], c["tp"], c["u"], [c[f"r{i}"] for i in range(1, 7) if c[f"r{i}"] > 0], c["w"], ea.Boulon(a.diametre, a.classe), c["af"], c["aw"], ap,
-                                  c.get("tr", 0) > 0, c.get("tr", 0))
+                                  c.get("tr", 0) > 0, c.get("tr", 0), libre)
 
 
 def _pied(a: Assemblage, c: dict[str, float], ap: ec.Acier) -> ea.PiedPoteau:
@@ -211,7 +211,8 @@ def _controler(a: Assemblage, s: ec.Section, ac: ec.Acier, sup: ec.Section | Non
         g = ea.Gousset(c["tg"], c["bg"], int(c["n"]), c["e1"], c["p1"], c["e2"], bo, ap, c["a"], c["ls"], int(c["plans"]), ex=c["ex"])
         return ea.gousset(g, s, ac, k, N, asup) + (ea.paroi_gousset(g, sup, asup, x["face"], k, N, x["sinus"], x.get("n"), bout) if sup and "face" in x else [])
     if a.type in ("encastrement", "continuite"):
-        p = _platine(a, c, ap)
+        b_, h_ = x.get("bouts", (None, None)), s.d["h"]
+        p = _platine(a, c, ap, (None if b_[0] is None else max(0.0, b_[0] - h_ / 2 - c["u"]), None if b_[1] is None else max(0.0, b_[1] - (c["hp"] - c["u"] - h_ / 2))))
         if a.type == "encastrement" and sup is None:
             raise DonneesInvalides("Choisissez le poteau qui reçoit la platine.")
         if a.type == "encastrement" and a.face == "ame":
@@ -380,17 +381,37 @@ def bout_libre(m: ModeleStructure, a: Assemblage, hauteur=None) -> float | None:
     hauteur(barre) : hauteur du profilé, en mm. Le support est prolongé jusqu'à 10 mm au-delà de la pièce soudée ou boulonnée sur sa semelle, comme dans la maquette ; sans elle, on s'en tient au nœud."""
     b, s = m.barre(a.barre), m.barre(a.support)
     X = np.array(m.point(b.i if a.bout == "i" else b.j).xyz)
-    r = None
-    for bout, n in (("i", s.i), ("j", s.j)):
-        if any(q.barre == s.id and q.bout == bout or q.support == s.id and q.type in ("continuite", "eclisse") and n in (m.barre(q.barre).i, m.barre(q.barre).j) for q in m.assemblages):
+    return min((d for bout in "ij" if (d := _bout_seul(m, s, bout, X, hauteur)) is not None), default=None)
+
+
+def _bout_seul(m: ModeleStructure, s, bout: str, X: np.ndarray, hauteur) -> float | None:
+    """Distance de X à ce bout du support, en mm, prolongement compris. None si ce bout est tenu."""
+    n = s.i if bout == "i" else s.j
+    if any(q.barre == s.id and q.bout == bout or q.support == s.id and q.type in ("continuite", "eclisse") and n in (m.barre(q.barre).i, m.barre(q.barre).j) for q in m.assemblages):
+        return None
+    plus = 0.0
+    for q in m.assemblages if hauteur else ():
+        w = m.barre(q.barre)
+        if q.support == s.id and q.type in ("encastrement", "soude", "platine_articulee") and (w.i if q.bout == "i" else w.j) == n:
+            plus = max(plus, 10 + (q.cotes.get("hp", 0.0) / 2 if q.type == "platine_articulee" else hauteur(w) / 2 + q.cotes.get("u", 0.0)))
+    return float(np.linalg.norm(np.array(m.point(n).xyz) - X)) * 1e3 + plus
+
+
+def bouts_du_support(m: ModeleStructure, a: Assemblage, hauteur=None) -> tuple[float | None, float | None]:
+    """Extrémités libres du poteau d'un encastrement, mesurées en mm le long de son axe depuis celui de la barre : du côté de sa semelle supérieure, puis inférieure. None : le poteau continue, ou son bout est tenu."""
+    b, s = m.barre(a.barre), m.barre(a.support)
+    z = axes_locaux(np.array(m.point(b.i).xyz), np.array(m.point(b.j).xyz), b.angle)[2]
+    P = {k: np.array(m.point(n).xyz) for k, n in (("i", s.i), ("j", s.j))}
+    X = np.array(m.point(b.i if a.bout == "i" else b.j).xyz)
+    r: list[float | None] = [None, None]
+    for bout, autre in (("i", "j"), ("j", "i")):
+        d = _bout_seul(m, s, bout, X, hauteur)
+        if d is None or any(q.id != s.id and np.linalg.norm(np.cross((P[bout] - P[autre]) / np.linalg.norm(P[bout] - P[autre]), np.array(m.point(q.j).xyz) - np.array(m.point(q.i).xyz))) < 1e-3 * m.longueur(q)
+                             for q in m.barres if (s.i if bout == "i" else s.j) in (q.i, q.j)):  # le poteau se prolonge par une autre barre
             continue
-        plus = 0.0
-        for q in m.assemblages if hauteur else ():
-            w = m.barre(q.barre)
-            if q.support == s.id and q.type in ("encastrement", "soude", "platine_articulee") and (w.i if q.bout == "i" else w.j) == n:
-                plus = max(plus, 10 + (q.cotes.get("hp", 0.0) / 2 if q.type == "platine_articulee" else hauteur(w) / 2 + q.cotes.get("u", 0.0)))
-        r = min(r if r is not None else math.inf, float(np.linalg.norm(np.array(m.point(n).xyz) - X)) * 1e3 + plus)
-    return r
+        cote = 0 if float((P[bout] - P[autre]) @ z) > 0 else 1
+        r[cote] = d if r[cote] is None else min(r[cote], d)
+    return r[0], r[1]
 
 
 def plat_en_travers(m: ModeleStructure, a: Assemblage) -> bool:
@@ -439,6 +460,8 @@ def platine_prolongee(m: ModeleStructure, a: Assemblage, sup: ec.Section) -> dic
 
 def contexte_fixe(m: ModeleStructure, a: Assemblage, hauteur=None, sup: ec.Section | None = None) -> dict:
     """Ce que la géométrie seule dit d'un plat ou d'un gousset, le même sous toutes les combinaisons : son sens, l'extrémité libre de son support, et la platine de joint dont il est le prolongement."""
+    if a.type == "encastrement" and a.support:
+        return {"bouts": bouts_du_support(m, a, hauteur)}
     if a.type not in ("plat_ame", "gousset") or not a.support:
         return {}
     r = {"axe_bout": bout_libre(m, a, hauteur)}

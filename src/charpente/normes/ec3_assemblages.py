@@ -666,6 +666,7 @@ class PlatineEncastrement:
     acier: Acier
     raidisseur_comprime: bool = False
     t_raidisseur: float = 0.0
+    libre: tuple[float | None, float | None] = (None, None)  # du bord haut, puis du bord bas de la platine, à l'extrémité libre du poteau ; None : le poteau continue
 
 
 @dataclass
@@ -735,6 +736,8 @@ def encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Pot
             limite.append(V / poteau.beta)
         sp = p.tp + max(0.0, min(p.tp, u_bas - math.sqrt(2) * p.a_f))
         beff = tfb + 2 * math.sqrt(2) * p.a_f + 5 * (tfc + rc) + sp
+        if p.libre[1] is not None:  # semelle comprimée près de l'extrémité du poteau : la diffusion s'arrête au bout
+            beff = beff / 2 + min(beff / 2, max(0.0, u_bas + tfb / 2 + p.libre[1]))
         lam = 0.932 * math.sqrt(beff * dwc * ac.fy / (ac.E * twc**2))
         rho = 1.0 if lam <= 0.72 else (lam - 0.2) / lam**2
         kw = kwc(poteau.sigma or 0.0, ac.fy)
@@ -774,9 +777,10 @@ def encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Pot
             return troncon_t(2 * math.pi * m, max(al * m, 4 * m + 1.25 * e), m, _emin(e, e_c), p.tp, p.acier, b, k), al
         return troncon_t(2 * math.pi * m, 4 * m + 1.25 * e, m, _emin(e, e_c), p.tp, p.acier, b, k), None
 
-    def poteau_seul():
+    def poteau_seul(i):
         s, ac = poteau.section, poteau.acier
-        return troncon_t(2 * math.pi * m_c, 4 * m_c + 1.25 * e_c, m_c, _emin(e_c, e), s.d["tf"], ac, b, k)
+        bout = math.inf if p.libre[0] is None else max(0.0, rangs[i] + p.libre[0])  # rangée d'extrémité (tableau 6.4) : e1 compté jusqu'au bout du poteau
+        return troncon_t(min(2 * math.pi * m_c, math.pi * m_c + 2 * bout), min(4 * m_c + 1.25 * e_c, 2 * m_c + 0.625 * e_c + bout), m_c, _emin(e_c, e), s.d["tf"], ac, b, k)
 
     def groupe(ids, cote):
         """Longueurs efficaces d'un groupe de rangées (tableaux 6.4 et 6.6)."""
@@ -789,12 +793,13 @@ def encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Pot
                 cp, nc = cp + ph + pb, nc + (ph + pb) / 2
             else:
                 x = ph or pb
-                cp += math.pi * mm + x
+                bout = rangs[i] + p.libre[0] if cote == "poteau" and q == 0 and p.libre[0] is not None else math.inf
+                cp += min(math.pi * mm, 2 * max(0.0, bout)) + x
                 if cote == "platine" and i == interieures[0]:
                     m2 = rangs[i] - p.u_haut - tfb - 0.8 * math.sqrt(2) * p.a_f
                     nc += 0.5 * x + max(alpha_raidi(mm, m2, ee) * mm, 4 * mm + 1.25 * ee) - (2 * mm + 0.625 * ee)
                 else:
-                    nc += 2 * mm + 0.625 * ee + 0.5 * x
+                    nc += min(2 * mm + 0.625 * ee, max(0.0, bout)) + 0.5 * x
         if cote == "poteau":
             return troncon_t(cp, nc, mm, _emin(ee, e), poteau.section.d["tf"], poteau.acier, b, k, 2 * len(ids))
         return troncon_t(cp, nc, mm, _emin(ee, e_c), p.tp, p.acier, b, k, 2 * len(ids))
@@ -814,7 +819,7 @@ def encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, poteau: Pot
         if not hors[i]:
             r["Âme de la poutre tendue (6.2.6.8)"] = t.l1 * twb * ap.fy / k.gamma_m0
         if poteau:
-            tc = poteau_seul()
+            tc = poteau_seul(i)
             info["poteau"] = tc
             r["Semelle du poteau en flexion (6.2.6.4)"] = tc.F
             r["Âme du poteau tendue (6.2.6.3)"] = ame_poteau(tc.l1)
@@ -868,7 +873,7 @@ def retourner(p: PlatineEncastrement, poutre: Section, M: float) -> PlatineEncas
     """Platine lue depuis la semelle tendue : elle-même si M > 0, à l'envers sinon. Le raidisseur du poteau est dessiné face à la semelle inférieure : sous un moment inversé, aucun ne fait face à la semelle comprimée."""
     if M >= 0:
         return p
-    return PlatineEncastrement(p.bp, p.hp, p.tp, p.hp - p.u_haut - poutre.d["h"], [p.hp - y for y in p.rangees], p.w, p.boulon, p.a_f, p.a_w, p.acier, False, 0.0)
+    return PlatineEncastrement(p.bp, p.hp, p.tp, p.hp - p.u_haut - poutre.d["h"], [p.hp - y for y in p.rangees], p.w, p.boulon, p.a_f, p.a_w, p.acier, False, 0.0, p.libre[::-1])
 
 
 PARTIEL_D23 = ("l'EN 1993-1-8 ne donne pas de règle pour deux moments ; ce taux n'est pas une vérification normative. Méthode non relue par un ingénieur indépendant, rigidité autour de l'axe faible non modélisée. "
@@ -903,7 +908,7 @@ def verifier_encastrement(p: PlatineEncastrement, poutre: Section, ap: Acier, po
         if N < 0:
             NR = 2 * min(v for c, v in r.composants.items() if "panneau" not in c.lower())
         else:
-            autre = encastrement(PlatineEncastrement(q.bp, q.hp, q.tp, q.hp - q.u_haut - poutre.d["h"], [q.hp - y for y in q.rangees], q.w, q.boulon, q.a_f, q.a_w, q.acier, q.raidisseur_comprime, q.t_raidisseur), poutre, ap, poteau, k)
+            autre = encastrement(PlatineEncastrement(q.bp, q.hp, q.tp, q.hp - q.u_haut - poutre.d["h"], [q.hp - y for y in q.rangees], q.w, q.boulon, q.a_f, q.a_w, q.acier, q.raidisseur_comprime, q.t_raidisseur, q.libre[::-1]), poutre, ap, poteau, k)
             moitie = (poutre.d["h"] - poutre.d["tf"]) / 2
             NR = 2 * min(sum(f for f, z in zip(x.FRd, x.z, strict=True) if z > moitie) for x in (r, autre))
         NR = min(NR, Npl)
@@ -1220,6 +1225,9 @@ def eclisse(g: Eclisse, s: Section, ab: Acier, k: Coefficients, N: float, V: flo
     r.append(_c("semelle_brute", "Couvre-joint de semelle, section brute", "EN 1993-1-1, 6.2.3", Fs, g.bs * g.ts * g.acier.fy / k.gamma_m0, "Ff,Ed / (A·fy/γM0)"))
     r.append(_c("semelle_nette", "Couvre-joint de semelle, section nette", "EN 1993-1-1, 6.2.3", Fs, 0.9 * (g.bs - 2 * d0) * g.ts * g.acier.fu / k.gamma_m2, "Ff,Ed / (0,9·Anet·fu/γM2)"))
     r.append(_c("semelle_barre", "Semelle de la barre, section nette", "EN 1993-1-1, 6.2.3", Fs, min(As * ab.fy / k.gamma_m0, 0.9 * (As - 2 * d0 * d["tf"]) * ab.fu / k.gamma_m2), "Ff,Ed / min(A·fy/γM0 ; 0,9·Anet·fu/γM2)"))
+    L = g.e1 + (rangs - 1) * g.ps - (rangs - 0.5) * d0  # arrachement de bloc : par les deux bords ou, pour le couvre-joint, entre les deux files (dans la semelle, l'âme s'y oppose)
+    for code, nom, t, a, large in (("semelle_bloc_couvre", "Couvre-joint de semelle", g.ts, g.acier, min(g.ws, g.bs - g.ws)), ("semelle_bloc_barre", "Semelle de la barre", d["tf"], ab, d["b"] - g.ws)):
+        r.append(_c(code, f"{nom}, arrachement de bloc", "3.10.2(2)", Fs, _bloc((large - d0) * t, 2 * L * t, a, k, False), "Ff,Ed / Veff,1,Rd"))
     if p1:
         r.append(Controle("semelle_flambement", "Couvre-joint comprimé entre boulons", "tableau 3.3, note 2", (g.ps / g.ts) / (9 * math.sqrt(235 / g.acier.fy)), formule="(p1/t) / 9ε", valeurs={"p1": (g.ps, "mm")}))
     # âme : boulons en deux plans, effort tranchant excentré depuis le milieu du joint
@@ -1554,7 +1562,7 @@ EXIGENCES: dict[str, tuple[Exigence, ...]] = {
         _x("paroi_support", nom="Paroi du support au droit du gousset", art="6.2.6 et 7.5", si=lambda N, **_: abs(N) > 1.0)),
     "soude": (_x("soudure", nom="Cordon le plus sollicité", art="4.5.3.3"), _x("paroi", "semelle_poteau", nom="Paroi du support", art="6.2.6 ou 7")),
     "eclisse": tuple(_x(c, nom=n, art=a) for c, n, a in (
-        ("semelle_boulons", "Boulons de semelle", "tableau 3.4"), ("semelle_barre", "Semelle de la barre, section nette", "6.2.3"), ("semelle_brute", "Couvre-joint de semelle", "6.2.3"),
+        ("semelle_boulons", "Boulons de semelle", "tableau 3.4"), ("semelle_barre", "Semelle de la barre, section nette", "6.2.3"), ("semelle_brute", "Couvre-joint de semelle", "6.2.3"), ("semelle_bloc_couvre", "Couvre-joint de semelle, arrachement de bloc", "3.10.2"), ("semelle_bloc_barre", "Semelle de la barre, arrachement de bloc", "3.10.2"),
         ("ame_boulons", "Boulons d'âme", "tableau 3.4"), ("ame_cisaillement", "Couvre-joints d'âme", "6.2.6"), ("ame_flexion", "Couvre-joints d'âme, flexion", "6.2.1(7)"))),
     "semelle": tuple(_x(c, nom=n, art=a) for c, n, a in (
         ("boulons_traction", "Boulon le plus tendu", "tableau 3.4"), ("interaction_boulon", "Boulon, traction et cisaillement", "tableau 3.4"), ("semelle_barre", "Semelle de la barre en flexion", "6.2.4"),

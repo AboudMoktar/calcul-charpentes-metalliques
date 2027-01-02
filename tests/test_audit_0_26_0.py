@@ -875,3 +875,76 @@ def test_fichiers_exportes_disent_leur_revision(poste, tmp_path):
     assert m.empreinte()[:10] in (tmp_path / "a.ifc").read_text("utf-8")
     m.charges_barres[0].q1 = -3.0
     assert "non enregistré" in poste.structure.marque_export(pid, m)
+
+
+# ------------------------------------------------ assemblages : extrémité du poteau, arrachement de bloc
+
+
+def _sec(nom):
+    from charpente.structure.verification import section_du_catalogue
+
+    return section_du_catalogue(nom, P[nom])
+
+
+def test_rangee_d_extremite_du_poteau():
+    """HEB260, platine d'IPE450, M20 10.9, S235, poteau arrêté 10 mm au-dessus de la platine : e1 = 65 mm. Tableau 6.4, rangée d'extrémité, à la main : leff = min(2πm ; πm + 2e1) et min(4m + 1,25e ; 2m + 0,625e + e1)."""
+    from charpente.normes import ec3_assemblages as ea
+    from charpente.normes.ec3_barres import Acier, Coefficients
+
+    pot, pou, ac, b = _sec("HEB260"), _sec("IPE450"), Acier("S235", 235, 360), ea.Boulon(20, "10.9")
+    k = Coefficients()
+    p = lambda libre: ea.PlatineEncastrement(200, 560, 40, 90, [55, 155, 480], 100, b, 10, 6, ac, libre=libre)  # noqa: E731
+    vu = {n: ea.encastrement(p(x), pou, ac, ea.Poteau(pot, ac, 1.0, 0.0), k).detail[0]["poteau"].F for n, x in (("continu", (None, None)), ("tête", (10.0, None)))}
+    d = pot.d
+    m, e, e1 = (100 - d["tw"]) / 2 - 0.8 * d["r"], (d["b"] - 100) / 2, 65.0
+    n, FtRd = min(e, 50, 1.25 * m), 2 * min(b.Ft(k), b.Bp(d["tf"], ac, k))
+
+    def te(cp, nc):
+        M1, M2 = (0.25 * x * d["tf"] ** 2 * 235 for x in (min(cp, nc), nc))
+        return min(4 * M1 / m, (2 * M2 + n * FtRd) / (m + n), FtRd)
+
+    assert vu["continu"] == pytest.approx(te(2 * math.pi * m, 4 * m + 1.25 * e), rel=1e-6)
+    assert vu["tête"] == pytest.approx(te(min(2 * math.pi * m, math.pi * m + 2 * e1), min(4 * m + 1.25 * e, 2 * m + 0.625 * e + e1)), rel=1e-6)
+    assert vu["tête"] < 0.97 * vu["continu"]
+
+
+def test_ame_comprimee_au_bout_du_poteau():
+    """Moment inversé en tête : la semelle comprimée est près du bout, la diffusion s'y arrête. Composant réduit en proportion, jamais augmenté."""
+    from charpente.normes import ec3_assemblages as ea
+    from charpente.normes.ec3_barres import Acier, Coefficients
+
+    pot, pou, ac = _sec("HEB300"), _sec("IPE400"), Acier("S235", 235, 360)
+    p = lambda libre: ea.PlatineEncastrement(200, 540, 20, 100, [50, 160, 440], 100, ea.Boulon(20, "10.9"), 8, 5, ac, libre=libre)  # noqa: E731
+    F = [next(v for c, v in ea.encastrement(p(x), pou, ac, ea.Poteau(pot, ac, 1.0, 0.0), Coefficients()).composants.items() if "comprimée (6.2.6.2)" in c) for x in ((None, None), (None, 0.0), (None, 500.0))]
+    assert F[1] < 0.95 * F[0] and F[2] == F[0]
+    assert ea.retourner(p((10.0, None)), pou, -1.0).libre == (None, 10.0)
+
+
+def test_bouts_du_support_dans_un_portique():
+    """Tête de portique : le poteau s'arrête au-dessus de la traverse. Étage courant : il continue."""
+    from charpente.structure.assemblages import bouts_du_support
+
+    m = ModeleStructure(points=[Point(id="A", x=0, z=0), Point(id="B", x=0, z=4), Point(id="C", x=0, z=8), Point(id="D", x=6, z=4), Point(id="E", x=6, z=8)],
+                        barres=[Barre(id="P1", i="A", j="B", profil="HEB260", materiau="S235"), Barre(id="P2", i="B", j="C", profil="HEB260", materiau="S235"), Barre(id="T1", i="B", j="D", profil="IPE450", materiau="S235"), Barre(id="T2", i="C", j="E", profil="IPE450", materiau="S235")])
+    from charpente.structure.modele import Assemblage
+
+    m.assemblages = [Assemblage(id="A1", type="encastrement", barre="T1", bout="i", support="P1", face="aile", cotes={"u": 60.0}), Assemblage(id="A2", type="encastrement", barre="T2", bout="i", support="P2", face="aile", cotes={"u": 60.0}), Assemblage(id="A3", type="pied", barre="P1", bout="i")]
+    h = lambda b: 450.0  # noqa: E731
+    assert bouts_du_support(m, m.assemblages[0], h) == (None, None)
+    haut, bas = bouts_du_support(m, m.assemblages[1], h)
+    assert haut == pytest.approx(225 + 60 + 10) and bas is None
+
+
+@pytest.mark.parametrize("ws,attendu", [(92.0, "couvre"), (150.0, "couvre")])
+def test_eclisse_arrachement_de_bloc(ws, attendu):
+    """3.10.2(2) à la main : Veff,1 = fu·Ant/γM2 + fy·Anv/√3, sur les deux lignes de cisaillement des deux files."""
+    from charpente.normes import ec3_assemblages as ea
+    from charpente.normes.ec3_barres import Acier, Coefficients
+
+    s, ac, b = _sec("HEA240"), Acier("S235", 235, 360), ea.Boulon(24, "10.9")
+    g = ea.Eclisse(240, 15, 4, 85, ws, 55, 150, 8, 2, 70, b, ac, 10)
+    r = {c.code: c for c in ea.eclisse(g, s, ac, Coefficients(), 0, 0, 100e6)}
+    F, L = 100e6 / (s.d["h"] - s.d["tf"]), 55 + 85 - 1.5 * 26
+    R = 360 * (min(ws, 240 - ws) - 26) * 15 / 1.25 + 235 * 2 * L * 15 / math.sqrt(3)
+    Rb = 360 * (240 - ws - 26) * s.d["tf"] / 1.25 + 235 * 2 * L * s.d["tf"] / math.sqrt(3)
+    assert r["semelle_bloc_couvre"].taux == pytest.approx(F / R, rel=1e-6) and r["semelle_bloc_barre"].taux == pytest.approx(F / Rb, rel=1e-6)
