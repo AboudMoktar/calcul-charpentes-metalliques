@@ -27,7 +27,7 @@ Cinq relectures séparées de la 0.25.1, toutes conclues par « refusé en l'ét
 | Architecture, données, sécurité | Empreintes, imports piégés, restauration coupée, horloge reculée | 9 principaux, et des remarques |
 | Contrôle qualité de la 0.25.1 | Réductions, ponts, flexion-torsion, annonces de la documentation | 8 |
 
-**Deux relectures séparées de la 0.26.0 elle-même, avant livraison, ont de nouveau conclu « refusé en l'état »** : vingt défauts non sûrs de plus, et des refus à tort. Certains étaient d'anciens défauts corrigés à moitié ; d'autres venaient du code neuf. Ils sont dans le registre, marqués ◆. Une troisième relecture porte sur leurs corrections : voir [en bas du registre](#relectures-de-la-0260).
+**Les relectures séparées de la 0.26.0 elle-même, avant livraison, ont de nouveau conclu « refusé en l'état »** : vingt défauts non sûrs de plus aux deux premières, cinq aux suivantes, et des refus à tort. Certains étaient d'anciens défauts corrigés à moitié ; d'autres venaient des corrections elles-mêmes. Ils sont dans le registre, marqués ◆. Le verdict de chacune est [en bas du registre](#relectures-de-la-0260).
 
 Les exigences de la mission avaient désigné les mêmes zones : cornières, profilés en U, gauchissement, bifurcations, déversement, ponts roulants, φ3, maintiens.
 
@@ -35,7 +35,7 @@ Les exigences de la mission avaient désigné les mêmes zones : cornières, pro
 
 **Sens** : « non sûr » quand le logiciel pouvait dire qu'une pièce convient à tort. ◆ : trouvé par une relecture de la 0.26.0, avant livraison.
 
-Les essais sont dans `tests/test_audit_0_26_0.py`, `test_torsion.py`, `test_grands_deplacements.py` et `test_ponts.py`. **Ce qu'ils prouvent, et ne prouvent pas.** Ceux des défauts ◆ ont été lancés sur le code d'avant leur correction (commits `6ff2891` et `4b7b38f`) : ils y échouent. N'ont pas d'essai propre, et ont seulement été rejoués avec les scripts des relecteurs : les phrases de la note, de l'écran de conception et de l'enchaînement sur les poutres de roulement ; un résultat de moteur ajouté après un visa ; le balayage des 114 claquages. Dans `test_audit_0_26_0.py`, sept essais réussissent déjà avec le code de la 0.25.1 : ils gardent une règle, ils ne prouvent pas une correction. Beaucoup d'autres y échouent faute de la fonction appelée, ce qui ne prouve pas non plus le défaut d'origine : celui-ci a été montré par les relecteurs.
+Les essais sont dans `tests/test_audit_0_26_0.py`, `test_torsion.py`, `test_grands_deplacements.py` et `test_ponts.py`. **Ce qu'ils prouvent, et ne prouvent pas.** Ceux des défauts ◆ ont été lancés sur le code d'avant leur correction (commits `6ff2891`, `4b7b38f`, `f67ff58` et `d0a4372`) : ils y échouent. N'ont pas d'essai propre, et ont seulement été rejoués avec les scripts des relecteurs : les phrases de la note, de l'écran de conception et de l'enchaînement sur les poutres de roulement ; un résultat de moteur ajouté après un visa ; le balayage des 114 claquages. Dans `test_audit_0_26_0.py`, sept essais réussissent déjà avec le code de la 0.25.1 : ils gardent une règle, ils ne prouvent pas une correction. Beaucoup d'autres y échouent faute de la fonction appelée, ce qui ne prouve pas non plus le défaut d'origine : celui-ci a été montré par les relecteurs.
 
 ### Barres
 
@@ -47,7 +47,10 @@ Les essais sont dans `tests/test_audit_0_26_0.py`, `test_torsion.py`, `test_gran
 | Torsion d'un profilé ouvert : contrainte uniforme seule, sans gauchissement | **Non sûr** | Corrigé |
 | Effort normal, flexion et cisaillement ensemble (6.2.10) : N non réduit par le cisaillement | **Non sûr** | Corrigé |
 | Pièce saisie en plusieurs barres : longueurs de flambement et de déversement prises barre par barre | **Non sûr** | Corrigé : longueur entre points tenus |
-| ◆ **Points crus tenus.** Deux poteaux liés par une entretoise que rien d'autre ne tient : 0,57 au lieu de 1,30. Poteau encastré à tête libre portant un bras : 0,39 au lieu de 1,13. Arc sans maintien latéral : 0,31 pour un αcr de 0,18. Poutre à peine brisée, entretoise qui coulisse, appui dans l'autre direction, ressort mou : de même | **Non sûr** | Corrigé : la fixité des points est **calculée** ([méthode](VALIDATION_SOLVEUR.md#points-réellement-tenus)). Ncr retenu de 0 à 7 % sous la valeur exacte dans ces cas ; jamais au-dessus sur 884 ossatures tirées au hasard |
+| ◆ **Points crus tenus.** Deux poteaux liés par une entretoise que rien d'autre ne tient : 0,57 au lieu de 1,30. Poteau encastré à tête libre portant un bras : 0,39 au lieu de 1,13. Arc sans maintien latéral : 0,31 pour un αcr de 0,18. Poutre à peine brisée, entretoise qui coulisse, appui dans l'autre direction, ressort mou : de même | **Non sûr** | Corrigé : la fixité des points est **calculée** ([méthode](VALIDATION_SOLVEUR.md#points-réellement-tenus)). Ncr retenu de 0 à 7 % sous la valeur exacte dans ces cas ; jamais au-dessus sur 2 176 ossatures tirées au hasard dont des points bougent |
+| ◆ **La première correction des points tenus, refusée par la troisième relecture.** Au second ordre, un balancement cachait le flambement de deux poteaux liés (0,45 au lieu de 1,08) ; un défaut d'aplomb selon X dispensait de tout contrôle selon Y (0,46 au lieu de 1,06), ou de biais, des deux ; console sur un pied souple ; plus de 64 modes | **Non sûr** | Corrigé |
+| ◆ **La seconde, de même.** Ncr formé du αcr d'une combinaison et de l'effort d'une autre : un refus à 1,05 devenait une acceptation à 0,92 quand on ajoutait deux combinaisons | **Non sûr** | Corrigé : un Ncr par combinaison |
+| ◆ Les mêmes : fermes courantes refusées (12,5 au lieu de 0,79) ; 28 poteaux sur 64 d'un immeuble contreventé « Incomplet » alors que la formule (5.2) donne 11,5 et plus | Refus à tort | Corrigé |
 | ◆ Cornière fléchie : contrainte prise au milieu de l'épaisseur, 12 à 16 % trop faible au pire. Régression de la 0.26.0 | **Non sûr** | Corrigé : aux sommets |
 | ◆ Couple posé sur un profilé ouvert : partagé entre les appuis comme si le gauchissement était libre, 16 % de moins | **Non sûr** | Corrigé : le partage suit les bouts ; 0,904 contre 0,904 par une intégration à part |
 | ◆ État « Partiel » absent de la conclusion de la note | Muet | Corrigé |
@@ -68,7 +71,7 @@ Les essais sont dans `tests/test_audit_0_26_0.py`, `test_torsion.py`, `test_gran
 | ◆ Séisme avec deux ponts : au-delà de 48 situations, les positions n'étaient plus croisées, 153 kN au lieu de 210 | **Non sûr** | Corrigé : toutes, ou refus |
 | ◆ Neige, vent et séisme posés par une version antérieure dont la règle a été corrigée | **Non sûr** | Corrigé : signalés au contrôle, au bilan et dans la note ; les hypothèses ne peuvent pas être visées |
 | ◆ Combinaison modifiée ou ajoutée par l'utilisateur, effacée par une régénération | Données | Corrigé : gardée, renumérotée si besoin, et c'est dit |
-| ◆ Glissement d'ensemble : les autres poussées horizontales manquaient | **Non sûr** | Corrigé |
+| ◆ Glissement d'ensemble : les autres poussées horizontales manquaient, puis la recherche pas à pas manquait la pire (13 % au plus) | **Non sûr** | Corrigé : toutes les compositions sont essayées, tant qu'elles sont moins de 20 000 |
 | Étages : orographie non transmise au vent | **Non sûr** | Corrigé |
 | Masses du séisme : un pont compté plusieurs fois, ou absent | Variable | Corrigé |
 | Réductions : calculées pour toutes les combinaisons ensemble ; poteau d'un seul tenant sur plusieurs étages | **Non sûr** | Corrigé ; poteau d'un seul tenant refusé, avec sa raison |
@@ -115,7 +118,7 @@ Les essais sont dans `tests/test_audit_0_26_0.py`, `test_torsion.py`, `test_gran
 | Défaut | Sens | État |
 |---|---|---|
 | ◆ Claquage sauté : poutre cintrée rendue, sans alerte, à 2,1 fois sa charge limite | **Non sûr** | Corrigé : 1 cas sur 114 passe encore sans blocage, avec l'alerte « peu de marge », contre 20. Limite d'OpenSees retrouvée à 2 % quelle que soit la charge |
-| ◆ Deux parties sans lien : la seconde cachait le seuil franchi par la première, 29 cas sur 45 | **Non sûr** | Corrigé : trois modes suivis. Au-delà de 3 % d'excentricité, le seuil peut encore être annoncé trop haut, avec l'alerte |
+| ◆ Deux parties sans lien : la seconde cachait le seuil franchi par la première, 29 cas sur 45 | **Non sûr** | Corrigé : les modes proches du plus faible sont suivis, de 3 à 24. Au-delà de 3 % d'excentricité, le seuil peut encore être annoncé trop haut, avec l'alerte |
 | ◆ Barre très déformée dès le départ : aucun seuil à annoncer | Muet | Dit : « se déplace de … m » |
 | Poutre cintrée sans claquage en théorie, mais dont la rigidité tombe à moins de 10 % : bloquée | Refus à tort | **Ouvert**. Le message donne la rigidité restante |
 
@@ -127,7 +130,9 @@ Rapports non versés au dépôt : ce sont des documents de travail. Faites par d
 |---|---|---|
 | Données, charges, assemblages | `bd1529e` | Refusé : 10 défauts majeurs ou bloquants, 4 pertes de données, 3 refus à tort |
 | Stabilité, torsion, ponts | `bd1529e` | Refusé : 8 défauts, 4 refus à tort |
-| Corrections des deux précédentes | `f67ff58` | **En cours à cette date** |
+| Corrections des deux précédentes | `f67ff58` | Refusé : une régression bloquante (fermes refusées à tort), 4 défauts non sûrs, 5 mineurs |
+| Corrections de la troisième | `d0a4372` | Refusé pour les points tenus seulement : un défaut non sûr, un refus à tort, 3 mineurs. Le reste n'a plus montré de défaut majeur |
+| Corrections de la quatrième | `a714737` | VERDICT4 |
 
 ## Ce qui est nouveau dans la 0.26.0
 

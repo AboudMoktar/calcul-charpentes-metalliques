@@ -1486,10 +1486,10 @@ def test_ferme_bien_tenue_sans_fausse_alerte():
 
 def test_balancement_ne_cache_pas_le_flambement_de_deux_poteaux_lies():
     """Second ordre avec défaut d'aplomb : le premier mode, un balancement déjà dans les efforts, masquait le second, où les deux poteaux flambent ensemble. 0,451 au lieu de 1,08."""
-    tete = [Appui(point=p, bloques=["dx", "rz"], ressorts={"dy": 75.0}) for p in "BD"]
-    m = _structure({"A": (0, 0, 0), "M": (0, 0, 4), "B": (0, 0, 8), "C": (0, 3, 0), "N": (0, 3, 4), "D": (0, 3, 8)},
-                   [("P1", "A", "M", "HEA200"), ("P2", "M", "B", "HEA200"), ("Q1", "C", "N", "HEA200"), ("Q2", "N", "D", "HEA200"), ("E", "M", "N", "HEA160", _ART)], {"A": _B3, "C": _B3}, [dict(point="B", fz=-330), dict(point="D", fz=-330)], second=True)
-    m.appuis += tete
+    pts = {"A": (0, 0, 0), "M": (0, 0, 4), "B": (0, 0, 8), "C": (0, 3, 0), "N": (0, 3, 4), "D": (0, 3, 8)}
+    b = [("P1", "A", "M", "HEA200"), ("P2", "M", "B", "HEA200"), ("Q1", "C", "N", "HEA200"), ("Q2", "N", "D", "HEA200"), ("E", "M", "N", "HEA160", _ART), ("T", "B", "D", "HEA160", _ART)]
+    m = _structure(pts, b, {"A": _B3, "C": _B3, "B": ["dx", "rz"], "D": ["dx", "rz"]}, [dict(point="B", fz=-330), dict(point="D", fz=-330)], second=True)
+    m.appuis[2].ressorts = {"dy": 115.0}  # balance à 1,39 fois les charges ; les deux poteaux ensemble, à 1,31
     m.options.defaut_aplomb, m.options.direction_aplomb = 0.005, "+Y"
     x = _verif(m)["P1"]
     assert x.etat == "Non satisfait" and _ncr(x) <= 1.001 * _euler_z(8)
@@ -1535,6 +1535,47 @@ def test_pignon_sans_arbaletrier_refuse():
     m.barres = [b for b in m.barres if b.id not in ("BF3", "FC3")]
     with pytest.raises(ec.DonneesInvalides, match="arbalétriers ne portent que"):
         climat.generer(m, climat.Reglages(sk=1.0, porteurs="arbaletriers", origine="Essai"))
+
+
+def test_glissement_toutes_les_compositions():
+    """La recherche ajoutait les actions une à une et s'arrêtait avant la pire composition : H/V = 0,826 au lieu de 0,946, trouvé ici en les essayant toutes."""
+    import itertools
+
+    from charpente.structure import combinaisons as cb
+    from charpente.structure import equilibre
+
+    cat = lambda p: next(k for k in cb.PSI if k.startswith(p))  # noqa: E731
+    F = {"V": ("Vent", cat("Vent"), (13.9, -5.67, -35.73)), "N": ("Neige", "Neige, altitude > 1000 m", (2.44, 24.73, -46.06)), "P1": ("Exploitation", cb.PONT, (27.49, -3.1, -4.34)), "P2": ("Exploitation", cb.PONT, (8.54, 31.72, 3.2)),
+         "B": ("Exploitation", cat("B"), (-3.31, -31.92, 14.52)), "H": ("Exploitation", cat("H"), (31.18, 4.03, -7.16))}
+    coins = {"A": (0, 0), "B": (6, 0), "C": (6, 6), "D": (0, 6)}
+    m = ModeleStructure(type_analyse="espace", points=[Point(id=f"{k}{z}", x=x, y=y, z=5 * z) for k, (x, y) in coins.items() for z in (0, 1)], barres=[Barre(id=k, i=k + "0", j=k + "1", profil="IPE300", materiau="S235") for k in coins],
+                        appuis=[Appui(point=k + "0", bloques=["dx", "dy", "dz"]) for k in coins], cas=[CasCharge(id="G"), *(CasCharge(id=k, nature=n, categorie=c) for k, (n, c, _) in F.items())],
+                        charges_points=[ChargePoint(cas="G", point="A1", fz=-100), *(ChargePoint(cas=k, point="B1", fx=f[0], fy=f[1], fz=f[2]) for k, (*_, f) in F.items())])
+    r, pire = cb.reglages(m), 0.0
+    for lot in itertools.product((None, "V"), (None, "N"), (None, "P1", "P2"), (None, "B"), (None, "H")):  # un seul pont à la fois ; toiture jamais avec la neige ni le vent (EN 1991-1-1, 3.3.2)
+        ici = [k for k in lot if k]
+        if "H" in ici and {"V", "N"} & set(ici):
+            continue
+        for d in ici:
+            T = np.array([0, 0, -90.0]) + sum((r.gamma_pont if F[k][1] == cb.PONT else r.gamma_q) * (1 if k == d else r.psi[F[k][1]][0]) * np.array(F[k][2]) for k in ici)
+            pire = max(pire, math.hypot(*T[:2]) / -T[2])
+    assert pire == pytest.approx(0.946, abs=1e-3)
+    assert max(g.frottement for g in equilibre.controler(m, dict.fromkeys("ABCD", 0.0)).glissements) == pytest.approx(pire, rel=1e-6)
+
+
+@pytest.mark.parametrize("N", [8.0, 30.0])
+def test_ferme_courante_non_refusee(N):
+    """Ferme de 18 m, membrure haute tenue à chaque panne, membrure basse tendue et libre en travers. Sans l'effet de la traction, les montants étaient refusés à 3,3 et 12,5 au lieu de 0,21 et 0,79. Les diagonales et les montants restent entre leurs nœuds."""
+    n, h, L = 6, 1.8, 3.0
+    pts = {f"S{i}": (i * L, 0, h) for i in range(n + 1)} | {f"I{i}": (i * L, 0, 0) for i in range(n + 1)}
+    b = [(f"M{c}{i}", f"{c}{i}", f"{c}{i + 1}", "HEA120") for c in "SI" for i in range(n)] + [(f"V{i}", f"S{i}", f"I{i}", "CHS60.3X3.2H", _ART) for i in range(n + 1)]
+    b += [(f"D{i}", *((f"S{i}", f"I{i + 1}") if i < n / 2 else (f"I{i}", f"S{i + 1}")), "CHS60.3X3.2H", _ART) for i in range(n)]
+    a = {"S0": [*_B3, "rx", "rz"], f"S{n}": ["dy", "dz", "rx"], "I0": ["dy"], f"I{n}": ["dy"]} | {f"S{i}": ["dy"] for i in range(1, n)}
+    cat = HEA | P
+    m = _structure(pts, b, a, [dict(point=f"S{i}", fz=-N) for i in range(1, n)])
+    v = verifier_modele(m, analyser(m, cat, M), cat, M)
+    assert all(_ncr(v[f"V{i}"]) == pytest.approx(math.pi**2 * 210e6 * 23.47e-8 / h**2, rel=0.03) for i in range(1, n)), {k: (x.etat, x.taux) for k, x in v.items()}
+    assert N > 8 or all(x.etat == "Contrôles satisfaits" for x in v.values())
 
 
 def _portique(*combinaisons):

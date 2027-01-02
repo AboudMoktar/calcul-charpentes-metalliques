@@ -166,11 +166,15 @@ Trois issues, à ne pas confondre : **bifurcation** (un autre équilibre existe,
 
 Nouveau en 0.26.0 (`structure/maintiens_reels.py`). Vérifier une barre avec la longueur entre deux nœuds suppose ces nœuds fixes. La fixité est maintenant calculée.
 
-**Méthode.** Chaque pièce comprimée devient une bielle : son effort écarte ses points, la rigidité élastique de l'ossature les retient. Les modes trouvés sont ceux où des points « tenus » se déplacent, à α fois les charges ELU. Chaque barre qui s'y courbe ajoute son propre flambement entre ses points, N/Ncr, à proportion de son énergie de flexion U : 1/αcr = 1/α + Σ U·(N/Ncr) / Σ U. Si αcr < 10, la longueur laissée vide devient celle que donne Ncr = αcr·N : la longueur « d'après le mode d'ensemble » de 5.2.2(8). Une longueur saisie n'est pas changée ; l'écart est dit. Si les points bougent en travers et que la barre est fléchie, son déversement est « Incomplet ».
+**Méthode.** Chaque pièce comprimée devient une bielle : son effort écarte ses points, la rigidité élastique de l'ossature les retient. Les modes trouvés sont ceux où des points « tenus » se déplacent, à α fois les charges ELU.
 
-Deux passes : d'abord les plus fortes compressions de toutes les combinaisons ensemble, sans l'aide des barres tendues ; si un mode descend sous 10, chaque combinaison avec ses propres efforts, traction comprise. Sans cette seconde passe, un hall à fermes correct de la démonstration était signalé à tort.
+- **α d'au moins 10 : les points sont dits fixes.** C'est le critère de 5.2.1. Comme dans la formule (5.2), le flambement propre des poteaux entre étages n'entre pas dans cet α.
+- **α sous 10 :** chaque barre qui se courbe dans le mode ajoute son propre flambement entre ses points, N/Ncr, à proportion de son énergie de flexion U : 1/αcr = 1/α + Σ U·(N/Ncr) / Σ U. La longueur laissée vide devient celle que donne Ncr = αcr·N : la longueur « d'après le mode d'ensemble » de 5.2.2(8). Une longueur saisie n'est pas changée ; l'écart est dit. Si les points bougent en travers et que la barre est fléchie, son déversement est « Incomplet ».
+- **Chaque combinaison a son Ncr.** Ajouter une combinaison ne peut donc pas baisser un taux.
 
-Au second ordre, le balancement est dans les efforts pour la direction du défaut d'aplomb seulement (5.2.2(7)b) : dans cette direction, seul reste compté le flambement d'une pièce entière entre ses bouts. Dans l'autre, tout compte.
+Deux passes : d'abord les plus fortes compressions de toutes les combinaisons ensemble, sans l'aide des barres tendues ; si un mode descend sous 10, chaque combinaison avec ses propres efforts, traction comprise. Sans cette seconde passe, des fermes courantes étaient refusées à tort.
+
+Au second ordre, le balancement est dans les efforts pour la direction du défaut d'aplomb seulement (5.2.2(7)b), à 25° près : dans cette direction, seul reste compté le flambement d'une pièce entière entre ses bouts. Dans l'autre, tout compte.
 
 | Cas | Valeur exacte | Logiciel |
 |---|---|---|
@@ -179,9 +183,14 @@ Au second ordre, le balancement est dans les efforts pour la direction du défau
 | Ressort latéral de 1 kN/m à mi-hauteur | 434 kN (αcr de l'ossature) | 404 kN |
 | Poteau HEB200 tenu à 5 m, qui dépasse de 3 m | αcr = 1,278 (à la main, poutre à deux travées) | 1,211 |
 | Arc de 20 m en huit barres, sans maintien latéral | αcr = 0,137 | Taux de 6,8, soit 1/0,147 |
-| 884 ossatures tirées au hasard où αcr < 10 (graines 1, 2 et 3) : cadres, étages contreventés, lisses, treillis, halls (`outils/validation/points_tenus.py`, structures d'un relecteur séparé) | αcr de l'ossature entière, autre module | **Jamais au-dessus** (1,000 au plus). Médian : 1,00 pour les halls et les étages contreventés, 0,8 pour les cadres, 0,75 pour les treillis |
+| 2 176 ossatures tirées au hasard, αcr < 10, **points non fixes** | αcr de l'ossature entière, autre module | **Jamais au-dessus** (1,000 au plus) |
+| 957 ossatures tirées au hasard, αcr < 10, **points dits fixes** (α ≥ 10) | De même | 5 au-dessus de 1,01, toutes à αcr ≥ 9,1 ; au pire 1,57 à αcr = 9,14 |
 
-**Limites.** Ce n'est **pas une borne démontrée** : le mode réel diffère de celui des bielles. Le résultat peut être bien trop bas, jusqu'à cinq fois pour un treillis mal tenu : refus à tort possible, jamais vu sur les trois halls de démonstration. La méthode ne dit rien du déversement d'ensemble d'une poutre et de ses pannes. La règle qui dit où une pièce est attachée (appui, barre à 60° au plus, barre au moins aussi raide) reste un choix de l'auteur, à faire relire.
+Tirages : huit graines (2, 7, 11, 12, 13, 21, 22, 23), 80 structures par famille, avec `outils/validation/points_tenus.py`. Cadres, étages contreventés, files à lisses, treillis, halls, écrits par un relecteur séparé. Rapport médian à la valeur exacte : 1,00 pour les halls, les lisses et les étages contreventés, 0,80 pour les cadres, 0,77 pour les treillis.
+
+**Ce que le seuil de 10 coûte.** Pour des points dits fixes, l'effet du déplacement est négligé, comme l'EN 1993-1-1 le permet. Ncr peut alors être trop grand : 1,57 fois au pire ci-dessus, pour une ossature qui ne flambe qu'à 9 fois ses charges. Sur la résistance, l'écart est bien moindre, parce que la barre est loin de flamber.
+
+**Limites.** Ce n'est **pas une borne démontrée** : le mode réel diffère de celui des bielles. Le résultat peut être bien trop bas, jusqu'à cinq fois pour un treillis mal tenu : refus à tort possible. La référence est le αcr du logiciel lui-même, par un autre module ; seuls quelques cas sont recoupés à la main. La méthode ne dit rien du déversement d'ensemble d'une poutre et de ses pannes. Les combinaisons gardées par le tri ne sont pas choisies pour la stabilité d'ensemble : une combinaison écartée peut faire flamber l'ossature un peu plus tôt. La règle qui dit où une pièce est attachée (appui, barre à 60° au plus, barre au moins aussi raide) reste un choix de l'auteur, à faire relire.
 
 ### Câbles et grands déplacements
 
