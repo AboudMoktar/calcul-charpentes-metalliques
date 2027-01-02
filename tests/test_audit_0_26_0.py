@@ -1447,3 +1447,19 @@ def test_incomplet_montre_partout_ou_un_profile_est_choisi():
     assert y.etat_calculable == CALCULES and any("PARTIELLE" in t and "S" in t for t in bilan({"S": y}))
     z = VerificationBarre("T", "HEB300", "Incomplet", 0.9, controles=[c(taux=None, motif="donnée absente")])
     assert z.etat_calculable == "Incomplet"
+
+
+def test_deux_ponts_dont_un_seul_rail_decrit():
+    """Le second pont n'a pas décrit son rail : sa torsion n'est pas posée, et la barre ne doit pas passer pour contrôlée à ce titre."""
+    from test_ponts import avec_pont, halle
+
+    from charpente.structure import equipements as eq
+    from charpente.structure.verification import _galets
+
+    m = avec_pont(avec_pont(halle(1), hauteur_rail=50.0, excentrement=12.5), "PR2")
+    from test_ponts import P as PP
+
+    eq.generer(m, "PR1", PP, M)
+    assert set(_galets(m).values()) == {False}
+    m.equipements[1].donnees |= {"hauteur_rail": 50.0, "excentrement": 12.5}
+    assert set(_galets(m).values()) == {True}

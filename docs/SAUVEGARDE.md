@@ -4,7 +4,7 @@
 |---|---|---|
 | Automatique | Premier démarrage du jour, 15 dernières | Tous les projets, catalogues, réglages |
 | Manuelle | Écran **Sauvegardes** | Idem |
-| Grosses analyses (0.25.0) | Dossier `resultats` | **Ni sauvegardées, ni exportées** : elles pèsent jusqu'à plusieurs gigaoctets et se refont. Après une restauration, ou sur un autre poste, le projet redemande l'analyse |
+| Grosses analyses (0.25.0) | Dossier `resultats` | **Ni sauvegardées, ni exportées** : elles pèsent jusqu'à plusieurs gigaoctets et se refont. Après une restauration, ou sur un autre poste, le projet redemande l'analyse. **Un projet importé redemande toujours la sienne** (0.26.0) : rien ne prouve qu'un fichier reçu porte les résultats que le calcul a rendus |
 | Copie | **Enregistrer une copie** | À mettre sur un autre disque : les sauvegardes automatiques sont sur le même |
 | Un projet | **Projets > Exporter** (`.ccproj`) | Ce projet, ses révisions, ses plans et son catalogue |
 | Moteurs | **Sauvegarder les moteurs** | À part : une sauvegarde ordinaire ne contient aucune formule |

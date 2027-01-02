@@ -7,7 +7,7 @@ Ce que la 0.25.0 a ajouté, que la 0.25.1 a corrigé et que la 0.26.0 complète,
 Un équipement est une donnée du projet. **Générer les charges** le transforme en cas, groupes et charges ordinaires : analyse, combinaisons, descente de charges et vérifications les lisent comme les autres.
 
 - Une donnée absente est nommée, et la génération s'arrête. Une donnée facultative absente est écrite dans le compte rendu comme « non étudiée ».
-- Données, appuis ou charges changés : l'analyse est bloquée jusqu'à une nouvelle génération.
+- Données, appuis ou charges changés : l'analyse enregistrée devient périmée, et toute nouvelle analyse est bloquée jusqu'à une nouvelle génération.
 - Chaque charge porte sa source et le document du constructeur.
 
 ## Ponts roulants
@@ -25,10 +25,10 @@ EN 1991-3:2006. **L'édition de mars 2026, qui la remplacera, n'est pas programm
 | Groupes 1 à 6 | Tableau 2.2 | Chaque groupe est une seule action. **Recoupé en 0.25.1**, colonne par colonne, avec l'extrait publié par l'organisme slovène de normalisation (SIST EN 1991-3:2006, catalogue standards.iteh.ai), lisible sur ce tableau : Qc φ1, φ1, 1, φ4, φ4, φ4 ; Qh φ2, φ3, absent, φ4, φ4, φ4 ; HL et HT φ5 dans les groupes 1 à 4 ; crabe dans le 5, freinage du chariot dans le 6. Un article technique du SCI (New Steel Construction, 2018) donne les mêmes coefficients par action. Un essai compare chaque état du logiciel au tableau |
 | φ3, charge décrochée | 2.6, tableau 2.4 | φ3 = 1 − (Δm/m)·(1 + β3), β3 = 0,5 pour un grappin, 1,0 pour un aimant. Même formule dans une thèse du KTH qui cite la norme, et dans l'EN 13001-2. Retrouvée aussi, mot pour mot, dans l'extrait officiel de l'EN 13001-2, la norme de calcul des appareils. **Le texte de l'EN 1991-3 lui-même n'a pas été lu sur ce point** : l'extrait officiel accessible ne le contient pas. Écrit dans le compte rendu. **Une valeur du constructeur la remplace** (0.26.0) |
 | Vent en service Fw* (0.26.0) | Tableau 2.2, groupes 1 à 5 | **L'effort que vous donnez**, en travers ou le long de la voie, dans un sens à la fois, avec la hauteur de sa résultante. Chaque état reste aussi étudié sans vent. Rien n'est calculé à votre place. Le vent du projet se combine en plus par l'EN 1990, sans limite de vitesse en service |
-| Vent hors service, groupe 7 (0.26.0) | Tableau 2.2 | Effort donné par vous, pont à vide, à toute position de la voie |
+| Vent hors service, groupe 7 (0.26.0) | Tableau 2.2 | Effort donné par vous, pont à vide, à toute position de la voie. Majoré de 1,5/1,35 : les cas d'un pont reçoivent 1,35, le vent 1,5. L'annexe A de l'EN 1991-3, qui fixe le coefficient de ce groupe, n'a pas été lue. Aux ELS, l'effort est donc trop fort de 11 % |
 | Épreuves, groupe 8 (0.26.0) | 2.10 | Charges d'épreuve et φ6 donnés par vous. Coefficient 1,35 des autres groupes, faute d'avoir lu celui de la norme |
-| Basculement (0.26.0) | Statique | **Un galet qui se soulève arrête la génération**, avec l'état qui le soulève : un rail ne retient pas un galet. La force de basculement d'un pont à charge guidée n'est pas traitée |
-| Torsion des rails (0.26.0) | 2.5.2.1(2) pour l'excentrement | Hauteur du rail et excentrement du galet donnés par vous : le couple de chaque galet est posé sur la poutre, du côté qui aggrave, et la vérification calcule la torsion avec gauchissement. Les positions du plus fort couple sont cherchées aussi. Profil changé : tout est à refaire |
+| Basculement (0.26.0) | Statique | **Un galet qui se soulève arrête la génération**, avec l'état qui le soulève : un rail ne retient pas un galet. Sous le vent, le contrôle se fait aussi avec 0,9 fois le poids à vide et 1,5 fois le vent (EN 1990, tableau A1.2(A), valeurs recommandées). La force de basculement d'un pont à charge guidée n'est pas traitée |
+| Torsion des rails (0.26.0) | 2.5.2.1(2) pour l'excentrement | Hauteur du rail et excentrement du galet donnés par vous : le couple de chaque galet est posé sur la poutre, le rail étant décalé du même côté pour toute une file ; quand les galets poussent en sens contraires, les deux côtés sont étudiés, et la vérification calcule la torsion avec gauchissement. Les positions du plus fort couple sont cherchées aussi. Profil changé : tout est à refaire |
 | Plusieurs ponts | Tableau 2.3 | Trois au plus pour le vertical, deux pour l'horizontal sur une voie ; réglable |
 | Coefficients | Annexe A | γ = 1,35 ; ψ0 = 1,0 ; ψ1 = 0,9 ; ψ2 = 0,9, majorant faute du rapport propre au pont |
 

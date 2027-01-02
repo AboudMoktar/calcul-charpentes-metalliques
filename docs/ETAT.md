@@ -60,7 +60,7 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 | Pied de poteau sous N, My, Mz et torsion (My : 6.2.8 ; Mz, Mt : hors EN) | [E] profilés en I ou H, tiges à l'extérieur des semelles, **en nombre pair** | B ; C pour My seul |
 | EN 1992-4, tiges à tête dans le béton | [P] béton non armé pour l'effort, massif à saisir | C (trois exemples publiés) |
 | Rigidité des assemblages, courbe moment-rotation, classement (EN 1993-1-8, 5.2 et 6.3) | [P] encastrements et continuités par platine, pieds, barres soudées, sur profilés en I ou H | B, C (Weynand et Jaspart, SCIA) |
-| EN 1997-1, semelles isolées et massifs : portance, glissement, renversement, soulèvement, excentricité, tassement élastique | [P] sol homogène, terrain horizontal, approches 2 et 3. Aucune valeur de sol n'est supposée | B, C (Dlubal, SkyCiv) |
+| EN 1997-1, semelles isolées et massifs : portance, glissement, renversement, soulèvement, excentricité, tassement élastique | [P] sol homogène, terrain horizontal, approches 1, 2 et 3. Aucune valeur de sol n'est supposée | B, C (Dlubal, SkyCiv) |
 | EN 1992-1-1, semelles et fûts : flexion, effort tranchant, poinçonnement, ancrage des barres, dispositions | [P] section rectangulaire, sans étriers dans la semelle | B, C (SkyCiv) pour la flexion, l'effort tranchant et l'armature minimale |
 | Annexes nationales | [P] coefficients réglables et tracés ; aucune annexe n'est fournie | A |
 | EN 1998-1, forces latérales | [P] acier peu dissipatif (DCL, q de 1 à 2), bâtiments réguliers ; effort à la base contrôlé par la réponse modale (CQC) ; combinaisons (6.12b) | B, C (exemple du JRC) |
@@ -92,9 +92,9 @@ Règle commune : un contrôle obligatoire absent, incomplet ou non exécuté ren
 
 | Fonction | | Preuve |
 |---|---|---|
-| Enchaînement automatique : douze étapes, du modèle à la note de calcul et aux plans ; seul ce qui a changé est refait | [P] chaque étape porte l'empreinte de tout ce qu'elle lit, prouvée par un modèle espion, **et la version du logiciel : une mise à jour remet tout à faire**. **Ne crée ni assemblage, ni fondation, ni charge** : il vérifie ceux du modèle. N'inclut pas les fichiers NC1, l'IFC, ni les moteurs de vos classeurs | A |
+| Enchaînement automatique : douze étapes, du modèle à la note de calcul et aux plans ; seul ce qui a changé est refait | [P] chaque étape porte l'empreinte de ce qu'elle lit, **et la version du logiciel : une mise à jour remet tout à faire**. **Ne crée ni assemblage, ni fondation, ni charge** : il vérifie ceux du modèle. N'inclut pas les fichiers NC1, l'IFC, ni les moteurs de vos classeurs | A |
 | Propositions : profilés à renforcer, à accepter ou à écarter | [P] profilés seulement ; recherche approchée | A |
-| Visas : une personne nommée a relu les hypothèses, puis le dossier. Le visa tombe dès qu'une donnée change | [I] **un visa dit qu'une personne a relu ; il n'est ni une signature, ni une validation par le logiciel** | A |
+| Visas : une personne nommée a relu les hypothèses, puis le dossier. Le visa tombe dès que change une donnée que les hypothèses, la note ou les plans emploient | [I] **un visa dit qu'une personne a relu ; il n'est ni une signature, ni une validation par le logiciel** | A |
 | Vue 3D : files et niveaux, isoler, masquer, couper, vues enregistrées, sélection par cadre, clavier, diagrammes et enveloppes tirés de l'analyse à jour | [I] | A |
 | Volet de détail d'une barre ou d'un point : efforts, combinaison, longueurs de flambement, taux, article, état | [I] | A |
 | Couleurs par taux, état, profilé, contrainte ou déplacement, avec légende | [I] | A |

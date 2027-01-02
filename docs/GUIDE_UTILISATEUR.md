@@ -225,7 +225,7 @@ Pour un bâtiment fermé, à deux versants symétriques ou en terrasse, faîtage
 
 ### Séisme
 
-**Générer > Séisme** : donnez **ag** (coefficient d'importance compris), la classe de sol et leur origine. Le logiciel calcule les périodes, l'effort à la base et pose les cas SX et SY ; les huit combinaisons sismiques suivent à la prochaine
+**Générer > Séisme** : donnez **ag** (coefficient d'importance compris), la classe de sol et leur origine. Le logiciel calcule les périodes, l'effort à la base et pose les cas SX et SY ; les combinaisons sismiques, huit par situation de charge (positions des ponts, neiges), suivent à la prochaine
 analyse, et barres, assemblages et fondations sont vérifiés avec elles. Domaine : acier peu dissipatif, q de 1 à 2, bâtiment régulier. Les charges permanentes et d'exploitation doivent être saisies avant.
 
 **Méthode « Analyse modale »** : pour tout bâtiment, régulier ou non. Le logiciel combine tous les modes de vibration utiles, la torsion accidentelle de 5 % et, si vous donnez **avg**, la composante verticale. Il crée 100 à 400 combinaisons « SIS » : comptez une minute pour un hall de 240 barres.
@@ -276,7 +276,7 @@ Chaque contrôle montre son article, sa formule, ses valeurs et la combinaison l
 
 **Poutre de roulement** : dans **Vérification EC3 > Paramètres**, la case « Mz repris par la semelle supérieure seule » compte Mz deux fois. Laissez-la cochée. **Projet enregistré avant la 0.17.1 : contrôlez-la**, elle a pu être effacée.
 
-**Longueur de flambement** : si vous ne la donnez pas, elle va d'un point réellement tenu à l'autre : un appui, ou une barre qui empêche le mouvement. Une pièce dessinée en plusieurs morceaux compte donc en entier. **Corrigez-la** pour un portique qui peut se déplacer.
+**Longueur de flambement** : si vous ne la donnez pas, elle va d'un point tenu à l'autre : un appui, ou une barre qui empêche le mouvement. Une pièce dessinée en plusieurs morceaux compte donc en entier. Le logiciel calcule ensuite si l'ossature tient vraiment ces points. Sinon, il allonge la longueur et le dit : « l'ossature les laisse se déplacer ». Ajoutez alors un contreventement, ou passez au second ordre avec défaut d'aplomb. Une longueur que vous saisissez n'est jamais changée.
 
 **Profilé en U** : dites où passent les charges (**Paramètres**, « Position des charges »). Un U chargé sur son âme ou sa semelle se tord, et le logiciel calcule cette torsion. Si vous déclarez la barre tenue, donnez la raison. Sans réponse, la barre est « Incomplet ».
 
@@ -378,9 +378,12 @@ Fermez le logiciel et lancez le nouvel installateur : projets, moteurs et sauveg
 |---|---|
 | La charge critique est dépassée | La structure flambe dans l'analyse : renforcez ou maintenez les barres citées |
 | Seuil d'instabilité franchi | Grands déplacements : la structure a cédé à cette part de la charge, même si un équilibre existe ensuite. Maintenez ou renforcez la barre citée |
-| Le pont basculerait | Le vent ou la charge soulève un galet. Vérifiez les données ; sinon le pont doit être ancré |
+| Le pont basculerait | Le vent ou la charge soulève un galet, ou le ferait sous 0,9 fois le poids et 1,5 fois le vent. Vérifiez les données ; sinon le pont doit être ancré |
 | Export de projet refusé | Le fichier est abîmé, modifié, ou vient d'une version plus récente |
 | Une restauration avait été interrompue | Elle vient d'être terminée. L'état précédent reste dans la sauvegarde citée |
+| Une restauration n'a pas pu être menée à bien | Vos données d'avant sont revenues. Recommencez la restauration |
+| Charges générées par une version antérieure | Une règle a été corrigée depuis. Générez de nouveau la neige, le vent ou le séisme : les charges ne se refont pas seules, car vous avez pu les retoucher |
+| Contrôles calculés satisfaits, vérification incomplète | Ce que le logiciel sait calculer passe, mais un contrôle reste à faire à part : il est nommé. Ce n'est pas une barre vérifiée |
 | Vue solide indisponible | Le pilote graphique ne suffit pas. La vue filaire reste utilisable ; mettez le pilote à jour |
 | Données non validées | Éléments structurels > Valider les données |
 | Aucun moteur affecté | Moteurs de calcul > Matrice de routage |

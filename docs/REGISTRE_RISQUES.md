@@ -22,7 +22,7 @@
 | R15 | Le maintien des bouts d'une cornière est déclaré, non vérifié : une déclaration à tort rend le taux trop favorable | Majeure | Moyenne | Inconnu par défaut ; justification obligatoire, reprise dans la note | Relecture de chaque déclaration |
 | R16 | Longueur « entre points tenus » du défaut en arc : interprétation de l'auteur | Modérée | Faible | Écrite dans la justification | Avis d'un ingénieur |
 
-| R17 | **Cinq relectures séparées de la 0.25.1 ont trouvé une cinquantaine de défauts, dont beaucoup du côté non sûr** : d'autres restent probablement | Critique | Forte | [Registre](QUALIFICATION_0.26.0.md#registre-des-défauts), nouvelle relecture à chaque version | Ingénieur, ouvrages calculés par d'autres |
+| R17 | **Cinq relectures séparées de la 0.25.1 ont trouvé une cinquantaine de défauts, et deux relectures de la 0.26.0 une vingtaine d'autres, dont beaucoup du côté non sûr** : d'autres restent probablement | Critique | Forte | [Registre](QUALIFICATION_0.26.0.md#registre-des-défauts), nouvelle relecture à chaque version | Ingénieur, ouvrages calculés par d'autres |
 | R18 | Poutre de roulement : fatigue et pression des galets non calculées | Majeure | Certaine dès qu'il y a un pont | Jamais dite satisfaisante (0.26.0) | EN 1993-6 et EN 1993-1-9 |
 | R19 | Assemblages : bras de levier des pieds, tiges à mortier épais, deux sources contradictoires | Majeure | Moyenne | État « Partiel » dans l'intervalle ; [points ouverts](QUALIFICATION_0.26.0.md#assemblages-ancrages-fondations) | Décision d'un ingénieur |
 | R20 | Qt 6.8.3 : deux failles publiées (CVE-2025-5455, CVE-2025-3512) | Modérée | Faible : aucune page Web lue | Aucune connexion au réseau | Passer à une version corrigée et refaire les essais d'interface |

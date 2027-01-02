@@ -40,6 +40,16 @@ Les étiquettes Git ne sont pas publiées : la session de développement n'a pas
 
 ## Étapes
 
+### Étape 19 : stabilité, torsion, points tenus, données, version 0.26.0 candidate (02/01/2027)
+
+- **Demande** : mission « transformation, fiabilisation et qualification professionnelle ». Branche `v6/stabilite-profils-ouverts`, partie de la 0.25.1. `main` et la 0.17.1 ne changent pas. Priorités 1 et 2 seulement ; les suivantes sont planifiées, non commencées.
+- **Diagnostic** : cinq relectures séparées de la 0.25.1, toutes « refusé en l'état ». Registre, matrices, plan et décisions attendues : [qualification de la 0.26.0](QUALIFICATION_0.26.0.md).
+- **Ajouté** : torsion avec gauchissement des profilés ouverts ; cornières par leurs axes principaux ; seuils d'instabilité en grands déplacements ; **fixité des points tenus calculée, et longueur de flambement qui en découle** ; vent et épreuves des ponts roulants, torsion des rails ; révision et empreinte dans les fichiers NC1, IFC et STEP.
+- **Deux relectures séparées de la 0.26.0 avant livraison** l'ont refusée aussi. Les défauts les plus graves : points crus tenus alors que rien ne les tient ; claquage d'une poutre cintrée rendu sans alerte ; cornière fléchie sous-estimée, régression du travail en cours ; analyse gardée « à jour » après un changement d'équipement. Ce que les essais de ces corrections prouvent, et ne prouvent pas, est écrit [en tête du registre](QUALIFICATION_0.26.0.md#registre-des-défauts). Une troisième relecture porte sur les corrections.
+- **Essais antérieurs modifiés** : `test_defauts_0_10_0.py`, seuil de 1,5 à 1,3, raison écrite sur place ; `test_revue_020.py`, une analyse importée n'est plus « à jour » ; `test_ponts.py`, vent hors service abaissé (le pont d'essai basculait avec les coefficients de l'équilibre) et limite de 1 500 combinaisons ; `test_grands_deplacements.py`, un avertissement de grand déplacement est maintenant attendu. Aucun essai supprimé.
+- **Effet sur les projets existants** : base au schéma 8, aucune donnée convertie. Tout est à refaire au premier passage. Les neiges, vents et séismes générés avant la 0.26.0 sont signalés. Des barres peuvent passer de « satisfait » à « non satisfait » ou « incomplet ».
+- **Non corrigé** : voir les lignes « Ouvert » et « Bloqué » du registre.
+
 ### Étape 18 : corrections et qualification technique, version 0.25.1 candidate (01/01/2027)
 
 - **Demande** : mission « 0.25.1 », consolider la 0.25.0 avant la phase 7. Branche `v6/qualification-0.25.1`, partie de la 0.25.0. `main` et la 0.17.1 ne changent pas. Phase 7 non commencée.

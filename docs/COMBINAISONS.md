@@ -66,6 +66,12 @@ EN 1990:2002 et son amendement A1. La nouvelle génération (EN 1990:2023) a d'a
 
 Dans l'exemple de Bruxelles, une septième réaction dépend de la réduction αn des étages (6.3.1.2(11)), que les combinaisons n'appliquent pas : elles trouvent 139 kN de plus, côté sûr. La formule programmée pour les poteaux redonne sa valeur, 0,85. [Réductions](CHARGES_INDUSTRIELLES.md#réductions-αa-et-αn).
 
+## Situations sismiques et combinaisons de l'utilisateur (0.26.0)
+
+Pendant un séisme, chaque position d'un pont est croisée avec celles des autres ponts et avec chaque neige : huit combinaisons par situation. Rien n'est écarté. Au-delà de 1 500 combinaisons, il faut demander le tri : toutes sont alors étudiées, et les plus sévères gardées ; au-delà de 40 000, refus.
+
+Une combinaison ajoutée, ou générée puis modifiée par vous, n'est plus refaite ni effacée par une régénération. Si une nouvelle combinaison générée prend son numéro, la vôtre en reçoit un autre (« ELU5 » devient « ELU5m »), et le journal le dit.
+
 ## Non fait
 
 Réductions αA et αn dans les combinaisons elles-mêmes (elles se font barre par barre, à la vérification) ; plusieurs permanentes distinctes au coefficient contraire en même temps ; coefficient KFI des classes de fiabilité (à mettre dans γ) ; ψ2 propre à chaque pont ; situation après accident, un élément retiré ; fatigue ; incendie.

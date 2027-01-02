@@ -1554,3 +1554,24 @@ def test_variantes_a_l_ecran(app, fenetre, noyau, messages, monkeypatch, tmp_pat
     p.retenir()
     m = noyau.structure.charger(pid)
     assert all(b.profil == "HEB300" for b in m.barres if b.nature == "Poteau") and p.etats["V1"] == "périmée"
+
+
+def test_modification_non_enregistree_rendue_apres_un_changement_ailleurs(app, fenetre, noyau, messages):
+    """Enregistrement refusé en quittant l'écran, puis modèle changé par un autre écran : au retour, le travail était jeté, sans message et sans annulation possible."""
+    from test_automatisation import _petit
+
+    pid = noyau.projets.creer(reference="ECR", designation="d").id
+    noyau.structure.enregistrer(pid, _petit())
+    fenetre.ouvrir_projet(pid)
+    fenetre.aller("Structure")
+    p = fenetre.page("Structure")
+    x = p.copie()
+    x.barres[0].profil = "IPE330"
+    p.changer(x)
+    autre = noyau.structure.charger(pid)
+    autre.annexe.nom = "Annexe X"
+    noyau.structure.enregistrer(pid, autre)  # ce que fait tout autre écran, pendant que le travail attend encore
+    p.charger()
+    assert p.m.annexe.nom == "Annexe X" and any("« Annuler » remet le vôtre" in t for t in messages)
+    p.annuler()
+    assert p.m.barres[0].profil == "IPE330"

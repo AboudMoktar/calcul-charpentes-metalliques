@@ -158,7 +158,28 @@ Coût mesuré : 7 % de temps en plus sur un bâtiment de 1 781 nœuds.
 
 Trois issues, à ne pas confondre : **bifurcation** (un autre équilibre existe, la structure y part) ; **point limite** (plus aucun équilibre voisin) ; **échec du calcul** (rien n'est établi, et c'est écrit).
 
+**Corrigé avant livraison, après une relecture séparée.** Un pas pouvait tomber juste après un claquage et trouver l'équilibre retourné. Le mouvement d'un pas est maintenant comparé à la moyenne de ce que prévoient les rigidités tangentes avant et après lui ; au-delà de 1,25 fois, le pas est coupé. Poutre de 30 m cintrée de 206 mm : limite à 0,2159 kN/m par OpenSees piloté en déplacement, 0,215 à 0,216 ici, pour des charges de 1 à 2,6 fois la limite. Trois modes sont suivis, reconnus d'un pas à l'autre par leur forme : une partie proche de son seuil ne cache plus celui que l'autre a franchi.
+
 **Limites.** Élastique. Sans gauchissement, donc seuil de déversement trop bas. Sans terme de Wagner, donc flambement par torsion non vu. Le seuil d'un point limite est annoncé trop haut tant qu'on en est loin. Le second ordre P-Δ ne suit pas ces seuils : il contrôle la stabilité à pleine charge, effort normal seul.
+
+### Points réellement tenus
+
+Nouveau en 0.26.0 (`structure/maintiens_reels.py`). Vérifier une barre avec la longueur entre deux nœuds suppose ces nœuds fixes. La fixité est maintenant calculée, sous la plus forte compression de chaque barre.
+
+**Méthode.** Chaque pièce comprimée devient une bielle : son effort écarte ses points, la rigidité élastique de l'ossature les retient. Les modes trouvés sont ceux où des points « tenus » se déplacent, à α fois les charges ELU. Avec n, le plus grand N/Ncr des barres qui y prennent part, chacune entre ses points : 1/αcr ≤ 1/α + n (Dunkerley), donc une valeur jamais au-dessus de l'exacte. Si α < 10, la longueur laissée vide devient celle que donne Ncr = αcr·N : c'est la longueur « d'après le mode d'ensemble » de 5.2.2(8). Une longueur saisie n'est pas changée ; l'écart est dit. Si les points bougent en travers et que la barre est fléchie, son déversement est « Incomplet ».
+
+Au second ordre avec défaut d'aplomb, le balancement des étages est déjà dans les efforts (5.2.2(7)b) : seul reste compté le flambement d'une pièce entière entre ses bouts.
+
+| Cas | Valeur exacte | Logiciel |
+|---|---|---|
+| Deux poteaux de 8 m liés à mi-hauteur, HEA200, axe faible | Ncr = 432,6 kN (Euler, 8 m) | 403 kN |
+| Poteau de 8 m, entretoise sur appui glissant | 432,6 kN | 403 kN |
+| Ressort latéral de 1 kN/m à mi-hauteur | 434 kN (αcr de l'ossature) | 404 kN |
+| File de deux poteaux encastrés, libre en travers | αcr = 1,108 | 7 % en dessous |
+| Douze cadres plans tirés au hasard | αcr de l'ossature (autre module) | Jamais au-dessus ; jusqu'à 45 % en dessous : un poteau encastré est compté comme articulé entre ses points |
+| Arc de 20 m en huit barres, sans maintien latéral | αcr = 0,137 | Taux de 6,8, soit 1/0,147 |
+
+**Limites.** Efforts pris ensemble, même s'ils viennent de combinaisons différentes : côté sûr, parfois beaucoup. Les barres tendues n'aident pas. La méthode ne dit rien du déversement d'ensemble d'une poutre et de ses pannes. La règle qui dit où une pièce est attachée (appui, barre à 60° au plus, barre au moins aussi raide) reste un choix de l'auteur, à faire relire.
 
 ### Câbles et grands déplacements
 
