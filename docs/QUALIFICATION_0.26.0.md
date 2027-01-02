@@ -181,8 +181,8 @@ Ordre imposé par les dépendances. Une phase n'est close que si ses critères s
 
 | Priorité | Phases de la mission | Contenu | Critère de fin | État |
 |---|---|---|---|---|
-| P1 | 1, 2, 3, 5, 14 | Diagnostic, solveur et stabilité, charges, normes, sécurité | Défauts non sûrs corrigés ou bloqués ; seuils détectés ; empreintes complètes | **Fait, sauf points ouverts ci-dessus** |
-| P2 | 2, 4, 5 | Cornières, U, gauchissement, bifurcations, ponts, φ3, maintiens | Comparaison indépendante, ou déclaration bloquée | **Fait** ; fatigue et pression des galets bloquées |
+| P1 | 1, 2, 3, 5, 14 | Diagnostic, solveur et stabilité, charges, normes, sécurité | Défauts non sûrs corrigés ou bloqués ; seuils détectés ; empreintes complètes | **Programmé, non clos** : points ouverts ci-dessus, et dernière correction non relue |
+| P2 | 2, 4, 5 | Cornières, U, gauchissement, bifurcations, ponts, φ3, maintiens | Comparaison indépendante, ou déclaration bloquée | **Programmé, non clos** : même raison ; fatigue et pression des galets bloquées |
 | P3 | 1 | Modèle central : comparaison de deux révisions, historique lisible, éléments sans doublon | Un changement quelconque signale tout ce qu'il touche | À faire ; base en place |
 | P4 | 6, 9 | Modélisation 2D et 3D, import, du plan au modèle proposé | Aucune section, liaison ou appui sans accord écrit de l'utilisateur | À faire |
 | P5 | 7, 8 | Assemblages par famille, platines, ancrages, longrines, pieux | Tous les modes de ruine, ou « Incomplet » | À faire ; points ouverts d'abord |
