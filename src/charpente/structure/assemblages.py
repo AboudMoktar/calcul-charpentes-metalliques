@@ -786,10 +786,8 @@ def _verifier_un_par_un(m: ModeleStructure, r: ResultatAnalyse, profils: dict, m
             if a.type == "noeud_tube":
                 x.reserves.append("Nœud sans recouvrement : écart entre barres voisines au moins égal à la somme de leurs épaisseurs. L'excentricité qui en résulte doit rester entre -0,55·h0 et 0,25·h0 (7.1.5).")
             if a.type == "pied":
-                if c_ := next((z for z in x.controles if z.code == "ancrage_acier_V" and z.taux), None):
-                    levier = next((v[0] for q, v in c_.valeurs.items() if q.startswith("VRd,s,M")), None)
-                    x.reserves.append("Tiges cisaillées : résistances de l'EN 1993-1-8, 6.2.2(7), et de l'EN 1992-4 sans bras de levier. L'EN 1992-4, 6.2.2.3, en demande un dès que le mortier de calage dépasse une demi-épaisseur de tige : "
-                                      + (f"avec 30 mm, chaque tige ne reprendrait que {levier:.0f} kN. " if levier else "") + "Choix à confirmer par un ingénieur, ou à éviter par une bêche.")
+                if any(z.code == "ancrage_acier_V" and z.taux for z in x.controles):
+                    x.reserves.append("Tiges cisaillées : résistance sans bras de levier (EN 1993-1-8, 6.2.2(7)). Au-delà de ce que l'EN 1992-4 admet avec un mortier de calage de 30 mm, le contrôle est « Partiel ».")
                 x.reserves.append("Répartition des efforts dans les tiges par équilibre plastique (6.2.8). Fondation (portance, poinçonnement, ferraillage) à justifier par ailleurs.")
         except KeyError as e:
             x.motif = f"Donnée absente : {e.args[0]}."

@@ -138,6 +138,9 @@ def groupe_cisaille(b: Beton, g: Groupe, As: float, fyk: float, fuk: float, V: f
     levier = 2 * 1.2 * math.pi * ds**3 / 32 * fuk / (0.5 * b.d + CALAGE) / gs  # αM = 2 : la platine ne tourne pas ; longueur a3 + e1
     r = [_c("ancrage_acier_V", "Tige cisaillée, rupture de l'acier", "7.2.2.3", V / g.n, (0.6 if fuk <= 500 else 0.5) * As * fuk / gs, "Ed / (k6·As·fuk/γMs)", γMs=(gs, "-"), **{f"VRd,s,M avec {CALAGE:g} mm de mortier": (levier / 1e3, "kN")}),
          _c("ancrage_levier", "Béton, effet de levier", "7.2.2.4", V, (1 if b.hef < 60 else 2) * cone(b, g)[0] / b.gamma_mc, "VEd / (k8·NRk,c/γMc)")]
+    if levier < V / g.n <= r[0].valeurs["Rd"][0] * 1e3:  # contrôle à part : il reste visible même si une autre combinaison donne un taux plus fort
+        r.append(Controle("ancrage_mortier", "Tige cisaillée dans le mortier de calage", f"{NORME}, 6.2.2.3 et 7.2.2.3.2", r[0].taux, formule="VEd par tige, au-delà de VRd,s,M", valeurs={"VEd": (V / g.n / 1e3, "kN"), "VRd,s,M": (levier / 1e3, "kN")},
+                          partiel=f"l'EN 1992-4 compte un bras de levier dès que le mortier dépasse une demi-épaisseur de tige ; avec {CALAGE:g} mm, la tige ne reprend que {levier / 1e3:.0f} kN. L'EN 1993-1-8, 6.2.2(7), suivie ici, n'en compte pas. À trancher par un ingénieur, ou à éviter par une bêche"))
     c1 = min(g.cx1, g.cx2)
     if c1 > max(10 * b.hef, 60 * b.d):
         r.append(Controle("ancrage_bord", "Rupture du bord de béton", f"{NORME}, 7.2.2.5(1)", None, sans_objet="bord au-delà de max(10·hef ; 60·d)"))

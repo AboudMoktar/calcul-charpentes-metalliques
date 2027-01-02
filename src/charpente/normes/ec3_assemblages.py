@@ -1307,7 +1307,10 @@ def aire_appui(p: PiedPoteau, s: Section, k: Coefficients) -> float:
 
 
 def moment_pied(p: PiedPoteau, s: Section, k: Coefficients, N: float) -> tuple[float, dict]:
-    """Moment résistant sous N (compression positive), tiges d'un côté tendues. Hauteur comprimée tirée de l'équilibre, au droit de la semelle."""
+    """Moment résistant sous N (compression positive), tiges d'un côté tendues. Hauteur comprimée tirée de l'équilibre, au droit de la semelle.
+
+    Bloc comprimé contre le bord de la zone d'appui, comme l'exemple du Centre commun de recherche (JRC). Le tableau 6.7 place le centre de compression sous le milieu de la semelle (6.2.8.1) : si les tiges sont hors des semelles, il donne jusqu'à 27 % de moins,
+    rendu dans `MRd_tableau`. Entre les deux, le contrôle est « Partiel »."""
     if s.forme not in ("I", "IPN", "PRS"):
         raise DonneesInvalides("Pied de poteau encastré : profilé en I ou H attendu.")
     c, h, b, tf = p.c(k), s.d["h"], s.d["b"], s.d["tf"]
@@ -1328,6 +1331,9 @@ def moment_pied(p: PiedPoteau, s: Section, k: Coefficients, N: float) -> tuple[f
     rt = p.entraxe / 2
     x = (N + FT) / (B * p.fjd)
     bord = min(c, (p.hp - h) / 2)
+    zc, plafond = (h - tf) / 2, math.inf
+    if FT > 0:
+        plafond = max(N * zc, min(FT * (rt + zc) + N * zc, B * (tf + bord + min(c, (h - 2 * tf) / 2)) * p.fjd * (rt + zc) - N * rt))  # à N·zc, plus aucune tige n'est tendue
     if x > tf + bord + c or N + FT <= 0:
         # compression trop forte pour la seule semelle : les tiges ne sont plus pleinement tendues
         cap = B * (tf + bord + c) * p.fjd
@@ -1337,7 +1343,7 @@ def moment_pied(p: PiedPoteau, s: Section, k: Coefficients, N: float) -> tuple[f
             z = h - tf
             return max(0.0, (2 * cap - N) * z / 2), info | {"x": x, "FT": 0.0}
     rc = h / 2 + bord - x / 2
-    return FT * rt + (N + FT) * rc, info | {"FT": FT, "x": x, "rc": rc}
+    return FT * rt + (N + FT) * rc, info | {"FT": FT, "x": x, "rc": rc, "MRd_tableau": plafond}
 
 
 def traction_des_tiges(p: PiedPoteau, s: Section, k: Coefficients, comp: float, M: float) -> float:
@@ -1396,6 +1402,9 @@ def pied_poteau(p: PiedPoteau, s: Section, ac: Acier, k: Coefficients, N: float,
             MRd, i = moment_pied(p, s, k, comp)
             r.append(Controle("moment", "Moment en pied sous l'effort normal", "6.2.8.3", M / MRd if MRd > 0 else math.inf, formule="Mj,Ed / Mj,Rd(NEd)",
                               valeurs={**val, "Mj,Ed": (M / 1e6, "kN.m"), "Mj,Rd": (MRd / 1e6, "kN.m"), "FT,Rd": (i.get("FT", 0) / 1e3, "kN")}))
+            if i.get("MRd_tableau", math.inf) < M <= MRd:  # contrôle à part : il reste visible même si une autre combinaison donne un taux plus fort
+                r.append(Controle("moment_centre", "Moment en pied, selon la place de la compression", "6.2.8.1 et tableau 6.7", M / MRd, formule="Mj,Ed / Mj,Rd", valeurs={"Mj,Rd, tableau 6.7": (i["MRd_tableau"] / 1e6, "kN.m")},
+                                  partiel="le moment dépasse la résistance du tableau 6.7, qui place la compression sous le milieu de la semelle. L'exemple du JRC, suivi ici, la place au bord de la zone d'appui. Les deux sources se contredisent : à trancher par un ingénieur, ou à renforcer"))
     biaxial = Mz > 1e3
     if biaxial:
         r.append(_moments_du_pied(p, s, k, comp, M, Mz))

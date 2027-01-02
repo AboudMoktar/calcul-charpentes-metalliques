@@ -24,7 +24,7 @@
 
 | R17 | **Cinq relectures séparées de la 0.25.1 ont trouvé une cinquantaine de défauts, dont beaucoup du côté non sûr** : d'autres restent probablement | Critique | Forte | [Registre](QUALIFICATION_0.26.0.md#registre-des-défauts), nouvelle relecture à chaque version | Ingénieur, ouvrages calculés par d'autres |
 | R18 | Poutre de roulement : fatigue et pression des galets non calculées | Majeure | Certaine dès qu'il y a un pont | Jamais dite satisfaisante (0.26.0) | EN 1993-6 et EN 1993-1-9 |
-| R19 | Assemblages : bras de levier des pieds, tiges à mortier épais | Majeure | Moyenne | Réserves affichées ; [points ouverts](QUALIFICATION_0.26.0.md#assemblages-ancrages-fondations) | Décision d'un ingénieur |
+| R19 | Assemblages : bras de levier des pieds, tiges à mortier épais, deux sources contradictoires | Majeure | Moyenne | État « Partiel » dans l'intervalle ; [points ouverts](QUALIFICATION_0.26.0.md#assemblages-ancrages-fondations) | Décision d'un ingénieur |
 | R20 | Qt 6.8.3 : deux failles publiées (CVE-2025-5455, CVE-2025-3512) | Modérée | Faible : aucune page Web lue | Aucune connexion au réseau | Passer à une version corrigée et refaire les essais d'interface |
 | R21 | Deuxième génération des Eurocodes : éditions 2006 retirées en mars 2028 au plus tard pour l'EN 1991-3 | Majeure à terme | Certaine | Édition écrite partout | [Étude](MIGRATION_EUROCODES_2026.md), textes |
 

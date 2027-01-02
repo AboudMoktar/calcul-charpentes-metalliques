@@ -948,3 +948,29 @@ def test_eclisse_arrachement_de_bloc(ws, attendu):
     R = 360 * (min(ws, 240 - ws) - 26) * 15 / 1.25 + 235 * 2 * L * 15 / math.sqrt(3)
     Rb = 360 * (240 - ws - 26) * s.d["tf"] / 1.25 + 235 * 2 * L * s.d["tf"] / math.sqrt(3)
     assert r["semelle_bloc_couvre"].taux == pytest.approx(F / R, rel=1e-6) and r["semelle_bloc_barre"].taux == pytest.approx(F / Rb, rel=1e-6)
+
+
+def test_pied_entre_deux_lectures_de_la_norme():
+    """HEB200, platine 420 x 420 x 30, M22 8.8, N = 0. Compression sous le milieu de la semelle (tableau 6.7), à la main : z = 160 + 92,5 mm. Au-dessus, jusqu'à la valeur du bloc au bord de la zone d'appui (exemple du JRC), l'état est « Partiel »."""
+    from charpente.normes import ec3_assemblages as ea
+    from charpente.normes.ec3_barres import Acier, Coefficients
+
+    k, s, ac = Coefficients(), _sec("HEB200"), Acier("S235", 235, 360)
+    p = ea.PiedPoteau(420, 420, 30, ac, 25, tiges=4, d_tige=22, fub_tige=800, fyb_tige=640, entraxe=320, pince=50, ecart=240, a=8)
+    MRd, i = ea.moment_pied(p, s, k, 0.0)
+    assert i["MRd_tableau"] == pytest.approx(i["FT"] * (160 + (200 - 15) / 2), rel=1e-6) and 1.1 * i["MRd_tableau"] < MRd
+    codes = lambda M: {c.code: c.etat for c in ea.pied_poteau(p, s, ac, k, 0.0, M)}  # noqa: E731
+    assert codes(0.98 * i["MRd_tableau"])["moment"] == "satisfait" and "moment_centre" not in codes(0.98 * i["MRd_tableau"])
+    assert codes(1.05 * i["MRd_tableau"])["moment_centre"] == "partiel" and codes(1.01 * MRd)["moment"] == "non_satisfait"
+
+
+def test_tige_dans_le_mortier_de_calage():
+    """M24 4.6, mortier de 30 mm : VRd,s,M = 2·1,2·W·fuk/(12 + 30)/γMs, à la main. Au-delà, l'EN 1992-4 et l'EN 1993-1-8 se contredisent : « Partiel »."""
+    from charpente.normes import ancrages_beton as ab
+
+    b, g = ab.Beton(25, 500, 70, 24, 600, 600, 1000, True, True), ab.Groupe(2, 2, 350, 180, 600, 600)
+    ds = math.sqrt(4 * 353 / math.pi)
+    levier = 2.4 * math.pi * ds**3 / 32 * 400 / 42 / max(1.25, 400 / 240)
+    r = lambda V: {c.code: c for c in ab.groupe_cisaille(b, g, 353, 240, 400, 4 * V)}  # noqa: E731
+    assert "ancrage_mortier" not in r(0.99 * levier) and r(1.01 * levier)["ancrage_mortier"].etat == "partiel"
+    assert r(1.01 * levier)["ancrage_acier_V"].etat == "satisfait"

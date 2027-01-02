@@ -71,8 +71,8 @@ Les exigences de la mission avaient désigné les mêmes zones : cornières, pro
 | Nœud en K : membrures concourantes | **Non sûr** | Corrigé |
 | Poinçonnement : contour coupé par le bord de la semelle | **Non sûr** | Corrigé. Reste 4 semelles sur 2 234 où le calcul séparé donne 1,005 à 1,006 pour 0,86 à 0,96 ici |
 | Coefficient kj du béton, cordon d'âme du pied, gousset à deux plans, platine articulée étroite, limite de 20 % des tronçons épais | **Non sûr** | Corrigé |
-| Tiges avec bras de levier (mortier épais) | À trancher | **Ouvert** : valeur et réserve affichées, décision d'un ingénieur |
-| Bras de levier d'un pied de poteau, 5 à 15 % | À trancher | **Ouvert** |
+| Tiges cisaillées dans un mortier épais : l'EN 1992-4 compte un bras de levier, l'EN 1993-1-8 non | **Non sûr selon la première** | **Bloqué** : « Partiel » au-delà de la valeur de l'EN 1992-4. Décision d'un ingénieur |
+| Moment d'un pied de poteau : le tableau 6.7 donne jusqu'à 27 % de moins que l'exemple du JRC, suivi ici | **Non sûr selon le premier** | **Bloqué** : « Partiel » entre les deux valeurs. Décision d'un ingénieur |
 | Rangée de boulons et âme comprimée au bout du poteau ; arrachement de bloc des semelles d’une éclisse | **Non sûr** | Corrigé |
 | Joint de 0,8·n·Fv,Rd, excentricité d'un U attaché par l'âme, frottement déduit avant le béton | Soupçonné | **Ouvert, à instruire** |
 
