@@ -53,6 +53,19 @@ def test_rien_de_ce_qui_est_lu_n_est_exclu(hall, resultat, monkeypatch):
     for module in (parallele, verification, assemblages):  # dans un autre processus, les lectures ne seraient pas vues
         monkeypatch.setattr(module, "repartir", lambda *a, **k: None)
 
+    from charpente.structure import analytique
+
+    vrai = analytique.construire
+
+    def construire(e, *k):  # la rigidité de l'ossature, relue par maintiens_reels, est celle de l'analyse : tout ce qu'elle lit est déjà dans l'empreinte de l'analyse, qui entre dans chaque clé
+        avant = set(LUS)
+        a = vrai(e, *k)
+        LUS.clear()
+        LUS.update(avant)
+        return a
+
+    monkeypatch.setattr(analytique, "construire", construire)
+
     def documents(e):
         d = modele_detail(e, P)
         tableaux(d)
@@ -69,13 +82,18 @@ def test_rien_de_ce_qui_est_lu_n_est_exclu(hall, resultat, monkeypatch):
 def test_controle_et_ce_qu_il_lit(hall):
     """Le contrôle avant calcul lit aussi les équipements, les vérifications, les phases : rien de cela ne doit manquer à son empreinte."""
     from charpente.structure.analytique import controler
-    from charpente.structure.modele import Equipement
+    from charpente.structure.modele import Equipement, MaintienLateral
 
     m, P, M, _ = hall
     m = m.model_copy(deep=True)
     m.equipements = [Equipement(id="E1", genre="machine", nom="Presse", donnees={"poids": 10.0})]
     lus = _lectures(m, lambda e: controler(e, P, M))
     assert {"equipements", "verifications"} <= lus and lus & dependances.CONTROLE == set()
+    avant = dependances.cle_controle(m)
+    m.verifications[0].fleche_z = 123.0  # non lu par le contrôle
+    assert dependances.cle_controle(m) == avant
+    m.verifications[0].maintiens = [MaintienLateral(x=99.0)]  # lu : un maintien au-delà de la barre est signalé
+    assert dependances.cle_controle(m) != avant
 
 
 def test_seul_ce_qui_change_est_refait(hall):

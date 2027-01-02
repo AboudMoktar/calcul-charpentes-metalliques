@@ -1304,3 +1304,128 @@ def test_restauration_et_retour_refuses(tmp_path, monkeypatch):
     assert sorted(p.reference for p in n.projets.lister()) == ["AVANT", "RECENT"] and any("remises en place" in t for t in n.messages_demarrage)
     assert not (emp.racine / sauvegardes.MARQUE).exists()
     n.fermer()
+
+
+# ------------------------------------------------ points crus tenus (relecture séparée de la stabilité)
+
+_B3, _HAUT = ["dx", "dy", "dz"], ["dx", "dy", "rz"]
+_ART = dict(relache_i=["My", "Mz"], relache_j=["My", "Mz"])
+IZ_HEA200 = section_du_catalogue("HEA200", HEA["HEA200"]).c.Iz
+
+
+def _euler_z(L):
+    """HEA200, axe faible, longueur de flambement L en m : kN."""
+    return math.pi**2 * 210000 * IZ_HEA200 / (L * 1000) ** 2 / 1e3
+
+
+def _ncr(x, plan="z"):
+    return next(c.valeurs[f"Ncr,{plan}"][0] for c in x.controles if c.code == f"flambement_{plan}")
+
+
+def test_poteaux_lies_entre_eux_flambent_ensemble():
+    """Deux poteaux HEA200 de 8 m, en deux barres, 420 kN chacun, liés à mi-hauteur par une entretoise que rien d'autre ne tient : ils flambent ensemble sur 8 m, à 432,6 kN (Euler), et non sur 4 m. 0,573 et « Contrôles satisfaits » au lieu de 1,30."""
+    m = _structure({"A": (0, 0, 0), "M": (0, 0, 4), "B": (0, 0, 8), "C": (0, 3, 0), "N": (0, 3, 4), "D": (0, 3, 8)},
+                   [("P1", "A", "M", "HEA200"), ("P2", "M", "B", "HEA200"), ("Q1", "C", "N", "HEA200"), ("Q2", "N", "D", "HEA200"), ("E", "M", "N", "HEA160", _ART)],
+                   {"A": _B3, "C": _B3, "B": _HAUT, "D": _HAUT}, [dict(point="B", fz=-420), dict(point="D", fz=-420)])
+    x = _verif(m)["P1"]
+    assert x.etat == "Non satisfait" and 0.9 * _euler_z(8) < _ncr(x) <= 1.001 * _euler_z(8) and any("flambe vers" in t for t in x.reserves)
+
+
+@pytest.mark.parametrize("quoi", ["fixe", "coulisse", "glissant", "ressort mou", "ressort raide"])
+def test_entretoise_qui_tient_ou_non(quoi):
+    """Ni le relâchement N, ni la direction que bloque l'appui d'en face, ni la raideur d'un ressort n'étaient lus : 0,573 au lieu de 1,30."""
+    pts, barres, appuis = {"A": (0, 0, 0), "M": (0, 0, 4), "B": (0, 0, 8)}, [("P1", "A", "M", "HEA200"), ("P2", "M", "B", "HEA200")], {"A": _B3, "B": _HAUT}
+    if "ressort" not in quoi:
+        pts["N"] = (0, 3, 4)
+        barres.append(("E", "M", "N", "HEA160", _ART | (dict(relache_i=["N", "My", "Mz"]) if quoi == "coulisse" else {})))
+        appuis["N"] = ["dx", "dz", "ry"] if quoi == "glissant" else [*_B3, "ry"]
+    m = _structure(pts, barres, appuis, [dict(point="B", fz=-420)])
+    if "ressort" in quoi:
+        m.appuis.append(Appui(point="M", ressorts={"dy": 1.0 if "mou" in quoi else 1e5}))
+    x = _verif(m)["P1"]
+    if quoi in ("fixe", "ressort raide"):
+        assert x.taux < 0.7 and _ncr(x) == pytest.approx(_euler_z(4), rel=0.1)
+    else:
+        assert x.etat == "Non satisfait" and 0.9 * _euler_z(8) < _ncr(x) <= 1.002 * _euler_z(8)
+
+
+@pytest.mark.parametrize("tete", ["rien", "bras", "appui selon x"])
+def test_poteau_encastre_dont_la_tete_n_est_pas_tenue(tete):
+    """HEA200 de 5 m, encastré au pied, 250 kN. Un bras sans charge en tête, ou un appui dans l'autre direction, le faisaient passer pour tenu : 0,394 au lieu de 1,131."""
+    pts, barres, appuis = {"A": (0, 0, 0), "B": (0, 0, 5)}, [("P", "A", "B", "HEA200")], {"A": FX}
+    if tete == "bras":
+        pts["C"] = (0.5, 0, 5)
+        barres.append(("K", "B", "C", "HEA200"))
+    elif tete == "appui selon x":
+        appuis["B"] = ["dx"]
+    x = _verif(_structure(pts, barres, appuis, [dict(point="B", fz=-250)]))["P"]
+    assert x.taux == pytest.approx(1.131, abs=2e-3) and _ncr(x) == pytest.approx(_euler_z(10), rel=1e-3)
+
+
+@pytest.mark.parametrize("monte", [0.0, 0.05, 0.25])
+def test_poutre_a_peine_brisee(monte):
+    """Deux moitiés de poutre à 0,6° l'une de l'autre se « tenaient » entre elles : moment critique triplé, 0,781 au lieu de 1,86."""
+    m = _structure({"A": (0, 0, 0), "M": (5, 0, monte), "B": (10, 0, 0)}, [("R1", "A", "M", "IPE300"), ("R2", "M", "B", "IPE300")], {"A": [*_B3, "rx"], "B": ["dy", "dz", "rx"]}, charges=[("R1", -6.0), ("R2", -6.0)])
+    assert _verif(m)["R1"].taux == pytest.approx(1.862, rel=0.01)
+
+
+def test_arc_sans_maintien_lateral():
+    """Arc de 20 m en huit barres, tenu aux naissances seulement : chaque barre tenait sa voisine, et un taux de 0,31 cachait un αcr de 0,18."""
+    n, f = 8, 4.0
+    R = (100 + f * f) / (2 * f)
+    pts = {f"N{k}": (R * math.sin(t), 0, R * math.cos(t) - (R - f)) for k in range(n + 1) for t in [math.asin(10 / R) * (2 * k / n - 1)]}
+    m = _structure(pts, [(f"S{k}", f"N{k}", f"N{k + 1}", "HEA200") for k in range(n)], {"N0": [*_B3, "rx", "rz"], f"N{n}": [*_B3, "rx", "rz"]}, [dict(point=f"N{k}", fz=-60) for k in range(1, n)])
+    m.options.charge_critique = True
+    r = analyser(m, HEA, M)
+    a = r.complements["alpha_cr"]["U"]
+    v = verifier_modele(m, r, HEA, M)
+    assert a < 1 and all(x.etat == "Non satisfait" and x.taux >= 0.9 / a for x in v.values())
+
+
+def test_flambement_d_ensemble_jamais_au_dessus_de_l_exact():
+    """Charge critique d'une barre d'après les points qui bougent, contre αcr·N de l'ossature entière (K + λ·Kg, autre module, quatre tronçons par barre), sur des cadres tirés au hasard : jamais au-dessus, comme le veut Dunkerley. En dessous, jusqu'à un tiers : un poteau encastré y est compté comme articulé entre ses points."""
+    rng, vus = np.random.default_rng(3), 0
+    for _ in range(12):
+        H, L, N1, N2 = rng.uniform(3, 7), rng.uniform(3, 9), rng.uniform(50, 400), rng.uniform(50, 400)
+        m = _structure({"A": (0, 0, 0), "B": (0, 0, H), "C": (L, 0, H), "D": (L, 0, 0)}, [("P", "A", "B", "HEA200"), ("T", "B", "C", str(rng.choice(["HEA160", "HEA200"]))), ("Q", "D", "C", "HEA200")],
+                       {"A": FX if rng.random() < 0.5 else [*_B3, "rz"], "D": FX, "B": ["dy"], "C": ["dy"]}, [dict(point="B", fz=-N1), dict(point="C", fz=-N2)])
+        m.options.charge_critique = True
+        r = analyser(m, HEA, M)
+        a, v = r.complements["alpha_cr"]["U"], verifier_modele(m, r, HEA, M)
+        for b, n_ in (("P", N1), ("Q", N2)):
+            if any("flambe vers" in t and "plan fort" in t for t in v[b].reserves):
+                vus += 1
+                assert 0.65 * a * n_ <= _ncr(v[b], "y") <= 1.01 * a * n_, (H, L, N1, N2)
+    assert vus >= 8
+
+
+def test_second_ordre_ne_compte_pas_le_balancement_deux_fois():
+    """Au second ordre avec défaut d'aplomb, le balancement est dans les efforts (5.2.2(7)b) : la longueur reste celle de l'étage. Le flambement de deux pièces liées, lui, n'y est pas."""
+    cadre = _structure({"A": (0, 0, 0), "B": (0, 0, 5), "C": (6, 0, 5), "D": (6, 0, 0)}, [("P", "A", "B", "HEA200"), ("T", "B", "C", "HEA200"), ("Q", "D", "C", "HEA200")],
+                       {"A": [*_B3, "rz"], "D": [*_B3, "rz"], "B": ["dy"], "C": ["dy"]}, [dict(point="B", fz=-150), dict(point="C", fz=-150)])
+    un = _verif(cadre)["P"]
+    cadre.options.second_ordre, cadre.options.defaut_aplomb = True, 0.005
+    deux = _verif(cadre)["P"]
+    assert _ncr(un, "y") < 0.4 * _ncr(deux, "y") and not any("flambe vers" in t for t in deux.reserves)
+
+
+def test_couple_partage_selon_le_gauchissement():
+    """IPE300 de 8 m entre fourches, 3 kN.m au quart, gauchissement empêché du côté du couple : taux de 0,904 par solve_bvp. L'analyse, qui ignore le gauchissement, partageait le couple autrement : 0,761."""
+    m = _structure({"A": (0, 0, 0), "B": (8, 0, 0)}, [("P1", "A", "B", "IPE300")], {"A": [*_B3, "rx"], "B": ["dy", "dz", "rx"]}, deversement="empeche")
+    m.charges_barres = [ChargeBarre(cas="G", barre="P1", genre="moment", direction="x", q1=3.0, a=2.0)]
+    c = {z.code: z for z in _verif(m)["P1"].controles}["torsion_gauchissement"]
+    assert c.taux == pytest.approx(0.904, abs=4e-3)
+
+
+def test_incomplet_montre_partout_ou_un_profile_est_choisi():
+    """Une poutre de roulement allégée par l'optimiseur était dite « Contrôles satisfaits », et une barre « Partiel » manquait à la conclusion de la note."""
+    from charpente.domaine.qualification import Controle
+    from charpente.structure.verification import CALCULES, VerificationBarre, bilan
+
+    c = lambda **k: Controle("x", "X", "1", **k)  # noqa: E731
+    x = VerificationBarre("R", "HEB300", "Incomplet", 0.9, controles=[c(taux=0.9), Controle("galets", "Galets", "2", None, motif="non programmé")])
+    assert x.etat_calculable == CALCULES != "Contrôles satisfaits" and "Galets : non programmé" in x.manque
+    y = VerificationBarre("S", "HEB300", "Partiel", 0.9, controles=[c(taux=0.9, partiel="méthode non validée")])
+    assert y.etat_calculable == CALCULES and any("PARTIELLE" in t and "S" in t for t in bilan({"S": y}))
+    z = VerificationBarre("T", "HEB300", "Incomplet", 0.9, controles=[c(taux=None, motif="donnée absente")])
+    assert z.etat_calculable == "Incomplet"

@@ -3,11 +3,15 @@
 Une longueur de flambement laissée vide valait la longueur de la barre saisie. Un poteau coupé en deux pour y poser une charge flambait alors sur une moitié. Ici, la pièce est suivie au-delà du nœud tant que rien ne l'y tient.
 
 Un point tient la pièce dans une direction s'il porte : un appui qui bloque cette direction ; une autre barre qui la reprend dans son axe (60° au plus) ; ou une autre barre au moins aussi raide que la pièce en flexion
-dans cette direction, comme un arbalétrier sous une panne. Une barre en traction seule et une console ne tiennent rien. Dans une analyse plane, rien n'est connu hors du plan : tout nœud où arrive une autre barre y est supposé tenu, et c'est dit.
+dans cette direction, comme un arbalétrier sous une panne. Une barre en traction seule, un câble, une console et une barre qui coulisse ne tiennent rien. Une barre qui prolonge la pièce, même coudée de moins de 30°, en est la suite et non un maintien :
+un arc, une poutre cintrée ou un faîtage ne se tiennent pas eux-mêmes. Dans une analyse plane, rien n'est connu hors du plan : tout nœud où arrive une autre barre y est supposé tenu, et c'est dit.
+
+Ces règles disent où la pièce est attachée, pas si l'attache est fixe : c'est l'objet de maintiens_reels.
 """
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass, field
 
@@ -15,8 +19,10 @@ import numpy as np
 
 from ..domaine.unites import convertir
 from .analytique import axes_locaux
-from .imperfections import DefautEnArc
+from .imperfections import TIENT, DefautEnArc
 from .modele import Barre
+
+COUDE = math.cos(math.radians(29.5))  # barres de la même pièce : moins de 30° entre elles
 
 
 @dataclass
@@ -28,6 +34,8 @@ class Troncon:
     points: tuple[str, str]
     libre: str = ""  # « debut » ou « fin » : ce bout ne tient à rien
     morceaux: list[tuple[str, float, float, float]] = field(default_factory=list)  # (barre, début, fin, sens par rapport à la barre vérifiée)
+    signes: dict[str, tuple[float, float]] = field(default_factory=dict)  # sens des axes y et z de chaque barre par rapport à ceux de la barre vérifiée, suivis de coude en coude
+    coude: float = 0.0  # plus grand angle entre deux barres qui se suivent, degrés
 
     @property
     def L(self) -> float:
@@ -65,20 +73,56 @@ class Pieces(DefautEnArc):
             return True
         autres = [b for b, bout in self.bouts.get(n, []) if b.id not in suite and not b.traction_seule and not b.cable and not self._porte_a_faux(b, bout)]
         autres += [b for b in self.passent.get(n, []) if b.id not in suite]
-        u = self._axe_ref
-        autres = [b for b in autres if abs(float(self._axe(b) @ u)) < 0.9998]
+        siennes = [self._axe(b) for b, _ in self.bouts.get(n, []) if b.id in suite] + [self._axe(b) for b in self.passent.get(n, []) if b.id in suite]
+        autres = [b for b in autres if all(abs(float(self._axe(b) @ u)) < COUDE for u in siennes)]
         if self._plan and abs(d[1]) > 0.9:
             return bool(autres)
         return any(self.raideur(b, d) >= self._ref * (1 - 1e-9) for b in autres)
 
-    def _seul(self, n: str) -> bool:
-        return n not in self.appuis and len(self.bouts[n]) == 1 and n not in self.passent
+    def _suivante(self, b: Barre, n: str, u: np.ndarray, moment: str, suite: set[str]) -> tuple[Barre, str] | None:
+        """Barre qui prolonge b au point n sans articulation, dans son axe ou coudée de moins de 30° ; la mieux alignée s'il y en a plusieurs."""
+        ici = [(abs(float(self._axe(c) @ self._axe(b))), c, bout) for c, bout in self.bouts[n] if c.id not in suite and not c.traction_seule and not c.cable and not self._libre(c, bout, moment)]
+        x = max(ici, key=lambda z: z[0], default=(0.0,))
+        return x[1:] if x[0] > COUDE else None
+
+    def _seul(self, n: str, d: np.ndarray, suite: set[str]) -> bool:
+        """Bout de la pièce que rien ne retient dans cette direction : ni appui qui la bloque, ni barre autre qu'une console."""
+        if (a := self.appuis.get(n)) is not None and any(abs(d[k]) >= TIENT for k, q in enumerate(("dx", "dy", "dz")) if q in a.bloques or q in a.ressorts):
+            return False
+        return n not in self.passent and all(b.id in suite or b.traction_seule or b.cable or self._porte_a_faux(b, bout) for b, bout in self.bouts[n])
+
+    def _derouler(self, b: Barre, suite: set[str]) -> tuple[list[tuple[str, float, float, float]], dict[str, tuple[float, float]], float]:
+        """Barres de la file posées bout à bout depuis l'origine de b : (barre, début, fin, sens), signes de leurs axes, plus grand coude."""
+        L = self.m.longueur(b)
+        mor, signes, coude, reste = [(b.id, 0.0, L, 1.0)], {b.id: (1.0, 1.0)}, 1.0, set(suite) - {b.id}
+        for n, x, cote in ((b.i, 0.0, -1.0), (b.j, L, 1.0)):
+            avant = b
+            while (c := next((c for c, _ in self.bouts[n] if c.id in reste), None)) is not None:
+                reste.discard(c.id)
+                lg, R0, R = self.m.longueur(c), self._local(avant), self._local(c)
+                sens = cote if c.i == n else -cote
+                mor.append((c.id, *sorted((x, x + cote * lg)), sens))
+                signes[c.id] = tuple(s * math.copysign(1.0, float(R[k] @ R0[k])) for s, k in zip(signes[avant.id], (1, 2), strict=True))
+                coude = min(coude, abs(float(self._axe(c) @ self._axe(avant))))
+                n, x, avant = c.j if c.i == n else c.i, x + cote * lg, c
+        return sorted(mor, key=lambda z: z[1]), signes, math.degrees(math.acos(min(1.0, coude)))
+
+    def extremites(self, t: Troncon) -> tuple[str, str]:
+        """Bouts de la file entière de barres qui se prolongent sans articulation au-delà du tronçon, tenus ou non."""
+        r, suite = [], {i for i, *_ in t.morceaux}
+        for n, (i, *_) in zip(t.points, (t.morceaux[0], t.morceaux[-1]), strict=True):
+            b = self._par_id[i]
+            while (s := self._suivante(b, n, None, "My", suite) or self._suivante(b, n, None, "Mz", suite)) is not None:
+                b = s[0]
+                suite.add(b.id)
+                n = b.j if s[1] == "i" else b.i
+            r.append(n)
+        return tuple(r)
 
     def chercher(self, b: Barre) -> Piece:
         if not self._pret:
             self._preparer()
         R, L = self._local(b), self.m.longueur(b)
-        self._axe_ref = self._axe(b)
         r = {}
         for moment, d in (("My", R[2]), ("Mz", R[1])):
             self._ref = self.raideur(b, d)
@@ -86,27 +130,22 @@ class Pieces(DefautEnArc):
             x0, x1, _, n0, n1 = max(tr, key=lambda t: t[1] - t[0]) if tr else (0.0, L, False, b.i, b.j)
             if x1 - x0 <= L * (1 + 1e-9):  # la barre a ses propres points tenus : sa longueur entière est gardée
                 x0, x1, n0, n1, suite = 0.0, L, b.i, b.j, {b.id}
-            libre = "debut" if self._seul(n0) else "fin" if self._seul(n1) else ""
-            mor = []
-            for i in suite:
-                c = b if i == b.id else self._par_id[i]
-                t = sorted(float(np.subtract(self.m.point(p).xyz, self.m.point(b.i).xyz) @ self._axe(b)) for p in (c.i, c.j))
-                if t[1] > x0 + 1e-6 and t[0] < x1 - 1e-6:
-                    mor.append((i, *t, 1.0 if float(self._axe(c) @ self._axe(b)) > 0 else -1.0))
-            r[moment] = Troncon(x0, x1, (n0, n1), libre, sorted(mor, key=lambda z: z[1]))
+            plan = self._plan and abs(d[1]) > 0.9
+            libre = "debut" if not (plan and len(self.bouts[n0]) > 1) and self._seul(n0, d, suite) else "fin" if not (plan and len(self.bouts[n1]) > 1) and self._seul(n1, d, suite) else ""
+            mor, signes, coude = self._derouler(b, suite)
+            r[moment] = Troncon(x0, x1, (n0, n1), libre, [z for z in mor if z[2] > x0 + 1e-6 and z[1] < x1 - 1e-6], signes, coude)
         return Piece(r["My"], r["Mz"], self._plan)
 
     def homogene(self, b: Barre, t: Troncon) -> bool:
-        """Même profilé, même nuance et mêmes axes, au sens près : les efforts peuvent être mis bout à bout."""
-        R = self._local(b)
-        return all(c.profil == b.profil and c.materiau == b.materiau and min(abs(float(self._local(c)[k] @ R[k])) for k in (1, 2)) > 0.999 for c in (self._par_id[i] for i, *_ in t.morceaux))
+        """Même profilé, même nuance et mêmes axes d'une barre à la suivante, au sens et au coude près : les efforts peuvent être mis bout à bout."""
+        file = [self._par_id[i] for i, *_ in t.morceaux]
+        return all(c.profil == b.profil and c.materiau == b.materiau for c in file) and all(min(abs(float(self._local(c)[k] @ self._local(a)[k])) for k in (1, 2)) > min(0.999, math.cos(math.radians(t.coude)) - 1e-6) for a, c in itertools.pairwise(file))
 
     def assembler(self, b: Barre, t: Troncon, efforts) -> tuple:
         """(x en mm depuis le début du tronçon, N, Vy, Vz, Mt, My, Mz) dans les axes de b. efforts(barre) : efforts de vérification de ce morceau, mm et N."""
-        R, tout = self._local(b), []
+        tout = []
         for i, t0, t1, sx in t.morceaux:
-            e, c = efforts(i), self._par_id[i]
-            sy, sz = (math.copysign(1.0, float(self._local(c)[k] @ R[k])) for k in (1, 2))
+            e, (sy, sz) = efforts(i), t.signes[i]
             x = (t0 - t.debut) * 1e3 + e.x if sx > 0 else (t1 - t.debut) * 1e3 - e.x
             v = np.stack([x, e.N, sx * sy * e.Vy, sx * sz * e.Vz, e.Mt, sz * e.My, sy * e.Mz])  # My tend la face z < 0, Mz la face y < 0 ; V = dM/dx
             tout.append(v if sx > 0 else v[:, ::-1])

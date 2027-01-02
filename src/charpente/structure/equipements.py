@@ -463,6 +463,14 @@ def perime(m: ModeleStructure, e: Equipement) -> bool:
         return True
 
 
+FIGE = "le couple que le rail donne à la poutre dépend de la hauteur du profilé. Choisissez-en un vous-même, générez de nouveau les charges du pont, puis relancez l'analyse"
+
+
+def rails_tordus(m: ModeleStructure) -> set[str]:
+    """Poutres de roulement dont les couples posés dépendent de leur profilé : en changer périme les charges du pont."""
+    return {b for e in m.equipements for b, *_ in e.rapport.get("torsion", ())}
+
+
 def perimes(m: ModeleStructure) -> list[str]:
     """Équipements dont les charges posées ne sont plus celles de leurs données."""
     return [e.id for e in m.equipements if perime(m, e)]

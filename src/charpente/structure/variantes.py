@@ -236,7 +236,7 @@ def evaluer(x: ModeleStructure, P: dict, M: dict, prix: dict | None = None, avan
     if x.assemblages == []:
         r["reserves"].append("Aucun assemblage défini : le nombre de bouts à assembler est compté, leur résistance ne l'est pas.")
     bon = not v["refusees"] and not (not second and al is not None and al < x.annexe.v("alpha_cr"))
-    r["etat"] = "Non admissible" if not bon else "Admissible, contrôles incomplets" if v["incompletes"] else "Admissible"
+    r["etat"] = "Non admissible" if not bon else "Admissible, contrôles incomplets" if v["incompletes"] or etats["Exclue"] else "Admissible"
     r["valeurs"] = {k: None if y is None else float(y) for k, y in v.items()}
     r["analyse"] = {"ordre": "second ordre" if second else "premier ordre", "combinaisons": len(x.combinaisons), "barres": len(x.barres), "solveur": a.solveur}
     dire(4, 4)

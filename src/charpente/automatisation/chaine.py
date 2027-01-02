@@ -136,7 +136,7 @@ class ServiceAutomatisation:
         hyp = _h(m.model_dump(mode="json", include={"gravite", "cas", "charges_points", "charges_barres", "charges_panneaux", "deplacements_imposes", "surfaces", "options", "reglages", "sols", "approche_sol", "annexe", "seisme", "phases", "groupes_charges", "incompatibles", "independances"}))
         projet = sorted([h.code, h.categorie, h.libelle, h.valeur, h.unite, h.norme_code, h.origine] for h in p.hypotheses)
         declare = _h(hyp, projet, m.model_dump(mode="json", include={"verifications"}), [e.model_dump(mode="json", exclude={"rapport", "empreinte"}) for e in m.equipements])  # maintiens, positions de charge, données des constructeurs : ce que le calcul ne peut pas deviner
-        k = {"controle": _h(m.empreinte_analyse(), cat, hyp, m.model_dump(mode="json", exclude=dependances.CONTROLE)), "hypotheses": declare, "combinaisons": _h(selection.empreinte(m), cat, [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, [f.model_dump() for f in m.fondations], hyp),  # l'équilibre EQU lit l'annexe
+        k = {"controle": _h(m.empreinte_analyse(), cat, hyp, dependances.cle_controle(m)), "hypotheses": declare, "combinaisons": _h(selection.empreinte(m), cat, [c.model_dump() for c in m.combinaisons]), "analyse": analyse, "descente": _h(analyse, m.annexe.valeurs, m.annexe.psi, [f.model_dump() for f in m.fondations], hyp),  # l'équilibre EQU lit l'annexe
              **{x: st.cle(m, x) for x in ("barres", "assemblages", "fondations")}}
         k["proposition"] = k["barres"]
         k["plans"] = _h(st.cle(m, "documents"), k["assemblages"] if m.assemblages else "", fiche)  # l'état de chaque assemblage est écrit sur son plan, la fiche du projet dans son cartouche
@@ -325,24 +325,30 @@ class ServiceAutomatisation:
     def _proposition(self, pid, avance) -> Sortie:
         """Même famille de profilés, à partir de l'actuel et plus lourd : renforce les groupes insuffisants, sans toucher aux autres."""
         from ..structure.optimisation import Groupe, Optimiseur, _masse, groupes_possibles
+        from ..structure.equipements import FIGE, rails_tordus
+        from ..structure.verification import CALCULES
 
         m = self.structure.charger(pid)
         faibles = set(self._derniers(pid)["barres"].detail.get("faibles", []))
         cat = {x.cle: x for x in self.catalogues.lister("profil")}
-        groupes = []
+        groupes, figes, tordus = [], [], rails_tordus(m)
         for nom, ids in groupes_possibles(m).items():
             p = m.barre(ids[0]).profil
-            if set(ids) & faibles and p in cat:
+            if set(ids) & faibles & tordus:
+                figes.append(f"{nom} : {FIGE}.")
+            elif set(ids) & faibles and p in cat:
                 kg = _masse(cat[p].caracteristiques)
                 groupes.append(Groupe(nom, ids, p, [k for k, x in cat.items() if x.famille == cat[p].famille and _masse(x.caracteristiques) >= kg]))
+        if not groupes:
+            return Sortie("Aucun profilé n'est proposé pour ces barres.", True, figes, statut="ecarte")
         utiles = {b.profil for b in m.barres} | {c for g in groupes for c in g.candidats}
         r = Optimiseur(m, groupes, {k: cat[k].caracteristiques for k in utiles if k in cat}, self.structure.catalogues(m)[1], 1.0, avance).optimiser()
         if not r.abouti or r.modele is None:
-            return Sortie("Aucun profilé plus lourd de la même famille ne suffit : revoyez la conception de ces barres.", True, r.remarques, statut="ecarte")
+            return Sortie("Aucun profilé plus lourd de la même famille ne suffit : revoyez la conception de ces barres.", True, [*figes, *r.remarques], statut="ecarte")
         change = {g.nom: (g.actuel, r.final.profils[g.nom], len(g.barres)) for g in r.groupes if r.final.profils[g.nom] != g.actuel}
         d = lambda k: cat[k].designation  # noqa: E731
-        return Sortie(f"{len(change)} groupe(s) à renforcer, {_fr(r.final.masse - r.initial.masse, 0)} kg de plus. Toutes les barres passent après une nouvelle analyse.", True,
-                      [f"{n} : {d(a)} → {d(b)}, {k} barre(s), taux {_fr(r.final.taux[n] or 0)}" for n, (a, b, k) in change.items()] + r.remarques,
+        return Sortie(f"{len(change)} groupe(s) à renforcer, {_fr(r.final.masse - r.initial.masse, 0)} kg de plus. " + ("Les contrôles CALCULÉS passent après une nouvelle analyse, mais des barres restent incomplètes : voir le détail." if CALCULES in r.final.etats.values() else "Toutes les barres passent après une nouvelle analyse."), True,
+                      [f"{n} : {d(a)} → {d(b)}, {k} barre(s), taux {_fr(r.final.taux[n] or 0)}" for n, (a, b, k) in change.items()] + figes + r.remarques,
                       donnees={"profils": {b.id: b.profil for b in r.modele.barres if b.profil != m.barre(b.id).profil}}, statut="propose")
 
     def _assemblages(self, pid, avance) -> Sortie:

@@ -6,6 +6,7 @@ Tout ce qui sort du domaine programmé est rendu « non traité », jamais « sa
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass, field
 
@@ -636,13 +637,20 @@ class _Barre:
     def _torsion(self, f, q, Ta, Te, GIt, EIw, console, fyd, tau, dit) -> list[Controle]:
         s, c, a, p, g1 = self.s, self.c, self.a, self.p, self.k.gamma_m1
         pire = None
-        for gene in to.CAS if EIw else to.CAS[:1]:
-            A = to.repondre(f.x, Ta, GIt, EIw, gene)
+        # L'analyse, qui ne connaît que G·It, partage un couple entre les appuis comme si rien ne gênait le gauchissement. Un bout gêné en attire davantage : le partage qui garde la même rotation entre les bouts est aussi étudié
+        tourne = float(np.trapezoid(Ta, f.x)) / GIt
+        partages = (False, True) if EIw and not console and float(np.ptp(Ta)) > 1e-6 * float(np.abs(Ta).max(initial=0.0)) else (False,)
+        for gene, repartage in itertools.product(to.CAS if EIw else to.CAS[:1], partages):
+            if repartage:
+                T1, A = to.tenir(f.x, Ta, GIt, EIw, gene, tourne)
+                T1 = np.ravel(T1)
+            else:
+                T1, A = Ta, to.repondre(f.x, Ta, GIt, EIw, gene)
             if Te.any():
                 T2, X = (Te, to.repondre(f.x, Te, GIt, EIw, gene)) if console else to.tenir(f.x, Te, GIt, EIw, gene)
-                T, th, B, phi = Ta + np.ravel(T2), (A.theta + X.theta)[0], (A.B + X.B)[0], (A.phi + X.phi)[0]
+                T, th, B, phi = T1 + np.ravel(T2), (A.theta + X.theta)[0], (A.B + X.B)[0], (A.phi + X.phi)[0]
             else:
-                T, th, B, phi = Ta, A.theta[0], A.B[0], A.phi[0]
+                T, th, B, phi = T1, A.theta[0], A.B[0], A.phi[0]
             if console and p.deversement.debut == "libre":
                 phi = phi - phi[-1]
             Tt = GIt * th
@@ -658,7 +666,7 @@ class _Barre:
         bouts = "sans objet : la ligne moyenne ne gauchit pas" if not EIw else {(False, False): "libre aux deux bouts", (True, True): "empêché aux deux bouts", (True, False): "empêché au début", (False, True): "empêché à la fin"}[gene]
         r = [Controle("torsion_gauchissement", "Flexion, torsion et gauchissement, contraintes", "6.2.7(4) et (5), 6.2.1(5)", u, source=f.source, x=float(f.x[i]), formule="√(σx² + 3·τ²) / (fy/γM0)",
                       valeurs={"σx,Ed": (abs(sig), "MPa"), "τEd": (t, "MPa"), "TEd": (abs(T) / 1e6, "kN.m"), "Tt,Ed": (abs(Tt) / 1e6, "kN.m"), "BEd": (abs(B) / 1e9, "kN.m²"), "φ": (math.degrees(phi), "°")},
-                      motif=f"Le plus défavorable des quatre cas de bouts : gauchissement {bouts}.")]
+                      motif=f"Le plus défavorable des quatre cas de bouts : gauchissement {bouts}." + (" Le couple posé est partagé entre les deux bouts selon ces cas, et non comme l'analyse, qui ignore le gauchissement." if len(partages) > 1 else ""))]
         # stabilité
         if p.deversement is None or s.forme == "L":
             return r

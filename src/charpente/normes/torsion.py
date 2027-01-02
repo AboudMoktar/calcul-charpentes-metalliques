@@ -71,11 +71,11 @@ def repondre(x: np.ndarray, T: np.ndarray, GIt: float, EIw: float, gene: tuple[b
     return Reponse(th[:, noeud], -EIw * d[:, noeud], phi[:, noeud])
 
 
-def tenir(x: np.ndarray, T: np.ndarray, GIt: float, EIw: float, gene: tuple[bool, bool]) -> tuple[np.ndarray, Reponse]:
-    """T à une constante près, fixée pour que les deux bouts ne tournent pas l'un par rapport à l'autre : barre tenue en torsion à ses deux bouts."""
+def tenir(x: np.ndarray, T: np.ndarray, GIt: float, EIw: float, gene: tuple[bool, bool], tourne: float = 0.0) -> tuple[np.ndarray, Reponse]:
+    """T à une constante près, fixée pour que les deux bouts tournent de « tourne » l'un par rapport à l'autre : 0 pour une barre tenue en torsion à ses deux bouts."""
     T = np.atleast_2d(np.asarray(T, float))
     r = repondre(x, np.vstack([T, np.ones(T.shape[1])]), GIt, EIw, gene)
-    c = -r.phi[:-1, -1] / r.phi[-1, -1]
+    c = (tourne - r.phi[:-1, -1]) / r.phi[-1, -1]
     plus = lambda v: v[:-1] + c[:, None] * v[-1]  # noqa: E731
     return T + c[:, None], Reponse(plus(r.theta), plus(r.B), plus(r.phi))
 

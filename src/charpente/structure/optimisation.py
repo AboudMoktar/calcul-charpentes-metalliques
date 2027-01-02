@@ -14,9 +14,8 @@ from ..domaine.erreurs import DonneesInvalides, ErreurCharpente
 from ..domaine.unites import convertir
 from .modele import ModeleStructure
 from .resultats import INEXPLOITABLE, analyser
-from .verification import section_du_catalogue, verifier_modele
+from .verification import CALCULES, CONVIENT, SATISFAIT, section_du_catalogue, verifier_modele
 
-SATISFAIT = "Contrôles satisfaits"
 TOURS = 25
 RAPPEL = ("Recherche approchée : un choix un peu plus léger peut exister. Seules les vérifications de barres programmées sont prises en compte. Le résultat n'atteste pas la conformité : revoyez les assemblages, dont les dimensions dépendent des profilés, "
           "la flèche d'ensemble, l'approvisionnement et les contrôles listés comme non traités.")
@@ -92,6 +91,14 @@ class Optimiseur:
                         raise DonneesInvalides(f"{g.nom} : le profilé actuel {c or '(non défini)'} n'est pas vérifiable.") from None
             g.candidats = sorted(ok, key=lambda c: (self.kg[c], c))
         self.barres = {b.id: b for b in self.m.barres}
+        self._manques: dict[str, str] = {}  # groupe → ce qui reste à vérifier à la main
+        from .equipements import FIGE, rails_tordus
+
+        tordus = rails_tordus(m)
+        for g in groupes:
+            if tordus & set(g.barres) and set(g.candidats) - {g.actuel}:
+                g.candidats = [g.actuel]
+                self.remarques.append(f"{g.nom} : profilé gardé, {FIGE}.")
         vus: set[str] = set()
         for g in groupes:
             if vus & set(g.barres):
@@ -122,7 +129,9 @@ class Optimiseur:
             t = [z.taux for z in x if z.taux is not None]
             taux[g.nom] = max(t) if t else None
             e = {z.etat_calculable for z in x} - {"Exclue"}
-            etats[g.nom] = SATISFAIT if e <= {SATISFAIT} and (taux[g.nom] or 0) <= self.limite else "Non satisfait" if "Non satisfait" in e or (taux[g.nom] or 0) > self.limite else next(iter(e - {SATISFAIT}))
+            etats[g.nom] = "Non satisfait" if "Non satisfait" in e or (taux[g.nom] or 0) > self.limite else next(iter(e - set(CONVIENT)), CALCULES if CALCULES in e else SATISFAIT)
+            if manque := next((f"{z.barre} : {z.manque}" for z in x if z.etat_calculable == CALCULES), ""):
+                self._manques[g.nom] = manque
         return Tour(n, dict(choix), masse, taux, etats, note), r, v
 
     def _convient(self, r, ids, candidat) -> bool:
@@ -130,7 +139,7 @@ class Optimiseur:
         m = self.m.model_copy(update={"barres": [b.model_copy(update={"profil": candidat}) if b.id in ids else b for b in self.m.barres], "verifications": [
             v.model_copy(update={"fleche_z": None, "fleche_y": None}) if v.barre in ids else v for v in self.m.verifications]})
         v = verifier_modele(m, r, self.P, self.M, barres=ids)
-        return all(z.etat_calculable == SATISFAIT and (z.taux or 0) <= self.limite for z in v.values())
+        return all(z.etat_calculable in CONVIENT and (z.taux or 0) <= self.limite for z in v.values())
 
     def _domine(self, a: str, b: str) -> bool:
         """Vrai si toutes les caractéristiques de a sont inférieures ou égales à celles de b : si b échoue, a échoue."""
@@ -191,7 +200,7 @@ class Optimiseur:
                 vus.add(k)
                 essais -= 1
                 n, _, _ = self._evaluer(c, len(tours), "Voisin")
-                if all(e == SATISFAIT for e in n.etats.values()):
+                if all(e in CONVIENT for e in n.etats.values()):
                     tours.append(n)
                     mieux = n
                     break
@@ -214,22 +223,22 @@ class Optimiseur:
         tours, vus = [t0], {tuple(choix.values())}
         if r is None:
             raise DonneesInvalides("La structure de départ ne peut pas être analysée : " + t0.note)
-        bons = [t0] if all(e == SATISFAIT for e in t0.etats.values()) else []
+        bons = [t0] if all(e in CONVIENT for e in t0.etats.values()) else []
         dernier = t0
         for n in range(1, TOURS + 1):
             neuf = {}
             for g in self.groupes:
                 i = g.candidats.index(dernier.profils[g.nom])
-                ko = dernier.etats[g.nom] != SATISFAIT
+                ko = dernier.etats[g.nom] not in CONVIENT
                 if ko and dernier.numero > 0:  # insuffisant après réanalyse : on monte d'un cran, définitivement
                     plancher[g.nom] = max(plancher[g.nom], min(i + 1, len(g.candidats) - 1))
                 neuf[g.nom] = self._descendre(g, r, v, plancher[g.nom]) if v else g.candidats[min(i + 1, len(g.candidats) - 1)]
             if tuple(neuf.values()) in vus:
-                if all(e == SATISFAIT for e in dernier.etats.values()):
+                if all(e in CONVIENT for e in dernier.etats.values()):
                     break
                 monte = False
                 for g in self.groupes:
-                    if dernier.etats[g.nom] != SATISFAIT:
+                    if dernier.etats[g.nom] not in CONVIENT:
                         i = g.candidats.index(dernier.profils[g.nom])
                         if i + 1 < len(g.candidats):
                             neuf[g.nom], monte = g.candidats[i + 1], True
@@ -237,7 +246,7 @@ class Optimiseur:
                 if not monte:  # groupes insuffisants déjà au maximum : une structure voisine plus raide peut les soulager
                     for g in sorted(self.groupes, key=lambda g: self.kg[neuf[g.nom]]):
                         i = g.candidats.index(dernier.profils[g.nom])
-                        if dernier.etats[g.nom] == SATISFAIT and i + 1 < len(g.candidats):
+                        if dernier.etats[g.nom] in CONVIENT and i + 1 < len(g.candidats):
                             neuf = {**dernier.profils, g.nom: g.candidats[i + 1]}
                             plancher[g.nom], monte = i + 1, True
                             break
@@ -252,7 +261,7 @@ class Optimiseur:
             else:
                 v = {}
             dernier = t
-            if all(e == SATISFAIT for e in t.etats.values()):
+            if all(e in CONVIENT for e in t.etats.values()):
                 bons.append(t)
         else:
             self.remarques.append(f"Arrêt après {TOURS} tours.")
@@ -261,7 +270,7 @@ class Optimiseur:
         dit(TOURS)
         final = min(bons, key=lambda t: t.masse) if bons else dernier
         if not bons:
-            pb = [g.nom for g in self.groupes if final.etats[g.nom] != SATISFAIT]
+            pb = [g.nom for g in self.groupes if final.etats[g.nom] not in CONVIENT]
             self.remarques.append("Aucune combinaison satisfaisante parmi les profilés proposés : " + ", ".join(pb) + ". Élargissez les familles ou revoyez la conception.")
         self._poser(final.profils)
         change = bool(bons) and final.profils != t0.profils
@@ -270,4 +279,7 @@ class Optimiseur:
             n = sum(a.barre in touches or a.support in touches for a in self.m.assemblages)
             if n:
                 self.remarques.append(f"{n} assemblage(s) touchent des barres modifiées : leurs dimensions sont à reprendre et à revérifier.")
+        for nom, t in self._manques.items():
+            if final.etats[nom] == CALCULES:
+                self.remarques.append(f"{nom} : VÉRIFICATION INCOMPLÈTE. {t}.")
         return Resultat(self.groupes, tours, t0, final, bool(bons), self.m if change else None, [RAPPEL, *self.remarques])

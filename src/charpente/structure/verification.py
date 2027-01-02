@@ -21,6 +21,7 @@ from .analytique import _Nuage
 from .combinaisons import PONT
 from .imperfections import DefautEnArc
 from .modele import ModeleStructure, ParametresBarre, ReglagesEC3
+from . import maintiens_reels
 from .pieces_continues import Piece, Pieces
 from .pieces_continues import fleche as fleche_de_piece
 from .resultats import ResultatAnalyse
@@ -28,7 +29,10 @@ from .resultats import ResultatAnalyse
 ETAT_IMPOSSIBLE = "Impossible"
 
 
-HORS_PROGRAMME = {"galets", "torsion_rail"}  # contrôles exigés et non programmés, ou faute de données : ils rendent la barre « Incomplet »
+SATISFAIT = "Contrôles satisfaits"
+CALCULES = "Contrôles calculés satisfaits, vérification incomplète"
+CONVIENT = (SATISFAIT, CALCULES)
+HORS_PROGRAMME = {"galets", "torsion_rail", "maintien_lateral"}  # contrôles exigés et non programmés, ou faute de données : ils rendent la barre « Incomplet », et changer de profilé n'y ferait rien
 
 
 def _galets(m: ModeleStructure) -> dict[str, bool]:
@@ -38,6 +42,7 @@ def _galets(m: ModeleStructure) -> dict[str, bool]:
     for c in m.charges_barres:
         if c.cas in cas and c.genre in ("ponctuelle", "moment"):
             r[c.barre] = r.get(c.barre, False) or c.genre == "moment"
+    sans_rail = {b for e in m.equipements if e.genre == "pont" and e.donnees.get("hauteur_rail") in (None, "") for f in e.voies for b in f}  # un des ponts de la voie n'a pas décrit son rail : sa torsion n'est pas posée
     points = {c.point for c in m.charges_points if c.cas in cas and (c.fx or c.fy or c.fz)}
     if not r and not points:
         return r
@@ -61,7 +66,7 @@ def _galets(m: ModeleStructure) -> dict[str, bool]:
                 if b not in r and droit(a, b):
                     r[b] = r[a]
                     pile.append(b)
-    return r
+    return {b: v and b not in sans_rail for b, v in r.items()}
 
 
 @dataclass
@@ -78,8 +83,16 @@ class VerificationBarre:
 
     @property
     def etat_calculable(self) -> str:
-        """État sans les contrôles que le logiciel ne sait pas faire, quel que soit le profilé (HORS_PROGRAMME). Sert à choisir un profilé, jamais à conclure : un profilé plus lourd n'y changerait rien."""
-        return self.etat if self.etat != "Incomplet" else etat_global(c for c in self.controles if c.code not in HORS_PROGRAMME)
+        """Sert à choisir un profilé, jamais à conclure : état des seuls contrôles calculés, quand il ne manque que ce qu'aucun profilé ne changerait (HORS_PROGRAMME) ou qu'une méthode n'est pas validée. Il porte alors son propre nom, CALCULES : il peut être montré sans passer pour « Contrôles satisfaits »."""
+        if self.etat not in ("Incomplet", "Partiel"):
+            return self.etat
+        e = etat_global(replace(c, partiel="") for c in self.controles if c.code not in HORS_PROGRAMME)
+        return CALCULES if e == SATISFAIT else e
+
+    @property
+    def manque(self) -> str:
+        """Pourquoi la vérification n'est pas complète, en une ligne. Vide si elle l'est."""
+        return " ; ".join(dict.fromkeys(f"{c.libelle} : {c.motif or c.partiel}" for c in self.controles if c.etat in ("non_traite", "partiel")))
 
     @property
     def qualification(self) -> Qualification:
@@ -218,10 +231,39 @@ def _longueurs(v: ParametresBarre, pc: Piece, L: float, saisi: bool, sur_deforme
             dits.append(f"Bout {t.points[0] if t.libre == 'debut' else t.points[1]} tenu par rien dans le modèle : console de {nb(t.L)} m, {champ.replace('_', ',')} = {nb(neuf[champ])} m. Saisissez la longueur si un ouvrage non représenté la tient.")
         elif t.L > L * (1 + 1e-9):
             dits.append(f"Pièce en {len(t.morceaux)} barres ou plus : rien ne tient les nœuds intermédiaires dans le plan {plan}. {champ.replace('_', ',')} = {nb(t.L)} m, de {t.points[0]} à {t.points[1]}.")
-    if len(neuf) and not dits:
-        dits.append(f"Longueurs de flambement non saisies ({' et '.join(k.replace('_', ',') for k in neuf)}) : longueur entre points tenus par un appui ou par une autre barre, supposés fixes" + (", y compris hors du plan de l'analyse." if pc.hors_plan else "."))
+    entre = [k for k, t in (("Lcr_y", pc.y), ("Lcr_z", pc.z)) if k in neuf and not t.libre]
+    if entre:
+        dits.append(f"Longueurs de flambement non saisies ({' et '.join(k.replace('_', ',') for k in entre)}) : longueur entre points tenus par un appui ou par une autre barre, supposés fixes" + (", y compris hors du plan de l'analyse." if pc.hors_plan else "."))
     LT, libre = (L, "") if saisi else (pc.z.L, pc.z.libre)
     return v.model_copy(update=neuf), LT, libre, dits
+
+
+def _points_souples(b, v: ParametresBarre, w: ParametresBarre, L: float, s: ec.Section, a: ec.Acier, souples: dict, dans_analyse: bool) -> tuple[ParametresBarre, list[str], list[ec.Controle]]:
+    """Longueurs laissées vides, quand l'ossature laisse se déplacer les points supposés tenus (maintiens_reels). Une longueur saisie n'est jamais changée : l'écart est dit.
+
+    dans_analyse : second ordre avec défaut d'aplomb. Le balancement des étages est alors dans les efforts (5.2.2(7)b) ; seul reste à prendre le flambement de la pièce entière entre ses bouts."""
+    neuf, dits, cs = {}, [], []
+    nb = lambda x: f"{x:.2f}".replace(".", ",")  # noqa: E731
+    for plan, champ, inertie in (("y", "Lcr_y", s.c.Iy), ("z", "Lcr_z", s.c.Iz)):
+        x = souples.get((b.id, plan))
+        if x is None or dans_analyse and not x.ventre:
+            continue
+        Lcr = getattr(w, champ) or L
+        EI = a.E * inertie / 1e9  # kN.m²
+        Leq = math.sqrt(Lcr**2 + math.pi**2 * EI / x.Ncr)  # 1/Ncr = 1/(α·N) + 1/Ncr(entre points)
+        if Leq <= 1.02 * Lcr:
+            continue
+        nom, debut = champ.replace("_", ","), f"Points {x.points[0]} et {x.points[1]}, plan {'fort' if plan == 'y' else 'faible'} : l'ossature les laisse se déplacer, et l'ensemble flambe vers {nb(x.alpha)} fois les charges ELU (moins de 10, 5.2.1)."
+        if getattr(v, champ):
+            dits.append(f"{debut} La longueur saisie, {nom} = {nb(Lcr)} m, les suppose fixes ; d'après ce mode, elle vaudrait {nb(Leq)} m (5.2.2(8)).")
+            continue
+        neuf[champ] = Leq
+        if not x.ventre:
+            neuf[f"deplacable_{plan}"] = True
+        dits.append(f"{debut} {nom} passe de {nb(Lcr)} à {nb(Leq)} m (5.2.2(8)).")
+        if plan == "z" and v.deversement == "fourches" and not v.maintiens and s.forme not in ("RHS", "CHS"):
+            cs.append(ec.Controle("maintien_lateral", "Déversement : points latéraux", "6.3.5.2", None, motif=f"les points {x.points[0]} et {x.points[1]} ne sont pas fixes en travers : la longueur de déversement entre eux n'est pas justifiée. Contreventez-les, ou décrivez les maintiens réels"))
+    return w.model_copy(update=neuf), dits, cs
 
 
 def _fleches(m: ModeleStructure, r: ResultatAnalyse, v: ParametresBarre, L: float, piece: Piece | None = None) -> tuple[list[ec.Controle], list[str]]:
@@ -261,13 +303,13 @@ CABLE = "Câble : son effort est calculé, mais ni sa résistance ni celle de se
 SEUIL_PARALLELE = 6000  # vérifications d'une barre sous une combinaison au-delà desquelles la répartition fait gagner du temps
 
 
-def _part(ids: list[str], m, r, profils, materiaux, combinaisons, imperfections) -> list[VerificationBarre]:
-    v = verifier_modele(m, r, profils, materiaux, ids, None, combinaisons, True, imperfections)
+def _part(ids: list[str], m, r, profils, materiaux, combinaisons, imperfections, souples) -> list[VerificationBarre]:
+    v = verifier_modele(m, r, profils, materiaux, ids, None, combinaisons, True, imperfections, souples)
     return [v[i] for i in ids]
 
 
 def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, dict], materiaux: dict[str, dict], barres: list[str] | None = None,
-                    progres=None, combinaisons: list[str] | dict[str, set[str]] | None = None, _sur_place: bool = False, imperfections: bool = True) -> dict[str, VerificationBarre]:
+                    progres=None, combinaisons: list[str] | dict[str, set[str]] | None = None, _sur_place: bool = False, imperfections: bool = True, _souples: dict | None = None) -> dict[str, VerificationBarre]:
     """combinaisons : ELU à considérer, pour toutes les barres ou barre par barre. Sans elle : toutes. _sur_place : une part du travail, sans les maintiens.
 
     imperfections : faux pendant une recherche de profilés au premier ordre, quand αcr n'est pas encore établi. La conception ne garde le premier ordre que si αcr suffit : la clause 5.3.2(6) ne s'applique alors pas."""
@@ -282,6 +324,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     second = bool(r.complements.get("second_ordre"))
     arcs = DefautEnArc(m, r) if imperfections else None
     pieces = Pieces(m, r, profils)
+    souples = _souples if _sur_place else maintiens_reels.chercher(m, r, pieces, profils, materiaux, elu)
     roulent = _galets(m)
     penche = bool(m.options.defaut_aplomb) or any(c.categorie == "Défaut d'aplomb" for c in m.cas)
     cache: dict = {}
@@ -301,7 +344,7 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
     treillis = bouts_attaches_a_des_barres(m, {b.id for b in liste} & set(boulons))
     if not _sur_place:
         travail = sum(len(par_barre[b.id]) for b in liste if b.id in par_barre) + sum(b.id not in par_barre for b in liste) * len(elu)
-        faits = repartir(_part, [b.id for b in liste], m, r, profils, materiaux, combinaisons, imperfections, avance=(lambda n: progres(n, len(liste))) if progres else None, memoire=r.memoire_par_copie()) if travail > SEUIL_PARALLELE else None
+        faits = repartir(_part, [b.id for b in liste], m, r, profils, materiaux, combinaisons, imperfections, souples, avance=(lambda n: progres(n, len(liste))) if progres else None, memoire=r.memoire_par_copie()) if travail > SEUIL_PARALLELE else None
         if faits is not None:
             sortie, liste = {x.barre: x for x in faits}, []
     for n, b in enumerate(liste, 1):
@@ -331,6 +374,12 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             w, LT, libre, dits = v, L, "", []
             if pc:
                 w, LT, libre, dits = _longueurs(v, pc, L, saisi, second and penche)
+            w, plus, manquent = _points_souples(b, v, w, L, s, a, souples or {}, second and penche)
+            if souples is not None and not plus:
+                dits = [t.replace(", supposés fixes", ", que l'ossature tient assez (leur flambement d'ensemble dépasse 10 fois les charges ELU)") for t in dits]
+            dits = [*dits, *plus]
+            if souples is None:
+                dits.append("Les points supposés tenus n'ont pas pu être contrôlés : la rigidité de l'ossature ne s'inverse pas au premier ordre.")
             p = _parametres(w, LT, s, bl, tr, libre, retourne=float(r.rotation[r._t[b.id][0], 2, 2]) < -1e-9)
             if LT > L * (1 + 1e-9) and not pieces.homogene(b, pc.z):
                 raise DonneesInvalides(f"La pièce se prolonge au-delà du nœud, que rien ne tient, par une barre d'un autre profilé ou d'une autre orientation ({', '.join(z[0] for z in pc.z.morceaux[:6])}). Saisissez Lcr,z et les conditions de déversement de cette barre.")
@@ -351,7 +400,8 @@ def verifier_modele(m: ModeleStructure, r: ResultatAnalyse, profils: dict[str, d
             continue
         fl, notes = _fleches(m, r, v, L, pc)
         arc = [arcs.controler(b, s, a, ef, {"y": v.Lcr_y, "z": v.Lcr_z})] if arcs else []
-        x.controles, x.classe = [*ordonner([*e.controles, *arc]), *fl], e.classe
+        flechie = any(c.code.startswith(("deversement", "interaction")) and (c.taux or 0) > 0.01 for c in e.controles)
+        x.controles, x.classe = [*ordonner([*e.controles, *arc]), *(manquent if flechie else ()), *fl], e.classe
         x.reserves = [*e.reserves, *dits, *notes]
         if red:
             x.reserves.append(("Charges d'exploitation réduites : " if red.permise else "Réduction demandée, charges entières gardées. ") + red.texte + ".")
@@ -391,7 +441,7 @@ def bilan(v: dict[str, VerificationBarre]) -> list[str]:
     n = lambda e: [x.barre for x in v.values() if x.etat == e]  # noqa: E731
     nom = lambda ids: ", ".join(ids[:25]) + ("…" if len(ids) > 25 else "")  # noqa: E731
     r = [f"{len(n('Contrôles satisfaits'))} barre(s) sur {len(v)} satisfont les contrôles réalisés selon {ec.NORME}."]
-    for e, t in (("Non satisfait", "Contrôles NON SATISFAITS"), ("Incomplet", "Vérification INCOMPLÈTE, au moins un contrôle non traité"), (ETAT_IMPOSSIBLE, "Vérification IMPOSSIBLE"),
+    for e, t in (("Non satisfait", "Contrôles NON SATISFAITS"), ("Incomplet", "Vérification INCOMPLÈTE, au moins un contrôle non traité"), ("Partiel", "Vérification PARTIELLE, au moins un contrôle par une méthode non validée ou hors norme"), (ETAT_IMPOSSIBLE, "Vérification IMPOSSIBLE"),
                  ("Exclue", "Barres EXCLUES de la vérification")):
         if n(e):
             r.append(f"{t} : {nom(n(e))}.")

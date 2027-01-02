@@ -710,7 +710,7 @@ def _seuils(stabilite: dict[str, dict]) -> list[str]:
     return t
 
 
-def _deplacements_excessifs(r: ResultatAnalyse) -> list[str]:
+def _deplacements_excessifs(r: ResultatAnalyse, grands: bool = False) -> list[str]:
     taille = float(np.ptp(r.noeuds, axis=0).max())
     pire, tous = (0.0, "", ""), np.arange(len(r.longueur))
     for s in r.sources():
@@ -724,6 +724,8 @@ def _deplacements_excessifs(r: ResultatAnalyse) -> list[str]:
     if pire[0] <= GRAND_DEPLACEMENT * taille:
         return []
     u, t = (f"{v:.3g}".replace(".", ",") for v in (pire[0], taille))
+    if grands:
+        return [f"{pire[2]} se déplace de {u} m sous {pire[1]}, pour une structure de {t} m. L'équilibre élastique existe, mais une ossature d'acier aurait plastifié bien avant. Et une barre très déformée dès le départ s'assouplit sans seuil distinct : aucune perte de stabilité ne peut alors être annoncée."]
     return [f"{INEXPLOITABLE} : {pire[2]} se déplace de {u} m sous {pire[1]}, pour une structure de {t} m. "
             "Elle est presque instable, beaucoup trop souple, ou une unité est fausse."]
 
@@ -893,5 +895,5 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None, 
     if not grands:  # l'hypothèse des petits déplacements n'est plus faite
         r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
     else:
-        r.avertissements = sorted([*r.avertissements, *_renversees(r, combis)], key=lambda x: not x.startswith(INEXPLOITABLE))
+        r.avertissements = sorted([*_deplacements_excessifs(r, True), *r.avertissements, *_renversees(r, combis)], key=lambda x: not x.startswith(INEXPLOITABLE))
     return r

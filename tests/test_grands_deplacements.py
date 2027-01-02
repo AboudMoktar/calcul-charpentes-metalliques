@@ -454,7 +454,41 @@ def test_grande_flexion_sans_seuil(beta):
     """Une console très souple se plie sans jamais perdre sa stabilité : aucun seuil ne doit être inventé."""
     r = calc(poutre(40.0, {"A": ENC}, noeuds=[dict(point="B", fz=-beta * EI / 1600)], combis=ELU))
     x = r.complements["stabilite"]["E"]
-    assert "texte" not in x and x["reste"] > 0.99 and not r.avertissements
+    assert "texte" not in x and x["reste"] > 0.99 and not any("euil d'instabilité" in a or a.startswith(INEXPLOITABLE) for a in r.avertissements)
+    assert len(r.avertissements) == 1 and "se déplace de" in r.avertissements[0]  # 27 à 133 m pour une console de 40 m : dit, depuis la 0.26.0, sans être bloqué
+
+
+@pytest.mark.parametrize("m_", [1.1, 1.5, 2.1, 2.3, 4.0])
+def test_claquage_arrete_quelle_que_soit_la_charge(m_):
+    """Poutre de 30 m cintrée de 2,3 fois son rayon de giration, entre articulations fixes, forces aux nœuds en demi-sinus. OpenSees, piloté en déplacement : limite à 0,2159 kN/m. À 0,4632 kN/m, 2,1 fois la limite théorique, le premier pas tombait juste après elle, et la forme retournée était rendue sans un mot."""
+    r_ = math.sqrt(4000 / 50) / 100
+    L, n, f0 = 30.0, 8, 2.3 * r_
+    q = m_ * 0.2205483658112523
+    x = [L * k / n for k in range(n + 1)]
+    m = modele({f"N{k}": (x[k], f0 * math.sin(math.pi * x[k] / L)) for k in range(n + 1)}, [(f"B{k}", f"N{k}", f"N{k + 1}") for k in range(n)], {"N0": ART, f"N{n}": ART},
+               noeuds=[dict(point=f"N{k}", fz=-q * L / n * math.sin(math.pi * x[k] / L)) for k in range(1, n)], combis=ELU)
+    with pytest.raises(gd.ChargeLimite) as e:
+        calc(m)
+    assert e.value.part * q == pytest.approx(0.2159, rel=0.02)
+
+
+def test_deux_structures_voisines_ont_chacune_leur_seuil():
+    """Barre excentrée à 1,15 fois sa charge critique, et barre droite, sans lien avec elle, à 0,93 fois la sienne. La rigidité de la seconde, qui baisse encore, cachait le seuil franchi par la première : « 1,02 fois » au lieu de 87 %."""
+    a, b = _euler(1.15, 1e-2), _euler(0.93, 1e-5)
+    for p in b.points:
+        p.x += 50.0
+    nom = {x.id: f"{x.id}b" for x in [*b.points, *b.barres]}
+    for x in b.points:
+        x.id = nom[x.id]
+    for x in b.barres:
+        x.id, x.i, x.j = nom[x.id], nom[x.i], nom[x.j]
+    for x in b.appuis:
+        x.point = nom[x.point]
+    for x in b.charges_points:
+        x.point = nom[x.point]
+    a.points, a.barres, a.appuis, a.charges_points = [*a.points, *b.points], [*a.barres, *b.barres], [*a.appuis, *b.appuis], [*a.charges_points, *b.charges_points]
+    x = calc(a).complements["stabilite"]["E"]
+    assert "franchi" in x["texte"] and x["seuil"] == pytest.approx(1 / 1.15, abs=0.04)
 
 
 def test_bifurcation_et_point_limite_distingues():

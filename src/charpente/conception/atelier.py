@@ -245,7 +245,7 @@ def compte_rendu(c: Conception, profils: dict | None = None) -> dict:
 
 
 def _compte_rendu(c: Conception) -> dict:
-    return {"version": __version__, "date": f"{datetime.now():%d/%m/%Y %H:%M}", "abouti": c.abouti, "etat": c.etat, "combinaisons": c.combinaisons_etudiees, "masse": round(c.masse, 1),
+    return {"version": __version__, "date": f"{datetime.now():%d/%m/%Y %H:%M}", "abouti": c.abouti, "etat": c.etat, "barres_incompletes": c.barres_incompletes, "combinaisons": c.combinaisons_etudiees, "masse": round(c.masse, 1),
             "criteres": [[x.nom, None if x.taux is None else round(float(x.taux), 4), x.detail] for x in c.criteres],
             "profils": [[r, c.programme.profils[r], round(c.masses[r], 1), None if t is None else round(float(t), 4), b, d] for r, (t, b, d) in c.taux.items()],
             "etapes": [[e.numero, round(e.masse), e.note] for e in c.etapes], "notes": list(c.notes), "empreinte": c.modele.empreinte_analyse()}

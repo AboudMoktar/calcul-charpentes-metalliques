@@ -576,7 +576,7 @@ def test_deux_ponts_tampon_contre_tampon():
 
 # ------------------------------------------------------------------ vent, épreuves, torsion des rails (0.26.0)
 
-DEHORS = {"vent_t": 12.0, "vent_l": 20.0, "vent_h": 1.5, "vent_hs_t": 30.0, "vent_hs_l": 45.0, "essai_dyn": 110.0, "phi6": 1.07, "essai_stat": 125.0}
+DEHORS = {"vent_t": 12.0, "vent_l": 20.0, "vent_h": 1.5, "vent_hs_t": 20.0, "vent_hs_l": 30.0, "essai_dyn": 110.0, "phi6": 1.07, "essai_stat": 125.0}
 
 
 def _solide(z, x, portee):
@@ -605,7 +605,7 @@ def test_vent_et_epreuves_par_la_statique():
         vus += 1
     assert vus == 4 * sum(z.groupe in (1, 2, 3, 4, 5, 8) and "vent" not in k and "statique" not in k for k, z in E.items())
     hors = [z for z in E.values() if z.groupe == 7]
-    assert len(hors) == 8 and all(z.V.sum() == pytest.approx(70.0) for z in hors) and {round(abs(float(z.T.sum() + z.L.sum())), 6) for z in hors} == {30.0, 45.0}
+    assert len(hors) == 8 and all(z.V.sum() == pytest.approx(70.0) for z in hors) and {round(abs(float(z.T.sum() + z.L.sum())), 6) for z in hors} == {round(20 * 1.5 / 1.35, 6), round(30 * 1.5 / 1.35, 6)}  # majoré pour retrouver γQ = 1,5 sous le 1,35 des ponts
     stat = [z for z in E.values() if "statique" in z.nom]
     assert len(stat) == 2 and all(z.V.sum() == pytest.approx(195.0) and not z.horizontal for z in stat)
     dyn = [z for k, z in E.items() if "épreuve dynamique" in k and "vent" not in k]
@@ -614,9 +614,31 @@ def test_vent_et_epreuves_par_la_statique():
 
 def test_un_galet_qui_se_souleve_arrete_tout():
     """Vent hors service de 45 kN à 8 m sur un pont de 70 kN : 360 kN.m pour un empattement de 2,5 m et 35 kN par essieu. Le pont basculerait."""
-    d = eq.lire(avec_pont(halle(), **{**DEHORS, "vent_h": 8.0}).equipements[0])
-    with pytest.raises(DonneesInvalides, match="basculerait.*groupe 7"):
+    d = eq.lire(avec_pont(halle(), **{**DEHORS, "vent_t": None, "vent_l": None, "vent_hs_l": 45.0, "vent_h": 8.0}).equipements[0])
+    with pytest.raises(DonneesInvalides, match="basculerait.*hors service"):
         ponts.etats(d, 15.0)
+
+
+def test_basculement_avec_les_coefficients_de_l_equilibre():
+    """Pont de 70 kN, vent hors service de 45 kN à 1,70 m, empattement de 2,5 m. En valeurs caractéristiques, le galet le moins chargé garde 15,33 - 45·1,7/2,5/2 = 0,03 kN : accepté sans un mot. Sous 0,9 fois le poids et 1,5 fois le vent, il se soulève de 9,15 kN."""
+    d = eq.lire(avec_pont(halle(), **{**DEHORS, "vent_t": None, "vent_l": None, "vent_hs_t": None, "vent_hs_l": 45.0, "vent_h": 1.7}).equipements[0])
+    with pytest.raises(DonneesInvalides, match="se soulève de 9,15 kN"):
+        ponts.etats(d, 15.0)
+
+
+def test_rail_decale_du_meme_cote_pour_toute_la_file():
+    """Sous le couple d'accélération, les deux galets d'une file poussent en sens contraires. L'excentrement suivait chacun d'eux : 2,00 kN.m au bout de la poutre, au lieu de 2,36 quand le rail est décalé d'un seul côté."""
+    m = avec_pont(halle(1), hauteur_rail=50.0, excentrement=12.5)
+    d, v = eq.lire(m.equipements[0]), ponts.voie(m, m.equipements[0].voies)
+    E = [z for z in ponts.etats(d, 15.0) if z.groupe == 1]
+    assert {z.cote for z in E} == {1, -1}
+    axe = np.cross([0, 0, 1.0], v.t)
+    for z in E:
+        for f in (0, 1):
+            assert z.T[f].max() > 0 > z.T[f].min()
+            for V, T in zip(z.V[f], z.T[f], strict=True):
+                C = [c for c in v.charges("P", f, 2.0, float(V), float(T), 0.0, (0.2, 0.0125), z.cote) if c.genre == "moment"]
+                assert sum(c.q1 * axe["xyz".index(c.direction)] for c in C) == pytest.approx(T * 0.2 + z.cote * V * 0.0125)
 
 
 @pytest.mark.parametrize("donnees,manque", [({"vent_t": 5.0}, "Hauteur de la résultante"), ({"essai_dyn": 110.0}, "φ6"), ({"hauteur_rail": 50.0}, "Excentrement"), ({"phi3": 0.5, "lache": 50.0, "prehension": "grappin"}, "pas les deux")])

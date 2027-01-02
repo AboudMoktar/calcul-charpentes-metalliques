@@ -41,7 +41,8 @@ PAS, PAS_MIN = 0.5, 1 / 512
 ITERATIONS = 40
 DETENDU = 1e-7  # part de rigidité axiale gardée par une barre ou un câble détendu
 RIGIDE, RIGIDE_AXE = 1e5, 1e3  # liaisons non relâchées d'un about, en multiple des rigidités de la barre en rotation et en traction
-SAUT = 2.0  # mouvement d'un pas, rapporté au plus grand des deux que prévoient les rigidités tangentes avant et après lui
+SAUT = 1.25  # mouvement d'un pas, rapporté à la moyenne des deux que prévoient les rigidités tangentes avant et après lui. Sur un chemin suivi d'assez près, il en vaut 0,7 à 1,15 ; au-delà, le pas est coupé
+SUIVIS = 3  # modes suivis : deux parties sans lien ont chacune le leur, et l'une ne doit pas cacher le seuil de l'autre
 AFFAIBLIE = 0.35  # part de rigidité restante sous laquelle le prolongement jusqu'à zéro annonce un seuil ; au-dessus, la structure s'assouplit sans seuil distinct
 PAS_SEUIL = 1 / 64  # plus petit pas à l'approche d'un seuil : sa place est donnée à 2 % de la charge près
 APPOINT = 1e-9  # appoint de rigidité des mouvements sans raideur, dans la seule matrice tangente
@@ -559,56 +560,104 @@ def _saute(s: Systeme, avant, K0: _Facteur | None, apres, K1: _Facteur, c0: tupl
     if K0 is None:
         return False
     taille = lambda x: np.inf if x is None else float(np.abs(x * s.echelle[s.libre]).max(initial=0.0))  # noqa: E731
-    prevu = max(taille(K0(s.residu(s.imposer(avant, c1[0]), *c1)[s.libre])), taille(K1(s.residu(s.imposer(apres, c0[0]), *c0)[s.libre])))
+    prevu = (taille(K0(s.residu(s.imposer(avant, c1[0]), *c1)[s.libre])) + taille(K1(s.residu(s.imposer(apres, c0[0]), *c0)[s.libre]))) / 2
     fait = s.mouvements(apres, avant)
     return taille(fait[s.libre]) > SAUT * prevu + 1e-9
 
 
-def _reste(s: Systeme, etat, K: _Facteur, charge: float) -> tuple[float, np.ndarray] | None:
-    """Plus petite part de rigidité laissée par les efforts, et son mode. None si elle n'a pas pu être calculée."""
+def _reste(s: Systeme, etat, K: _Facteur, charge: float) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Plus petites parts de rigidité laissées par les efforts, croissantes ; leurs modes (colonnes, mouvements libres) et le produit de ceux-ci par la rigidité matérielle. None si elles n'ont pas pu être calculées."""
     D = sp.diags(K.d)
     M = (D @ s.materielle(etat, charge) @ D).tocsc()
     n = M.shape[0]
     try:
-        if n < 3:
+        if n <= SUIVIS + 1:
             import scipy.linalg as la
 
             w, v = la.eigh(K.S.toarray(), M.toarray())
+            w, v = w[:SUIVIS], v[:, :SUIVIS]
         else:
-            w, v = spl.eigsh(K.S, k=1, M=(M + M.T) / 2, sigma=0.0, OPinv=spl.LinearOperator((n, n), matvec=K.lu.solve, dtype=float), which="LM", v0=np.random.default_rng(0).standard_normal(n), tol=1e-4)
+            w, v = spl.eigsh(K.S, k=SUIVIS, M=(M + M.T) / 2, sigma=0.0, OPinv=spl.LinearOperator((n, n), matvec=K.lu.solve, dtype=float), which="LM", v0=np.random.default_rng(0).standard_normal(n), tol=1e-4)
     except (RuntimeError, ValueError, spl.ArpackError):
         return None
-    forme = np.zeros(s.nd)
-    forme[s.libre] = K.d * v[:, 0]
-    return float(w[0]), forme
+    o = np.argsort(w)
+    return w[o], K.d[:, None] * v[:, o], np.asarray(M @ v[:, o]) / K.d[:, None]
+
+
+@dataclass
+class _Mode:
+    """Un mode suivi le long du chargement."""
+
+    charge: float
+    reste: float
+    forme: np.ndarray  # mouvements libres
+    part: float = np.inf  # seuil annoncé
+    forme_au_seuil: np.ndarray | None = None
+    bas: float = 1.0  # plus petite rigidité restante vue
+    fin: float = np.inf  # charge où le prolongement de la rigidité s'annule
+    franchi: bool = False  # le seuil annoncé est derrière, et la rigidité remonte : la structure a changé de forme
 
 
 class _Seuil:
-    """Suit la rigidité restante le long du chargement et annonce la part de charge où elle s'annulerait."""
+    """Suit les plus petites rigidités restantes le long du chargement, mode par mode, et annonce la part de charge où l'une s'annulerait."""
 
     def __init__(self, s: Systeme):
-        self.s, self.points = s, [(0.0, 1.0)]
-        self.part, self.forme = np.inf, None  # seuil annoncé, et son mode
-        self.franchi = False  # le seuil annoncé est derrière, et la rigidité remonte : la structure a changé de forme
-        self.reste, self.fin = 1.0, np.inf
+        self.s, self.modes = s, []  # type: list[_Mode]
+        self.part, self.franchi, self.reste, self.fin, self.bas = np.inf, False, 1.0, np.inf, 1.0
+        self._forme, self._avant = None, 0.0
+
+    @property
+    def forme(self) -> np.ndarray | None:
+        if self._forme is None:
+            return None
+        f = np.zeros(self.s.nd)
+        f[self.s.libre] = self._forme
+        return f
 
     def noter(self, etat, K: _Facteur, charge: float) -> None:
         r = _reste(self.s, etat, K, charge)
         if r is None:
             return
-        (c0, m0), m = self.points[-1], r[0]
-        self.points.append((charge, m))
-        self.reste = m
-        self.fin = charge + m * (charge - c0) / (m0 - m) if m < m0 else np.inf
-        if self.franchi:  # le chemin est celui d'une autre forme : il n'annonce plus rien du premier seuil
+        w, V, MV = r
+        ressemble = np.abs(np.array([x.forme for x in self.modes]).reshape(len(self.modes), -1) @ MV) if self.modes else np.zeros((0, len(w)))
+        neufs, pris = [], set()
+        for j, m in enumerate(w):
+            i = max((i for i in range(len(self.modes)) if i not in pris), key=lambda i: ressemble[i, j], default=None)  # noqa: B023
+            if i is not None and ressemble[i, j] > 0.5:
+                pris.add(i)
+                x = self.modes[i]
+            else:  # mode nouveau parmi les plus bas : il n'était pas plus bas que les autres au pas d'avant
+                x = _Mode(self._avant, 1.0 if not self.modes else max(y.reste for y in self.modes), V[:, j])
+            self._suivre(x, float(m), V[:, j], charge)
+            neufs.append(x)
+        for i, x in enumerate(self.modes):
+            if i not in pris and not x.franchi and charge > x.part and w[-1] > x.reste:  # sorti des plus bas après son seuil : sa rigidité est remontée
+                x.franchi = True
+            if i not in pris and (x.franchi or x.part < np.inf):
+                neufs.append(x)
+        self.modes, self._avant = neufs, charge
+        self.reste = float(w[0])
+        suivis = [x for x in self.modes if not x.franchi]
+        self.fin = min((x.fin for x in suivis if x.charge == charge), default=np.inf)
+        passes = [x for x in self.modes if x.franchi]
+        self.franchi = bool(passes)
+        x = min(passes or self.modes, key=lambda x: x.part)
+        self.part, self._forme, self.bas = x.part, x.forme_au_seuil, x.bas
+
+    @staticmethod
+    def _suivre(x: _Mode, m: float, forme: np.ndarray, charge: float) -> None:
+        c0, m0 = x.charge, x.reste
+        x.fin = charge + m * (charge - c0) / (m0 - m) if m < m0 else np.inf
+        x.charge, x.reste, x.forme, x.bas = charge, m, forme, min(x.bas, m)
+        if x.franchi:  # le chemin est celui d'une autre forme : il n'annonce plus rien du premier seuil
             return
-        if charge > self.part:
+        if charge > x.part:
             if m > m0:
-                self.franchi = True
+                x.franchi = True
             elif m < AFFAIBLIE:  # annoncé trop tôt : la rigidité baisse encore
-                self.part, self.forme = max(self.part, min(self.fin, charge + PAS_SEUIL)), r[1]
-        elif m < AFFAIBLIE and self.fin < self.part:
-            self.part, self.forme = self.fin, r[1]
+                x.part, x.forme_au_seuil = max(x.part, min(x.fin, charge + PAS_SEUIL)), forme
+        elif m < AFFAIBLIE and x.fin < x.part:
+            x.part, x.forme_au_seuil = x.fin, forme
 
     def pas(self, fait: float, pas: float) -> float:
         """Resserre le pas tant que le seuil annoncé est devant."""
@@ -661,7 +710,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, traction: set[str], cables
         def dire(e, fait, instable):
             if quoi == "charge" and seuil.franchi:  # la structure avait déjà quitté sa forme : c'est ce premier seuil qui compte
                 noeuds, ou = _ou(s, seuil.forme, True)
-                raise ChargeLimite(f"La structure perd sa stabilité{ou} vers {100 * seuil.part:.0f} % de cette combinaison, par bifurcation : elle quitte sa forme pour une autre, que le calcul a suivie jusqu'à {100 * fait:.0f} %. Aucun résultat n'est rendu.", noeuds, part=seuil.part)
+                raise ChargeLimite(f"La structure perd sa stabilité{ou} vers {100 * seuil.part:.0f} % de cette combinaison, par bifurcation : sa rigidité y tombe à {100 * seuil.bas:.0f} %, puis elle quitte sa forme pour une autre, que le calcul a suivie jusqu'à {100 * fait:.0f} %. Aucun résultat n'est rendu.", noeuds, part=seuil.part)
             K = s.tangente(e, fait if quoi == "charge" else 0.0, 1.0 if quoi == "charge" else fait)
             forme = nl._forme_instable(K, s.libre, s.materielle(e, fait) if quoi == "charge" else None)
             noeuds, ou = _ou(s, forme, quoi == "charge")
@@ -683,7 +732,7 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, traction: set[str], cables
     e.stabilite = {"reste": seuil.reste, "seuil": float(seuil.part if seuil.franchi or 1 <= seuil.part < np.inf else max(seuil.fin, 1.0))}
     if seuil.franchi:
         _, ou = _ou(s, seuil.forme, True)
-        e.stabilite["texte"] = f"seuil d'instabilité franchi{ou} vers {100 * seuil.part:.0f} % de cette combinaison, par bifurcation"
+        e.stabilite["texte"] = f"seuil d'instabilité franchi{ou} vers {100 * seuil.part:.0f} % de cette combinaison, par bifurcation (rigidité tombée à {100 * seuil.bas:.0f} %)"
     return e
 
 

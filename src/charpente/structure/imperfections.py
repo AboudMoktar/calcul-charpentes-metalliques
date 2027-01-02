@@ -96,10 +96,10 @@ class DefautEnArc:
         return n not in self.appuis and len(self.bouts[n]) == 1 and n not in self.passent
 
     def _tenu(self, n: str, d: np.ndarray, suite: set[str]) -> bool:
-        """Le point est tenu dans la direction d par un appui, ou par une barre étrangère à la file. Un tirant et une console n'y suffisent pas."""
+        """Le point est tenu dans la direction d par un appui, ou par une barre étrangère à la file. Un tirant, un câble, une console et une barre qui coulisse (N relâché) n'y suffisent pas."""
         if (a := self.appuis.get(n)) is not None and any(abs(d[k]) >= TIENT for k, q in enumerate(("dx", "dy", "dz")) if q in a.bloques or q in a.ressorts):
             return True
-        autres = [b for b, bout in self.bouts.get(n, []) if b.id not in suite and not b.traction_seule and not self._porte_a_faux(b, bout)]
+        autres = [b for b, bout in self.bouts.get(n, []) if b.id not in suite and not b.traction_seule and not b.cable and "N" not in (*b.relache_i, *b.relache_j) and not self._porte_a_faux(b, bout)]
         return any(abs(float(self._axe(b) @ d)) >= TIENT for b in [*autres, *(b for b in self.passent.get(n, []) if b.id not in suite)])
 
     def _suivante(self, b: Barre, n: str, u: np.ndarray, moment: str, suite: set[str]) -> tuple[Barre, str] | None:

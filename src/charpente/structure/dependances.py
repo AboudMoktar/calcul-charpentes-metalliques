@@ -21,6 +21,13 @@ EXCLUS: dict[str, set[str]] = {
 }
 
 
+def cle_controle(m: ModeleStructure) -> str:
+    """Empreinte de ce que lit le contrôle avant calcul. Des vérifications, il ne lit que la place des maintiens : changer une limite de flèche ne doit pas tout refaire."""
+    d = m.model_dump(mode="json", exclude=CONTROLE | {"verifications"})
+    d["maintiens"] = [[v.barre, [t.x for t in v.maintiens]] for v in m.verifications if v.maintiens]
+    return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()
+
+
 def cle(m: ModeleStructure, resultat: str, *autres: str) -> str:
     """Empreinte de tout ce dont ce résultat dépend dans le modèle, et des autres clés données (analyse, catalogues)."""
     d = m.model_dump(mode="json", exclude=EXCLUS[resultat])

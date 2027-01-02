@@ -427,12 +427,13 @@ class PageConception(Page):
         self.notes.setText("\n\n".join(["• " + x for x in c.notes] + (["Barres non satisfaites ou incomplètes :\n" + "\n".join(c.anomalies)] if c.anomalies else [])))
         inc = sum(g[1] for g in c.attaches.groupes if g[3].startswith("Incomplet")) if c.attaches else 0
         par = sum(x.etat == PARTIEL for x in c.attaches.verification.values()) if c.attaches else 0
+        manque = c.barres_incompletes
         s = c.programme.largeur * c.programme.longueur
-        t = (f"{'Barres satisfaites, assemblages INCOMPLETS' if inc else 'Barres satisfaites, assemblages PARTIELS' if par else 'Contrôles programmés satisfaits'} : {nombre_fr(round(c.masse), 6)} kg de profilés, {nombre_fr(round(c.masse / s, 1))} kg/m² au sol." if c.abouti else
+        t = (f"{f'Contrôles calculés satisfaits, {len(manque)} barre(s) INCOMPLÈTE(S)' if manque else 'Barres satisfaites, assemblages INCOMPLETS' if inc else 'Barres satisfaites, assemblages PARTIELS' if par else 'Contrôles programmés satisfaits'} : {nombre_fr(round(c.masse), 6)} kg de profilés, {nombre_fr(round(c.masse / s, 1))} kg/m² au sol." if c.abouti else
              f"SOLUTION NON SATISFAISANTE ({nombre_fr(round(c.masse), 6)} kg). Voir l'onglet « Hypothèses et limites ».")
-        t += (f" {inc} assemblage(s) gardent un contrôle à faire par ailleurs." if inc else "") + (f" {par} assemblage(s) calculé(s) en partie par une méthode hors norme, non validée, à justifier par un autre moyen." if par else "") + (f" {sum(map(len, c.attaches.non_definis.values()))} bout(s) de barre sans assemblage." if c.attaches and c.attaches.non_definis else "")
+        t += (f" {', '.join(manque[:8])}{'…' if len(manque) > 8 else ''} : des contrôles restent à faire par ailleurs. {c.verification[manque[0]].manque}." if manque else "") + (f" {inc} assemblage(s) gardent un contrôle à faire par ailleurs." if inc else "") + (f" {par} assemblage(s) calculé(s) en partie par une méthode hors norme, non validée, à justifier par un autre moyen." if par else "") + (f" {sum(map(len, c.attaches.non_definis.values()))} bout(s) de barre sans assemblage." if c.attaches and c.attaches.non_definis else "")
         self.bilan.setText(t + "\n" + AVERTISSEMENT)
-        self.bilan.setObjectName("info" if c.abouti and not inc and not par else "alerte")
+        self.bilan.setObjectName("info" if c.abouti and not inc and not par and not manque else "alerte")
         self.bilan.style().unpolish(self.bilan)
         self.bilan.style().polish(self.bilan)
         self._dessiner(c.modele)

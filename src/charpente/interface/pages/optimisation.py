@@ -9,6 +9,7 @@ from ...domaine.statuts import ModeCalcul
 from ...rapports.donnees import nombre_fr
 from ...structure.optimisation import RAPPEL as RAPPEL_STRUCTURE
 from ...structure.optimisation import Groupe, Optimiseur, groupes_possibles
+from ...structure.verification import CONVIENT
 from ..composants import Page, Tableau, bloc, bouton, confirmer, information, libelle, ligne, liste, recherche, tenter
 
 
@@ -118,7 +119,7 @@ class PageOptimisation(Page):
 
         def fini(r):
             self.r = r
-            e = lambda x: "Vérifications satisfaites" if all(v == "Contrôles satisfaits" for v in x.etats.values()) else "Non satisfait" if "Non satisfait" in x.etats.values() else "Non concluant"  # noqa: E731
+            e = lambda x: "Vérifications satisfaites" if all(v == "Contrôles satisfaits" for v in x.etats.values()) else "Contrôles calculés satisfaits, vérification INCOMPLÈTE" if all(v in CONVIENT for v in x.etats.values()) else "Non satisfait" if "Non satisfait" in x.etats.values() else "Non concluant"  # noqa: E731
             self.tr.remplir((i, [("Retenu" if x is r.final and r.abouti else "Départ" if x is r.initial else str(i)), round(x.masse, 1), round(max(v), 3) if (v := [z for z in x.taux.values() if z is not None and z < 1e9]) else None, e(x),
                                  " ; ".join(f"{k.split(',')[0]} {cat[p].designation}" for k, p in x.profils.items()) + (f" — {x.note}" if x.note and x.note not in ("Départ", "Voisin") else "")]) for i, x in enumerate(r.tours))
             tete = (f"{nombre_fr(r.initial.masse, 5)} kg au départ, {nombre_fr(r.final.masse, 5)} kg retenus, soit {nombre_fr(round(100 * r.gain / r.initial.masse, 1))} % de moins." if r.abouti and r.gain > 0
