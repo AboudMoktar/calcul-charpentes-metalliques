@@ -9,10 +9,13 @@ les modes trouvés sont ceux où des points « tenus » se déplacent. Pour un m
 Ce n'est pas une borne démontrée : le mode réel diffère de celui des bielles. Prendre le plus grand N/Ncr au lieu de la moyenne en donnerait une (Dunkerley), mais bien plus basse, et des refus à tort. Comparé au αcr exact sur un millier d'ossatures tirées au
 hasard, le résultat n'a jamais été au-dessus (VALIDATION_SOLVEUR).
 
-C'est la longueur de flambement d'après le mode d'ensemble que demande l'EN 1993-1-1, 5.2.2(8). Au-delà de α = 10, l'effet est négligé (5.2.1).
+C'est la longueur de flambement d'après le mode d'ensemble que demande l'EN 1993-1-1, 5.2.2(8). Si α, sans le flambement propre des barres, dépasse 10, les points sont dits tenus : c'est le critère des nœuds fixes de 5.2.1, celui de la
+formule (5.2), où le flambement des poteaux entre étages n'entre pas non plus.
+
+Chaque combinaison garde son Ncr. Prendre le αcr de l'une avec l'effort normal d'une autre donnerait un Ncr trop grand pour la première.
 
 Deux passes. D'abord la plus forte compression de chaque barre, toutes combinaisons ELU réunies, sans l'aide des barres tendues : si aucun mode n'est sous 10, tout est tenu. Sinon, combinaison par combinaison, avec les efforts de chacune, traction
-comprise : la membrure tendue d'une ferme retient le pied de ses âmes. La plus petite valeur d'αcr sert alors à la barre, avec sa plus forte compression. Une barre en traction seule compte pour une demi-rigidité, comme pour αcr.
+comprise : la membrure tendue d'une ferme retient le pied de ses âmes. Une barre en traction seule compte pour une demi-rigidité, comme pour αcr.
 """
 
 from __future__ import annotations
@@ -29,8 +32,7 @@ from .resultats import ResultatAnalyse
 
 PART = 0.05  # part du travail de la barre la plus sollicitée par le mode, en dessous de laquelle une barre n'y prend pas part
 MODES = 512  # au plus ; au-delà, les barres qu'aucun de ces modes ne touche ne sont pas dites tenues
-AU_DELA = 2.0  # modes cherchés jusqu'à deux fois la limite : la courbure des barres les ramène parfois en dessous
-PENCHEE = 0.7  # cosinus : un défaut d'aplomb couvre les déplacements à 45° au plus de sa direction
+PENCHEE = 0.9  # cosinus : un défaut d'aplomb couvre les déplacements à 25° au plus de sa direction. À 45°, il serait trop faible de 30 % dans chacun des deux plans de la barre
 
 
 @dataclass
@@ -38,18 +40,19 @@ class Appel:
     """Ce qu'un mode d'ensemble dit d'une barre dans une direction."""
 
     alpha: float  # αcr de l'ossature, flambement propre des barres du mode compris
-    Ncr: float  # αcr·N, en kN
+    Ncr: float  # αcr·N sous cette combinaison, en kN
     points: tuple[str, str]
     ventre: bool  # le point se déplace par rapport aux bouts de la pièce entière, et non avec l'étage
-    source: str  # combinaison ; vide : toutes ensemble
+    source: str  # combinaison
 
 
 @dataclass
 class Fixite:
     """Ce qui est établi des points supposés tenus."""
 
-    appels: dict[tuple[str, str], Appel] = field(default_factory=dict)  # (barre, plan « y » ou « z ») → mode d'ensemble à prendre en compte
-    tenus: set[tuple[str, str]] = field(default_factory=set)  # contrôlés, et aucun mode sous la limite ne les déplace
+    appels: dict[tuple[str, str], dict[str, Appel]] = field(default_factory=dict)  # (barre, plan « y » ou « z ») → combinaison → mode d'ensemble le plus sévère
+    tenus: set[tuple[str, str]] = field(default_factory=set)  # contrôlés : l'ossature n'a aucun mode sous la limite
+    calmes: set[tuple[str, str]] = field(default_factory=set)  # contrôlés : de tels modes existent, mais la barre, peu chargée ou peu déplacée, n'y prend pas part
     manquent: set[tuple[str, str]] = field(default_factory=set)  # non contrôlés : rigidité inexploitable, ou trop de modes
 
 
@@ -185,7 +188,7 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
     try:
         o = _Ossature(m, liste, profils, materiaux)
         fort = np.maximum(F.max(axis=0), 0.0)
-        lus = [(s, n, o.modes(n, 1 / AU_DELA / limite)) for s, n in [("", fort)]]
+        lus = [(sources[0], fort, o.modes(fort, 1 / limite))]
         plein = o.plein
         dans = [any(abs(float(c.d @ q)) >= PENCHEE for q in penchees) for c in liste]
         compte = lambda c, u: not dans[c] or _ventre(pieces, liste[c], u, o.a, pts)  # noqa: E731
@@ -195,7 +198,7 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
             lus, plein = [], True
             for s, n in zip(sources, F, strict=True):
                 if n.max() > seuil:
-                    lus.append((s, n, o.modes(n, 1 / AU_DELA / limite)))
+                    lus.append((s, n, o.modes(n, 1 / limite)))
                     plein &= o.plein
     except (ErreurCharpente, RuntimeError, np.linalg.LinAlgError):  # ArpackError en est une
         return Fixite(manquent=cles)
@@ -206,17 +209,17 @@ def chercher(m: ModeleStructure, r: ResultatAnalyse, pieces: Pieces, profils: di
             e = o.courbure(u)
             propre = float((np.maximum(n, 0.0) * p0) @ e / e.sum()) if e.sum() > 0 else max(n[c] * p0[c] for c in avec)
             alpha = 1 / (mu + propre)
-            if alpha >= limite:
-                continue
             for c in avec:
                 x = liste[c]
                 bougent |= set(x.barres)
                 if not compte(c, u):
                     continue
                 for cle in x.barres:
-                    if cle not in sortie or alpha < sortie[cle].alpha:
-                        sortie[cle] = Appel(float(alpha), float(alpha * fort[c]), x.troncon.points, _ventre(pieces, x, u, o.a, pts), s)
-    return Fixite(sortie, cles - bougent if plein else set(), set() if plein else cles - bougent)
+                    vus = sortie.setdefault(cle, {})
+                    if s not in vus or alpha < vus[s].alpha:
+                        vus[s] = Appel(float(alpha), float(alpha * n[c]), x.troncon.points, _ventre(pieces, x, u, o.a, pts), s)
+    restent = cles - bougent
+    return Fixite(sortie, calmes=restent) if plein else Fixite(sortie, manquent=restent)
 
 
 def _articule(pieces: Pieces, t: Troncon, moment: str) -> tuple[bool, bool]:

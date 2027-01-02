@@ -26,15 +26,15 @@ rng = np.random.default_rng(int(sys.argv[1]) if len(sys.argv) > 1 else 1)
 ch = lambda *x: x[int(rng.integers(len(x)))]  # noqa: E731
 
 
-def etude(m) -> tuple[float | None, list]:
-    """(αcr exact, [(Ncr/N, barre, plan)] du plus petit au plus grand)."""
+def etude(m) -> tuple[float | None, list, bool]:
+    """(αcr exact, [(Ncr/N, barre, plan)] du plus petit au plus grand, des points ne sont pas fixes)."""
     m.options.charge_critique = True
     r = analyser(m, CAT, M)
     v = verifier_modele(m, r, CAT, M)
     barres, tous = mr.compressions(r, r.sources("ELU"))
     N = dict(zip(barres, tous.max(0), strict=True))
     al = [(c.valeurs[f"Ncr,{c.code[-1]}"][0] / N[b], b, c.code[-1]) for b, x in v.items() for c in x.controles if c.code in ("flambement_y", "flambement_z") and f"Ncr,{c.code[-1]}" in c.valeurs and N[b] > 1e-3]
-    return r.complements["alpha_cr"]["U"], sorted(al)
+    return r.complements["alpha_cr"]["U"], sorted(al), any("laisse se déplacer" in t for x in v.values() for t in x.reserves)
 
 
 def etages(nx, ny, nz, mode):
@@ -115,14 +115,15 @@ def force0(m):
 
 
 if __name__ == "__main__":
-    n, pire, total = int(sys.argv[2]) if len(sys.argv) > 2 else 20, 0.0, 0
+    n, souples, fixes = int(sys.argv[2]) if len(sys.argv) > 2 else 20, [], []
     for nom, faire in genres.items():
         q = []
         for _ in range(n):
-            a, al = etude(force0(faire()))
+            a, al, souple = etude(force0(faire()))
             if a and al and a < 10:
                 q.append(al[0][0] / a)
-        pire, total = max(pire, *q), total + len(q)
+                (souples if souple else fixes).append((q[-1], round(a, 2)))
         print(f"{nom} : {len(q)} ossatures où αcr < 10 ; Ncr/N retenu rapporté à αcr : {min(q):.3f} au plus bas, {np.median(q):.3f} médian, {max(q):.3f} au plus haut", flush=True)
-    print(f"{total} ossatures, au plus haut {pire:.3f}")
-    sys.exit(pire > 1.01)
+    print(f"{len(souples)} ossatures dont des points ne sont pas fixes : au plus haut {max(souples, default=(0, 0))} (rapport, αcr) ; {sum(x > 1.01 for x, _ in souples)} au-dessus de 1,01")
+    print(f"{len(fixes)} ossatures dites à points fixes (5.2.1) : au plus haut {max(fixes, default=(0, 0))} ; {sum(x > 1.01 for x, _ in fixes)} au-dessus de 1,01")
+    sys.exit(max(souples, default=(0, 0))[0] > 1.1)

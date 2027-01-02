@@ -1399,7 +1399,7 @@ def test_arc_sans_maintien_lateral():
 
 
 def test_flambement_d_ensemble_jamais_au_dessus_de_l_exact():
-    """Charge critique d'une barre d'après les points qui bougent, contre αcr·N de l'ossature entière (K + λ·Kg, autre module, quatre tronçons par barre), sur des cadres tirés au hasard : jamais au-dessus, comme le veut Dunkerley. En dessous, jusqu'à 45 % : un poteau encastré y est compté comme articulé entre ses points."""
+    """Charge critique d'une barre d'après les points qui bougent, contre αcr·N de l'ossature entière (K + λ·Kg, autre module, quatre tronçons par barre), sur des cadres tirés au hasard : jamais au-dessus sur ces tirages. En dessous, jusqu'à 45 % : un poteau encastré y est compté comme articulé entre ses points."""
     rng, vus = np.random.default_rng(3), 0
     for _ in range(12):
         H, L, N1, N2 = rng.uniform(3, 7), rng.uniform(3, 9), rng.uniform(50, 400), rng.uniform(50, 400)
@@ -1535,3 +1535,49 @@ def test_pignon_sans_arbaletrier_refuse():
     m.barres = [b for b in m.barres if b.id not in ("BF3", "FC3")]
     with pytest.raises(ec.DonneesInvalides, match="arbalétriers ne portent que"):
         climat.generer(m, climat.Reglages(sk=1.0, porteurs="arbaletriers", origine="Essai"))
+
+
+def _portique(*combinaisons):
+    """Portique articulé en pied, 5 m sur 6, tenu hors de son plan. Une combinaison : charge en tête de chaque poteau, poussée."""
+    m = _structure({"A": (0, 0, 0), "B": (0, 0, 5), "C": (6, 0, 5), "D": (6, 0, 0)}, [("P1", "A", "B", "HEA200"), ("T", "B", "C", "IPE300"), ("P2", "D", "C", "HEA200")], {"A": [*_B3, "rx", "rz"], "D": [*_B3, "rx", "rz"], "B": ["dy"], "C": ["dy"]})
+    m.cas = [CasCharge(id=f"K{i}") for i in range(len(combinaisons))]
+    m.charges_points = [ChargePoint(cas=f"K{i}", point=p, fz=-v, fx=f) for i, (a, b, h) in enumerate(combinaisons) for p, v, f in (("B", a, h), ("C", b, 0.0))]
+    m.combinaisons = [Combinaison(id=f"U{i}", facteurs={f"K{i}": 1.0}, origine="Essai") for i in range(len(combinaisons))]
+    return m
+
+
+def test_une_combinaison_de_plus_ne_baisse_jamais_un_taux():
+    """Ncr était le αcr de la combinaison la plus sévère, fois l'effort normal de la plus chargée : 0,834 devenait 0,687 en ajoutant deux combinaisons, et un refus à 1,05 devenait une acceptation."""
+    seule, avec = (_verif(_portique(*q)) for q in ([(200, 200, 12)], [(200, 200, 12), (330, 5, 0), (5, 330, 0)]))
+    for b in ("P1", "P2"):
+        x, y = ({c.code: c for c in v[b].controles} for v in (seule, avec))
+        assert y["interaction_stabilite"].source == "U0" and y["interaction_stabilite"].taux == pytest.approx(x["interaction_stabilite"].taux, rel=1e-9)
+        assert all(y[c].taux >= x[c].taux * (1 - 1e-9) for c in ("flambement_y", "flambement_z", "interaction_stabilite"))
+
+
+def test_noeuds_fixes_au_sens_de_5_2_1_sans_fausse_alerte():
+    """Le seuil de 10 était comparé à un αcr où entrait déjà le flambement propre du poteau : avec un appui douze fois plus raide qu'il ne faut, le poteau était dit déplaçable, et 28 poteaux d'un immeuble contreventé « Incomplet »."""
+    m = _structure({"A": (0, 0, 0), "M": (0, 0, 4), "B": (0, 0, 8)}, [("P1", "A", "M", "HEA200"), ("P2", "M", "B", "HEA200")], {"A": [*_B3, "rz"], "B": ["dx", "dy"]}, [dict(point="B", fz=-400)])
+    m.appuis.append(Appui(point="M", bloques=["dx"], ressorts={"dy": 12 * 2 * 400 / 4}))  # bielles de 4 m : α = k·a / (2·N) = 12, sans compter la raideur du poteau
+    m.options.charge_critique = True
+    r = analyser(m, HEA, M)
+    x = verifier_modele(m, r, HEA, M)["P1"]
+    assert x.etat == "Contrôles satisfaits" and _ncr(x) == pytest.approx(_euler_z(4)) and any("tient assez" in t for t in x.reserves)
+    assert r.complements["alpha_cr"]["U"] * 400 == pytest.approx(_euler_z(4), rel=0.01)  # l'ossature entière le confirme
+
+
+def test_defaut_d_aplomb_de_biais_ne_couvre_aucun_plan():
+    """Poteaux tournés de 45° : penché selon X, le cadre ne l'est que de 70 % dans chacun des deux plans de la barre. Les deux étaient dits couverts."""
+    pts = {f"{k}{n}": (x, y, 4.0 * (k == "B")) for n, (x, y) in enumerate(((0, 0), (6, 0), (6, 6), (0, 6)), 1) for k in "AB"}
+    m = _structure(pts, [*((f"P{n}", f"A{n}", f"B{n}", "HEA200", dict(angle=45.0)) for n in range(1, 5)), *((f"T{n}", f"B{n}", f"B{n % 4 + 1}", "HEA200") for n in range(1, 5))], {f"A{n}": [*_B3, "rz"] for n in range(1, 5)},
+                   [dict(point=f"B{n}", fz=-150) for n in range(1, 5)], second=True)
+    m.options.defaut_aplomb, m.options.direction_aplomb = 0.005, "+X"
+    x = _verif(m)["P1"]
+    assert sum("se déplacer" in t for t in x.reserves) == 2
+
+
+def test_poteau_peu_charge_ne_dit_pas_que_l_ossature_tient():
+    """Cadre qui balance à 1,9 fois ses charges : du poteau presque sans charge, on lisait que « leur flambement d'ensemble dépasse 10 fois les charges »."""
+    x = _verif(_portique((400, 4, 0)))
+    dits = [t for t in x["P2"].reserves if "non saisies" in t]
+    assert any("flambe vers" in t for t in x["P1"].reserves) and not any("plan fort" in t or "Lcr,y" in t and "tient assez" in t for t in x["P2"].reserves) and any("n'y compte presque pas" in t for t in dits)

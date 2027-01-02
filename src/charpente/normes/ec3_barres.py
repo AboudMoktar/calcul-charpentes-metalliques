@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -148,6 +148,7 @@ class Parametres:
     entre_barres: bool = False  # les deux bouts arrivent sur d'autres barres, comme une barre de treillis entre ses membrures
     ligne_charge: float | None = 0.0  # mm : distance horizontale du centre de cisaillement à la ligne d'action des charges transversales. None : inconnue, et la torsion qu'elles créent reste non vérifiée
     poids_torsion: float = 0.0  # N.mm/mm : couple du poids propre, appliqué au centre de gravité, autour du centre de cisaillement
+    par_combinaison: dict[str, tuple[float, float, bool, bool]] = field(default_factory=dict)  # combinaison → Lcr,y, Lcr,z, nœuds déplaçables y et z, quand le mode d'ensemble de l'ossature les donne ; les autres gardent les valeurs ci-dessus
 
 
 @dataclass
@@ -386,6 +387,7 @@ class _Barre:
         self.pures = tuple(classer(s, a, *e)[0] for e in ((-s.c.A * a.fy, 0, 0), (0, s.c.Wely * a.fy, 0), (0, 0, s.c.Welz * a.fy)))
         self._mcr: dict = {}
         self._comp: dict[int, dict] = {}
+        self._sous: dict[tuple, _Barre] = {}
 
     # -- modules selon la classe
 
@@ -679,7 +681,7 @@ class _Barre:
             base = max((x for x in cs if x.taux is not None), key=lambda x: x.taux, default=None)
             if base is not None and not any(x.etat == "non_traite" for x in cs):
                 Mcr = base.valeurs.get("Mcr", (math.inf,))[0] if base.code == "deversement" else next((x.valeurs["Mcr"][0] for x in cs if x.code == "deversement" and "Mcr" in x.valeurs), math.inf)
-                proche = My / 1e6 / Mcr + N / min(v for z, v in self.compression(False).items() if z.startswith("Ncr"))
+                proche = My / 1e6 / Mcr + N / min(v for z, v in self.sous(f.source).compression(False).items() if z.startswith("Ncr"))
                 ajout = b / (1 - proche) if proche < 1 else math.inf
                 r.append(Controle("deversement_torsion", "Stabilité avec une torsion faible", base.article, base.taux + ajout, source=f.source, formule="taux de stabilité + BEd / ((1 - My/Mcr - N/Ncr)·BRk/γM1)",
                                   valeurs={"taux de stabilité": (base.taux, "-"), "BEd": (Bmax / 1e9, "kN.m²"), "BRk": (Brk / 1e9, "kN.m²")}, motif="Bimoment inférieur à 5 % de la résistance : sa part est ajoutée entière, règle prudente du logiciel."))
@@ -731,7 +733,19 @@ class _Barre:
         u = np.maximum(-ef.N, 0) / c.A + np.abs(ef.My) / c.Wply + np.abs(ef.Mz) / c.Wplz
         return int(np.argmax(u))
 
+    def sous(self, source: str) -> _Barre:
+        """La même barre, avec les longueurs de flambement propres à cette combinaison."""
+        x = self.p.par_combinaison.get(source)
+        if x is None:
+            return self
+        if x not in self._sous:
+            b = self._sous[x] = _Barre(self.s, self.a, self.k, replace(self.p, Lcr_y=x[0], Lcr_z=x[1], deplacable_y=x[2], deplacable_z=x[3], par_combinaison={}))
+            b._mcr = self._mcr
+        return self._sous[x]
+
     def stabilite(self, ef: Efforts) -> tuple[list[Controle], int]:
+        if ef.source in self.p.par_combinaison:
+            return self.sous(ef.source).stabilite(ef)
         s, a, k, p = self.s, self.a, self.k, self.p
         r: list[Controle] = []
         ct = lambda *z, **kw: r.append(Controle(*z, source=ef.source, **kw))  # noqa: E731
