@@ -63,6 +63,7 @@ class Etat:
     rcond: float = 1.0
     equilibre: float = 0.0
     avertissements: list[str] = field(default_factory=list)
+    stabilite: dict | None = None  # grands déplacements : part de rigidité restante, seuil d'instabilité, texte si le seuil est franchi
 
 
 def _aplomb(a: Analytique, phi: float, direction: str) -> None:

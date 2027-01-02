@@ -287,6 +287,21 @@ def test_six_cas_convergence_et_instabilite_separees():
     assert len(instables) == 5 and not any("ELU20," in k for k in instables)
 
 
+def test_seuil_franchi_detecte_contre_opensees():
+    """ELU191 du bâtiment à portiques : la solive se déverse, puis un équilibre stable existe, poutres renversées. Jusqu'à la 0.25.1, ce seuil passait sans un mot. OpenSees le voit entre 56,2 et 56,24 %."""
+    from charpente.structure import grands_deplacements as gd
+    from charpente.structure.analytique import construire
+
+    v = next(v for k, v in STABILITE.items() if k.startswith("portiques | ELU191,"))
+    m, _ = etages.generer(ModeleStructure(), batiment("portiques"))
+    etages.preparer(m, P, M)
+    a = construire(m, P, M, 4)
+    c = next(x for x in m.combinaisons if x.id == "ELU191")
+    e = gd.combinaison(a, np.array([c.facteurs.get(x, 0.0) for x in a.cas]), set(), {})
+    assert 0.96 * v["seuil"]["entre"][0] < e.stabilite["seuil"] < v["seuil"]["entre"][1]
+    assert "SO1-8 à 2,500 m" in e.stabilite["texte"] and "déversement" in e.stabilite["texte"] and "bifurcation" in e.stabilite["texte"]
+
+
 @pytest.mark.parametrize("systeme, combi, solive", [("contrevente", "ELU265", "SO1-8"), ("portiques", "ELU235", "SO1-8")])
 def test_le_logiciel_refuse_au_seuil_et_nomme_la_solive(systeme, combi, solive):
     """Grands déplacements, au maillage d'OpenSees : refus à 4 % au plus sous le seuil où la rigidité tangente d'OpenSees devient négative. Le message nommait des poteaux en 0.25.0 ; il nomme la solive qui se déverse."""

@@ -693,6 +693,23 @@ def _renversees(r: ResultatAnalyse, combinaisons) -> list[str]:
             + ". Elle s'est déversée : tenez sa semelle comprimée, ou choisissez un profil plus raide en torsion."]
 
 
+SEUIL_PROCHE = 1.5  # seuil d'instabilité estimé, en multiple de la combinaison, sous lequel il est dit
+
+
+def _seuils(stabilite: dict[str, dict]) -> list[str]:
+    """Grands déplacements : seuils d'instabilité rencontrés sur le chemin du chargement, puis le plus proche au-delà."""
+    franchis = sorted(((x["seuil"], i, x["texte"]) for i, x in stabilite.items() if "texte" in x), key=lambda t: t[:2])
+    devant = min(((x["seuil"], i) for i, x in stabilite.items() if "texte" not in x and x["seuil"] is not None), default=(np.inf, ""))
+    t = []
+    if franchis:
+        _, i, texte = franchis[0]
+        autres = ", ".join(j for _, j, _ in franchis[1:6]) + ("…" if len(franchis) > 6 else "")
+        t.append(f"{INEXPLOITABLE} : combinaison {i}, {texte}. L'équilibre rendu au-delà est celui d'une structure qui a déjà cédé" + (f". Même constat pour {len(franchis) - 1} autre(s) combinaison(s) : {autres}" if autres else "") + ".")
+    if devant[0] < SEUIL_PROCHE:
+        t.append(f"Seuil d'instabilité élastique estimé à {devant[0]:.2f} fois la combinaison {devant[1]}".replace(".", ",") + ", par prolongement de la rigidité restante : peu de marge. Ce n'est pas une résistance de l'EN 1993-1-1, 6.3.")
+    return t
+
+
 def _deplacements_excessifs(r: ResultatAnalyse) -> list[str]:
     taille = float(np.ptp(r.noeuds, axis=0).max())
     pire, tous = (0.0, "", ""), np.arange(len(r.longueur))
@@ -825,6 +842,8 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None, 
                                "Comprend le couplage de la flexion et de la torsion, donc le déversement élastique, sans la raideur de gauchissement. Sans flambement par torsion sous effort normal, ni défaut de rectitude, ni plasticité : la vérification au flambement et au déversement de l'EN 1993-1-1, 6.3, reste nécessaire. Les charges gardent leur direction. Cas de charge isolés : premier ordre" + (", câbles comptés comme des barres : à titre indicatif seulement" if cables else ""))
             r.non_traite = [x for x in non_traite if x != "effets du second ordre"] + (["résistance des câbles et de leurs ancrages", "vibrations des câbles"] if cables else [])
             r.complements["second_ordre"] = r.complements["grands_deplacements"] = True
+            r.complements["stabilite"] = {i: {**e.stabilite, "seuil": e.stabilite["seuil"] if np.isfinite(e.stabilite["seuil"]) else None} for i, e in etats.items() if e.stabilite}
+            r.avertissements += _seuils(r.complements["stabilite"])
             if cables:
                 tendus = [f"{i} posé à {b.tension_pose:g} kN" if b.tension_pose else f"{i}, longueur à vide +{b.surlongueur:g} %" if b.surlongueur else i for i, b in cables.items()]
                 r.hypotheses.append("Câbles sans flexion ni compression, élastiques : " + ", ".join(tendus[:30]).replace(".", ",") + ("…" if len(tendus) > 30 else ""))
@@ -873,5 +892,5 @@ def analyser(m: ModeleStructure, sections: dict, materiaux: dict, progres=None, 
     if not grands:  # l'hypothèse des petits déplacements n'est plus faite
         r.avertissements = [*_deplacements_excessifs(r), *r.avertissements]
     else:
-        r.avertissements = [*_renversees(r, combis), *r.avertissements]
+        r.avertissements = sorted([*r.avertissements, *_renversees(r, combis)], key=lambda x: not x.startswith(INEXPLOITABLE))
     return r

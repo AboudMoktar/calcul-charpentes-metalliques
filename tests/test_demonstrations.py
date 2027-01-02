@@ -3,12 +3,14 @@
 import json
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "outils"))
 import rejouer_demonstrations as rj  # noqa: E402
+from relever_projet import relever  # noqa: E402
 
 
 def test_les_modeles_conserves_n_ont_pas_change():
@@ -23,8 +25,30 @@ def test_la_comparaison_voit_un_ecart():
     assert rj.ecarts(a, a) == [] and len(rj.ecarts(a, {"x": [1.0, {"y": 0.500002}], "z": "non"})) == 2
 
 
+@lru_cache
+def _comparer(version):
+    """Vrais écarts avec le relevé d'une version, sans ceux que la 0.26.0 a voulus ; ceux-ci sont contrôlés ici, un par un.
+
+    Poinçonnement : contours coupés par le bord de la semelle (6.4.4) ; son taux ne peut que monter. Cornières : contraintes normales et de cisaillement ensemble au lieu des seules normales, au plus 0,04 de taux. Torsion faible ajoutée à la stabilité d'un arbalétrier de la 0.12.1."""
+    d = rj.DOSSIER / version
+    avant, apres = json.loads((d / "EXEMPLE-1.releve.json").read_text("utf-8")), json.loads(json.dumps(relever(d / "EXEMPLE-1.modele.json.gz")))
+    voulus = 0
+    for x, y in zip(avant["F"], apres["F"], strict=True):
+        a, b = ({c[0]: c[1:] for c in z[8]} for z in (x, y))
+        assert a.keys() == b.keys() and a.pop("poinconnement")[0] <= b.pop("poinconnement")[0] < 0.6 and a == b
+        voulus += x[8] != y[8]
+        x[8] = y[8] = []
+    for x, y in zip(avant["V"], apres["V"], strict=True):
+        if (x[6], y[6]) in (("Contraintes normales (axes principaux)", "Contraintes normales et de cisaillement"), ("Flambement avec flexion", "Stabilité avec une torsion faible")):
+            assert x[4] < y[4] < x[4] + 0.04, (x, y)
+            voulus += 1
+            x[4:9] = y[4:9] = []
+    assert voulus
+    return rj.separer(rj.ecarts({k: avant[k] for k in rj.CLES}, {k: apres[k] for k in rj.CLES}))[0]
+
+
 def test_petit_hall_rejoue():
-    assert rj.separer(rj.comparer("0.17.2", "EXEMPLE-1"))[0] == []
+    assert _comparer("0.17.2") == []
 
 
 @pytest.mark.parametrize("version", ["0.15.0", "0.16.0", "0.17.1"])
@@ -32,7 +56,7 @@ def test_depuis_la_0_15_0_seul_l_etat_partiel_differe(version):
     """0.17.1, D23 : les assemblages sous deux moments ne sont plus dits « Contrôles satisfaits » mais « Partiel ». Aucun nombre ne change : ni taux, ni effort, ni déplacement, ni réaction, ni barre, ni fondation.
 
     0.17.2, D22, D32 et D44 : de même pour les plats soudés sur une âme et les platines prolongées."""
-    x = rj.separer(rj.comparer(version, "EXEMPLE-1"))[0]
+    x = _comparer(version)
     etats = {e.split(" : ")[0] for e in x}
     assert x and all(re.fullmatch(r"/A\[\d+\]\[5\]/(Contrôles satisfaits|Partiel)|/nA/(Contrôles satisfaits|Partiel)", c) for c in etats), x
     a, b, c = (json.loads(Path(rj.DOSSIER / v / "EXEMPLE-1.releve.json").read_text("utf-8"))["nA"] for v in (version, "0.17.1", "0.17.2"))
@@ -51,7 +75,7 @@ def test_les_versions_passees_ne_different_que_par_leurs_assemblages(version):
     """Charges, combinaisons, réactions, déplacements et fondations sont inchangés. Diffèrent : les contrôles d'assemblage (D22, D23, D25, D28, D31 à D33, D38) et ceux des bracons (D34).
 
     Les bracons des modèles passés n'ont pas de patte : leurs arbalétriers deviennent « Incomplet ». Aucun taux de barre ne change, sauf celui que donnait un bracon."""
-    x = rj.separer(rj.comparer(version, "EXEMPLE-1"))[0]
+    x = _comparer(version)
     reste = [e for e in x if not e.startswith(("/A", "/nA"))]
     assert x and not [e for e in reste if not e.startswith(("/V", "/nV"))], reste
     bracon = {e.split("]")[0] for e in reste if "bracon" in e}  # lignes du relevé dont le contrôle déterminant était celui d'un bracon

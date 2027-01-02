@@ -43,7 +43,10 @@ def relever(f: Path) -> dict:
         if f.name.endswith(".modele.json.gz"):  # démonstration conservée dans le dépôt
             d = json.loads(gzip.decompress(f.read_bytes()))
             pid = n.projets.creer(reference=d["reference"], designation=d["designation"]).id
-            s.enregistrer(pid, ModeleStructure.model_validate(d["modele"]))
+            m = ModeleStructure.model_validate(d["modele"])
+            if m.selection:  # comparaison à entrées égales : les combinaisons conservées sont reprises telles quelles, alors que le logiciel referait celles d'une version passée
+                m.selection["version"] = __version__
+            s.enregistrer(pid, m)
         else:
             pid = n.projets.importer(f).id
         m = s.charger(pid)

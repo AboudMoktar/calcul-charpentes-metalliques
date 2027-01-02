@@ -283,6 +283,11 @@ def _structure(d, st, P, titre):
         f += [P("Multiplicateurs critiques", "h2"), _tableau(["Combinaison", "αcr"], [(k, "Aucun flambement (traction)" if v is None else n(v, 4)) for k, v in ordre[:200]], [60, 60], st)]
         if len(ordre) > 200:
             f.append(P(f"Les 200 plus petites valeurs sur {len(ordre)}."))
+    if c.get("stabilite"):
+        ordre = sorted(c["stabilite"].items(), key=lambda x: float("inf") if x[1]["seuil"] is None else x[1]["seuil"])
+        f += [P("Stabilité sous grands déplacements", "h2"), _tableau(["Combinaison", "Rigidité restante (%)", "Seuil d'instabilité estimé (multiple de la combinaison)"], [
+            (k, n(round(100 * x["reste"], 1)), "Aucun en vue" if x["seuil"] is None or x["seuil"] > 10 else n(x["seuil"], 3)) for k, x in ordre[:200]], [50, 50, 74], st),
+            P("Part de rigidité que les efforts laissent à la structure, et prolongement jusqu'à zéro. Élastique, sans gauchissement ni flambement par torsion : ce n'est pas une résistance de l'EN 1993-1-1, 6.3.", "p")]
     if c.get("modes"):
         f += [P("Modes propres", "h2"), _tableau(["Mode", "Fréquence (Hz)", "Période (s)", "Masse X (%)", "Masse Y (%)", "Masse Z (%)"], [
             (i, n(x["frequence"], 4), n(1 / x["frequence"], 4), *(n(round(100 * y, 1)) for y in x["masses"])) for i, x in enumerate(c["modes"], 1)], [20, 32, 30, 30, 30, 30], st)]

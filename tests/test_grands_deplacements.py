@@ -13,12 +13,14 @@ from scipy.spatial.transform import Rotation
 from scipy.special import ellipe, ellipeinc, ellipk, ellipkinc
 from test_structure import ART, EA, EI, ENC, MATERIAUX, SECTIONS, modele, poutre
 
+from charpente import __version__
 from charpente.domaine.erreurs import DonneesInvalides
 from charpente.structure import grands_deplacements as gd
 from charpente.structure.analytique import axes_locaux
 from charpente.structure.modele import Barre, ModeleStructure
 from charpente.structure.resultats import INEXPLOITABLE, ResultatAnalyse, analyser
 from charpente.structure.selection import empreinte, perimee
+from charpente.structure.solveur import Diagnostic
 from charpente.structure.verification import verifier_modele
 
 ELU = [dict(id="E", facteurs={"G": 1.0})]
@@ -395,13 +397,15 @@ def test_ancien_projet_meme_empreinte():
 
 
 def test_combinaisons_triees_d_un_ancien_projet_gardees():
-    """Les options nouvelles, éteintes, ne font pas refaire le tri des combinaisons d'un projet conçu par une version passée : leurs noms changeraient, avec les relevés qui les citent."""
+    """Les options nouvelles, éteintes, ne changent pas l'empreinte d'un projet conçu par une version passée. Ses combinaisons sont pourtant refaites depuis la 0.26.0 : leurs règles et leur tri ont changé, et un tri qui ignorait la torsion ne peut plus servir."""
     import gzip
 
     for v_ in ("0.15.0", "0.16.0", "0.17.1", "0.17.2"):
         f = Path(__file__).parents[1] / f"demonstrations/{v_}/EXEMPLE-1.modele.json.gz"
         m = ModeleStructure.model_validate(json.loads(gzip.decompress(f.read_bytes()))["modele"])
-        assert m.selection and not perimee(m), v_
+        assert m.selection and m.selection["empreinte"] == empreinte(m) and perimee(m), v_
+        m.selection["version"] = __version__
+        assert not perimee(m), v_
 
 
 def test_resultat_enregistre_et_relu():
@@ -409,3 +413,69 @@ def test_resultat_enregistre_et_relu():
     x = ResultatAnalyse.depuis_json(json.loads(json.dumps(r.en_json())))
     assert np.array_equal(x.extremites, r.extremites) and x.complements["grands_deplacements"]
     assert any("Câbles sans flexion" in h for h in x.hypotheses) and "résistance des câbles et de leurs ancrages" in x.non_traite
+
+
+# ---------------------------------------------------------------- seuils d'instabilité
+
+
+def _euler(part, e=0.0, L=6.0):
+    """Barre bi-articulée, N = part·Pcr, avec ses deux moments d'about N·e (excentricité)."""
+    P = math.pi**2 * EI / L**2
+    return poutre(L, {"A": ART, "B": ["dz"]}, noeuds=[dict(point="B", fx=-part * P, my=part * P * e * L), *([dict(point="A", my=-part * P * e * L)] if e else [])], combis=ELU)
+
+
+@pytest.mark.parametrize("part", [0.3, 0.6, 0.9])
+def test_rigidite_restante_exacte(part):
+    """Barre parfaite : la part de rigidité laissée par l'effort normal est 1 - P/Pcr, et le seuil annoncé est Pcr."""
+    x = calc(_euler(part)).complements["stabilite"]["E"]
+    assert x["reste"] == pytest.approx(1 - part, abs=4e-3) and x["seuil"] == pytest.approx(1 / part, rel=4e-3) and "texte" not in x
+
+
+@pytest.mark.parametrize("e,ecart", [(1e-3, 0.01), (1e-2, 0.02), (3e-2, 0.06)])
+def test_seuil_franchi_d_une_barre_imparfaite(e, ecart):
+    """Jusqu'à la 0.25.1, une barre un peu courbe passait sa charge d'Euler sans un mot : l'équilibre suivant est stable, la barre pliée. Barre parfaite : 1/1,6 = 62,5 % de la charge.
+
+    Plus la barre est imparfaite, plus le passage est progressif, et plus le seuil annoncé est au-dessus de celui de la barre parfaite : 8 % pour une excentricité de L/33."""
+    r = calc(_euler(1.6, e))
+    x = r.complements["stabilite"]["E"]
+    assert x["seuil"] == pytest.approx(0.625, abs=ecart) and "bifurcation" in x["texte"]
+    assert r.avertissements[0].startswith(INEXPLOITABLE) and "seuil d'instabilité franchi" in r.avertissements[0]
+
+
+@pytest.mark.parametrize("e", [1e-3, 1e-2])
+def test_seuil_proche_dit_sans_blocage(e):
+    r = calc(_euler(0.9, e))
+    assert r.complements["stabilite"]["E"]["seuil"] == pytest.approx(1 / 0.9, rel=0.03)
+    assert not any(a.startswith(INEXPLOITABLE) for a in r.avertissements) and any("Seuil d'instabilité élastique estimé à 1,1" in a for a in r.avertissements)
+
+
+@pytest.mark.parametrize("beta", [2, 6, 10])
+def test_grande_flexion_sans_seuil(beta):
+    """Une console très souple se plie sans jamais perdre sa stabilité : aucun seuil ne doit être inventé."""
+    r = calc(poutre(40.0, {"A": ENC}, noeuds=[dict(point="B", fz=-beta * EI / 1600)], combis=ELU))
+    x = r.complements["stabilite"]["E"]
+    assert "texte" not in x and x["reste"] > 0.99 and not r.avertissements
+
+
+def test_bifurcation_et_point_limite_distingues():
+    """Une barre droite trop chargée flambe : elle a une autre forme d'équilibre. Deux bielles en V qui se retournent n'ont plus d'équilibre voisin."""
+    with pytest.raises(gd.ChargeLimite, match="par bifurcation") as x:
+        calc(_euler(2.0))
+    assert x.value.part == pytest.approx(0.5, abs=0.01) and x.value.nature is Diagnostic.INSTABLE
+    raide = {"R": {**SECTIONS["S"], "Iy": v(4e6, "cm⁴")}}
+    F = max(_bielles(w) for w in np.linspace(0, 0.5, 5001))
+    with pytest.raises(gd.ChargeLimite, match="par point limite") as x:
+        calc(_v_renverse(1.25 * F), raide)
+    assert x.value.part == pytest.approx(0.8, abs=0.01) and x.value.nature is Diagnostic.INSTABLE
+
+
+def test_rotation_au_dela_d_un_demi_tour():
+    """Le contrôle des sauts comparait des vecteurs de rotation, repliés à un demi-tour : un petit pas qui passait π était pris pour un saut."""
+    from charpente.structure.analytique import construire
+
+    a = gd.nl._restreindre(construire(poutre(40.0, {"A": ENC}, noeuds=[dict(point="B", my=-2 * math.pi * EI / 40)], combis=ELU), SECTIONS, MATERIAUX, 16), np.ones(1))
+    s = gd.Systeme(a, set(), {})
+    u0, R0 = s.depart()
+    tourne = lambda t: (u0, gd.exp(np.array([0.0, t, 0.0])) @ R0)  # noqa: E731
+    w = s.mouvements(tourne(math.pi + 0.01), tourne(math.pi - 0.01)).reshape(-1, 6)[0]
+    assert w[3:] == pytest.approx([0, 0.02, 0], abs=1e-9)

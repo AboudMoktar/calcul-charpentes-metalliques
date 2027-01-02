@@ -10,6 +10,10 @@ est celui que laissent attendre les rigidités avant et après le pas : un saut 
 La rigidité tangente est obtenue par différences finies des efforts. Elle ne sert qu'à avancer : le résultat ne dépend que de l'équilibre, contrôlé à chaque pas.
 
 Un about articulé, semi-rigide ou glissant a ses propres mouvements, liés à ceux du nœud par des ressorts ; un bras rigide tourne avec son nœud.
+Seuils d'instabilité : à chaque pas, μ est la plus petite part de rigidité que les efforts laissent à la structure, K·φ = μ·Km·φ, où Km est la rigidité de la même position sans ses efforts. μ vaut 1 sans charge et
+s'annule à la charge critique : 1 - P/Pcr pour une barre comprimée, 1 - (M/Mcr)² pour un déversement. Le prolongement de μ jusqu'à zéro donne le seuil, le pas est resserré à son approche, et un seuil dépassé est
+dit même si un équilibre stable existe encore après lui : une structure imparfaite passe d'une forme à l'autre sans que rien ne s'annule.
+
 Les charges gardent leur direction. Non traité : plasticité, gauchissement, charges suiveuses, vibrations des câbles.
 
 Inconnues : six par nœud (trois translations, une rotation finie), plus celles des abouts articulés ou glissants. Ni septième degré de liberté (gauchissement), ni décalage du centre de cisaillement.
@@ -38,6 +42,8 @@ ITERATIONS = 40
 DETENDU = 1e-7  # part de rigidité axiale gardée par une barre ou un câble détendu
 RIGIDE, RIGIDE_AXE = 1e5, 1e3  # liaisons non relâchées d'un about, en multiple des rigidités de la barre en rotation et en traction
 SAUT = 2.0  # mouvement d'un pas, rapporté au plus grand des deux que prévoient les rigidités tangentes avant et après lui
+AFFAIBLIE = 0.35  # part de rigidité restante sous laquelle le prolongement jusqu'à zéro annonce un seuil ; au-dessus, la structure s'assouplit sans seuil distinct
+PAS_SEUIL = 1 / 64  # plus petit pas à l'approche d'un seuil : sa place est donnée à 2 % de la charge près
 APPOINT = 1e-9  # appoint de rigidité des mouvements sans raideur, dans la seule matrice tangente
 
 
@@ -114,8 +120,8 @@ class _Poutres:
     chaud: np.ndarray
     tendue: np.ndarray  # en traction seule
 
-    def __call__(self, u1, u2, R1, R2, charge: float, detail: bool = False, detendues: np.ndarray | None = None):
-        """Efforts internes moins charges des tronçons aux deux bouts, repère global (…, t, 12). detendues : barres à tenir pour détendues, au lieu d'en juger ici."""
+    def _forme(self, u1, u2, R1, R2):
+        """Repère de la corde, sa longueur, axes y des bouts et leur moyenne, rotations des bouts dans ce repère, déformation axiale moyenne (courbure comprise)."""
         L = self.L
         du = u2 - u1
         c = self.X + du
@@ -129,9 +135,30 @@ class _Poutres:
         e3 = e3 / np.linalg.norm(e3, axis=-1)[..., None]
         E = np.stack([e1, np.cross(e3, e1), e3], -1)
         t1, t2 = log(_t(E) @ T1), log(_t(E) @ T2)
-        # déformation axiale moyenne, courbure comprise, puis efforts conjugués
         arc = sum(2 * t1[..., i] ** 2 - t1[..., i] * t2[..., i] + 2 * t2[..., i] ** 2 for i in (1, 2)) / 30
-        N = self.EA * (allonge / L + arc) - charge * self.chaud
+        return E, lc, (a1, a2, m), t1, t2, allonge / L + arc
+
+    def deformations(self, u1, u2, R1, R2):
+        """Ce qui déforme le tronçon : allongement moyen, torsion, rotations de flexion des deux bouts, (…, t, 6)."""
+        _, _, _, t1, t2, eps = self._forme(u1, u2, R1, R2)
+        return np.stack([eps, t2[..., 0] - t1[..., 0], t1[..., 1], t2[..., 1], t1[..., 2], t2[..., 2]], -1)
+
+    def raideurs(self, detendues: np.ndarray) -> np.ndarray:
+        """Efforts conjugués de ces déformations, par unité de chacune : (t, 6, 6)."""
+        D = np.zeros((len(self.L), 6, 6))
+        D[:, 0, 0], D[:, 1, 1] = self.EA * self.L * np.where(detendues, DETENDU, 1.0), self.GI / self.L
+        for i in (1, 2):
+            d, x = self.k[i]
+            D[:, 2 * i, 2 * i] = D[:, 2 * i + 1, 2 * i + 1] = d
+            D[:, 2 * i, 2 * i + 1] = D[:, 2 * i + 1, 2 * i] = x
+        return D
+
+    def __call__(self, u1, u2, R1, R2, charge: float, detail: bool = False, detendues: np.ndarray | None = None):
+        """Efforts internes moins charges des tronçons aux deux bouts, repère global (…, t, 12). detendues : barres à tenir pour détendues, au lieu d'en juger ici."""
+        L = self.L
+        E, lc, (a1, a2, m), t1, t2, eps = self._forme(u1, u2, R1, R2)
+        # efforts conjugués des déformations
+        N = self.EA * eps - charge * self.chaud
         N = np.where(self.tendue & (N < 0) if detendues is None else detendues, DETENDU * N, N)
         m1, m2 = np.zeros_like(t1), np.zeros_like(t2)
         m2[..., 0] = self.GI / L * (t2[..., 0] - t1[..., 0])
@@ -296,6 +323,11 @@ class Systeme:
         b = [_fois(R[self.noeud[:, e]], self.bras[:, e]) for e in (0, 1)]
         return [u[self.point[:, e]] + b[e] - self.bras[:, e] for e in (0, 1)] + [R[self.triade[:, e]] for e in (0, 1)], b
 
+    def _jeu(self, u, R, uh, Rh):
+        """Mouvements relatifs d'un about et de son nœud, dans les axes de la barre : rotation, translation."""
+        A = R @ self.hR
+        return np.concatenate([log(_t(A) @ Rh @ self.hR), _fois(_t(A), uh + self.hb - u - _fois(R, self.hb))], -1)
+
     def _abouts(self, u, R, uh, Rh):
         """Efforts des ressorts d'about sur (translation, rotation) du nœud puis de l'about, repère global."""
         A, B = R @ self.hR, Rh @ self.hR
@@ -336,13 +368,19 @@ class Systeme:
         """(t, 18) efforts des bouts reportés : force, moment sur la rotation de l'about, moment du bras sur celle du nœud."""
         return np.concatenate([f[:, 0:6], np.cross(b[0], f[:, 0:3]), f[:, 6:12], np.cross(b[1], f[:, 6:9])], 1)
 
-    def mouvements(self, etat) -> np.ndarray:
-        """Déplacements et vecteurs de rotation, dans l'ordre des inconnues."""
-        u, w = etat[0], log(etat[1])
+    def mouvements(self, etat, depuis=None) -> np.ndarray:
+        """Déplacements et vecteurs de rotation, dans l'ordre des inconnues. depuis : autre état d'où ils sont comptés ; la rotation d'un état à l'autre reste petite quand la rotation totale passe π."""
+        u, w = (etat[0], log(etat[1])) if depuis is None else (etat[0] - depuis[0], log(etat[1] @ _t(depuis[1])))
         n = self.n
         return np.concatenate([np.concatenate([u[:n], w[:n]], 1).ravel(), w[n:].ravel(), u[n:].ravel()])
 
-    def tangente(self, etat, charge: float, pose: float = 1.0) -> sp.csc_matrix:
+    def materielle(self, etat, charge: float, pose: float = 1.0) -> sp.csc_matrix:
+        """Rigidité de la structure dans sa position actuelle, sans l'effet des efforts : K = K matérielle + K des efforts. Sert à mesurer ce que les efforts ont retiré.
+
+        Km = Bᵀ·D·B, B étant la variation des déformations à la position actuelle. Les câbles gardent l'effet de leur tension, sans lequel ils n'ont aucune raideur en travers."""
+        return self.tangente(etat, charge, pose, efforts=False)
+
+    def tangente(self, etat, charge: float, pose: float = 1.0, efforts: bool = True) -> sp.csc_matrix:
         u = etat[0]
         nt = len(self.poutres.t)
         K18 = np.zeros((nt, 18, 18))
@@ -351,14 +389,21 @@ class Systeme:
             k, h, L = np.zeros((nt, 12, 12)), 1e-6, self.poutres.L[:, None]
             f, _, _, N = self.poutres(*x0, charge, detail=True)
             detendues = self.poutres.tendue & (N < 0)
-            f = self.poutres(*x0, charge, detendues=detendues)
+            f = self.poutres(*x0, charge, detendues=detendues) if efforts else np.zeros((nt, 12))
+            B6 = np.zeros((nt, 6, 12))
             for j in range(3, 12):
                 d, x = h * np.eye(3)[j % 3], list(x0)
                 if j // 3 == 2:
                     x[1] = x[1] + L * d
                 else:
                     x[2 + j // 6] = exp(d) @ x[2 + j // 6]
-                k[:, :, j] = (self.poutres(*x, charge, detendues=detendues) - f) / (h * L if j // 3 == 2 else h)
+                if efforts:
+                    k[:, :, j] = (self.poutres(*x, charge, detendues=detendues) - f) / (h * L if j // 3 == 2 else h)
+                else:
+                    B6[:, :, j] = (self.poutres.deformations(*x) - self.poutres.deformations(*x0)) / (h * L if j // 3 == 2 else h)
+            if not efforts:
+                B6[:, :, :3] = -B6[:, :, 6:9]
+                k = _t(B6) @ self.poutres.raideurs(detendues) @ B6
             k[:, :, :3] = -k[:, :, 6:9]  # une translation d'ensemble ne change rien
             B = np.zeros((nt, 12, 18))
             B[:, range(6), range(6)] = B[:, range(6, 12), range(9, 15)] = 1.0
@@ -380,13 +425,16 @@ class Systeme:
         kh = np.zeros((nh, 12, 12))
         if nh:
             y0, h = self._etat_abouts(etat), 1e-6
+            jeu = np.zeros((nh, 6, 12))
             for j in range(12):
                 d, v = h * np.eye(3)[j % 3], []
                 for s in (1, -1):  # différence centrée : ces ressorts sont si raides que l'erreur d'une différence simple compterait
                     y = list(y0)
                     y[j // 3] = exp(s * d) @ y[j // 3] if j // 3 % 2 else y[j // 3] + s * d
-                    v.append(self._abouts(*y))
-                kh[:, :, j] = (v[0] - v[1]) / (2 * h)
+                    v.append((self._abouts if efforts else self._jeu)(*y))
+                (kh if efforts else jeu)[:, :, j] = (v[0] - v[1]) / (2 * h)
+            if not efforts:
+                kh = _t(jeu) @ (np.concatenate([self.hk, self.ht], 1)[:, :, None] * jeu)
         K = sp.csc_matrix((np.concatenate([K18.ravel(), kc.ravel(), kh.ravel(), self.ressorts + self.appoint]), self._ij), shape=(self.nd, self.nd))
         K = K[self.libre][:, self.libre]
         return ((K + K.T) / 2).tocsc()
@@ -512,11 +560,55 @@ def _saute(s: Systeme, avant, K0: _Facteur | None, apres, K1: _Facteur, c0: tupl
         return False
     taille = lambda x: np.inf if x is None else float(np.abs(x * s.echelle[s.libre]).max(initial=0.0))  # noqa: E731
     prevu = max(taille(K0(s.residu(s.imposer(avant, c1[0]), *c1)[s.libre])), taille(K1(s.residu(s.imposer(apres, c0[0]), *c0)[s.libre])))
-    fait = s.mouvements(apres) - s.mouvements(avant)
+    fait = s.mouvements(apres, avant)
     return taille(fait[s.libre]) > SAUT * prevu + 1e-9
 
 
-def _parcourir(s: Systeme, etat, ref: float, pose: bool, dire) -> tuple:
+def _reste(s: Systeme, etat, K: _Facteur, charge: float) -> tuple[float, np.ndarray] | None:
+    """Plus petite part de rigidité laissée par les efforts, et son mode. None si elle n'a pas pu être calculée."""
+    D = sp.diags(K.d)
+    M = (D @ s.materielle(etat, charge) @ D).tocsc()
+    n = M.shape[0]
+    try:
+        if n < 3:
+            import scipy.linalg as la
+
+            w, v = la.eigh(K.S.toarray(), M.toarray())
+        else:
+            w, v = spl.eigsh(K.S, k=1, M=(M + M.T) / 2, sigma=0.0, OPinv=spl.LinearOperator((n, n), matvec=K.lu.solve, dtype=float), which="LM", v0=np.random.default_rng(0).standard_normal(n), tol=1e-4)
+    except (RuntimeError, ValueError, spl.ArpackError):
+        return None
+    forme = np.zeros(s.nd)
+    forme[s.libre] = K.d * v[:, 0]
+    return float(w[0]), forme
+
+
+class _Seuil:
+    """Suit la rigidité restante le long du chargement et annonce la part de charge où elle s'annulerait."""
+
+    def __init__(self, s: Systeme):
+        self.s, self.points = s, [(0.0, 1.0)]
+        self.part, self.forme = np.inf, None  # seuil annoncé, et son mode
+        self.reste, self.fin = 1.0, np.inf
+
+    def noter(self, etat, K: _Facteur, charge: float) -> None:
+        r = _reste(self.s, etat, K, charge)
+        if r is None:
+            return
+        (c0, m0), m = self.points[-1], r[0]
+        self.points.append((charge, m))
+        self.reste = m
+        self.fin = charge + m * (charge - c0) / (m0 - m) if m < m0 else np.inf
+        if m < AFFAIBLIE and charge < self.part and self.fin < self.part:  # une fois le seuil passé, le chemin est celui d'une autre forme : il n'annonce plus rien du premier
+            self.part, self.forme = self.fin, r[1]
+
+    def pas(self, fait: float, pas: float) -> float:
+        """Resserre le pas tant que le seuil annoncé est devant."""
+        devant = min(self.part, self.fin) - fait
+        return min(pas, max(devant / 2, PAS_SEUIL)) if 0 < devant < 2 * pas and self.reste < 0.9 else pas
+
+
+def _parcourir(s: Systeme, etat, ref: float, pose: bool, dire, seuil: _Seuil | None = None) -> tuple:
     """Fait monter la charge (ou la tension de pose) de 0 à 1. Rend (état, nombre d'itérations)."""
     part = lambda x: (0.0, x) if pose else (x, 1.0)  # noqa: E731
     if not s.libre.any():
@@ -532,6 +624,9 @@ def _parcourir(s: Systeme, etat, ref: float, pose: bool, dire) -> tuple:
         if r is not None and r[1].stable and not _saute(s, etat, K, r[0], r[1], part(fait), part(but)):
             etat, K, fait, total, premier = r[0], r[1], but, total + r[2], False
             pas = min(2 * pas, 0.5)
+            if seuil:
+                seuil.noter(etat, K, fait)
+                pas = seuil.pas(fait, pas)
             continue
         pas /= 2
         if pas < PAS_MIN:
@@ -552,31 +647,50 @@ def combinaison(a0: Analytique, facteurs: np.ndarray, traction: set[str], cables
         force = max(force, float(np.abs(s.residu(s.imposer(etat, 1e-3), 1e-3) / s.echelle).max()) * 1e-1)
     ref = max(force, 1.0)  # kN : sous une charge infime, l'arrondi des liaisons raides fixe la précision
 
+    seuil = _Seuil(s)
+
     def echec(quoi):
         def dire(e, fait, instable):
-            n = len(a.noeuds)
+            if quoi == "charge" and seuil.part < fait - PAS_SEUIL:  # la structure avait déjà quitté sa forme : c'est ce premier seuil qui compte
+                noeuds, ou = _ou(s, seuil.forme, True)
+                raise ChargeLimite(f"La structure perd sa stabilité{ou} vers {100 * seuil.part:.0f} % de cette combinaison, par bifurcation : elle quitte sa forme pour une autre, que le calcul a suivie jusqu'à {100 * fait:.0f} %. Aucun résultat n'est rendu.", noeuds, part=seuil.part)
             K = s.tangente(e, fait if quoi == "charge" else 0.0, 1.0 if quoi == "charge" else fait)
-            forme = nl._forme_instable(K, s.libre, s.tangente(s.depart(), 0.0) if quoi == "charge" and not len(s.cables.t) else None)
-            noeuds = []
-            if forme is not None:
-                d = np.linalg.norm(forme[: 6 * n].reshape(-1, 6)[:, :3], axis=1)
-                noeuds = [int(i) for i in np.argsort(-d)[:4] if d[i] > 0.5 * d.max() > 0]
-            ou = " en " + ", ".join(a.points[i] for i in noeuds) if noeuds else ""
-            if noeuds and quoi == "charge" and _tourne(a, forme[: 6 * n].reshape(-1, 6), noeuds[0]):
-                ou += " (la barre y tourne sur elle-même : déversement. Tenez sa semelle comprimée, ou choisissez un profil plus raide en torsion)"
+            forme = nl._forme_instable(K, s.libre, s.materielle(e, fait) if quoi == "charge" else None)
+            noeuds, ou = _ou(s, forme, quoi == "charge")
             part = f"{100 * fait:.0f} %"
             if quoi == "pose":
                 raise ChargeLimite(f"La tension de pose des câbles n'est pas équilibrée au-delà de {part}{ou} : la structure qui les retient cède ou bouge librement.", noeuds, part=0.0)
             if instable:
-                raise ChargeLimite(f"La structure perd sa stabilité{ou} vers {part} de cette combinaison. Aucun résultat n'est rendu.", noeuds, part=fait)
-            raise ChargeLimite(f"Aucun équilibre stable n'a été trouvé au-delà de {part} de cette combinaison{ou}. Aucun résultat n'est rendu.", noeuds, sv.Diagnostic.CONVERGENCE, fait)
+                raise ChargeLimite(f"La structure perd sa stabilité{ou} vers {part} de cette combinaison, par bifurcation : elle quitte sa forme pour une autre. Aucun résultat n'est rendu.", noeuds, part=fait)
+            if seuil.reste < AFFAIBLIE and seuil.fin - fait < 0.05:  # la rigidité s'annule ici, et aucun équilibre voisin n'existe au-delà
+                raise ChargeLimite(f"La structure perd sa stabilité{ou} vers {part} de cette combinaison, par point limite : sa rigidité s'épuise, et aucun équilibre voisin n'existe sous une charge plus forte. Aucun résultat n'est rendu.", noeuds, part=fait)
+            raise ChargeLimite(f"Aucun équilibre stable n'a été trouvé au-delà de {part} de cette combinaison{ou}. Le calcul s'arrête sans que la perte de stabilité soit établie. Aucun résultat n'est rendu.", noeuds, sv.Diagnostic.CONVERGENCE, fait)
         return dire
 
     tours = 0
     if len(s.cables.t) and (s.cables.vide > 0).any():
         etat, tours = _parcourir(s, etat, ref, True, echec("pose"))
-    etat, n_ = _parcourir(s, etat, ref, False, echec("charge"))
-    return _rendre(s, etat, tours + n_, ref)
+    etat, n_ = _parcourir(s, etat, ref, False, echec("charge"), seuil)
+    e = _rendre(s, etat, tours + n_, ref)
+    e.stabilite = {"reste": seuil.reste, "seuil": float(min(seuil.part, max(seuil.fin, 1.0)))}
+    if seuil.part < 1:
+        _, ou = _ou(s, seuil.forme, True)
+        e.stabilite["texte"] = f"seuil d'instabilité franchi{ou} vers {100 * seuil.part:.0f} % de cette combinaison, par bifurcation"
+    return e
+
+
+def _ou(s: Systeme, forme: np.ndarray | None, charge: bool) -> tuple[list[int], str]:
+    """Nœuds qui bougent le plus dans ce mode, et leur désignation."""
+    a, n = s.a, len(s.a.noeuds)
+    if forme is None:
+        return [], ""
+    f = forme[: 6 * n].reshape(-1, 6)
+    d = np.linalg.norm(f[:, :3], axis=1)
+    noeuds = [int(i) for i in np.argsort(-d)[:4] if d[i] > 0.5 * d.max() > 0]
+    ou = " en " + ", ".join(a.points[i] for i in noeuds) if noeuds else ""
+    if noeuds and charge and _tourne(a, f, noeuds[0]):
+        ou += " (la barre y tourne sur elle-même : déversement. Tenez sa semelle comprimée, ou choisissez un profil plus raide en torsion)"
+    return noeuds, ou
 
 
 def _tourne(a: Analytique, forme: np.ndarray, noeud: int) -> bool:

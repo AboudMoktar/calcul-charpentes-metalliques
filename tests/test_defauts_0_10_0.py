@@ -158,7 +158,7 @@ def test_d6_aucune_combinaison_ecartee_ne_gouverne_un_assemblage(bati):
     """Contre-épreuve complète : chaque assemblage vérifié sous toutes les combinaisons, et sous celles que la conception a gardées."""
     m = copy.deepcopy(bati.modele)
     toutes = generer(m, limite=selection.LIMITE)
-    assert len(toutes) > 1.5 * len(m.combinaisons)
+    assert len(toutes) > 1.3 * len(m.combinaisons)  # il faut qu'il y ait des écartées pour que l'essai prouve quelque chose ; 1,5 jusqu'à la 0.25.1, le tri en garde davantage depuis qu'il regarde la torsion
     m.options.second_ordre = False
     garde = verifier_assemblages(m, analyser(m, P, M), P, M)
     m.combinaisons = toutes
